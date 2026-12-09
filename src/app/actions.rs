@@ -298,8 +298,10 @@ impl App {
         }
         if let Some(err) = snap.error {
             if self.status != err {
+                mpb::settings::log_error(&err);
                 self.status = err;
                 self.playing = false;
+                self.smtc_state();
             }
         }
         if self.tick_count % 4 == 0 && self.playing {
@@ -351,6 +353,7 @@ impl App {
                         }
                         Err(e) => {
                             self.playing = false;
+                            mpb::settings::log_error(&format!("stream gagal diambil: {e}"));
                             self.status = format!(
                                 "Stream YouTube Music gagal diambil ({e}). Coba lagu lain atau cari ulang."
                             );

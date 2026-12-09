@@ -270,17 +270,29 @@ pub fn parse_player(data: &Value, client_name: &str) -> Result<StreamInfo, Strin
         .pointer("/streamingData/adaptiveFormats")
         .and_then(|v| v.as_array())
         .ok_or("tidak ada adaptiveFormats")?;
-    // Audio saja, URL langsung (bukan cipher), bitrate tertinggi yang masuk akal.
+    // Audio saja, URL langsung (bukan cipher). WAJIB utamakan audio/mp4
+    // (m4a/AAC itag 140): decoder symphonia tidak punya codec opus, jadi
+    // webm/opus itag 251 ditolak "The format of the data has not been
+    // recognized" (terbukti di laptop Mr Wan 2026-12-10 03:36 WIB).
+    // Di dalam keluarga mime yang sama, bitrate tertinggi yang menang.
     let mut best: Option<&Value> = None;
-    let mut best_br = 0i64;
+    let mut best_score = i64::MIN;
     for f in formats {
         let mime = f.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
         if !mime.starts_with("audio/") || f.get("url").is_none() {
             continue;
         }
         let br = f.get("averageBitrate").and_then(|v| v.as_i64()).unwrap_or(0);
-        if br > best_br {
-            best_br = br;
+        let family = if mime.starts_with("audio/mp4") {
+            2_000_000
+        } else if mime.starts_with("audio/mpeg") || mime.starts_with("audio/ogg") {
+            1_000_000
+        } else {
+            0
+        };
+        let score = family + br;
+        if score > best_score {
+            best_score = score;
             best = Some(f);
         }
     }

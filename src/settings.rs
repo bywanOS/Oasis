@@ -56,3 +56,20 @@ pub fn save(s: &Settings) {
         let _ = std::fs::write(p, json);
     }
 }
+
+/// Error lengkap ditulis ke AppData\\MusicPlayerBywan\\error.log supaya
+/// diagnosis tidak nebak dari pesan UI yang kepotong.
+pub fn log_error(msg: &str) {
+    let p = settings_path().with_file_name("error.log");
+    if let Some(dir) = p.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
+        let _ = writeln!(f, "[{secs}] {msg}");
+    }
+}

@@ -46,9 +46,16 @@ fn main() {
                     use std::io::{Seek, SeekFrom};
                     let mut buf = [0u8; 1024];
                     let n = r.read(&mut buf).unwrap_or(0);
+                    // Magic bytes wajib dicek: baca 1024 byte saja tidak
+                    // membuktikan formatnya bisa di-decode (opus lolos
+                    // probe lama, lalu ditolak symphonia di laptop).
+                    let magic: String = buf[..n.min(16)]
+                        .iter()
+                        .map(|b| if b.is_ascii_graphic() { *b as char } else { '.' })
+                        .collect();
                     let seek_ok = r.seek(SeekFrom::Start(100_000)).is_ok()
                         && r.read(&mut buf).map(|n| n > 0).unwrap_or(false);
-                    println!("range read: {n} byte, seek+read: {seek_ok}");
+                    println!("range read: {n} byte, magic=[{magic}], seek+read: {seek_ok}");
                 }
                 Err(e) => println!("range reader gagal: {e}"),
             }

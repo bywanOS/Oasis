@@ -1,0 +1,72 @@
+Music Player Bywan — tes laptop Mr Wan, 2026-12-10 WIB
+Exe: dist/MusicPlayerBywan.exe 4440064 byte
+SHA256 VM = laptop: b1a7ebdbad2fd3107c8e304550e16142d4127159152ef6a25003497e82eb5c48
+Lokasi laptop: C:\Users\Pongo\MusicPlayerBywan\MusicPlayerBywan.exe (portable, tidak install, tidak autostart)
+Launch: schtasks MPBLaunch -> sesi interaktif 1, PID 19604
+
+[03:28:41] Sebelum launch:
+  NOMAD Id=19548 Session=1 WS=100.6MB Priv=231.4MB
+  Resona Id=28036 Session=1 WS=413.9MB Priv=771.8MB (+helper 7.1/1.4MB)
+  MusicPlayerBywan NOT_RUNNING
+[03:29:23] Sesudah launch: MusicPlayerBywan Id=19604 Session=1 WS=77.5MB Priv=80.7MB CPU=0.4s
+  Jendela MusicPlayerBywanWindow "Music Player Bywan" RECT=78,78,1258,838 (1180x760)
+  Screenshot pertama: frame ada, isi transparan/tembus (paint belum jalan sebelum foreground).
+[03:30:46] Idle stabil: WS=77.7MB Priv=81.0MB CPU=0.8s
+  Sesudah foreground+invalidate render normal: sidebar, search, empty state, nowbar kebaca.
+  Temuan UI: teks empty-state tidak center di bawah ikon; status sidebar kepotong ellipsis.
+  Nomad pill kelihatan di atas tengah: "03.30 Subuh 04.08 - 38 mnt lagi".
+[03:33-03:34] Otomatisasi search "Raissa Anggiani Losing Us" (klik search, ketik, Enter):
+  Search jalan: 20 hasil + cover + durasi, antrean 20 lagu, baris pertama
+  "Losing Us. — Raissa Anggiani" 3:57 terpilih di nowbar, posisi 0:00, tombol play.
+  Status error kepotong di UI: "Stream tidak bisa diputar: The f..."
+  Mr Wan konfirmasi langsung 03:36 WIB: "nggk bisa tuh, stream tidak ....."
+[03:36:23] Sesudah search+thumbs: WS=84.7MB Priv=93.8MB CPU=8.0s
+  Resona sudah NOT_RUNNING (ditutup di laptop, bukan oleh tes ini).
+  NOMAD Id=32256 Session=1 WS=17.4MB Priv=61.0MB (PID Nomad berganti beberapa kali
+  selama tes karena sesi Nomad lain aktif; tes ini tidak menyentuh Nomad).
+[03:36:29] SMTC (GlobalSystemMediaTransportControlsSessionManager, sesi 1):
+  SESSIONS=1
+  SESSION app=[MusicPlayerBywan.exe] status=Playing title=[Losing Us.]
+          artist=[Raissa Anggiani] album=[Losing Us.]
+  CURRENT app=[MusicPlayerBywan.exe] status=Playing
+  Catatan: status Playing padahal audio gagal decode dan posisi UI 0:00 —
+  SMTC state tidak jujur saat engine error.
+[03:37:18] Nomad pill (RECT=652,0,1267,34): "03.37  To keep my heart safe? Oh, I am mad"
+  + wave aktif. Itu baris lirik Losing Us: Nomad membaca metadata/lirik dari
+  sesi media kita. Screenshot: laptop-2026-12-10-nomad-pill.png
+[03:37:28] WS=77.2MB Priv=93.8MB CPU=9.4s
+[03:42:25] SMTC TryPause result=True, status sesudahnya tetap terbaca Playing.
+[03:42:40] WS=45.4MB Priv=100.2MB CPU=16.8s (WS turun sesudah window di monitor
+  kedua/idle; Private tetap ~100MB). App dibiarkan kebuka, tidak dibunuh.
+  Audio memang tidak bunyi (decode gagal), jadi tidak ada musik yang nabrak.
+
+DIAGNOSIS STREAM GAGAL:
+- Error persis (dari rodio DecoderError::UnrecognizedFormat):
+  "Stream tidak bisa diputar: The format of the data has not been recognized."
+- Bukan HTTP 403/TLS/IP-bound: search innertube jalan di laptop, stream URL
+  didapat, range reader membaca byte (probe VM lama: 1024 byte + seek ok,
+  tapi magic bytes tidak pernah dicek — lubang probe).
+- Akar masalah: pemilihan format ambil bitrate tertinggi = itag 251
+  audio/webm opus (141887) mengalahkan itag 140 audio/mp4 m4a/AAC (129578).
+  rodio 0.23 symphonia-all codec: aac, adpcm, alac, flac, mp1/mp2/mp3, pcm,
+  vorbis. TIDAK ADA opus. Demuxer mkv ada, decoder opus tidak ada.
+- Daftar format video bwXcuvE25SA (cek VM 2026-12-10):
+  IOS OK: 139 mp4a.40.5 48868, 140 mp4a.40.2 129578, 249/250/251 opus.
+  ANDROID_VR tanpa visitorData: LOGIN_REQUIRED; dengan visitorData dari
+  search (jalur app): OK dan ada itag 140 juga (probe sesudah fix).
+FIX (belum dipasang ke laptop, menunggu kabar ke Mr Wan):
+- parse_player: utamakan audio/mp4 (m4a/AAC), lalu mpeg/ogg, opus terakhir.
+  Test fixture opus vs m4a: m4a menang. cargo test 7 passed.
+- Probe: cetak magic bytes. Probe VM sesudah fix:
+  stream client=ANDROID_VR itag=140 mime=audio/mp4 codecs="mp4a.40.2"
+  clen=3836898, range read 1024 byte magic=[....ftypdash....] seek ok,
+  lrclib 48 baris synced.
+- UI: status sidebar wrap (f11wrap), tidak kepotong lagi.
+- Error lengkap ditulis ke %APPDATA%\MusicPlayerBywan\error.log.
+- Build exe perbaikan: lihat laporan (dist-next), TIDAK menimpa exe yang jalan,
+  app di laptop TIDAK di-restart sebelum Mr Wan dikabari.
+
+RAM vs target <80MB pas muter: BELUM terbukti, karena lagu belum pernah bunyi.
+Idle WS 77.5-77.7MB sudah mepet target; sesudah search WS 84.7MB, Priv 93.8MB.
+Private selalu di atas 80MB (80.7 idle -> 100.2). Target belum tercapai apa adanya.
+Perbandingan Resona saat tes mulai: 413.9MB WS / 771.8MB Priv.

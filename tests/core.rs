@@ -95,8 +95,10 @@ fn innertube_parse_player_pilih_audio_terbaik_dan_error_jujur() {
         ]}
     });
     let info = mpb::innertube::parse_player(&ok, "ANDROID_VR").unwrap();
-    assert_eq!(info.itag, 251);
-    assert_eq!(info.content_length, Some(4201671));
+    // m4a/AAC wajib menang atas opus walau bitrate opus lebih tinggi:
+    // symphonia tidak bisa decode opus (gagal nyata di laptop 2026-12-10).
+    assert_eq!(info.itag, 140);
+    assert_eq!(info.content_length, Some(3836898));
     let bad = serde_json::json!({"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "Sign in to confirm you're not a bot"}});
     let err = mpb::innertube::parse_player(&bad, "IOS").unwrap_err();
     assert!(err.contains("LOGIN_REQUIRED"));

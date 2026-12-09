@@ -168,11 +168,9 @@ impl App {
         let qlabel = format!("Antrean: {} lagu", self.queue.len());
         self.icon("list-bullets", PAD + 10.0, qy + 10.0, 18.0, color(0.64, 0.64, 0.68, 1.0));
         self.text(&qlabel, &self.f12.clone(), rect(PAD + 28.0, qy, SIDEBAR_W - PAD, qy + 20.0), &self.dim(1.0));
-        let fmt = self.f11.clone();
-        self.text(&self.status.clone(), &{
-            let _ = &fmt;
-            self.f12.clone()
-        }, rect(PAD, qy + 26.0, SIDEBAR_W - PAD, qy + 84.0), &self.dim(0.9));
+        // Status wajib wrap: pesan error panjang tidak boleh kepotong
+        // jadi "Stream tidak bisa diputar: The f..." (kejadian 2026-12-10).
+        self.text(&self.status.clone(), &self.f11wrap.clone(), rect(PAD, qy + 26.0, SIDEBAR_W - PAD, qy + 84.0), &self.dim(0.9));
     }
 
     fn draw_main(&mut self, x: f32, w: f32, h: f32) {
