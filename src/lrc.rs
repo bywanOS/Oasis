@@ -1,0 +1,70 @@
+#[derive(Clone, Debug, PartialEq)]
+pub struct LyricLine {
+    pub at: f64,
+    pub text: String,
+}
+
+/// Parse LRC: tag [mm:ss.xx] berurutan di awal baris, multi-tag diduplikasi.
+/// Tag metadata ([ar:...], [offset:...]) dilewati, offset diterapkan.
+pub fn parse_lrc(src: &str) -> Vec<LyricLine> {
+    let mut offset = 0f64;
+    let mut out: Vec<LyricLine> = Vec::new();
+    for raw in src.lines() {
+        let mut rest = raw.trim();
+        let mut times: Vec<f64> = Vec::new();
+        while rest.starts_with('[') {
+            let Some(end) = rest.find(']') else { break };
+            let tag = &rest[1..end];
+            if let Some(v) = tag.strip_prefix("offset:") {
+                if let Ok(ms) = v.trim().parse::<f64>() {
+                    offset = ms / 1000.0;
+                }
+            } else if let Some(t) = parse_tag_time(tag) {
+                times.push(t);
+            }
+            rest = rest[end + 1..].trim_start();
+        }
+        if times.is_empty() {
+            continue;
+        }
+        for t in times {
+            out.push(LyricLine {
+                at: t,
+                text: rest.trim().to_string(),
+            });
+        }
+    }
+    for l in &mut out {
+        l.at = (l.at + offset).max(0.0);
+    }
+    out.sort_by(|a, b| a.at.partial_cmp(&b.at).unwrap_or(std::cmp::Ordering::Equal));
+    out
+}
+
+fn parse_tag_time(tag: &str) -> Option<f64> {
+    let (m, s) = tag.split_once(':')?;
+    let mins: f64 = m.trim().parse().ok()?;
+    let secs: f64 = s.trim().replace(',', ".").parse().ok()?;
+    if mins < 0.0 || secs < 0.0 || secs >= 60.0 {
+        return None;
+    }
+    Some(mins * 60.0 + secs)
+}
+
+/// Indeks baris aktif pada posisi detik; None sebelum baris pertama.
+pub fn active_line(lines: &[LyricLine], pos: f64) -> Option<usize> {
+    if lines.is_empty() || pos < lines[0].at {
+        return None;
+    }
+    let mut lo = 0usize;
+    let mut hi = lines.len() - 1;
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if lines[mid].at <= pos {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    Some(lo)
+}

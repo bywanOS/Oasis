@@ -1,0 +1,2 @@
+   Compiling music-player-bywan v0.1.0 (/home/hatch/workspace/music-player-bywan)
+    Finished `release` profile [optimized] target(s) in 54.53s

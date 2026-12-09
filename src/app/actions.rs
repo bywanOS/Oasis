@@ -1,0 +1,516 @@
+use super::*;
+use std::io::Read;
+
+impl App {
+    pub fn current_track(&self) -> Option<Track> {
+        self.queue.current().cloned()
+    }
+    pub fn duration(&self) -> f64 {
+        self.queue.current().map(|t| t.duration_sec).unwrap_or(0.0)
+    }
+
+    pub fn save_settings(&self) {
+        mpb::settings::save(&mpb::settings::Settings {
+            volume: self.volume,
+            last_folder: self.local_folder.clone(),
+            shuffle: self.queue.shuffle,
+            repeat: self.queue.repeat,
+            queue: self.queue.tracks.clone(),
+            queue_index: self.queue.current_index().unwrap_or(0),
+        });
+    }
+
+    pub fn do_search(&mut self) {
+        let q = self.search_text.trim().to_string();
+        if q.is_empty() {
+            self.status = "Ketik dulu judul atau artisnya.".into();
+            return;
+        }
+        self.loading = true;
+        self.status = format!("Mencari \"{q}\" di YouTube Music…");
+        let tx = self.tx.clone();
+        self.spawn(move || {
+            let _ = tx.send(Msg::SearchDone(mpb::innertube::search(&q)));
+        });
+    }
+
+    pub fn spawn_scan(&mut self, folder: String) {
+        self.loading = true;
+        self.status = format!("Memindai {folder}…");
+        let tx = self.tx.clone();
+        self.spawn(move || {
+            let tracks = mpb::local::scan_folder(std::path::Path::new(&folder));
+            let _ = tx.send(Msg::LocalScan { folder, tracks });
+        });
+    }
+
+    pub fn on_drop(&mut self, paths: Vec<String>) {
+        for p in &paths {
+            let path = std::path::Path::new(p);
+            if path.is_dir() {
+                self.tab = Tab::Local;
+                self.local_folder = Some(p.clone());
+                self.spawn_scan(p.clone());
+                return;
+            }
+        }
+        let tracks: Vec<Track> = paths
+            .iter()
+            .filter(|p| mpb::local::is_audio(std::path::Path::new(p)))
+            .map(|p| mpb::local::track_from_file(std::path::Path::new(p)))
+            .collect();
+        if !tracks.is_empty() {
+            self.tab = Tab::Local;
+            self.local_tracks = tracks;
+            self.status = format!("{} file dari drag-drop.", self.local_tracks.len());
+            self.list_scroll = 0.0;
+        }
+    }
+
+    pub fn on_action(&mut self, action: Action, r: D2D_RECT_F, x: f32) {
+        match action {
+            Action::TabYt => {
+                self.tab = Tab::YouTube;
+                self.list_scroll = 0.0;
+            }
+            Action::TabLocal => {
+                self.tab = Tab::Local;
+                self.list_scroll = 0.0;
+                if self.local_tracks.is_empty() && self.local_folder.is_none() {
+                    self.status = "Buka folder musikmu, atau drag-drop file ke sini.".into();
+                }
+            }
+            Action::SearchBox => self.search_focus = true,
+            Action::SearchGo => self.do_search(),
+            Action::PickFolder => self.pick_folder(),
+            Action::PickFiles => self.pick_files(),
+            Action::Row(idx) => {
+                let list = match self.tab {
+                    Tab::YouTube => self.yt_results.clone(),
+                    Tab::Local => self.local_tracks.clone(),
+                };
+                if idx < list.len() {
+                    self.queue.set(list, idx);
+                    self.play_current();
+                }
+            }
+            Action::PlayPause => self.toggle_play(),
+            Action::Next => self.next_track(false),
+            Action::Prev => self.prev_track(),
+            Action::Shuffle => {
+                let on = !self.queue.shuffle;
+                self.queue.set_shuffle(on);
+                self.status = if on { "Shuffle nyala.".into() } else { "Shuffle mati.".into() };
+                self.save_settings();
+            }
+            Action::Repeat => {
+                self.queue.repeat = self.queue.repeat.cycle();
+                self.status = match self.queue.repeat {
+                    Repeat::Off => "Repeat mati.".into(),
+                    Repeat::All => "Repeat semua.".into(),
+                    Repeat::One => "Repeat lagu ini.".into(),
+                };
+                self.save_settings();
+            }
+            Action::Seek => {
+                let ratio = ((x - r.left) / (r.right - r.left).max(1.0)).clamp(0.0, 1.0);
+                let dur = self.duration();
+                if dur > 0.0 {
+                    self.pos_sec = ratio as f64 * dur;
+                    self.engine.send(Cmd::Seek(self.pos_sec));
+                }
+            }
+            Action::Volume => {
+                let ratio = ((x - r.left) / (r.right - r.left).max(1.0)).clamp(0.0, 1.0);
+                self.volume = ratio;
+                self.muted_vol = None;
+                self.engine.send(Cmd::Volume(ratio));
+            }
+            Action::Mute => {
+                if let Some(v) = self.muted_vol.take() {
+                    self.volume = v;
+                } else {
+                    self.muted_vol = Some(self.volume);
+                    self.volume = 0.0;
+                }
+                self.engine.send(Cmd::Volume(self.volume));
+                self.save_settings();
+            }
+            Action::LyricsToggle => {
+                self.lyrics_open = !self.lyrics_open;
+                if self.lyrics_open {
+                    self.lyrics_scroll = 0.0;
+                }
+            }
+        }
+    }
+
+    pub fn drag_to(&mut self, action: Action, x: f32) {
+        // Rect hit terakhir untuk aksi ini dipakai ulang.
+        if let Some(hit) = self.hits.iter().rev().find(|h| h.action == action) {
+            let r = hit.r;
+            self.on_action(action, r, x);
+        }
+    }
+
+    pub fn toggle_play(&mut self) {
+        let snap = self.engine.snapshot();
+        if !snap.loaded {
+            if self.queue.current().is_some() {
+                self.play_current();
+            } else {
+                self.status = "Pilih lagu dulu.".into();
+            }
+            return;
+        }
+        self.engine.send(Cmd::Toggle);
+        self.playing = !snap.playing;
+        self.smtc_state();
+    }
+
+    pub fn next_track(&mut self, auto: bool) {
+        if self.queue.advance(auto).is_some() {
+            self.play_current();
+        } else {
+            self.playing = false;
+            self.status = "Antrean habis.".into();
+            self.smtc_state();
+        }
+    }
+
+    pub fn prev_track(&mut self) {
+        if self.pos_sec > 3.0 {
+            self.pos_sec = 0.0;
+            self.engine.send(Cmd::Seek(0.0));
+            return;
+        }
+        if self.queue.back().is_some() {
+            self.play_current();
+        }
+    }
+
+    pub fn play_current(&mut self) {
+        let Some(track) = self.current_track() else { return };
+        self.pos_sec = 0.0;
+        self.playing = true;
+        self.lyrics = None;
+        self.lyrics_key = track.key();
+        self.lyrics_scroll = 0.0;
+        self.cover_key = track.key();
+        self.cover_bmp = None;
+        self.cover_bytes = None;
+        self.status = format!("Memutar {} — {}", track.title, track.artist);
+        if let Some(smtc) = &self.smtc {
+            smtc.update_track(&track.title, &track.artist, &track.album, None);
+            smtc.update_state(true, 0.0, track.duration_sec);
+        }
+        // Lirik + cover di background.
+        {
+            let tx = self.tx.clone();
+            let (key, title, artist, album, dur) = (
+                track.key(),
+                track.title.clone(),
+                track.artist.clone(),
+                track.album.clone(),
+                track.duration_sec,
+            );
+            self.spawn(move || {
+                let lyrics = mpb::lrclib::fetch_lyrics(&title, &artist, &album, dur);
+                let _ = tx.send(Msg::Lyrics { key, lyrics });
+            });
+        }
+        {
+            let tx = self.tx.clone();
+            let key = track.key();
+            let cover_url = track.cover_url.clone();
+            let local_path = match &track.source {
+                Source::Local { path } => Some(path.clone()),
+                _ => None,
+            };
+            self.spawn(move || {
+                let bytes = if let Some(p) = local_path {
+                    mpb::local::embedded_cover(std::path::Path::new(&p))
+                } else if let Some(url) = cover_url {
+                    fetch_bytes(&url)
+                } else {
+                    None
+                };
+                let _ = tx.send(Msg::Cover { key, bytes });
+            });
+        }
+        match &track.source {
+            Source::Local { path } => {
+                self.engine.send(Cmd::PlayLocal(path.clone()));
+            }
+            Source::YouTube { video_id } => {
+                self.loading = true;
+                self.status = format!("Mengambil stream {}…", track.title);
+                let tx = self.tx.clone();
+                let key = track.key();
+                let vid = video_id.clone();
+                let visitor = self.visitor.clone();
+                self.spawn(move || {
+                    let result = mpb::innertube::stream_url(&vid, visitor.as_deref());
+                    let _ = tx.send(Msg::StreamReady { key, result });
+                });
+            }
+        }
+        self.save_settings();
+    }
+
+    pub fn smtc_state(&self) {
+        if let Some(smtc) = &self.smtc {
+            smtc.update_state(self.playing, self.pos_sec, self.duration());
+        }
+    }
+
+    pub fn tick(&mut self) {
+        self.tick_count += 1;
+        if self.tick_count % 2 == 0 {
+            self.caret_on = !self.caret_on;
+        }
+        // Event SMTC (overlay Windows / media keys).
+        while let Ok(ev) = self.smtc_rx.try_recv() {
+            match ev {
+                SmtcEvent::Play => {
+                    self.engine.send(Cmd::Resume);
+                    self.playing = true;
+                }
+                SmtcEvent::Pause => {
+                    self.engine.send(Cmd::Pause);
+                    self.playing = false;
+                }
+                SmtcEvent::Next => self.next_track(false),
+                SmtcEvent::Previous => self.prev_track(),
+                SmtcEvent::Seek(sec) => {
+                    self.pos_sec = sec;
+                    self.engine.send(Cmd::Seek(sec));
+                }
+            }
+        }
+        let snap = self.engine.snapshot();
+        if snap.ended_seq != self.last_ended_seq {
+            self.last_ended_seq = snap.ended_seq;
+            self.next_track(true);
+        } else if snap.loaded {
+            self.pos_sec = snap.pos_sec;
+            self.playing = snap.playing;
+        }
+        if let Some(err) = snap.error {
+            if self.status != err {
+                self.status = err;
+                self.playing = false;
+            }
+        }
+        if self.tick_count % 4 == 0 && self.playing {
+            self.smtc_state();
+        }
+        unsafe {
+            let _ = InvalidateRect(self.hwnd, None, false);
+        }
+    }
+
+    pub fn drain_msgs(&mut self) {
+        while let Ok(msg) = self.rx.try_recv() {
+            match msg {
+                Msg::SearchDone(Ok((tracks, visitor))) => {
+                    self.loading = false;
+                    if visitor.is_some() {
+                        self.visitor = visitor;
+                    }
+                    self.status = format!("{} lagu ketemu.", tracks.len());
+                    self.yt_results = tracks;
+                    self.list_scroll = 0.0;
+                    self.fetch_thumbs();
+                }
+                Msg::SearchDone(Err(e)) => {
+                    self.loading = false;
+                    self.status = format!("Pencarian gagal: {e}");
+                }
+                Msg::StreamReady { key, result } => {
+                    self.loading = false;
+                    if self.current_track().map(|t| t.key()) != Some(key) {
+                        continue; // lagu sudah ganti, hasil basi dibuang
+                    }
+                    match result {
+                        Ok(info) => {
+                            if info.duration_sec > 0.0 {
+                                if let Some(idx) = self.queue.current_index() {
+                                    self.queue.tracks[idx].duration_sec = info.duration_sec;
+                                }
+                            }
+                            self.engine.send(Cmd::PlayStream {
+                                url: info.url,
+                                content_length: info.content_length,
+                            });
+                            self.playing = true;
+                            if let Some(t) = self.current_track() {
+                                self.status = format!("Memutar {} — {}", t.title, t.artist);
+                            }
+                            self.smtc_state();
+                        }
+                        Err(e) => {
+                            self.playing = false;
+                            self.status = format!(
+                                "Stream YouTube Music gagal diambil ({e}). Coba lagu lain atau cari ulang."
+                            );
+                        }
+                    }
+                }
+                Msg::LocalScan { folder, tracks } => {
+                    self.loading = false;
+                    self.local_folder = Some(folder.clone());
+                    self.status = if tracks.is_empty() {
+                        format!("Tidak ada file audio di {folder}.")
+                    } else {
+                        format!("{} lagu lokal dari {folder}.", tracks.len())
+                    };
+                    self.local_tracks = tracks;
+                    self.list_scroll = 0.0;
+                    self.save_settings();
+                }
+                Msg::Lyrics { key, lyrics } => {
+                    if key == self.lyrics_key {
+                        self.lyrics = lyrics;
+                    }
+                }
+                Msg::Cover { key, bytes } => {
+                    if key == self.cover_key {
+                        self.cover_bytes = bytes.clone();
+                        self.cover_bmp = bytes
+                            .as_deref()
+                            .and_then(cover::decode)
+                            .and_then(|c| self.bitmap_from_cover(&c));
+                        if let (Some(smtc), Some(t)) = (&self.smtc, self.current_track()) {
+                            smtc.update_track(
+                                &t.title,
+                                &t.artist,
+                                &t.album,
+                                self.cover_bytes.as_deref(),
+                            );
+                        }
+                    }
+                }
+                Msg::Thumb { key, bytes } => {
+                    let bmp = bytes
+                        .as_deref()
+                        .and_then(cover::decode)
+                        .and_then(|c| self.bitmap_from_cover(&c));
+                    self.thumbs.insert(key, bmp);
+                }
+                Msg::PickedFolder(Some(folder)) => {
+                    self.local_folder = Some(folder.clone());
+                    self.spawn_scan(folder);
+                }
+                Msg::PickedFolder(None) => {}
+                Msg::PickedFiles(paths) => {
+                    if !paths.is_empty() {
+                        self.on_drop(paths);
+                    }
+                }
+            }
+        }
+    }
+
+    fn fetch_thumbs(&mut self) {
+        let wanted: Vec<(String, String)> = self
+            .yt_results
+            .iter()
+            .filter_map(|t| t.cover_url.clone().map(|u| (t.key(), u)))
+            .filter(|(k, _)| !self.thumbs.contains_key(k))
+            .take(24)
+            .collect();
+        if wanted.is_empty() {
+            return;
+        }
+        let tx = self.tx.clone();
+        self.spawn(move || {
+            for (key, url) in wanted {
+                let bytes = fetch_bytes(&url);
+                if tx.send(Msg::Thumb { key, bytes }).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+
+    pub fn bitmap_from_cover(&self, c: &cover::Cover) -> Option<ID2D1Bitmap> {
+        unsafe {
+            self.target
+                .CreateBitmap(
+                    D2D_SIZE_U { width: c.side, height: c.side },
+                    Some(c.bgra.as_ptr() as *const std::ffi::c_void),
+                    c.side * 4,
+                    &windows::Win32::Graphics::Direct2D::D2D1_BITMAP_PROPERTIES {
+                        pixelFormat:
+                            windows::Win32::Graphics::Direct2D::Common::D2D1_PIXEL_FORMAT {
+                                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                                alphaMode: windows::Win32::Graphics::Direct2D::Common::D2D1_ALPHA_MODE_PREMULTIPLIED,
+                            },
+                        dpiX: 96.0,
+                        dpiY: 96.0,
+                    },
+                )
+                .ok()
+        }
+    }
+
+    fn pick_folder(&mut self) {
+        let tx = self.tx.clone();
+        self.spawn(move || {
+            let out = powershell_dialog(
+                "Add-Type -AssemblyName System.Windows.Forms; \
+                 $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
+                 $d.Description = 'Pilih folder musik'; \
+                 if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }",
+            );
+            let _ = tx.send(Msg::PickedFolder(out.into_iter().next()));
+        });
+    }
+
+    fn pick_files(&mut self) {
+        let tx = self.tx.clone();
+        self.spawn(move || {
+            let out = powershell_dialog(
+                "Add-Type -AssemblyName System.Windows.Forms; \
+                 $d = New-Object System.Windows.Forms.OpenFileDialog; \
+                 $d.Multiselect = $true; $d.Title = 'Pilih file musik'; \
+                 $d.Filter = 'Audio|*.mp3;*.flac;*.ogg;*.wav;*.m4a;*.aac;*.opus'; \
+                 if ($d.ShowDialog() -eq 'OK') { $d.FileNames | ForEach-Object { $_ } }",
+            );
+            let _ = tx.send(Msg::PickedFiles(out));
+        });
+    }
+}
+
+pub fn fetch_bytes(url: &str) -> Option<Vec<u8>> {
+    let resp = mpb::http_agent().get(url).call().ok()?;
+    let mut buf = Vec::new();
+    resp.into_body()
+        .into_reader()
+        .take(4 * 1024 * 1024)
+        .read_to_end(&mut buf)
+        .ok()?;
+    if buf.is_empty() {
+        None
+    } else {
+        Some(buf)
+    }
+}
+
+fn powershell_dialog(script: &str) -> Vec<String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
+    match out {
+        Ok(o) => String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
+        Err(_) => Vec::new(),
+    }
+}

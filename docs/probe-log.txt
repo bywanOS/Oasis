@@ -1,0 +1,10 @@
+query: Raissa Anggiani Losing Us
+search: 20 lagu, visitorData: true
+  - Losing Us. | Raissa Anggiani | Losing Us. | 237s | YouTube { video_id: "bwXcuvE25SA" }
+  - The One That Got Away | Katy Perry | Thinking of The One That Got Away | 228s | YouTube { video_id: "5ZsotZ-IqZs" }
+  - Location Unknown ◐ [Brooklyn Session] (feat. BEKA) | HONNE | Love Me / Love Me Not (Sessions) | 329s | YouTube { video_id: "xMNZFgknH2M" }
+  - Losing On | The Ultimate Jack | Ultimate Ibiza Sessions Summer '21 | 280s | YouTube { video_id: "KYDbC1U_Ou0" }
+  - La La Lost You | 88rising & NIKI | Head In The Clouds II | 200s | YouTube { video_id: "gzwISf_1T4A" }
+stream: client=ANDROID_VR itag=251 mime=audio/webm; codecs="opus" clen=Some(4201671) host=rr4---sn-aj5ua5-5w.googlevideo.com
+range read: 1024 byte, seek+read: true
+lrclib: 48 baris, synced=true

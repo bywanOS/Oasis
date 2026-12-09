@@ -1,0 +1,575 @@
+#![allow(clippy::too_many_arguments)]
+pub mod cover;
+pub mod engine;
+pub mod smtc;
+
+use engine::{Cmd, Engine};
+use mpb::lrclib::Lyrics;
+use mpb::model::{Source, Track};
+use mpb::queue::{Queue, Repeat};
+use smtc::{Smtc, SmtcEvent};
+use std::collections::HashMap;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use windows::core::w;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Direct2D::Common::{
+    D2D1_COLOR_F, D2D_RECT_F, D2D_SIZE_U,
+};
+use windows::Win32::Graphics::Direct2D::{
+    D2D1CreateFactory, ID2D1Bitmap, ID2D1Factory, ID2D1HwndRenderTarget, ID2D1SolidColorBrush,
+    D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+    D2D1_HWND_RENDER_TARGET_PROPERTIES, D2D1_PRESENT_OPTIONS_NONE, D2D1_RENDER_TARGET_PROPERTIES,
+};
+use windows::Win32::Graphics::DirectWrite::{
+    DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat, DWRITE_FACTORY_TYPE_SHARED,
+    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
+    DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+    DWRITE_MEASURING_MODE_NATURAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+    DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_CENTER,
+    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TRIMMING,
+    DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
+    DWRITE_WORD_WRAPPING_WRAP,
+};
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, ScreenToClient, PAINTSTRUCT};
+use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::{
+    GetDpiForWindow, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{SetCapture, ReleaseCapture, VK_BACK, VK_RETURN, VK_SPACE, VK_LEFT, VK_RIGHT, VK_ESCAPE};
+use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+// Token layout: satu skala spacing kelipatan 4.
+pub const PAD: f32 = 16.0;
+pub const GAP: f32 = 12.0;
+pub const SIDEBAR_W: f32 = 208.0;
+pub const NOWBAR_H: f32 = 96.0;
+pub const ROW_H: f32 = 56.0;
+pub const RADIUS: f32 = 10.0;
+
+pub fn color(r: f32, g: f32, b: f32, a: f32) -> D2D1_COLOR_F {
+    D2D1_COLOR_F { r, g, b, a }
+}
+pub fn rect(l: f32, t: f32, r: f32, b: f32) -> D2D_RECT_F {
+    D2D_RECT_F { left: l, top: t, right: r, bottom: b }
+}
+pub const BG: (f32, f32, f32) = (0.039, 0.039, 0.043);
+pub const PANEL: (f32, f32, f32) = (0.078, 0.078, 0.086);
+pub const CARD: (f32, f32, f32) = (0.11, 0.11, 0.118);
+pub const RED: (f32, f32, f32) = (1.0, 0.23, 0.19);
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tab {
+    YouTube,
+    Local,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Action {
+    TabYt,
+    TabLocal,
+    SearchBox,
+    SearchGo,
+    PickFolder,
+    PickFiles,
+    Row(usize),
+    PlayPause,
+    Next,
+    Prev,
+    Shuffle,
+    Repeat,
+    Seek,
+    Volume,
+    LyricsToggle,
+    Mute,
+}
+
+pub struct Hit {
+    pub r: D2D_RECT_F,
+    pub action: Action,
+    pub tip: Option<&'static str>,
+}
+
+pub enum Msg {
+    SearchDone(Result<(Vec<Track>, Option<String>), String>),
+    StreamReady { key: String, result: Result<mpb::innertube::StreamInfo, String> },
+    LocalScan { folder: String, tracks: Vec<Track> },
+    Lyrics { key: String, lyrics: Option<Lyrics> },
+    Cover { key: String, bytes: Option<Vec<u8>> },
+    Thumb { key: String, bytes: Option<Vec<u8>> },
+    PickedFolder(Option<String>),
+    PickedFiles(Vec<String>),
+}
+
+pub struct App {
+    pub hwnd: HWND,
+    pub target: ID2D1HwndRenderTarget,
+    pub dw: IDWriteFactory,
+    pub scale: f32,
+    pub w: f32,
+    pub h: f32,
+    pub f11: IDWriteTextFormat,
+    pub f12: IDWriteTextFormat,
+    pub f12c: IDWriteTextFormat,
+    pub f13: IDWriteTextFormat,
+    pub f13b: IDWriteTextFormat,
+    pub f15b: IDWriteTextFormat,
+    pub f20b: IDWriteTextFormat,
+    pub f14wrap: IDWriteTextFormat,
+    pub f16bwrap: IDWriteTextFormat,
+    pub hits: Vec<Hit>,
+    pub mouse: (f32, f32),
+    pub icon_cache: Vec<(String, ID2D1Bitmap)>,
+    pub tab: Tab,
+    pub search_text: String,
+    pub search_focus: bool,
+    pub caret_on: bool,
+    pub yt_results: Vec<Track>,
+    pub local_tracks: Vec<Track>,
+    pub local_folder: Option<String>,
+    pub queue: Queue,
+    pub engine: Engine,
+    pub volume: f32,
+    pub muted_vol: Option<f32>,
+    pub playing: bool,
+    pub pos_sec: f64,
+    pub status: String,
+    pub loading: bool,
+    pub visitor: Option<String>,
+    pub lyrics_open: bool,
+    pub lyrics: Option<Lyrics>,
+    pub lyrics_key: String,
+    pub lyrics_scroll: f32,
+    pub list_scroll: f32,
+    pub cover_bmp: Option<ID2D1Bitmap>,
+    pub cover_key: String,
+    pub cover_bytes: Option<Vec<u8>>,
+    pub thumbs: HashMap<String, Option<ID2D1Bitmap>>,
+    pub smtc: Option<Smtc>,
+    pub tx: Sender<Msg>,
+    pub rx: Receiver<Msg>,
+    pub smtc_rx: Receiver<SmtcEvent>,
+    pub last_ended_seq: u64,
+    pub drag: Option<Action>,
+    pub tick_count: u64,
+}
+
+pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
+    Some(match name {
+        "play" => include_bytes!("../../assets/icons/icon-play.alpha"),
+        "pause" => include_bytes!("../../assets/icons/icon-pause.alpha"),
+        "skip-back" => include_bytes!("../../assets/icons/icon-skip-back.alpha"),
+        "skip-forward" => include_bytes!("../../assets/icons/icon-skip-forward.alpha"),
+        "shuffle" => include_bytes!("../../assets/icons/icon-shuffle.alpha"),
+        "repeat" => include_bytes!("../../assets/icons/icon-repeat.alpha"),
+        "speaker-high" => include_bytes!("../../assets/icons/icon-speaker-high.alpha"),
+        "speaker-slash" => include_bytes!("../../assets/icons/icon-speaker-slash.alpha"),
+        "magnifying-glass" => include_bytes!("../../assets/icons/icon-magnifying-glass.alpha"),
+        "folder-open" => include_bytes!("../../assets/icons/icon-folder-open.alpha"),
+        "music-notes" => include_bytes!("../../assets/icons/icon-music-notes.alpha"),
+        "list-bullets" => include_bytes!("../../assets/icons/icon-list-bullets.alpha"),
+        "quotes" => include_bytes!("../../assets/icons/icon-quotes.alpha"),
+        "plus" => include_bytes!("../../assets/icons/icon-plus.alpha"),
+        "headphones" => include_bytes!("../../assets/icons/icon-headphones.alpha"),
+        "x" => include_bytes!("../../assets/icons/icon-x.alpha"),
+        _ => return None,
+    })
+}
+
+fn make_format(
+    dw: &IDWriteFactory,
+    size: f32,
+    weight: DWRITE_FONT_WEIGHT,
+    align: DWRITE_TEXT_ALIGNMENT,
+    wrap: bool,
+) -> IDWriteTextFormat {
+    unsafe {
+        let fmt = dw
+            .CreateTextFormat(
+                w!("Segoe UI"),
+                None,
+                weight,
+                DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL,
+                size,
+                w!("id-ID"),
+            )
+            .expect("text format");
+        let _ = fmt.SetTextAlignment(align);
+        if wrap {
+            let _ = fmt.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+            let _ = fmt.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+        } else {
+            let _ = fmt.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            let _ = fmt.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            // Ellipsis rapi buat judul panjang, bukan kepotong kasar.
+            if let Ok(sign) = dw.CreateEllipsisTrimmingSign(&fmt) {
+                let trimming = DWRITE_TRIMMING {
+                    granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+                    delimiter: 0,
+                    delimiterCount: 0,
+                };
+                let _ = fmt.SetTrimming(&trimming, &sign);
+            }
+        }
+        fmt
+    }
+}
+
+const WM_ASYNC: u32 = WM_APP + 2;
+const TIMER_TICK: usize = 1;
+
+pub fn run() {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let hinst = GetModuleHandleW(None).expect("module");
+        let class_name = w!("MusicPlayerBywanWindow");
+        let wc = WNDCLASSW {
+            lpfnWndProc: Some(wndproc),
+            hInstance: hinst.into(),
+            lpszClassName: class_name,
+            hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
+            hbrBackground: windows::Win32::Graphics::Gdi::HBRUSH(0),
+            ..Default::default()
+        };
+        RegisterClassW(&wc);
+        let hwnd = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            class_name,
+            w!("Music Player Bywan"),
+            WS_OVERLAPPEDWINDOW,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            1180,
+            760,
+            None,
+            None,
+            hinst,
+            None,
+        );
+        DragAcceptFiles(hwnd, true);
+        let dpi = GetDpiForWindow(hwnd).max(96) as f32;
+        let scale = dpi / 96.0;
+        let factory: ID2D1Factory =
+            D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None).expect("d2d");
+        let mut client = RECT::default();
+        let _ = GetClientRect(hwnd, &mut client);
+        let target = factory
+            .CreateHwndRenderTarget(
+                &D2D1_RENDER_TARGET_PROPERTIES {
+                    pixelFormat: windows::Win32::Graphics::Direct2D::Common::D2D1_PIXEL_FORMAT {
+                        format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                        alphaMode:
+                            windows::Win32::Graphics::Direct2D::Common::D2D1_ALPHA_MODE_PREMULTIPLIED,
+                    },
+                    dpiX: dpi,
+                    dpiY: dpi,
+                    ..Default::default()
+                },
+                &D2D1_HWND_RENDER_TARGET_PROPERTIES {
+                    hwnd,
+                    pixelSize: D2D_SIZE_U {
+                        width: (client.right - client.left).max(1) as u32,
+                        height: (client.bottom - client.top).max(1) as u32,
+                    },
+                    presentOptions: D2D1_PRESENT_OPTIONS_NONE,
+                },
+            )
+            .expect("render target");
+        let dw: IDWriteFactory =
+            DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).expect("dwrite");
+        let settings = mpb::settings::load();
+        let (tx, rx) = channel::<Msg>();
+        let (smtc_tx, smtc_rx) = channel::<SmtcEvent>();
+        let engine = Engine::spawn();
+        engine.send(Cmd::Volume(settings.volume));
+        let mut queue = Queue::new();
+        queue.shuffle = settings.shuffle;
+        queue.repeat = settings.repeat;
+        if !settings.queue.is_empty() {
+            queue.set(settings.queue.clone(), settings.queue_index);
+        }
+        let app = Box::new(App {
+            hwnd,
+            target,
+            f11: make_format(&dw, 11.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, false),
+            f12: make_format(&dw, 12.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, false),
+            f12c: make_format(&dw, 12.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER, false),
+            f13: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, false),
+            f13b: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, false),
+            f15b: make_format(&dw, 15.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, false),
+            f20b: make_format(&dw, 20.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, false),
+            f14wrap: make_format(&dw, 14.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, true),
+            f16bwrap: make_format(&dw, 16.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, true),
+            dw,
+            scale,
+            w: (client.right - client.left) as f32 / scale,
+            h: (client.bottom - client.top) as f32 / scale,
+            hits: Vec::new(),
+            mouse: (-1.0, -1.0),
+            icon_cache: Vec::new(),
+            tab: Tab::YouTube,
+            search_text: String::new(),
+            search_focus: true,
+            caret_on: true,
+            yt_results: Vec::new(),
+            local_tracks: Vec::new(),
+            local_folder: settings.last_folder.clone(),
+            queue,
+            engine,
+            volume: settings.volume,
+            muted_vol: None,
+            playing: false,
+            pos_sec: 0.0,
+            status: "Cari lagu di YouTube Music, atau buka folder lokal.".into(),
+            loading: false,
+            visitor: None,
+            lyrics_open: false,
+            lyrics: None,
+            lyrics_key: String::new(),
+            lyrics_scroll: 0.0,
+            list_scroll: 0.0,
+            cover_bmp: None,
+            cover_key: String::new(),
+            cover_bytes: None,
+            thumbs: HashMap::new(),
+            smtc: Smtc::register(hwnd, smtc_tx),
+            tx,
+            rx,
+            smtc_rx,
+            last_ended_seq: 0,
+            drag: None,
+            tick_count: 0,
+        });
+        let ptr = Box::into_raw(app);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
+        // Folder terakhir discan ulang di background.
+        if let Some(folder) = settings.last_folder.clone() {
+            (*ptr).spawn_scan(folder);
+        }
+        let _ = SetTimer(hwnd, TIMER_TICK, 250, None);
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+}
+
+unsafe fn app_from(hwnd: HWND) -> Option<&'static mut App> {
+    let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut App;
+    if ptr.is_null() {
+        None
+    } else {
+        Some(&mut *ptr)
+    }
+}
+
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    let Some(app) = app_from(hwnd) else {
+        return DefWindowProcW(hwnd, msg, wparam, lparam);
+    };
+    match msg {
+        WM_PAINT => {
+            let mut ps = PAINTSTRUCT::default();
+            let _ = BeginPaint(hwnd, &mut ps);
+            app.draw();
+            let _ = EndPaint(hwnd, &ps);
+            LRESULT(0)
+        }
+        WM_SIZE => {
+            let w_px = (lparam.0 & 0xffff) as u32;
+            let h_px = ((lparam.0 >> 16) & 0xffff) as u32;
+            if w_px > 0 && h_px > 0 {
+                let _ = app.target.Resize(&D2D_SIZE_U { width: w_px, height: h_px });
+                app.w = w_px as f32 / app.scale;
+                app.h = h_px as f32 / app.scale;
+            }
+            let _ = InvalidateRect(hwnd, None, false);
+            LRESULT(0)
+        }
+        WM_DPICHANGED => {
+            app.scale = ((wparam.0 & 0xffff) as f32 / 96.0).max(0.5);
+            unsafe { app.target.SetDpi(96.0 * app.scale, 96.0 * app.scale) };
+            LRESULT(0)
+        }
+        WM_MOUSEMOVE => {
+            app.mouse = (
+                (lparam.0 & 0xffff) as i16 as f32 / app.scale,
+                ((lparam.0 >> 16) & 0xffff) as i16 as f32 / app.scale,
+            );
+            if let Some(action) = app.drag {
+                app.drag_to(action, app.mouse.0);
+            }
+            let _ = InvalidateRect(hwnd, None, false);
+            LRESULT(0)
+        }
+        WM_LBUTTONDOWN => {
+            let x = (lparam.0 & 0xffff) as i16 as f32 / app.scale;
+            let y = ((lparam.0 >> 16) & 0xffff) as i16 as f32 / app.scale;
+            app.mouse = (x, y);
+            if let Some(hit) = app.hits.iter().rev().find(|h| {
+                x >= h.r.left && x <= h.r.right && y >= h.r.top && y <= h.r.bottom
+            }) {
+                let (action, r) = (hit.action, hit.r);
+                app.on_action(action, r, x);
+                if matches!(action, Action::Seek | Action::Volume) {
+                    app.drag = Some(action);
+                    SetCapture(hwnd);
+                }
+            } else {
+                app.search_focus = false;
+            }
+            let _ = InvalidateRect(hwnd, None, false);
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            if app.drag.take().is_some() {
+                let _ = ReleaseCapture();
+                app.save_settings();
+            }
+            LRESULT(0)
+        }
+        WM_MOUSEWHEEL => {
+            let delta = ((wparam.0 >> 16) & 0xffff) as i16 as f32;
+            let mut pt = windows::Win32::Foundation::POINT {
+                x: (lparam.0 & 0xffff) as i16 as i32,
+                y: ((lparam.0 >> 16) & 0xffff) as i16 as i32,
+            };
+            let _ = ScreenToClient(hwnd, &mut pt);
+            let x = pt.x as f32 / app.scale;
+            if app.lyrics_open && x > app.w - 340.0 {
+                app.lyrics_scroll = (app.lyrics_scroll - delta / 2.0).max(0.0);
+            } else {
+                app.list_scroll = (app.list_scroll - delta / 2.0).max(0.0);
+            }
+            let _ = InvalidateRect(hwnd, None, false);
+            LRESULT(0)
+        }
+        WM_CHAR => {
+            if app.search_focus && app.tab == Tab::YouTube {
+                let ch = char::from_u32(wparam.0 as u32).unwrap_or('\0');
+                if ch == '\u{8}' {
+                    app.search_text.pop();
+                } else if ch >= ' ' && ch != '\u{7f}' {
+                    app.search_text.push(ch);
+                }
+                let _ = InvalidateRect(hwnd, None, false);
+            }
+            LRESULT(0)
+        }
+        WM_KEYDOWN => {
+            let vk = wparam.0 as u16;
+            if vk == VK_RETURN.0 && app.search_focus {
+                app.do_search();
+            } else if vk == VK_BACK.0 && app.search_focus {
+                // WM_CHAR juga mengirim backspace; jangan dobel.
+            } else if vk == VK_SPACE.0 && !app.search_focus {
+                app.toggle_play();
+            } else if vk == VK_RIGHT.0 && !app.search_focus {
+                app.next_track(false);
+            } else if vk == VK_LEFT.0 && !app.search_focus {
+                app.prev_track();
+            } else if vk == VK_ESCAPE.0 {
+                app.search_focus = false;
+            }
+            let _ = InvalidateRect(hwnd, None, false);
+            LRESULT(0)
+        }
+        WM_APPCOMMAND => {
+            // Media keys keyboard.
+            let cmd = ((lparam.0 >> 16) & 0xfff) as u32;
+            match cmd {
+                14 => app.toggle_play(),       // APPCOMMAND_MEDIA_PLAY_PAUSE
+                11 => app.next_track(false),   // APPCOMMAND_MEDIA_NEXTTRACK
+                12 => app.prev_track(),        // APPCOMMAND_MEDIA_PREVIOUSTRACK
+                13 => app.engine.send(Cmd::Stop),
+                _ => {}
+            }
+            LRESULT(0)
+        }
+        WM_DROPFILES => {
+            let hdrop = HDROP(wparam.0 as isize);
+            let count = DragQueryFileW(hdrop, 0xFFFFFFFF, None);
+            let mut paths = Vec::new();
+            for i in 0..count {
+                let len = DragQueryFileW(hdrop, i, None) as usize;
+                let mut buf = vec![0u16; len + 1];
+                DragQueryFileW(hdrop, i, Some(&mut buf));
+                paths.push(String::from_utf16_lossy(&buf[..len]));
+            }
+            DragFinish(hdrop);
+            app.on_drop(paths);
+            LRESULT(0)
+        }
+        WM_TIMER => {
+            app.tick();
+            LRESULT(0)
+        }
+        m if m == WM_ASYNC => {
+            app.drain_msgs();
+            let _ = InvalidateRect(hwnd, None, false);
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            app.save_settings();
+            PostQuitMessage(0);
+            LRESULT(0)
+        }
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
+impl App {
+    pub fn spawn<F: FnOnce() + Send + 'static>(&self, f: F) {
+        let hwnd = self.hwnd;
+        std::thread::spawn(move || {
+            f();
+            unsafe {
+                let _ = PostMessageW(hwnd, WM_ASYNC, WPARAM(0), LPARAM(0));
+            }
+        });
+    }
+    pub fn brush(&self, c: D2D1_COLOR_F) -> ID2D1SolidColorBrush {
+        unsafe { self.target.CreateSolidColorBrush(&c, None).expect("brush") }
+    }
+    pub fn ink(&self, a: f32) -> ID2D1SolidColorBrush {
+        self.brush(color(0.96, 0.96, 0.97, a))
+    }
+    pub fn dim(&self, a: f32) -> ID2D1SolidColorBrush {
+        self.brush(color(0.64, 0.64, 0.68, a))
+    }
+    pub fn text(&self, s: &str, fmt: &IDWriteTextFormat, r: D2D_RECT_F, b: &ID2D1SolidColorBrush) {
+        let wide: Vec<u16> = s.encode_utf16().collect();
+        unsafe {
+            self.target.DrawText(
+                &wide,
+                fmt,
+                &r,
+                b,
+                D2D1_DRAW_TEXT_OPTIONS_CLIP,
+                DWRITE_MEASURING_MODE_NATURAL,
+            );
+        }
+    }
+    pub fn text_w(&self, s: &str, fmt: &IDWriteTextFormat) -> f32 {
+        let wide: Vec<u16> = s.encode_utf16().collect();
+        match unsafe { self.dw.CreateTextLayout(&wide, fmt, 100000.0, 100.0) } {
+            Ok(layout) => {
+                let mut m = windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_METRICS::default();
+                unsafe {
+                    let _ = layout.GetMetrics(&mut m);
+                }
+                m.width
+            }
+            Err(_) => s.chars().count() as f32 * 7.0,
+        }
+    }
+}
+
+mod actions;
+mod draw;

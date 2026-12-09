@@ -1,0 +1,299 @@
+use crate::model::{Source, Track};
+use serde_json::{json, Value};
+
+// Kunci publik WEB_REMIX yang memang dikirim ke semua browser pengunjung
+// music.youtube.com (sama seperti dipakai ytmusicapi). Bukan rahasia akun.
+const WEB_REMIX_KEY: &str = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30";
+const WEB_REMIX_VER: &str = "1.20260114.03.00";
+const UA_WEB: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const PARAMS_SONGS: &str = "EgWKAQIIAWoKEAoQAxAEEAkQBQ==";
+
+#[derive(Clone, Debug)]
+pub struct StreamInfo {
+    pub url: String,
+    pub mime: String,
+    pub itag: i64,
+    pub content_length: Option<u64>,
+    pub duration_sec: f64,
+    pub client: String,
+}
+
+fn post_json(url: &str, body: &Value, headers: &[(&str, &str)]) -> Result<Value, String> {
+    let agent = crate::http_agent();
+    let mut req = agent.post(url).header("Content-Type", "application/json");
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let mut resp = req
+        .send_json(body)
+        .map_err(|e| format!("jaringan: {e}"))?;
+    resp.body_mut()
+        .read_json::<Value>()
+        .map_err(|e| format!("respons tidak terbaca: {e}"))
+}
+
+pub fn search(query: &str) -> Result<(Vec<Track>, Option<String>), String> {
+    let body = json!({
+        "context": {"client": {
+            "clientName": "WEB_REMIX", "clientVersion": WEB_REMIX_VER,
+            "hl": "en", "gl": "ID", "utcOffsetMinutes": 420
+        }},
+        "query": query,
+        "params": PARAMS_SONGS
+    });
+    let url = format!(
+        "https://music.youtube.com/youtubei/v1/search?key={WEB_REMIX_KEY}&prettyPrint=false"
+    );
+    let data = post_json(
+        &url,
+        &body,
+        &[
+            ("User-Agent", UA_WEB),
+            ("Origin", "https://music.youtube.com"),
+            ("Referer", "https://music.youtube.com/"),
+            ("X-YouTube-Client-Name", "67"),
+            ("X-YouTube-Client-Version", WEB_REMIX_VER),
+        ],
+    )?;
+    let visitor = data
+        .pointer("/responseContext/visitorData")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let tracks = parse_search(&data);
+    if tracks.is_empty() {
+        if let Some(err) = data.pointer("/error/message").and_then(|v| v.as_str()) {
+            return Err(format!("YouTube Music menolak: {err}"));
+        }
+    }
+    Ok((tracks, visitor))
+}
+
+/// Ambil visitorData segar (syarat player tidak kena bot-wall).
+pub fn fetch_visitor() -> Option<String> {
+    search("music").ok().and_then(|(_, v)| v)
+}
+
+pub fn parse_search(data: &Value) -> Vec<Track> {
+    let mut items: Vec<&Value> = Vec::new();
+    collect_renderers(data, &mut items);
+    let mut out: Vec<Track> = Vec::new();
+    for item in items {
+        if let Some(t) = parse_item(item) {
+            if !out.iter().any(|x: &Track| x.key() == t.key()) {
+                out.push(t);
+            }
+        }
+    }
+    out
+}
+
+fn collect_renderers<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+    match v {
+        Value::Object(map) => {
+            if let Some(item) = map.get("musicResponsiveListItemRenderer") {
+                out.push(item);
+            }
+            for child in map.values() {
+                collect_renderers(child, out);
+            }
+        }
+        Value::Array(arr) => {
+            for child in arr {
+                collect_renderers(child, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn runs(col: &Value) -> Vec<String> {
+    col.pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")
+        .and_then(|r| r.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|r| r.get("text").and_then(|t| t.as_str()).map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn parse_item(item: &Value) -> Option<Track> {
+    let video_id = item
+        .pointer("/playlistItemData/videoId")
+        .and_then(|v| v.as_str())?
+        .to_string();
+    let cols = item.get("flexColumns")?.as_array()?;
+    let title = runs(cols.first()?).join("");
+    if title.trim().is_empty() {
+        return None;
+    }
+    // Kolom kedua: "Artis • Album • 3:57" (album kadang tidak ada)
+    let joined = cols.get(1).map(|c| runs(c).join("")).unwrap_or_default();
+    let sub: Vec<String> = joined
+        .split('•')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let mut artist = String::new();
+    let mut album = String::new();
+    let mut duration = 0f64;
+    for (i, part) in sub.iter().enumerate() {
+        if let Some(d) = crate::parse_dur_text(part.trim()) {
+            duration = d;
+        } else if i == 0 {
+            artist = part.trim().to_string();
+        } else if album.is_empty() {
+            album = part.trim().to_string();
+        }
+    }
+    let cover_url = item
+        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
+        .and_then(|t| t.as_array())
+        .and_then(|arr| arr.last())
+        .and_then(|t| t.get("url"))
+        .and_then(|u| u.as_str())
+        .map(|s| s.to_string());
+    Some(Track {
+        title: title.trim().to_string(),
+        artist,
+        album,
+        duration_sec: duration,
+        cover_url,
+        source: Source::YouTube { video_id },
+    })
+}
+
+struct PlayerClient {
+    name: &'static str,
+    client: Value,
+    ua: &'static str,
+}
+
+fn player_clients() -> Vec<PlayerClient> {
+    vec![
+        PlayerClient {
+            name: "ANDROID_VR",
+            ua: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            client: json!({
+                "clientName": "ANDROID_VR", "clientVersion": "1.65.10",
+                "deviceMake": "Oculus", "deviceModel": "Quest 3",
+                "osName": "Android", "osVersion": "12L",
+                "hl": "en", "gl": "ID", "utcOffsetMinutes": 420,
+                "userAgent": "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+            }),
+        },
+        PlayerClient {
+            name: "IOS",
+            ua: "com.google.ios.youtube/21.02.3 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)",
+            client: json!({
+                "clientName": "IOS", "clientVersion": "21.02.3",
+                "deviceMake": "Apple", "deviceModel": "iPhone16,2",
+                "osName": "iOS", "osVersion": "18.3.2.21D82",
+                "hl": "en", "gl": "ID", "utcOffsetMinutes": 420,
+                "userAgent": "com.google.ios.youtube/21.02.3 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)"
+            }),
+        },
+        PlayerClient {
+            name: "VISIONOS",
+            ua: UA_WEB,
+            client: json!({
+                "clientName": "VISIONOS", "clientVersion": "1.02",
+                "deviceMake": "Apple", "deviceModel": "RealityDevice17,1",
+                "osName": "visionOS", "osVersion": "26.5.23O471",
+                "hl": "en", "gl": "ID", "utcOffsetMinutes": 420
+            }),
+        },
+    ]
+}
+
+/// Ambil URL stream audio langsung. Coba beberapa client berurutan;
+/// error terakhir dikembalikan apa adanya buat ditampilkan ke user.
+pub fn stream_url(video_id: &str, visitor: Option<&str>) -> Result<StreamInfo, String> {
+    let visitor_owned;
+    let visitor = match visitor {
+        Some(v) if !v.is_empty() => Some(v),
+        _ => {
+            visitor_owned = fetch_visitor();
+            visitor_owned.as_deref()
+        }
+    };
+    let mut last_err = String::from("stream tidak didapat");
+    for pc in player_clients() {
+        match try_player(&pc, video_id, visitor) {
+            Ok(info) => return Ok(info),
+            Err(e) => last_err = format!("{}: {e}", pc.name),
+        }
+    }
+    Err(last_err)
+}
+
+fn try_player(pc: &PlayerClient, video_id: &str, visitor: Option<&str>) -> Result<StreamInfo, String> {
+    let mut client = pc.client.clone();
+    let mut headers: Vec<(&str, &str)> = vec![("User-Agent", pc.ua)];
+    if let Some(v) = visitor {
+        client["visitorData"] = json!(v);
+        headers.push(("X-Goog-Visitor-Id", v));
+    }
+    let body = json!({
+        "context": {"client": client},
+        "videoId": video_id,
+        "playbackContext": {"contentPlaybackContext": {"html5Preference": "HTML5_PREF_WANTS"}},
+        "racyCheckOk": true,
+        "contentCheckOk": true
+    });
+    let data = post_json(
+        "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+        &body,
+        &headers,
+    )?;
+    parse_player(&data, pc.name)
+}
+
+pub fn parse_player(data: &Value, client_name: &str) -> Result<StreamInfo, String> {
+    let status = data
+        .pointer("/playabilityStatus/status")
+        .and_then(|v| v.as_str())
+        .unwrap_or("?");
+    if status != "OK" {
+        let reason = data
+            .pointer("/playabilityStatus/reason")
+            .and_then(|v| v.as_str())
+            .unwrap_or(status);
+        return Err(format!("{status} ({reason})"));
+    }
+    let duration = data
+        .pointer("/videoDetails/lengthSeconds")
+        .and_then(|v| v.as_str())
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let formats = data
+        .pointer("/streamingData/adaptiveFormats")
+        .and_then(|v| v.as_array())
+        .ok_or("tidak ada adaptiveFormats")?;
+    // Audio saja, URL langsung (bukan cipher), bitrate tertinggi yang masuk akal.
+    let mut best: Option<&Value> = None;
+    let mut best_br = 0i64;
+    for f in formats {
+        let mime = f.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
+        if !mime.starts_with("audio/") || f.get("url").is_none() {
+            continue;
+        }
+        let br = f.get("averageBitrate").and_then(|v| v.as_i64()).unwrap_or(0);
+        if br > best_br {
+            best_br = br;
+            best = Some(f);
+        }
+    }
+    let f = best.ok_or("tidak ada format audio ber-URL langsung")?;
+    Ok(StreamInfo {
+        url: f.get("url").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        mime: f.get("mimeType").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        itag: f.get("itag").and_then(|v| v.as_i64()).unwrap_or(0),
+        content_length: f
+            .get("contentLength")
+            .and_then(|v| v.as_str())
+            .and_then(|s| s.parse::<u64>().ok()),
+        duration_sec: duration,
+        client: client_name.to_string(),
+    })
+}

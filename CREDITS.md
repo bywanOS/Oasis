@@ -1,0 +1,29 @@
+# Credits
+
+## Ikon
+- Phosphor Icons (fill), MIT — https://phosphoricons.com
+  Mask alpha 96x96 di `assets/icons/` disalin apa adanya dari Nomad
+  (`~/workspace/nomad-win32/assets/`), yang asalnya raster Phosphor fill
+  + ikon original Mr Wan. Satu keluarga ikon, tidak digambar ulang.
+  Ikon dipakai: play, pause, skip-back, skip-forward, shuffle, repeat,
+  speaker-high, speaker-slash, magnifying-glass, folder-open,
+  music-notes, list-bullets, quotes, plus, headphones, x.
+
+## Pola kode
+- featherplay (MIT, https://github.com/candygoogy/featherplay):
+  pola client innertube buat stream langsung tanpa WebView jadi acuan
+  riset; kode di sini ditulis ulang, bukan salinan.
+- Nomad (project Mr Wan sendiri): pola window Win32/Direct2D, hit-test,
+  async channel, decode cover WIC, LRCLIB, dialog PowerShell STA.
+- ytm-rs (GPL-3.0): hanya patokan angka RAM dari README-nya,
+  tidak ada kode yang disalin.
+
+## Library
+- rodio + symphonia (playback/decode), lofty (metadata),
+  ureq + rustls (HTTP/TLS), windows crate (Win32/WinRT/SMTC),
+  serde/serde_json. Lisensi masing-masing MIT/Apache-2.0/MPL-2.0
+  (symphonia MPL-2.0).
+
+## Layanan
+- YouTube Music lewat innertube (antarmuka privat, tidak resmi).
+- LRCLIB (https://lrclib.net) buat lirik.

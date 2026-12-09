@@ -1,0 +1,41 @@
+$ cargo test
+   Compiling music-player-bywan v0.1.0 (/home/hatch/workspace/music-player-bywan)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.49s
+     Running unittests src/lib.rs (target/debug/deps/mpb-c301d3e8b1ec6d45)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/MusicPlayerBywan-bf401a28a0d89178)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/probe.rs (target/debug/deps/probe_innertube-30534e7033473312)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/core.rs (target/debug/deps/core-8f367a8aa004ffa6)
+
+running 7 tests
+test innertube_parse_player_pilih_audio_terbaik_dan_error_jujur ... ok
+test innertube_parse_search_fixture ... ok
+test lrc_parse_multi_tag_offset_dan_metadata ... ok
+test queue_next_prev_repeat_off_berhenti_di_ujung ... ok
+test queue_repeat_one_dan_all ... ok
+test queue_shuffle_lagu_pilihan_tetap_pertama_dan_semua_kebagian ... ok
+test scan_lokal_hanya_audio_dan_metadata_fallback_nama_file ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mpb
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit=0

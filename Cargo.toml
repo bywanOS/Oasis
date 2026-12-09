@@ -1,0 +1,42 @@
+[package]
+name = "music-player-bywan"
+version = "0.1.0"
+edition = "2021"
+description = "Music Player Bywan: YouTube Music + file lokal, Rust + Win32/Direct2D, ringan."
+
+[lib]
+name = "mpb"
+path = "src/lib.rs"
+
+[[bin]]
+name = "MusicPlayerBywan"
+path = "src/main.rs"
+
+[[bin]]
+name = "probe-innertube"
+path = "src/bin/probe.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3", features = ["json", "platform-verifier"] }
+lofty = "0.26"
+
+[target.'cfg(windows)'.dependencies]
+rodio = { version = "0.23", default-features = false, features = ["playback", "symphonia-all"] }
+windows = { version = "0.57", features = [
+  "Foundation", "Foundation_Numerics", "Foundation_Collections",
+  "Media", "Media_Control", "Media_Playback", "Storage_Streams",
+  "Win32_Foundation", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common",
+  "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi",
+  "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_LibraryLoader",
+  "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging", "Win32_Storage_FileSystem", "Win32_System_WinRT",
+] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
