@@ -1,25 +1,54 @@
+pub mod cache;
 pub mod innertube;
 pub mod local;
 pub mod lrclib;
 pub mod lrc;
 pub mod model;
+pub mod playback;
 pub mod queue;
 pub mod range_reader;
 pub mod settings;
 
 pub fn http_agent() -> ureq::Agent {
+    // Satu agent bersama (clone murah, pool koneksi + sesi TLS dipakai
+    // ulang). Sebelum ini tiap fetch bikin Agent baru: 24 thumbnail =
+    // 24 pool/TLS config, RAM dan handshake boros (audit 2026-12-10).
     // Verifier sertifikat platform (Windows cert store), bukan cuma webpki:
     // proxy/antivirus lokal yang sah tetap jalan, dan proxy env dihormati.
-    let tls = ureq::tls::TlsConfig::builder()
-        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-        .build();
-    ureq::Agent::config_builder()
-        .timeout_connect(Some(std::time::Duration::from_secs(8)))
-        .timeout_per_read(Some(std::time::Duration::from_secs(20)))
-        .user_agent("MusicPlayerBywan/0.1")
-        .tls_config(tls)
-        .build()
-        .into()
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    AGENT
+        .get_or_init(|| {
+            let tls = ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build();
+            ureq::Agent::config_builder()
+                .timeout_connect(Some(std::time::Duration::from_secs(8)))
+                .timeout_per_read(Some(std::time::Duration::from_secs(20)))
+                .user_agent("MusicPlayerBywan/0.1")
+                .tls_config(tls)
+                .build()
+                .into()
+        })
+        .clone()
+}
+
+/// Kecilkan URL cover googleusercontent ke ukuran tampil.
+/// URL thumbnail YTM bentuknya "...=w544-h544-l90-rj" atau "...=s544";
+/// yang ditampilkan cuma thumb 40px dan cover nowbar 56px, jadi minta
+/// 120/240 saja. URL tanpa pola ukuran dikembalikan apa adanya.
+pub fn cover_url_sized(url: &str, size: u32) -> String {
+    if let Some(eq) = url.rfind('=') {
+        let tail = &url[eq + 1..];
+        // Pola =w<angka>-h<angka>... atau =s<angka>...
+        let sized = (tail.starts_with('w')
+            && tail[1..].chars().next().is_some_and(|c| c.is_ascii_digit()))
+            || (tail.starts_with('s')
+                && tail[1..].chars().next().is_some_and(|c| c.is_ascii_digit()));
+        if sized {
+            return format!("{}=w{size}-h{size}-l90-rj", &url[..eq]);
+        }
+    }
+    url.to_string()
 }
 
 pub fn urlencode(s: &str) -> String {

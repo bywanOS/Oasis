@@ -9,3 +9,10 @@
 - Spacing satu skala kelipatan 4 (PAD/GAP di src/app/mod.rs).
 - Jangan push/publish/install ke laptop tanpa ACC Mr Wan.
 - Innertube antarmuka privat: error ditampilkan manusiawi, jangan karang berhasil.
+- Status SMTC wajib didorong eksplisit tiap event play/pause (tombol app,
+  media key, TryPause eksternal) + update berkala juga saat pause.
+  Pemetaan state di src/playback.rs, dites unit.
+- Thumbnail/cover: minta ukuran tampil, decode 80/160, cache LRU
+  berbatas. Jangan fetch cover antrean restore sebelum dibutuhkan.
+- Redraw tick cuma saat playing/loading/event/caret/drag; jangan
+  invalidate membabi buta (heap churn).

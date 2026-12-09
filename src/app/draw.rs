@@ -230,11 +230,11 @@ impl App {
         // Daftar lagu.
         let list_top = top + 44.0 + GAP;
         let list_bottom = h - NOWBAR_H - 8.0;
-        let tracks: Vec<Track> = match self.tab {
-            Tab::YouTube => self.yt_results.clone(),
-            Tab::Local => self.local_tracks.clone(),
+        let track_count = match self.tab {
+            Tab::YouTube => self.yt_results.len(),
+            Tab::Local => self.local_tracks.len(),
         };
-        if tracks.is_empty() {
+        if track_count == 0 {
             let msg = if self.loading {
                 "Memuat…"
             } else {
@@ -243,11 +243,17 @@ impl App {
                     Tab::Local => "Folder kosong atau belum dipilih. Buka folder, tambah file, atau drag-drop ke jendela ini.",
                 }
             };
-            self.icon("music-notes", x + w / 2.0, (list_top + list_bottom) / 2.0 - 28.0, 44.0, color(0.35, 0.35, 0.38, 1.0));
-            self.text(msg, &self.f13.clone(), rect(x + PAD + 40.0, (list_top + list_bottom) / 2.0, x + w - PAD - 40.0, (list_top + list_bottom) / 2.0 + 48.0), &self.dim(1.0));
+            // Ikon + teks satu grup center matematis (layout murni di
+            // mpb::playback::empty_state_layout, dites unit). Teks pakai
+            // format alignment CENTER; format lama leading yang bikin
+            // teks rata kiri walau rect-nya di tengah.
+            let (cx, icon_cy, tr) =
+                mpb::playback::empty_state_layout(x, list_top, x + w, list_bottom);
+            self.icon("music-notes", cx, icon_cy, 44.0, color(0.35, 0.35, 0.38, 1.0));
+            self.text(msg, &self.f13c.clone(), rect(tr.0, tr.1, tr.2, tr.3), &self.dim(1.0));
             return;
         }
-        let max_scroll = (tracks.len() as f32 * ROW_H - (list_bottom - list_top)).max(0.0);
+        let max_scroll = (track_count as f32 * ROW_H - (list_bottom - list_top)).max(0.0);
         self.list_scroll = self.list_scroll.clamp(0.0, max_scroll);
         let cur_key = self.current_track().map(|t| t.key());
         unsafe {
@@ -256,11 +262,16 @@ impl App {
                 windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
             );
         }
-        for (i, t) in tracks.iter().enumerate() {
+        for i in 0..track_count {
             let y = list_top + i as f32 * ROW_H - self.list_scroll;
             if y + ROW_H < list_top || y > list_bottom {
                 continue;
             }
+            // Clone satu baris terlihat saja (dulu: seluruh daftar tiap frame).
+            let t = match self.tab {
+                Tab::YouTube => self.yt_results[i].clone(),
+                Tab::Local => self.local_tracks[i].clone(),
+            };
             let r = rect(x + PAD, y + 2.0, x + w - PAD, y + ROW_H - 2.0);
             let is_cur = cur_key.as_deref() == Some(t.key().as_str());
             if is_cur {
@@ -271,7 +282,7 @@ impl App {
             // Thumb 40x40.
             let th = rect(r.left + 8.0, r.top + 6.0, r.left + 48.0, r.bottom - 6.0);
             self.rr(th, 6.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-            let bmp = self.thumbs.get(&t.key()).cloned().flatten();
+            let bmp = self.thumbs.get(&t.key()).flatten();
             match bmp {
                 Some(bmp) => unsafe {
                     self.target.DrawBitmap(&bmp, Some(&th), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
@@ -289,8 +300,9 @@ impl App {
             };
             self.text(&sub, &self.f12.clone(), rect(th.right + 12.0, r.top + 26.0, r.right - 64.0, r.bottom - 2.0), &self.dim(1.0));
             let dur = mpb::fmt_dur(t.duration_sec);
-            let dur_fmt = make_trailing(&self.dw);
-            self.text(&dur, &dur_fmt, rect(r.right - 60.0, r.top, r.right - 12.0, r.bottom), &self.dim(1.0));
+            // Format trailing di-cache di App; dulu dibuat baru per baris
+            // per frame (COM churn).
+            self.text(&dur, &self.f12r.clone(), rect(r.right - 60.0, r.top, r.right - 12.0, r.bottom), &self.dim(1.0));
             if is_cur && self.playing {
                 self.icon("pause", r.right - 76.0, (r.top + r.bottom) / 2.0, 16.0, color(RED.0, RED.1, RED.2, 1.0));
             }
@@ -300,7 +312,7 @@ impl App {
         // Scrollbar tipis.
         if max_scroll > 0.0 {
             let track_h = list_bottom - list_top;
-            let thumb_h = (track_h * track_h / (tracks.len() as f32 * ROW_H)).max(32.0);
+            let thumb_h = (track_h * track_h / (track_count as f32 * ROW_H)).max(32.0);
             let thumb_y = list_top + (track_h - thumb_h) * (self.list_scroll / max_scroll);
             self.rr(rect(x + w - 8.0, thumb_y, x + w - 4.0, thumb_y + thumb_h), 2.0, &self.brush(color(1.0, 1.0, 1.0, 0.22)));
         }
@@ -311,7 +323,7 @@ impl App {
         self.text("Lirik", &self.f15b.clone(), rect(x + PAD, 16.0, x + w - PAD, 44.0), &self.ink(1.0));
         let top = 52.0;
         let bottom = h - NOWBAR_H - 8.0;
-        let Some(lyrics) = self.lyrics.clone() else {
+        if self.lyrics.is_none() {
             let msg = if self.current_track().is_some() {
                 "Lirik tidak ketemu buat lagu ini."
             } else {
@@ -320,10 +332,14 @@ impl App {
             self.text(msg, &self.f13.clone(), rect(x + PAD, top + 12.0, x + w - PAD, top + 60.0), &self.dim(1.0));
             return;
         };
-        if !lyrics.synced {
+        let (synced, line_count) = {
+            let l = self.lyrics.as_ref().unwrap();
+            (l.synced, l.lines.len())
+        };
+        if !synced {
             self.text("Lirik polos (tidak sinkron per baris)", &self.f11.clone(), rect(x + PAD, 40.0, x + w - PAD, 56.0), &self.dim(0.9));
         }
-        let active = mpb::lrc::active_line(&lyrics.lines, self.pos_sec);
+        let active = mpb::lrc::active_line(&self.lyrics.as_ref().unwrap().lines, self.pos_sec);
         // Auto-scroll: baris aktif dijaga di tengah, kecuali user scroll manual baru-baru ini
         // (sederhana: selalu ikut baris aktif saat playing).
         let line_h = 34.0;
@@ -339,20 +355,34 @@ impl App {
                 windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
             );
         }
-        for (i, line) in lyrics.lines.iter().enumerate() {
+        for i in 0..line_count {
             let y = top + i as f32 * line_h - self.lyrics_scroll;
             if y + line_h < top || y > bottom {
                 continue;
             }
+            let line_text = self.lyrics.as_ref().unwrap().lines[i].text.clone();
             let is_active = active == Some(i);
+            // Highlight aktif harus kelihatan: dulu ink(1.0) vs dim(0.95)
+            // nyaris sama di screenshot laptop. Sekarang pill latar +
+            // teks merah bold, baris lewat jauh lebih redup.
+            if is_active {
+                self.rr(
+                    rect(x + 8.0, y + 1.0, x + w - 8.0, y + line_h - 1.0),
+                    8.0,
+                    &self.brush(color(RED.0, RED.1, RED.2, 0.14)),
+                );
+            }
             let (fmt, brush) = if is_active {
-                (self.f16bwrap.clone(), self.ink(1.0))
+                (
+                    self.f16bwrap.clone(),
+                    self.brush(color(RED.0, RED.1, RED.2, 1.0)),
+                )
             } else if active.map(|a| i < a).unwrap_or(false) {
-                (self.f14wrap.clone(), self.dim(0.55))
+                (self.f14wrap.clone(), self.dim(0.45))
             } else {
-                (self.f14wrap.clone(), self.dim(0.95))
+                (self.f14wrap.clone(), self.dim(0.85))
             };
-            let text = if line.text.is_empty() { "♪" } else { &line.text };
+            let text = if line_text.is_empty() { "♪" } else { &line_text };
             self.text(text, &fmt, rect(x + PAD, y, x + w - PAD, y + line_h), &brush);
         }
         unsafe { self.target.PopAxisAlignedClip() };
@@ -438,8 +468,4 @@ impl App {
         self.rr(r, 6.0, &self.brush(color(0.16, 0.16, 0.18, 0.97)));
         self.text(tip, &self.f12c.clone(), r, &self.ink(1.0));
     }
-}
-
-fn make_trailing(dw: &IDWriteFactory) -> IDWriteTextFormat {
-    super::make_format(dw, 12.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_TRAILING, false)
 }

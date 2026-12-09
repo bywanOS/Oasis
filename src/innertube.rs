@@ -152,7 +152,9 @@ fn parse_item(item: &Value) -> Option<Track> {
         .and_then(|arr| arr.last())
         .and_then(|t| t.get("url"))
         .and_then(|u| u.as_str())
-        .map(|s| s.to_string());
+        // Thumbnail terbesar dari YTM bisa 544px; yang ditampilkan maks
+        // cover nowbar 56px + SMTC. Minta 240 saja (audit RAM 2026-12-10).
+        .map(|s| crate::cover_url_sized(s, 240));
     Some(Track {
         title: title.trim().to_string(),
         artist,

@@ -1,0 +1,87 @@
+Music Player Bywan — tes ulang laptop Mr Wan sesudah fix m4a, 2026-12-10 WIB
+ACC Mr Wan 04:00 WIB: "Gas ganti exe + restart app-nya, tes ulang"
+
+1. GANTI EXE
+- App lama ternyata sudah tidak jalan saat dicek 04:00:35 (kemungkinan ditutup
+  Mr Wan sendiri); tidak perlu CloseMainWindow/paksa.
+- Backup: C:\Users\Pongo\MusicPlayerBywan\MusicPlayerBywan.exe.bak-0312
+  (4.440.064 byte, hash lama b1a7ebdb...).
+- Exe baru dist-next dicopy, hash laptop = VM:
+  23426f9ca6239b2cb296431f39b0fe6f7689d7df0af478a339786c5fee691727
+  (4.441.600 byte). Tidak install, tidak autostart.
+
+2. LAUNCH + PAINT AWAL
+- Launch schtasks sesi interaktif 1, PID 31336, jendela 1180x760.
+- Screenshot 2 detik sesudah launch (laptop-2026-12-10-initial-retest.png):
+  paint NORMAL, tidak transparan lagi. Sidebar/search/nowbar/ikon bersih,
+  status sidebar wrap 2 baris (tidak kepotong).
+- Empty-state: teks "Belum ada hasil..." MASIH tidak center di bawah ikon
+  (rata kiri di tengah area). Belum diperbaiki di build ini.
+- Antrean lama 20 lagu + Losing Us di nowbar ter-restore dari settings.
+- Catatan: Mr Wan aktif memakai laptop/app selama tes (jendela pindah ke
+  monitor kedua, panel lirik dibuka, lagu diganti-ganti dari app sendiri);
+  perubahan yang bukan dari helper ditandai sebagai interaksi dia.
+
+3. RAM IDLE
+- 04:04:05 (2 dtk): WS 72,8 MB / Private 82,1 MB / CPU total 0,2 dtk.
+- 04:07:30 (~3,5 mnt, idle stabil): WS 86,1 / Private 90,5 / CPU 4,3 dtk.
+- 04:07:48 sesudah search: WS 77,7 / Private 92,1 / CPU 4,5 dtk.
+- Private idle sudah di atas target <80 MB. Target BELUM tercapai.
+
+4. SEARCH + PUTAR — STREAM JALAN
+- Search otomatisasi "Raissa Anggiani Losing Us": 20 hasil + cover + durasi
+  (laptop-2026-12-10-results-retest.png). Saat itu nowbar menunjukkan lagu
+  lain di posisi 0:54 (Mr Wan sudah memutar dari antrean restore sendiri).
+- Klik baris pertama 04:08:21: Losing Us. — Raissa Anggiani bunyi.
+  Screenshot 04:08:27 posisi 0:04, panel lirik sinkron tampil
+  (laptop-2026-12-10-playing.png), status "Memutar Losing Us. — Raissa
+  Anggiani" wrap penuh.
+- Bukti posisi maju: SMTC a-ha "I've Been Losing You" pos 0 dtk 04:09:30
+  -> 46 dtk 04:10:17; Adele pos 14,8 -> 52,7 dtk. Lagu berganti-ganti
+  selama tes karena Mr Wan ikut klik dari app-nya.
+- error.log di AppData: tidak ada (tidak ada error stream kali ini).
+
+5. RAM PAS STREAMING
+- 04:08:27 (6 dtk putar): WS 79,0 / Private 94,0 / CPU 5,5 dtk.
+- 04:09:29 (~1 mnt streaming): WS 79,4 / Private 94,2 / CPU 7,3 dtk.
+- 04:14:55: WS 51,7 / Private 96,1; 04:15:47 WS 47,3 / Private 96,1
+  (WS turun karena jendela di monitor kedua/idle trim; Private tetap ~96).
+- Kesimpulan jujur: WS pas streaming ~79 MB (di bawah 80 tipis), tapi
+  Private ~94-96 MB di atas target. Target <80 MB BELUM tercapai kalau
+  ukurannya Private; jauh di bawah Resona 413,9/771,8 MB tes sebelumnya.
+  Resona tidak jalan selama tes ulang ini.
+
+6. SMTC
+- Enumerasi WinRT: 1 sesi, app=[MusicPlayerBywan.exe], judul/artis/album
+  benar, current session, timeline posisi maju sesuai lagu.
+- TryPause 04:12:03 result=True: posisi membeku di 52,7 dtk (04:12:29
+  tetap 52,7) = pause engine bekerja, TAPI status SMTC tetap terbaca
+  "Playing", tidak berubah Paused. Bug status belum beres.
+- TryPlay 04:13:14 result=True, posisi maju lagi; tapi Mr Wan juga aktif
+  ganti lagu saat itu, jadi TryPlay tidak terisolasi bersih.
+- Pause terakhir 04:14:07 result=True, sesudahnya posisi/lagu berubah lagi
+  dari interaksi Mr Wan sendiri (seek/ganti lagu). App dibiarkan kebuka dan
+  dia lanjut memakai; tidak dilawan pause lagi.
+
+7. NOMAD
+- Pill 04:11 WIB (laptop-2026-12-10-pill-retest.png): jam 04.11 + wave
+  hijau + baris lirik "No final kiss to seal any sins" (Adele — Don't You
+  Remember yang sedang bunyi). Nomad membaca sesi media kita. Nomad tidak
+  diklik/diubah oleh tes ini.
+
+8. FILE LOKAL
+- Belum dites di laptop (tidak memutar file pribadi Mr Wan tanpa izin).
+
+BERSIH-BERSIH
+- Scheduled task MPBRetest dihapus, folder helper test di laptop dihapus.
+- Tersisa di laptop: MusicPlayerBywan.exe (baru) + .exe.bak-0312 (lama).
+- App ditinggal kebuka sesi 1 PID 31336, keadaan terakhir playing dari
+  interaksi Mr Wan sendiri (bukan pause), buat dia nilai/lanjut pakai.
+
+PR TERSISA
+- RAM Private 90-96 MB > target 80 MB (thumbnail/antrean/settings restore
+  ikut menyumbang; perlu profil alokasi).
+- Status SMTC tidak berubah Paused saat TryPause (posisi membeku, status
+  tetap Playing).
+- Empty-state teks belum center.
+- File lokal belum terverifikasi di laptop.

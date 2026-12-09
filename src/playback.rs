@@ -1,0 +1,62 @@
+//! Pemetaan state engine -> status SMTC, murni dan bisa dites tanpa Windows.
+//!
+//! Bug nyata 2026-12-10: TryPause dari luar membekukan posisi tapi status
+//! SMTC tetap "Playing", karena event Pause tidak pernah diteruskan ke
+//! SetPlaybackStatus dan update berkala cuma jalan saat playing.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaybackState {
+    Playing,
+    Paused,
+    Stopped,
+}
+
+impl PlaybackState {
+    /// `started`: user sudah menekan play untuk lagu sekarang (termasuk
+    /// saat stream masih diambil). `loaded`: engine benar-benar memegang
+    /// lagu. `playing`: engine tidak pause. `has_error`: engine/stream gagal.
+    pub fn from_engine(started: bool, loaded: bool, playing: bool, has_error: bool) -> Self {
+        if has_error || !started {
+            PlaybackState::Stopped
+        } else if !loaded {
+            // Stream masih diambil sesudah user menekan play: niatnya main.
+            PlaybackState::Playing
+        } else if playing {
+            PlaybackState::Playing
+        } else {
+            PlaybackState::Paused
+        }
+    }
+
+    /// Rate buat timeline SMTC: posisi diam saat pause/stop.
+    pub fn rate(self) -> f64 {
+        match self {
+            PlaybackState::Playing => 1.0,
+            PlaybackState::Paused | PlaybackState::Stopped => 0.0,
+        }
+    }
+}
+
+/// Layout empty-state: ikon + teks satu grup, center matematis di area.
+/// Mengembalikan (pusat ikon x, pusat ikon y, rect teks l/t/r/b).
+/// Grup: ikon 44 + gap 12 + teks 20 = 76 tinggi; pusat grup = pusat area.
+pub fn empty_state_layout(
+    area_left: f32,
+    area_top: f32,
+    area_right: f32,
+    area_bottom: f32,
+) -> (f32, f32, (f32, f32, f32, f32)) {
+    const ICON: f32 = 44.0;
+    const GAP: f32 = 12.0;
+    const TEXT_H: f32 = 20.0;
+    let group_h = ICON + GAP + TEXT_H;
+    let cx = (area_left + area_right) / 2.0;
+    let cy = (area_top + area_bottom) / 2.0;
+    let group_top = cy - group_h / 2.0;
+    let icon_cy = group_top + ICON / 2.0;
+    let text_top = group_top + ICON + GAP;
+    // Teks selebar area dikurangi padding 40+40, alignment center yang
+    // menengahkan glyph-nya; rect-nya sendiri simetris terhadap cx.
+    let text = (area_left + 40.0, text_top, area_right - 40.0, text_top + TEXT_H);
+    (cx, icon_cy, text)
+}

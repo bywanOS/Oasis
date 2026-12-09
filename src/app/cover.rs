@@ -1,11 +1,14 @@
-//! Decode cover via WIC jadi persegi PBGRA sisi <= 240, siap Direct2D.
-//! Pola sama dengan decode thumbnail Nomad.
+//! Decode cover via WIC jadi persegi PBGRA siap Direct2D.
+//! Sisi hasil mengikuti ukuran tampil: thumb daftar 40px -> decode 80,
+//! cover nowbar 56px -> decode 160. Decode 240 buat semua (lama) =
+//! ~230 KB per bitmap, 20 thumb = ~4,6 MB cuma bitmap (audit RAM
+//! 2026-12-10). Pola sama dengan decode thumbnail Nomad.
 pub struct Cover {
     pub side: u32,
     pub bgra: Vec<u8>,
 }
 
-pub fn decode(bytes: &[u8]) -> Option<Cover> {
+pub fn decode_to(bytes: &[u8], max_side: u32) -> Option<Cover> {
     use windows::Win32::Graphics::Imaging::{
         CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory,
         WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom,
@@ -26,11 +29,12 @@ pub fn decode(bytes: &[u8]) -> Option<Cover> {
         if w == 0 || h == 0 || w > 8192 || h > 8192 {
             return None;
         }
+        let max_side = max_side.clamp(16, 512);
         let short = w.min(h);
-        let (tw, th) = if short > 240 {
+        let (tw, th) = if short > max_side {
             (
-                ((w as f64 * 240.0 / short as f64).round() as u32).max(1),
-                ((h as f64 * 240.0 / short as f64).round() as u32).max(1),
+                ((w as f64 * max_side as f64 / short as f64).round() as u32).max(1),
+                ((h as f64 * max_side as f64 / short as f64).round() as u32).max(1),
             )
         } else {
             (w, h)

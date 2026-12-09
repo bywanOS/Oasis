@@ -2,7 +2,9 @@ use std::io::{self, Read, Seek, SeekFrom};
 
 /// Reader HTTP dengan Range request per chunk: stream YTM diputar tanpa
 /// mengunduh utuh ke RAM/disk, seek = pindah posisi lalu fetch chunk baru.
-/// Cache satu chunk (default 1 MiB) supaya RAM tetap kecil.
+/// Cache satu chunk 256 KiB: m4a ~128 kbps = ~16 KB/detik, jadi satu
+/// chunk ~16 detik audio; 1 MiB lama cuma menahan RAM (audit 2026-12-10).
+pub const CHUNK_SIZE: u64 = 256 * 1024;
 pub struct HttpRangeReader {
     url: String,
     agent: ureq::Agent,
@@ -44,7 +46,7 @@ impl HttpRangeReader {
             pos: 0,
             chunk_start: u64::MAX,
             chunk: Vec::new(),
-            chunk_size: 1024 * 1024,
+            chunk_size: CHUNK_SIZE,
         })
     }
 
@@ -62,12 +64,16 @@ impl HttpRangeReader {
             .header("Range", &format!("bytes={start}-{end}"))
             .call()
             .map_err(io_err)?;
-        let mut buf = Vec::with_capacity((end - start + 1) as usize);
+        // Pakai ulang alokasi chunk lama, jangan alokasi baru tiap chunk
+        // (heap churn bikin Private tidak turun lagi).
+        let mut buf = std::mem::take(&mut self.chunk);
+        buf.clear();
         resp.into_body()
             .into_reader()
             .take(end - start + 1)
             .read_to_end(&mut buf)?;
         if buf.is_empty() {
+            self.chunk = buf;
             return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "stream kosong"));
         }
         self.chunk = buf;

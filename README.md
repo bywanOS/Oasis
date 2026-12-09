@@ -31,15 +31,23 @@ cargo run --bin probe-innertube -- "Raissa Anggiani Losing Us"
 
 - **YouTube Music** tanpa WebView: search lewat innertube (WEB_REMIX),
   stream audio langsung lewat client ANDROID_VR/IOS/VISIONOS dengan
-  visitorData, diputar streaming per chunk Range 1 MiB (tidak unduh utuh,
-  seek jalan).
+  visitorData, diputar streaming per chunk Range 256 KiB (tidak unduh
+  utuh, seek jalan). Format diutamakan m4a/AAC itag 140 (decoder
+  symphonia tidak bisa opus).
 - **File lokal**: buka folder/file (dialog Windows), drag-drop,
   scan rekursif mp3/flac/ogg/wav/m4a/aac/opus, metadata + cover tertanam.
 - Satu engine rodio + symphonia buat dua sumber.
 - Antrean, next/prev, seek, volume, mute, shuffle, repeat off/all/one.
 - **SMTC asli** didaftarkan ke jendela: judul/artis/album/cover/posisi
   kebaca overlay Windows, media keys, dan Nomad — tanpa baca player.json.
-- Lirik LRCLIB sinkron per baris, auto-scroll, fallback lirik polos.
+- Lirik LRCLIB sinkron per baris (baris aktif merah + pill), auto-scroll,
+  fallback lirik polos.
+- RAM dijaga: thumbnail diminta ukuran tampil (120/240), decode thumb
+  80px/cover 160px, cache thumb LRU berbatas 36, satu HTTP agent
+  bersama, sink audio lazy, redraw cuma saat ada perubahan. Angka
+  terakhir di laptop (2026-12-10, build sebelum batch ini): streaming
+  WS ~79 MB / Private ~94 MB — target <80 MB belum tercapai, batch
+  penghematan menunggu ukur ulang di laptop.
 - Setting ringan di `%APPDATA%\MusicPlayerBywan\settings.json`:
   folder terakhir, volume, shuffle/repeat, antrean terakhir.
 

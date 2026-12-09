@@ -165,7 +165,13 @@ impl App {
         }
         self.engine.send(Cmd::Toggle);
         self.playing = !snap.playing;
-        self.smtc_state();
+        // Dorong status eksplisit sekarang juga, jangan tunggu snapshot
+        // engine (race itu yang bikin status SMTC bohong).
+        self.smtc_push(if self.playing {
+            mpb::playback::PlaybackState::Playing
+        } else {
+            mpb::playback::PlaybackState::Paused
+        });
     }
 
     pub fn next_track(&mut self, auto: bool) {
@@ -173,6 +179,7 @@ impl App {
             self.play_current();
         } else {
             self.playing = false;
+            self.started = false;
             self.status = "Antrean habis.".into();
             self.smtc_state();
         }
@@ -193,6 +200,7 @@ impl App {
         let Some(track) = self.current_track() else { return };
         self.pos_sec = 0.0;
         self.playing = true;
+        self.started = true;
         self.lyrics = None;
         self.lyrics_key = track.key();
         self.lyrics_scroll = 0.0;
@@ -202,7 +210,7 @@ impl App {
         self.status = format!("Memutar {} — {}", track.title, track.artist);
         if let Some(smtc) = &self.smtc {
             smtc.update_track(&track.title, &track.artist, &track.album, None);
-            smtc.update_state(true, 0.0, track.duration_sec);
+            smtc.update_state(mpb::playback::PlaybackState::Playing, 0.0, track.duration_sec);
         }
         // Lirik + cover di background.
         {
@@ -231,7 +239,7 @@ impl App {
                 let bytes = if let Some(p) = local_path {
                     mpb::local::embedded_cover(std::path::Path::new(&p))
                 } else if let Some(url) = cover_url {
-                    fetch_bytes(&url)
+                    fetch_bytes(&url, 768 * 1024)
                 } else {
                     None
                 };
@@ -258,9 +266,21 @@ impl App {
         self.save_settings();
     }
 
+    /// Status SMTC dari snapshot engine (sumber kebenaran).
     pub fn smtc_state(&self) {
+        let snap = self.engine.snapshot();
+        let state = mpb::playback::PlaybackState::from_engine(
+            self.started,
+            snap.loaded,
+            snap.playing,
+            snap.error.is_some(),
+        );
+        self.smtc_push(state);
+    }
+
+    pub fn smtc_push(&self, state: mpb::playback::PlaybackState) {
         if let Some(smtc) = &self.smtc {
-            smtc.update_state(self.playing, self.pos_sec, self.duration());
+            smtc.update_state(state, self.pos_sec, self.duration());
         }
     }
 
@@ -269,22 +289,35 @@ impl App {
         if self.tick_count % 2 == 0 {
             self.caret_on = !self.caret_on;
         }
-        // Event SMTC (overlay Windows / media keys).
+        // Event SMTC (overlay Windows / media keys). AKAR BUG 2026-12-10:
+        // event Pause dulu cuma mengubah self.playing tanpa pernah
+        // memanggil SetPlaybackStatus, dan update berkala cuma jalan saat
+        // playing, jadi status tidak pernah jadi Paused. Sekarang setiap
+        // event langsung didorong eksplisit.
+        let mut smtc_event = false;
         while let Ok(ev) = self.smtc_rx.try_recv() {
+            smtc_event = true;
             match ev {
                 SmtcEvent::Play => {
-                    self.engine.send(Cmd::Resume);
-                    self.playing = true;
+                    if self.engine.snapshot().loaded {
+                        self.engine.send(Cmd::Resume);
+                        self.playing = true;
+                        self.smtc_push(mpb::playback::PlaybackState::Playing);
+                    } else if self.queue.current().is_some() {
+                        self.play_current();
+                    }
                 }
                 SmtcEvent::Pause => {
                     self.engine.send(Cmd::Pause);
                     self.playing = false;
+                    self.smtc_push(mpb::playback::PlaybackState::Paused);
                 }
                 SmtcEvent::Next => self.next_track(false),
                 SmtcEvent::Previous => self.prev_track(),
                 SmtcEvent::Seek(sec) => {
                     self.pos_sec = sec;
                     self.engine.send(Cmd::Seek(sec));
+                    self.smtc_state();
                 }
             }
         }
@@ -304,11 +337,19 @@ impl App {
                 self.smtc_state();
             }
         }
-        if self.tick_count % 4 == 0 && self.playing {
+        // Update SMTC berkala juga saat pause (posisi/status jujur),
+        // bukan cuma saat playing.
+        if self.tick_count % 4 == 0 && self.started {
             self.smtc_state();
         }
-        unsafe {
-            let _ = InvalidateRect(self.hwnd, None, false);
+        // Redraw cuma kalau ada yang berubah: tick 250ms yang selalu
+        // invalidate bikin clone/brush/text-layout churn 4x/detik walau
+        // idle, heap Private naik dan tidak turun (audit RAM).
+        let caret_blink = self.search_focus && self.tick_count % 2 == 0;
+        if self.playing || self.loading || smtc_event || caret_blink || self.drag.is_some() {
+            unsafe {
+                let _ = InvalidateRect(self.hwnd, None, false);
+            }
         }
     }
 
@@ -353,6 +394,8 @@ impl App {
                         }
                         Err(e) => {
                             self.playing = false;
+                            self.started = false;
+                            self.smtc_push(mpb::playback::PlaybackState::Stopped);
                             mpb::settings::log_error(&format!("stream gagal diambil: {e}"));
                             self.status = format!(
                                 "Stream YouTube Music gagal diambil ({e}). Coba lagu lain atau cari ulang."
@@ -379,10 +422,11 @@ impl App {
                 }
                 Msg::Cover { key, bytes } => {
                     if key == self.cover_key {
-                        self.cover_bytes = bytes.clone();
-                        self.cover_bmp = bytes
+                        self.cover_bytes = bytes;
+                        self.cover_bmp = self
+                            .cover_bytes
                             .as_deref()
-                            .and_then(cover::decode)
+                            .and_then(|b| cover::decode_to(b, 160))
                             .and_then(|c| self.bitmap_from_cover(&c));
                         if let (Some(smtc), Some(t)) = (&self.smtc, self.current_track()) {
                             smtc.update_track(
@@ -397,7 +441,7 @@ impl App {
                 Msg::Thumb { key, bytes } => {
                     let bmp = bytes
                         .as_deref()
-                        .and_then(cover::decode)
+                        .and_then(|b| cover::decode_to(b, 80))
                         .and_then(|c| self.bitmap_from_cover(&c));
                     self.thumbs.insert(key, bmp);
                 }
@@ -419,8 +463,12 @@ impl App {
         let wanted: Vec<(String, String)> = self
             .yt_results
             .iter()
-            .filter_map(|t| t.cover_url.clone().map(|u| (t.key(), u)))
-            .filter(|(k, _)| !self.thumbs.contains_key(k))
+            .filter_map(|t| {
+                t.cover_url
+                    .clone()
+                    .map(|u| (t.key(), mpb::cover_url_sized(&u, 120)))
+            })
+            .filter(|(k, _)| !self.thumbs.contains(k))
             .take(24)
             .collect();
         if wanted.is_empty() {
@@ -429,7 +477,7 @@ impl App {
         let tx = self.tx.clone();
         self.spawn(move || {
             for (key, url) in wanted {
-                let bytes = fetch_bytes(&url);
+                let bytes = fetch_bytes(&url, 256 * 1024);
                 if tx.send(Msg::Thumb { key, bytes }).is_err() {
                     break;
                 }
@@ -486,12 +534,12 @@ impl App {
     }
 }
 
-pub fn fetch_bytes(url: &str) -> Option<Vec<u8>> {
+pub fn fetch_bytes(url: &str, cap: u64) -> Option<Vec<u8>> {
     let resp = mpb::http_agent().get(url).call().ok()?;
     let mut buf = Vec::new();
     resp.into_body()
         .into_reader()
-        .take(4 * 1024 * 1024)
+        .take(cap)
         .read_to_end(&mut buf)
         .ok()?;
     if buf.is_empty() {

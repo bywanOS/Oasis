@@ -47,26 +47,22 @@ impl Engine {
 }
 
 fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
-    let handle = match rodio::DeviceSinkBuilder::open_default_sink() {
-        Ok(h) => h,
-        Err(e) => {
-            if let Ok(mut s) = state.lock() {
-                s.error = Some(format!("Perangkat audio tidak kebuka: {e}"));
-            }
-            return;
-        }
-    };
-    let player = rodio::Player::connect_new(&handle.mixer());
+    // Sink audio dibuka LAZY saat lagu pertama diputar, bukan saat app
+    // launch: WASAPI/COM audio tidak perlu hidup selama idle
+    // (audit RAM 2026-12-10; ini nurunin idle, bukan angka streaming).
+    let mut sink: Option<(rodio::MixerDeviceSink, rodio::Player)> = None;
     let mut volume = 0.8f32;
-    player.set_volume(volume);
     let mut was_loaded = false;
     loop {
         match rx.recv_timeout(Duration::from_millis(200)) {
             Ok(cmd) => match cmd {
                 Cmd::PlayLocal(path) => {
+                    let Some(player) = ensure_player(&mut sink, &state, volume) else {
+                        continue;
+                    };
                     player.stop();
                     match std::fs::File::open(&path) {
-                        Ok(f) => match rodio::Decoder::try_from(BufReader::new(f)) {
+                        Ok(f) => match rodio::Decoder::try_from(BufReader::with_capacity(32 * 1024, f)) {
                             Ok(src) => {
                                 player.append(src);
                                 player.set_volume(volume);
@@ -79,9 +75,12 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                     }
                 }
                 Cmd::PlayStream { url, content_length } => {
+                    let Some(player) = ensure_player(&mut sink, &state, volume) else {
+                        continue;
+                    };
                     player.stop();
                     match HttpRangeReader::new(url, content_length) {
-                        Ok(reader) => match rodio::Decoder::try_from(BufReader::with_capacity(64 * 1024, reader)) {
+                        Ok(reader) => match rodio::Decoder::try_from(BufReader::with_capacity(32 * 1024, reader)) {
                             Ok(src) => {
                                 player.append(src);
                                 player.set_volume(volume);
@@ -94,31 +93,47 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                     }
                 }
                 Cmd::Toggle => {
-                    if player.is_paused() {
-                        player.play();
-                    } else {
+                    if let Some((_, player)) = &sink {
+                        if player.is_paused() {
+                            player.play();
+                        } else {
+                            player.pause();
+                        }
+                    }
+                }
+                Cmd::Pause => {
+                    if let Some((_, player)) = &sink {
                         player.pause();
                     }
                 }
-                Cmd::Pause => player.pause(),
-                Cmd::Resume => player.play(),
+                Cmd::Resume => {
+                    if let Some((_, player)) = &sink {
+                        player.play();
+                    }
+                }
                 Cmd::Stop => {
-                    player.stop();
+                    if let Some((_, player)) = &sink {
+                        player.stop();
+                    }
                     set(&state, false, false, None);
                 }
                 Cmd::Seek(sec) => {
-                    let _ = player.try_seek(Duration::from_secs_f64(sec.max(0.0)));
+                    if let Some((_, player)) = &sink {
+                        let _ = player.try_seek(Duration::from_secs_f64(sec.max(0.0)));
+                    }
                 }
                 Cmd::Volume(v) => {
                     volume = v.clamp(0.0, 1.0);
-                    player.set_volume(volume);
+                    if let Some((_, player)) = &sink {
+                        player.set_volume(volume);
+                    }
                 }
             },
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
         }
         // Deteksi lagu habis: tadinya loaded, sekarang antrean player kosong.
-        let loaded_now = !player.empty();
+        let loaded_now = sink.as_ref().map(|(_, p)| !p.empty()).unwrap_or(false);
         if let Ok(mut s) = state.lock() {
             if was_loaded && !loaded_now && s.loaded {
                 s.ended_seq += 1;
@@ -126,13 +141,41 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                 s.loaded = false;
                 s.pos_sec = 0.0;
             } else if loaded_now {
-                s.loaded = true;
-                s.playing = !player.is_paused();
-                s.pos_sec = player.get_pos().as_secs_f64();
+                if let Some((_, player)) = &sink {
+                    s.loaded = true;
+                    s.playing = !player.is_paused();
+                    s.pos_sec = player.get_pos().as_secs_f64();
+                }
             }
         }
         was_loaded = loaded_now;
     }
+}
+
+fn ensure_player<'a>(
+    sink: &'a mut Option<(rodio::MixerDeviceSink, rodio::Player)>,
+    state: &Arc<Mutex<EngineState>>,
+    volume: f32,
+) -> Option<&'a rodio::Player> {
+    if sink.is_none() {
+        match rodio::DeviceSinkBuilder::open_default_sink() {
+            Ok(handle) => {
+                let player = rodio::Player::connect_new(&handle.mixer());
+                player.set_volume(volume);
+                *sink = Some((handle, player));
+            }
+            Err(e) => {
+                set(
+                    state,
+                    false,
+                    false,
+                    Some(format!("Perangkat audio tidak kebuka: {e}")),
+                );
+                return None;
+            }
+        }
+    }
+    sink.as_ref().map(|(_, p)| p)
 }
 
 fn set(state: &Arc<Mutex<EngineState>>, playing: bool, loaded: bool, error: Option<String>) {

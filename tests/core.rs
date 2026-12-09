@@ -119,3 +119,84 @@ fn scan_lokal_hanya_audio_dan_metadata_fallback_nama_file() {
     assert!(tracks.iter().all(|t| t.is_local()));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn cache_thumb_berbatas_dan_lru() {
+    let mut c: mpb::cache::LruCache<String, i32> = mpb::cache::LruCache::new(3);
+    for i in 0..10 {
+        c.insert(format!("k{i}"), i);
+    }
+    assert_eq!(c.len(), 3, "cache tidak boleh lewat batas");
+    assert!(!c.contains(&"k0".to_string()));
+    assert!(c.contains(&"k9".to_string()));
+    // get menandai paling baru: k7 disentuh, insert baru membuang k8.
+    assert_eq!(c.get(&"k7".to_string()), Some(7));
+    c.insert("baru".into(), 99);
+    assert!(c.contains(&"k7".to_string()), "yang baru disentuh bertahan");
+    assert!(!c.contains(&"k8".to_string()), "yang paling lama dibuang");
+    assert_eq!(c.len(), 3);
+}
+
+#[test]
+fn status_smtc_dari_state_engine() {
+    use mpb::playback::PlaybackState::*;
+    // Belum pernah play (antrean restore): Stopped, bukan Playing.
+    assert_eq!(mpb::playback::PlaybackState::from_engine(false, false, false, false), Stopped);
+    // Stream masih diambil sesudah tekan play: Playing.
+    assert_eq!(mpb::playback::PlaybackState::from_engine(true, false, false, false), Playing);
+    assert_eq!(mpb::playback::PlaybackState::from_engine(true, true, true, false), Playing);
+    // Inti bug 2026-12-10: pause harus Paused, rate 0.
+    let paused = mpb::playback::PlaybackState::from_engine(true, true, false, false);
+    assert_eq!(paused, Paused);
+    assert_eq!(paused.rate(), 0.0);
+    assert_eq!(Playing.rate(), 1.0);
+    // Error decoder/stream: Stopped.
+    assert_eq!(mpb::playback::PlaybackState::from_engine(true, false, false, true), Stopped);
+}
+
+#[test]
+fn empty_state_center_matematis_semua_ukuran() {
+    // (area kiri, atas, kanan, bawah) beberapa ukuran jendela/panel.
+    for (l, t, r, b) in [
+        (208.0, 72.0, 1180.0, 656.0),
+        (208.0, 72.0, 840.0, 656.0),   // panel lirik terbuka
+        (208.0, 72.0, 848.0, 324.0),   // jendela kecil 640x420
+        (0.0, 0.0, 500.0, 300.0),
+    ] {
+        let (cx, icon_cy, tr) = mpb::playback::empty_state_layout(l, t, r, b);
+        let area_cx = (l + r) / 2.0;
+        let area_cy = (t + b) / 2.0;
+        assert!((cx - area_cx).abs() < 0.01, "ikon tidak center horizontal");
+        // Rect teks simetris terhadap pusat area.
+        assert!(((tr.0 + tr.2) / 2.0 - area_cx).abs() < 0.01, "teks tidak center horizontal");
+        // Grup ikon(44)+gap(12)+teks(20)=76, pusat grup = pusat area.
+        let group_top = icon_cy - 22.0;
+        let group_bottom = tr.3;
+        assert!((group_bottom - group_top - 76.0).abs() < 0.01);
+        assert!(((group_top + group_bottom) / 2.0 - area_cy).abs() < 0.01, "grup tidak center vertikal");
+        // Gap ikon->teks tepat 12.
+        assert!((tr.1 - (icon_cy + 22.0) - 12.0).abs() < 0.01);
+    }
+}
+
+#[test]
+fn cover_url_dikecilkan_ke_ukuran_tampil() {
+    assert_eq!(
+        mpb::cover_url_sized("https://yt3.googleusercontent.com/abc=w544-h544-l90-rj", 120),
+        "https://yt3.googleusercontent.com/abc=w120-h120-l90-rj"
+    );
+    assert_eq!(
+        mpb::cover_url_sized("https://yt3.googleusercontent.com/abc=s544", 240),
+        "https://yt3.googleusercontent.com/abc=w240-h240-l90-rj"
+    );
+    // Tanpa pola ukuran: apa adanya.
+    assert_eq!(
+        mpb::cover_url_sized("https://yt3.googleusercontent.com/fixture120", 120),
+        "https://yt3.googleusercontent.com/fixture120"
+    );
+}
+
+#[test]
+fn chunk_range_reader_kecil() {
+    assert!(mpb::range_reader::CHUNK_SIZE <= 256 * 1024);
+}

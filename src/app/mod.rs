@@ -8,7 +8,6 @@ use mpb::lrclib::Lyrics;
 use mpb::model::{Source, Track};
 use mpb::queue::{Queue, Repeat};
 use smtc::{Smtc, SmtcEvent};
-use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -114,6 +113,8 @@ pub struct App {
     pub f11wrap: IDWriteTextFormat,
     pub f12: IDWriteTextFormat,
     pub f12c: IDWriteTextFormat,
+    pub f12r: IDWriteTextFormat,
+    pub f13c: IDWriteTextFormat,
     pub f13: IDWriteTextFormat,
     pub f13b: IDWriteTextFormat,
     pub f15b: IDWriteTextFormat,
@@ -135,6 +136,7 @@ pub struct App {
     pub volume: f32,
     pub muted_vol: Option<f32>,
     pub playing: bool,
+    pub started: bool,
     pub pos_sec: f64,
     pub status: String,
     pub loading: bool,
@@ -147,7 +149,9 @@ pub struct App {
     pub cover_bmp: Option<ID2D1Bitmap>,
     pub cover_key: String,
     pub cover_bytes: Option<Vec<u8>>,
-    pub thumbs: HashMap<String, Option<ID2D1Bitmap>>,
+    // Batas keras 36 thumb 80x80 (~25 KB/bitmap): cache lama tanpa
+    // batas bikin Private naik tiap search (audit RAM 2026-12-10).
+    pub thumbs: mpb::cache::LruCache<String, Option<ID2D1Bitmap>>,
     pub smtc: Option<Smtc>,
     pub tx: Sender<Msg>,
     pub rx: Receiver<Msg>,
@@ -300,6 +304,8 @@ pub fn run() {
             f11wrap: make_format(&dw, 11.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, true),
             f12: make_format(&dw, 12.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, false),
             f12c: make_format(&dw, 12.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER, false),
+            f12r: make_format(&dw, 12.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_TRAILING, false),
+            f13c: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER, false),
             f13: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, false),
             f13b: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, false),
             f15b: make_format(&dw, 15.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, false),
@@ -325,6 +331,7 @@ pub fn run() {
             volume: settings.volume,
             muted_vol: None,
             playing: false,
+            started: false,
             pos_sec: 0.0,
             status: "Cari lagu di YouTube Music, atau buka folder lokal.".into(),
             loading: false,
@@ -337,7 +344,7 @@ pub fn run() {
             cover_bmp: None,
             cover_key: String::new(),
             cover_bytes: None,
-            thumbs: HashMap::new(),
+            thumbs: mpb::cache::LruCache::new(36),
             smtc: Smtc::register(hwnd, smtc_tx),
             tx,
             rx,
@@ -384,6 +391,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             LRESULT(0)
         }
         WM_SIZE => {
+            if wparam.0 == 1 {
+                // SIZE_MINIMIZED: kembalikan working set ke OS (pola
+                // Nomad). Jujur: ini nurunin WS, bukan Private.
+                unsafe {
+                    let _ = windows::Win32::System::ProcessStatus::EmptyWorkingSet(
+                        windows::Win32::System::Threading::GetCurrentProcess(),
+                    );
+                }
+            }
             let w_px = (lparam.0 & 0xffff) as u32;
             let h_px = ((lparam.0 >> 16) & 0xffff) as u32;
             if w_px > 0 && h_px > 0 {
@@ -489,7 +505,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 14 => app.toggle_play(),       // APPCOMMAND_MEDIA_PLAY_PAUSE
                 11 => app.next_track(false),   // APPCOMMAND_MEDIA_NEXTTRACK
                 12 => app.prev_track(),        // APPCOMMAND_MEDIA_PREVIOUSTRACK
-                13 => app.engine.send(Cmd::Stop),
+                13 => {
+                    app.engine.send(Cmd::Stop);
+                    app.playing = false;
+                    app.started = false;
+                    app.smtc_state();
+                }
                 _ => {}
             }
             LRESULT(0)

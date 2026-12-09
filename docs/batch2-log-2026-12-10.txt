@@ -1,0 +1,51 @@
+Batch RAM + SMTC Paused + center, 2026-12-10 (VM saja, laptop tidak disentuh)
+ACC Mr Wan 04:17 WIB.
+
+TES: cargo test 12 passed (7 lama + 5 baru: cache LRU berbatas,
+pemetaan status SMTC, empty-state center matematis 4 ukuran,
+cover_url_sized, chunk range <=256KiB).
+BUILD: cargo build --release --target x86_64-pc-windows-gnu OK.
+PROBE: search 20 lagu, stream ANDROID_VR itag=140 mp4a.40.2,
+range magic ftypdash, seek ok, LRCLIB 48 baris synced.
+
+AUDIT RAM (dari kode + angka laptop build sebelumnya):
+- Idle Private 82,1 MB SEBELUM search/thumb: lantai baseline
+  (DLL rodio/symphonia/rustls/lofty, Direct2D target 1180x760,
+  DirectWrite, WASAPI sink yang dibuka saat launch, heap retention
+  JSON innertube) sudah di atas 80. Thumbnail bukan penyebab idle.
+- Idle stabil naik 82,1 -> 90,5: tick redraw 4x/detik selalu
+  invalidate + clone daftar/lirik per frame + format teks baru per
+  baris per frame + brush churn.
+- Sesudah search/streaming Private 92-96: thumb decode 240x240
+  (~230 KB/bitmap x20 = ~4,6 MB, cache HashMap TANPA batas, tiap
+  search nambah), cover_url ukuran terbesar (544), fetch cap 4 MiB,
+  chunk range 1 MiB + BufReader 64 KiB, Agent HTTP baru per fetch.
+
+PERBAIKAN:
+- cover_url diminta 240 (cover) / 120 (thumb); decode thumb 80
+  (~25,6 KB/bitmap), cover 160; cache thumb LRU cap 36
+  (maks ~0,9 MB bitmap); fetch cap thumb 256 KiB, cover 768 KiB.
+- Chunk range 256 KiB + alokasi buffer dipakai ulang; BufReader 32 KiB.
+- Satu HTTP agent bersama (pool/TLS dipakai ulang).
+- Sink audio lazy (idle saja yang turun, bukan streaming).
+- Redraw cuma saat playing/loading/event SMTC/caret/drag; clone
+  daftar/lirik cuma baris terlihat; format teks trailing di-cache.
+- EmptyWorkingSet saat minimize (WS saja, bukan Private).
+
+PREDIKSI JUJUR: penghematan terukur dari struktur ~5-7 MB saat
+streaming (bitmap thumb ~4,1 MB + chunk 0,75 MB + cover/buffer),
+plus churn heap berkurang. Private streaming diperkirakan turun
+dari ~94 ke kisaran akhir 80-an, target <80 BELUM tentu tercapai
+karena lantai baseline idle saja 82. Wajib ukur ulang di laptop.
+
+SMTC: akar bug tick() event Pause tidak memanggil SetPlaybackStatus
+dan update berkala cuma saat playing. Sekarang tiap event didorong
+eksplisit, update berkala juga saat pause, rate 0 saat pause/stop,
+min/max seek diisi. Pemetaan state dites unit; bukti akhir di laptop.
+
+CENTER: empty-state ikon+teks satu grup 76px center matematis,
+teks alignment center (sebelumnya format leading). Nilai ukur
+dites unit di 4 ukuran area. Screenshot asli menyusul di laptop.
+
+LIRIK: highlight aktif diperjelas (pill merah muda + teks merah
+bold; sebelumnya ink 1.0 vs dim 0.95 nyaris sama).

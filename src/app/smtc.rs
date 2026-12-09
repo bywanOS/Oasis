@@ -101,24 +101,32 @@ impl Smtc {
         }
     }
 
-    pub fn update_state(&self, playing: bool, pos_sec: f64, duration_sec: f64) {
-        {
-            let _ = self.controls.SetPlaybackStatus(if playing {
-                MediaPlaybackStatus::Playing
-            } else {
-                MediaPlaybackStatus::Paused
-            });
-            if duration_sec > 0.0 {
-                if let Ok(timeline) = SystemMediaTransportControlsTimelineProperties::new() {
-                    let _ = timeline.SetStartTime(TimeSpan { Duration: 0 });
-                    let _ = timeline.SetEndTime(TimeSpan {
-                        Duration: (duration_sec * 10_000_000.0) as i64,
-                    });
-                    let _ = timeline.SetPosition(TimeSpan {
-                        Duration: (pos_sec.clamp(0.0, duration_sec) * 10_000_000.0) as i64,
-                    });
-                    let _ = self.controls.UpdateTimelineProperties(&timeline);
-                }
+    pub fn update_state(
+        &self,
+        state: mpb::playback::PlaybackState,
+        pos_sec: f64,
+        duration_sec: f64,
+    ) {
+        use mpb::playback::PlaybackState;
+        let _ = self.controls.SetPlaybackStatus(match state {
+            PlaybackState::Playing => MediaPlaybackStatus::Playing,
+            PlaybackState::Paused => MediaPlaybackStatus::Paused,
+            PlaybackState::Stopped => MediaPlaybackStatus::Stopped,
+        });
+        // Rate 0 saat pause/stop supaya Windows/Nomad tidak mengira
+        // posisi tetap jalan (bug status bohong 2026-12-10).
+        let _ = self.controls.SetPlaybackRate(state.rate());
+        if duration_sec > 0.0 {
+            if let Ok(timeline) = SystemMediaTransportControlsTimelineProperties::new() {
+                let end = (duration_sec * 10_000_000.0) as i64;
+                let _ = timeline.SetStartTime(TimeSpan { Duration: 0 });
+                let _ = timeline.SetEndTime(TimeSpan { Duration: end });
+                let _ = timeline.SetMinSeekTime(TimeSpan { Duration: 0 });
+                let _ = timeline.SetMaxSeekTime(TimeSpan { Duration: end });
+                let _ = timeline.SetPosition(TimeSpan {
+                    Duration: (pos_sec.clamp(0.0, duration_sec) * 10_000_000.0) as i64,
+                });
+                let _ = self.controls.UpdateTimelineProperties(&timeline);
             }
         }
     }
