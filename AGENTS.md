@@ -181,3 +181,22 @@
   sisi kiri cover fade gradasi diagonal ke panel. DILARANG
   stretch bitmap kotak ke rect gepeng; semua cover
   (baris/grid/kartu/Now Playing/nowbar) lewat cover_fill.
+- Radius skala TURUN satu tingkat (Mr Wan 20:02 WIB, rounded
+  kelebihan): RADIUS_SM 8 / RADIUS 14 / RADIUS_LG 18, faktor
+  Settings tetap pengali. Search bar TENGAH window lebar
+  640 kontras turquoise (20:01), Ctrl+K tetap, disembunyikan
+  di Jelajah (kotak cari page sendiri, anti-dobel). Grup
+  kanan player bar gap VISUAL satu token 16 (quotes|16|
+  speaker|16|slider 96|16|tepi), pusat vertikal bar; grup
+  kiri wadah halus padding rata (20:03-20:04). Highlight
+  lirik pill memeluk teks padding 16 kiri=kanan tengah
+  panel + opsi Settings Stabilo/Huruf kontras/Mati persisten
+  (20:11). Penanda aktif SATU saja: pill bg + ikon/teks
+  turquoise, titik pasir dobel DILARANG (20:12, RP-114).
+- Cover WAJIB clip rounded mengikuti wadah (Mr Wan 20:19
+  WIB, cover kotak tajam nempel kartu rounded): semua cover
+  lewat cover_rounded, inner = outer - padding (baris lagu
+  14-8=6, grid Home inset 6 inner 8, kartu playlist 14-8=6,
+  Now Playing RADIUS, player bar RADIUS_SM; hero flush
+  di-clip radius hero). Placeholder + gradasi cover radius
+  sama persis dengan clip-nya.

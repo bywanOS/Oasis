@@ -95,6 +95,17 @@ impl App {
                                    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, Some(&src));
         }
     }
+    /// Cover di-clip rounded mengikuti radius wadahnya
+    /// (Mr Wan 20:19 WIB: cover kotak tajam nempel di kartu
+    /// rounded, sudut luar-dalam tidak sama). Radius dalam
+    /// satu skala: inner = outer - padding wadah.
+    fn cover_rounded(&self, bmp: &ID2D1Bitmap, dst: D2D_RECT_F, opacity: f32, rad: f32) {
+        let clipped = self.push_rounded_clip(dst, rad);
+        self.cover_fill(bmp, dst, opacity);
+        if clipped {
+            unsafe { self.target.PopLayer() };
+        }
+    }
     /// Clip rounded rect (cover full-bleed hero tidak boleh
     /// nongol di sudut panel). Balik true kalau layer kepasang,
     /// wajib PopLayer sesudahnya.
@@ -620,7 +631,7 @@ impl App {
         self.rr(th, 6.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         let bmp = self.thumbs.get(&t.key()).flatten();
         match bmp {
-            Some(bmp) => self.cover_fill(&bmp, th, 1.0),
+            Some(bmp) => self.cover_rounded(&bmp, th, 1.0, 6.0),
             None => {
                 self.icon("music-notes", (th.left + th.right) / 2.0, (th.top + th.bottom) / 2.0, 20.0, color(DIM.0, DIM.1, DIM.2, 0.75));
             }
@@ -1153,9 +1164,10 @@ impl App {
                     if app.hov(r) {
                         app.rr(r, RADIUS, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.12)));
                     }
-                    let th = rect(r.left, r.top, r.left + 56.0, r.bottom);
+                    let th = rect(r.left + 6.0, r.top + 6.0, r.left + 50.0, r.bottom - 6.0);
+                    app.rr(th, RADIUS_SM, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
                     match app.thumbs.get(&t.key()).flatten() {
-                        Some(bmp) => app.cover_fill(&bmp, th, 1.0),
+                        Some(bmp) => app.cover_rounded(&bmp, th, 1.0, RADIUS_SM),
                         None => app.icon("music-notes", (th.left + th.right) / 2.0, (th.top + th.bottom) / 2.0, 22.0, color(DIM.0, DIM.1, DIM.2, 0.8)),
                     }
                     app.text(&t.title, &app.f13b.clone(), rect(th.right + 12.0, r.top + 6.0, r.right - 12.0, r.top + 28.0), &app.ink(1.0));
@@ -1209,17 +1221,17 @@ impl App {
                         // 15:47 WIB: center-crop 16:9 motong kepala).
                         // Judul/subjudul di atas fade gelap bawah.
                         let cov = rect(r.left + 8.0, r.top + 8.0, r.right - 8.0, r.bottom - 8.0);
-                        app.rr(cov, RADIUS_SM, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+                        app.rr(cov, 6.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
                         match app.thumbs_big.get(&card.key()).flatten().or_else(|| app.thumbs.get(&card.key()).flatten()) {
-                            Some(bmp) => app.cover_fill(&bmp, cov, 1.0),
+                            Some(bmp) => app.cover_rounded(&bmp, cov, 1.0, 6.0),
                             None => app.icon("list-bullets", (cov.left + cov.right) / 2.0, (cov.top + cov.bottom) / 2.0, 28.0, color(PALM.0, PALM.1, PALM.2, 1.0)),
                         }
                         // Gradasi DIAGONAL (17:59): gelap pekat
                         // kiri-bawah (teks) memudar ke kanan-atas,
                         // glow pasir tipis sudut kiri-bawah.
-                        app.grad_diag(cov, RADIUS_SM, (cov.left, cov.bottom), (cov.right, cov.top),
+                        app.grad_diag(cov, 6.0, (cov.left, cov.bottom), (cov.right, cov.top),
                             &[(0.0, BG, 0.94), (0.45, BG, 0.45), (0.75, BG, 0.10), (1.0, BG, 0.0)]);
-                        app.glow_corner(cov, RADIUS_SM, cov.left, cov.bottom,
+                        app.glow_corner(cov, 6.0, cov.left, cov.bottom,
                             (cov.right - cov.left) * 0.7, SAND, 0.10);
                         if app.hov(r) {
                         }
@@ -1556,9 +1568,9 @@ impl App {
         let track = self.current_track();
         let cov_w = (w - PAD * 2.0).min(bottom - 220.0).max(120.0);
         let cov = rect(x + PAD, 52.0, x + PAD + cov_w, 52.0 + cov_w);
-        self.rr(cov, RADIUS_SM, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        self.rr(cov, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         match &self.cover_bmp {
-            Some(bmp) => self.cover_fill(bmp, cov, 1.0),
+            Some(bmp) => self.cover_rounded(bmp, cov, 1.0, RADIUS),
             None => self.icon("music-notes", (cov.left + cov.right) / 2.0, (cov.top + cov.bottom) / 2.0, 48.0, color(DIM.0, DIM.1, DIM.2, 0.8)),
         }
         let (title, artist, album) = match &track {
@@ -1786,9 +1798,9 @@ impl App {
         self.rr(left_box, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.50)));
         self.grad_card(rect(left_box.left + 2.0, left_box.top + 2.0, left_box.right - 2.0, left_box.bottom - 2.0), RADIUS, 0.25);
         let cov = rect(28.0, y + 16.0, 80.0, y + 68.0);
-        self.rr(cov, 10.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        self.rr(cov, RADIUS_SM, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         match &self.cover_bmp {
-            Some(bmp) => self.cover_fill(bmp, cov, 1.0),
+            Some(bmp) => self.cover_rounded(bmp, cov, 1.0, RADIUS_SM),
             None => {
                 self.icon("music-notes", (cov.left + cov.right) / 2.0, (cov.top + cov.bottom) / 2.0, 26.0, color(DIM.0, DIM.1, DIM.2, 0.75));
             }
