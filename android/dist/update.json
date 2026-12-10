@@ -1,7 +1,7 @@
 {
-  "versionCode": 2,
-  "versionName": "2.0",
-  "notes": "Oasis 2.0: Home speed dial + mood, Browse kategori, Library filter, player fullscreen vinyl + lirik, queue drag, radio 50 lagu, download offline, sleep timer, Settings lengkap.",
+  "versionCode": 3,
+  "versionName": "3.0",
+  "notes": "Oasis 3.0: redesign total UI tablet — rail ikon, search pill tengah, hero carousel fade, kartu rounded, player bar floating, ikon Phosphor.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "8548a047351b97de09844b45db859e0a2a39533c05ca4bf083784472dadd37ab"
+  "sha256": "e97d4e17405c837ba05d52497afa6c1de1831eefdb217520b22f5cf329b9e8fa"
 }

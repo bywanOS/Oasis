@@ -39,3 +39,25 @@ licenses/update. AI translator + mono BELUM bisa (ditandai jujur di
 Settings, bukan tombol palsu). Probe live: radio 50 videoId, kategori
 mood/genre, podcast MPSP + episode multi-row, kategori Santai.
 Belum teruji di MatePad/emulator.
+
+## v3 (versionCode 3, 2026-12-11)
+Redesign total UI dari screenshot MatePad Mr Wan ("jelek bgt") +
+koreksi UI/UX ikutin struktur/interaksi referensi video Resona,
+identitas Oasis tetap: rail kiri 92dp logo wave jelas + nav
+ikon+label ringkas (Home/Browse/Library, Settings + login avatar
+bawah, satu entri login), topbar search pill tengah tanpa tombol
+Cari + ikon output Phosphor (emoji satelit dibuang), greeting,
+hero carousel 5 lagu auto-slide 5 dtk + swipe + dots, cover kotak
+full atas-bawah kanan fade kiri selebar cover+90dp tanpa garis,
+Play/Acak pill proporsional, speed dial + chips mood outline
+ringkas, seksi horizontal kartu 148 rounded 16 cover utuh fade
+bawah + play pasir kecil + Putar semua di header seksi, Browse
+kartu gradasi diagonal, Library chips pill + kartu ikon, baris
+lagu panel rounded cover clip 12, player bar floating rounded
+seek+ waktu di atas, cover+judul kiri, prev/play pasir/next tengah
+grup rapat, kanan heart outline/fill, lirik quotes, titik-tiga,
+volume ikon+slider; fullscreen/queue/Settings/menu ikut sistem
+sama, ikon Phosphor asli (assets/icons alpha -> drawable-nodpi),
+universal tanpa label, gap satu token 8/12/16/20. Preview
+docs/preview-v3-mock.png = MOCK render geometri baru, bukan
+screenshot tablet. Belum teruji di MatePad.

@@ -8,7 +8,42 @@
 package id.bywan.oasis;
 
 public final class R {
+  public static final class drawable {
+    public static final int ic_arrow_square_out=0x7f010000;
+    public static final int ic_check=0x7f010001;
+    public static final int ic_clock_counter_clockwise=0x7f010002;
+    public static final int ic_compass=0x7f010003;
+    public static final int ic_dots_three=0x7f010004;
+    public static final int ic_download_simple=0x7f010005;
+    public static final int ic_folder_open=0x7f010006;
+    public static final int ic_gear=0x7f010007;
+    public static final int ic_headphones=0x7f010008;
+    public static final int ic_heart=0x7f010009;
+    public static final int ic_heart_fill=0x7f01000a;
+    public static final int ic_heart_outline=0x7f01000b;
+    public static final int ic_home=0x7f01000c;
+    public static final int ic_library=0x7f01000d;
+    public static final int ic_list_bullets=0x7f01000e;
+    public static final int ic_magnifying_glass=0x7f01000f;
+    public static final int ic_moon=0x7f010010;
+    public static final int ic_music_notes=0x7f010011;
+    public static final int ic_pause=0x7f010012;
+    public static final int ic_play=0x7f010013;
+    public static final int ic_plus=0x7f010014;
+    public static final int ic_quotes=0x7f010015;
+    public static final int ic_repeat=0x7f010016;
+    public static final int ic_share_network=0x7f010017;
+    public static final int ic_shuffle=0x7f010018;
+    public static final int ic_skip_back=0x7f010019;
+    public static final int ic_skip_forward=0x7f01001a;
+    public static final int ic_speaker_high=0x7f01001b;
+    public static final int ic_speaker_slash=0x7f01001c;
+    public static final int ic_squares_four=0x7f01001d;
+    public static final int ic_trash=0x7f01001e;
+    public static final int ic_x=0x7f01001f;
+    public static final int logo_wave=0x7f010020;
+  }
   public static final class mipmap {
-    public static final int ic_launcher=0x7f010000;
+    public static final int ic_launcher=0x7f020000;
   }
 }

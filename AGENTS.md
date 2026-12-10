@@ -276,3 +276,13 @@
   download offline, pin, cast route sistem saja (Chromecast belum),
   Settings lengkap; AI translator + mono belum bisa ditandai jujur.
   versionCode naik tiap rilis agar in-app update jalan.
+- APK v3 redesign total (Mr Wan 2026-12-11 00:40-00:41 WIB,
+  screenshot v2 "jelek bgt", UI/UX ikutin struktur/interaksi
+  referensi video Resona, identitas Oasis): rail kiri ikon+label
+  ringkas, search pill tengah tanpa tombol Cari, login avatar
+  kecil satu entri, hero carousel cover kotak full atas-bawah
+  kanan fade kiri tanpa garis + Play/Acak pill proporsional,
+  kartu rounded cover utuh fade, ikon Phosphor asli tanpa emoji,
+  player bar floating kontrol tengah grup rapat kanan
+  heart/lirik/menu/volume. DILARANG nav tombol teks raksasa,
+  tombol pasir selebar panel, panel datar semua sama.
