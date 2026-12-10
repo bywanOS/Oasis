@@ -1,0 +1,25 @@
+Oasis batch 18-22, 2026-12-10 21:04-21:40 WIB
+- Vinyl fullscreen rotasi kontinu 360 (60 deg/dtk), titik
+  pasir orbit, pause berhenti di sudut itu. Akar bug awal:
+  Matrix3x2::rotation angle DERAJAT, sempat dikirim radian
+  (goyang 0-6,28 derajat). Riak gelombang tidak beraturan
+  sinus bertumpuk ala logo, mengembang memudar. Timer 33ms
+  hanya fullscreen+playing, reduced motion dihormati.
+- Ikon: 29 Phosphor fill, optik normalisasi bbox, queue/
+  mini/fullscreen hand-drawn diganti list-bullets/
+  squares-four/arrow-square-out, Library=library.
+  Matrix docs/icon-matrix-batch18.png.
+- Layout: label rail satu kolom 52, Library header 16,
+  Now Playing pad dalam 16/gap 16, player bar kiri tanpa
+  bg wadah, volume ikon+slider gap visual 8 pitch lirik 32,
+  sudut window rounded region radius 18 x faktor.
+  Matrix docs/layout-matrix-batch22.png.
+- Install laptop hash e3803ae3...7f34 cocok VM, backup
+  Oasis.exe.bak-batch21, sesi 1 PID 25880, login/settings
+  tidak disentuh. Screenshot docs/batch22/: full-a titik
+  pasir bawah, full-b +1,6 dtk titik pasir kiri (rotasi
+  ~96 derajat), pause-a/b sudut sama, home/library/
+  settings/mini.
+- RAM playing WS 101,2 / Private 122,3 MB. Target <80
+  Private BELUM tercapai.
+- Tes lib 12 + core 20 lulus, build Windows bersih.

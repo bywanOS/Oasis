@@ -217,3 +217,20 @@
   tombol palsu dilarang), artis lingkaran inisial.
   Search tengah sudah jalan. Tinggi baris lirik variabel
   (wrap 2-3 baris tinggi dobel, pill tidak motong teks).
+- Batch 18-22 (Mr Wan 21:04-21:33 WIB): fullscreen vinyl
+  rotasi KONTINU 360 derajat 60 deg/dtk pas playing, titik
+  pasir orbit; pause berhenti PERSIS di sudut itu (bukan
+  spin-down/balik 0); riak gelombang resonansi TIDAK
+  beraturan organik ala logo (sinus bertumpuk), bukan
+  lingkaran sempurna, mengembang memudar berurutan; timer
+  33ms hanya fullscreen+playing, reduced motion Windows
+  diam. D2D1MakeRotateMatrix angle DERAJAT bukan radian.
+  Ikon satu Phosphor fill, ukuran optik normalisasi bbox,
+  satu makna satu ikon (queue=list-bullets,
+  Library=library, mini=squares-four,
+  fullscreen=arrow-square-out, hand-drawn dilarang).
+  Player bar kiri TANPA bg wadah bersarang, cover pad 16;
+  grup volume ikon+slider satu unit gap visual 8, pitch ke
+  lirik 32 sama ikon lain (ukur visual bukan kotak).
+  Sudut window rounded region RADIUS_LG x faktor (DWM saja
+  bocor kotak di WS_POPUP), maximized kotak penuh.

@@ -772,6 +772,8 @@ impl App {
             }
             Action::SetRadius(i) => {
                 self.radius_factor = [0.7, 1.0, 1.3][(i as usize).min(2)];
+                crate::app::apply_window_region(self.hwnd, (self.w * self.scale) as i32,
+                    (self.h * self.scale) as i32, self.scale, self.radius_factor, self.maximized);
                 self.save_settings();
             }
             Action::SetToggle(i) => {
@@ -1205,14 +1207,53 @@ impl App {
             self.hero_prev = None;
         }
         let hero_animating = self.hero_prev.is_some();
+        // Animasi vinyl + riak fullscreen (Mr Wan 21:04 WIB):
+        // cover muter halus pas playing, melambat sendiri pas
+        // pause (bukan berhenti mendadak), cincin riak
+        // mengembang memudar berurutan. Reduced motion Windows
+        // (SPI_GETCLIENTAREAANIMATION mati) = diam total.
+        // Timer cepat HANYA fullscreen + playing/melambat,
+        // di luar itu balik 250ms biar CPU/RAM tidak naik liar.
+        let vinyl_now = std::time::Instant::now();
+        let vinyl_dt = vinyl_now.duration_since(self.vinyl_last).as_secs_f32().clamp(0.0, 0.05);
+        self.vinyl_last = vinyl_now;
+        if self.fullscreen {
+            let mut anim_on: i32 = 1;
+            unsafe {
+                let _ = SystemParametersInfoW(
+                    SPI_GETCLIENTAREAANIMATION, 0,
+                    Some(&mut anim_on as *mut i32 as *mut core::ffi::c_void),
+                    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+            }
+            self.reduced_motion = anim_on == 0;
+        }
+        // Mr Wan 21:22 WIB: rotasi KONTINU 360 derajat pas
+        // playing (60 deg/dtk = 1 putaran / 6 dtk, titik pasir
+        // orbit kebaca), pause = berhenti PERSIS di sudut itu,
+        // tidak spin-down, tidak balik ke 0.
+        self.vinyl_speed = if self.fullscreen && self.playing && !self.reduced_motion {
+            60.0
+        } else {
+            0.0
+        };
+        if self.fullscreen && !self.reduced_motion && self.playing {
+            self.vinyl_angle = (self.vinyl_angle + self.vinyl_speed * vinyl_dt) % 360.0;
+            self.vinyl_ripple = (self.vinyl_ripple + vinyl_dt * 0.30) % 1.0;
+        } else if self.reduced_motion {
+            self.vinyl_speed = 0.0;
+        }
+        let vinyl_animating = self.fullscreen && !self.reduced_motion
+            && (self.playing || self.vinyl_speed > 0.0);
         // Slide carousel halus (Mr Wan 19:29 WIB): timer tick
         // 250ms bikin animasi patah 4fps. Pas animasi jalan
         // timer dipercepat 16ms (~60fps), selesai balik 250ms
-        // biar idle tetap hemat.
+        // biar idle tetap hemat. Vinyl cukup 33ms (~30fps,
+        // 1,5 deg/frame) biar CPU tetap ringan.
         unsafe {
-            let _ = SetTimer(self.hwnd, TIMER_TICK, if hero_animating { 16 } else { 250 }, None);
+            let _ = SetTimer(self.hwnd, TIMER_TICK,
+                if hero_animating { 16 } else if vinyl_animating { 33 } else { 250 }, None);
         }
-        if self.playing || self.loading || smtc_event || caret_blink || self.drag.is_some() || splash_flip || hero_flip || hero_animating {
+        if self.playing || self.loading || smtc_event || caret_blink || self.drag.is_some() || splash_flip || hero_flip || hero_animating || vinyl_animating {
             unsafe {
                 let _ = InvalidateRect(self.hwnd, None, false);
             }

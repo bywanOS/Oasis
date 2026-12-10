@@ -5,10 +5,15 @@
   Mask alpha 96x96 di `assets/icons/` disalin apa adanya dari Nomad
   (`~/workspace/nomad-win32/assets/`), yang asalnya raster Phosphor fill
   + ikon original Mr Wan. Satu keluarga ikon, tidak digambar ulang.
-  Ikon dipakai: play, pause, skip-back, skip-forward, shuffle, repeat,
-  speaker-high, speaker-slash, magnifying-glass, folder-open,
-  music-notes, list-bullets, quotes, plus, headphones, x, home,
-  trash, check.
+  Ikon dipakai (29, semua Phosphor fill, ukuran optik
+  dinormalisasi dari bbox glyph): play, pause, skip-back,
+  skip-forward, shuffle, repeat, speaker-high, speaker-slash,
+  magnifying-glass, folder-open, music-notes, list-bullets
+  (queue), library (Library/playlist), quotes, plus,
+  headphones, x, home, trash, check, compass,
+  clock-counter-clockwise, heart, download-simple,
+  share-network, gear, moon, arrow-square-out (fullscreen),
+  squares-four (mini).
 
 ## Pola kode
 - featherplay (MIT, https://github.com/candygoogy/featherplay):

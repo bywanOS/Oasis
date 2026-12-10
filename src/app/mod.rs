@@ -31,7 +31,7 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_WORD_WRAPPING_WRAP,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, EnumDisplayMonitors, GetMonitorInfoW, InvalidateRect, MonitorFromPoint, MonitorFromWindow, ScreenToClient, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT};
+use windows::Win32::Graphics::Gdi::{BeginPaint, CreateRoundRectRgn, DeleteObject, EndPaint, EnumDisplayMonitors, GetMonitorInfoW, InvalidateRect, MonitorFromPoint, MonitorFromWindow, ScreenToClient, SetWindowRgn, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT};
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
@@ -368,6 +368,15 @@ pub struct App {
     /// Mode fullscreen Now Playing + lirik gede (overlay
     /// sewindow, Esc keluar). Bukan copy layout Resona.
     pub fullscreen: bool,
+    /// Animasi vinyl fullscreen (Mr Wan 21:04 WIB): sudut +
+    /// kecepatan sudut (deg/dtk, melambat halus pas pause) +
+    /// fase riak resonansi 0..1. Timer cepat hanya saat
+    /// fullscreen dan (playing / masih melambat).
+    pub vinyl_angle: f32,
+    pub vinyl_speed: f32,
+    pub vinyl_ripple: f32,
+    pub vinyl_last: std::time::Instant,
+    pub reduced_motion: bool,
     pub queue_open: bool,
     pub sleep_menu: bool,
     pub sleep_until: Option<std::time::Instant>,
@@ -404,8 +413,49 @@ pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
         "share-network" => include_bytes!("../../assets/icons/icon-share-network.alpha"),
         "compass" => include_bytes!("../../assets/icons/icon-compass.alpha"),
         "moon" => include_bytes!("../../assets/icons/icon-moon.alpha"),
+        "library" => include_bytes!("../../assets/icons/icon-library.alpha"),
+        "arrow-square-out" => include_bytes!("../../assets/icons/icon-arrow-square-out.alpha"),
+        "squares-four" => include_bytes!("../../assets/icons/icon-squares-four.alpha"),
         _ => return None,
     })
+}
+
+/// Bbox glyph terukur dari mask alpha 96x96 (alpha>40):
+/// (x, y, lebar, tinggi). Dipakai normalisasi ukuran optik
+/// ikon biar nominal sama = terlihat sama gede.
+pub fn icon_bbox(name: &str) -> (f32, f32, f32, f32) {
+    match name {
+        "arrow-square-out" => (12.0, 12.0, 72.0, 72.0),
+        "check" => (9.0, 15.0, 78.0, 66.0),
+        "clock-counter-clockwise" => (9.0, 12.0, 75.0, 72.0),
+        "compass" => (9.0, 9.0, 78.0, 78.0),
+        "download-simple" => (12.0, 9.0, 72.0, 72.0),
+        "folder-open" => (9.0, 18.0, 84.0, 63.0),
+        "gear" => (5.0, 5.0, 86.0, 86.0),
+        "headphones" => (9.0, 9.0, 79.0, 70.0),
+        "heart" => (6.0, 15.0, 84.0, 72.0),
+        "home" => (9.0, 9.0, 78.0, 78.0),
+        "library" => (16.0, 18.0, 72.0, 64.0),
+        "list-bullets" => (12.0, 12.0, 72.0, 72.0),
+        "magnifying-glass" => (9.0, 9.0, 78.0, 78.0),
+        "moon" => (11.0, 11.0, 74.0, 74.0),
+        "music-notes" => (6.0, 6.0, 75.0, 81.0),
+        "pause" => (15.0, 12.0, 66.0, 72.0),
+        "play" => (24.0, 9.0, 66.0, 78.0),
+        "plus" => (12.0, 12.0, 72.0, 72.0),
+        "quotes" => (9.0, 21.0, 78.0, 57.0),
+        "repeat" => (9.0, 12.0, 78.0, 72.0),
+        "share-network" => (9.0, 6.0, 72.0, 84.0),
+        "shuffle" => (9.0, 15.0, 81.0, 66.0),
+        "skip-back" => (18.0, 12.0, 60.0, 72.0),
+        "skip-forward" => (18.0, 12.0, 60.0, 72.0),
+        "speaker-high" => (6.0, 9.0, 87.0, 78.0),
+        "speaker-slash" => (6.0, 9.0, 87.0, 78.0),
+        "squares-four" => (15.0, 15.0, 66.0, 66.0),
+        "trash" => (12.0, 6.0, 72.0, 78.0),
+        "x" => (18.0, 18.0, 60.0, 60.0),
+        _ => (9.0, 9.0, 78.0, 78.0),
+    }
 }
 
 fn make_format(
@@ -707,6 +757,11 @@ pub fn run() {
             lyrics_auto: settings.lyrics_auto,
             lyrics_highlight: settings.lyrics_highlight.min(2),
             fullscreen: false,
+            vinyl_angle: 0.0,
+            vinyl_speed: 0.0,
+            vinyl_ripple: 0.0,
+            vinyl_last: std::time::Instant::now(),
+            reduced_motion: false,
             queue_open: false,
             sleep_menu: false,
             sleep_until: None,
@@ -804,6 +859,26 @@ pub fn set_dark_frame(hwnd: HWND) {
         let caption: u32 = 0x001B1404;
         let _ = DwmSetWindowAttribute(hwnd, 35, &caption as *const u32 as *const _, 4);
         let _ = DwmSetWindowAttribute(hwnd, 34, &caption as *const u32 as *const _, 4);
+    }
+}
+
+/// Sudut window aplikasi rounded jelas (Mr Wan 21:20 WIB):
+/// DWM corner preference saja tidak cukup di WS_POPUP
+/// (sudut kotak bocor), jadi region window dipotong rounded
+/// radius RADIUS_LG x faktor, selaras panel di dalamnya.
+/// Maximized = kotak penuh (region dilepas), mini/normal
+/// sama-sama rounded. Dipanggil tiap WM_SIZE + ganti faktor.
+pub fn apply_window_region(hwnd: HWND, w_px: i32, h_px: i32, scale: f32, factor: f32, maximized: bool) {
+    unsafe {
+        if maximized || w_px <= 0 || h_px <= 0 {
+            let _ = SetWindowRgn(hwnd, windows::Win32::Graphics::Gdi::HRGN::default(), true);
+            return;
+        }
+        let d = ((RADIUS_LG * factor * scale) * 2.0).round() as i32;
+        let rgn = CreateRoundRectRgn(0, 0, w_px + 1, h_px + 1, d, d);
+        if SetWindowRgn(hwnd, rgn, true) == 0 {
+            let _ = DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(rgn.0));
+        }
     }
 }
 
@@ -956,6 +1031,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 let _ = app.target.Resize(&D2D_SIZE_U { width: w_px, height: h_px });
                 app.w = w_px as f32 / app.scale;
                 app.h = h_px as f32 / app.scale;
+                apply_window_region(hwnd, w_px as i32, h_px as i32, app.scale, app.radius_factor, app.maximized);
                 app.restore_cover();
                 app.refetch_covers();
             }
