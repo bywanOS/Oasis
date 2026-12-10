@@ -107,20 +107,23 @@ public class PlayerService extends Service {
         sleepHandler.removeCallbacksAndMessages(null); notifyUi(); }
     public void clearSleep(){ sleepAtMs=0; sleepEndOfSong=false; sleepMinutesSet=0;
         sleepHandler.removeCallbacksAndMessages(null); notifyUi(); }
+    void persistQueue(){ if(store==null) store=new Store(this);
+        store.saveQueue(queue,index); }
     public void moveQueue(int from,int to){ if(from<0||to<0||from>=queue.size()||to>=queue.size()) return;
         Track t=queue.remove(from); queue.add(to,t);
         if(index==from) index=to; else if(from<index&&to>=index) index--;
         else if(from>index&&to<=index) index++;
-        notifyUi(); }
+        persistQueue(); notifyUi(); }
     public void removeQueue(int i){ if(i<0||i>=queue.size()) return;
         queue.remove(i); if(i<index) index--;
         else if(i==index){ if(queue.isEmpty()){ index=-1; pause(); }
             else { index=Math.min(index,queue.size()-1); playCurrent(); } }
-        notifyUi(); }
+        persistQueue(); notifyUi(); }
     public void playNext(Track t){ if(index<0){ queue.add(t); index=0; playCurrent(); }
         else queue.add(index+1,t); notifyUi(); }
-    public void addToQueue(Track t){ queue.add(t); notifyUi(); }
-    public void clearQueueUpcoming(){ while(queue.size()>index+1) queue.remove(queue.size()-1); notifyUi(); }
+    public void addToQueue(Track t){ queue.add(t); persistQueue(); notifyUi(); }
+    public void clearQueueUpcoming(){ while(queue.size()>index+1) queue.remove(queue.size()-1);
+        persistQueue(); notifyUi(); }
     void applyEffects(){ try{ int sid=usePcm&&pcm!=null?pcm.audioSessionId():(mp!=null?mp.getAudioSessionId():0); if(sid==0) return;
         if(store==null) store=new Store(this);
         if(eq!=null){ eq.release(); eq=null; }
@@ -149,6 +152,14 @@ public class PlayerService extends Service {
             public void onStop(){ pause(); }
         });
         session.setActive(true);
+        // Pulihkan antrean + urutan terakhir (v27), pause saja:
+        // user pencet play sendiri, tidak auto-play pas app dibuka.
+        try{ if(store==null) store=new Store(this);
+            List<Track> saved=store.savedQueue();
+            if(!saved.isEmpty()){ queue=saved;
+                index=Math.max(0,Math.min(saved.size()-1,
+                    store.prefI("queue_index",0))); }
+        }catch(Exception ignored){}
         // WAJIB: startForegroundService() dari Activity mengharuskan
         // startForeground() dalam ~5 detik, kalau tidak Android
         // membunuh proses (ForegroundServiceDidNotStartInTimeException)
@@ -192,7 +203,7 @@ public class PlayerService extends Service {
         try{ if(mp!=null&&mp.getDuration()>0) return mp.getDuration(); }catch(Exception ignored){}
         return t!=null?t.durationSec*1000:0; }
     public void playQueue(List<Track> q,int idx){
-        queue=new ArrayList<>(q); index=idx; playCurrent();
+        queue=new ArrayList<>(q); index=idx; persistQueue(); playCurrent();
     }
     void playCurrent(){ // lagu baru dari user/antrean: memang dari 0
         lastPosMs=0; restorePosMs=0; recoverAttempts=0; focusPaused=false;

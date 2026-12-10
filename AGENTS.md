@@ -591,3 +591,18 @@
   sama, halaman artis Albums grid + seksi lain vertikal,
   playlist lokal sidebar/Lagu Disukai/Downloaded header+toggle
   yang sama. Kategori (FE) header + seksi vertikal list/grid.
+- APK v27 (Mr Wan 2026-12-11 05:50 WIB, ikon drag 6 titik tidak
+  berfungsi): akar handler queue rebuildQueue() di tengah
+  ACTION_MOVE menghancurkan view gagang penerima sentuhan ->
+  gesture dibatalkan + ScrollView intercept. Drag reorder SATU
+  mekanisme attachDragHandle buat antrean + list playlist lokal
+  (termasuk Lagu Disukai/Downloaded): tahan/seret gagang aktif,
+  parent dilarang intercept, baris ikut jari translationY, baris
+  lain bergeser membuka celah slot tujuan (indikator), auto-scroll
+  tepi ScrollView, data+view dipindah SEKALI pas lepas, DILARANG
+  rebuild daftar di tengah drag dan DILARANG bringToFront di
+  LinearLayout (mengurut ulang anak). Urutan antrean persisten
+  Store.saveQueue + dipulihkan pause pas service lahir; urutan
+  playlist lokal disimpan ke map playlists/downloads. List server/
+  search/artist tanpa gagang (tidak bisa diurut ulang persisten,
+  jangan kasih handle palsu).

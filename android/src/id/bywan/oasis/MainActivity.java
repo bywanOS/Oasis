@@ -1281,9 +1281,158 @@ public class MainActivity extends Activity {
         if(total<=0) return "";
         if(total>=3600) return (total/3600)+" j "+((total%3600)/60)+" mnt";
         return Math.max(1,total/60)+" mnt"; }
+
+    // ---------- drag reorder 6 titik (v27) ----------
+    // Akar v26 tidak berfungsi: handler queue memanggil rebuildQueue()
+    // di tengah ACTION_MOVE. Rebuild menghancurkan view gagang yang
+    // sedang menerima sentuhan -> gesture dibatalkan Android, drag
+    // mati sesudah langkah pertama (atau tidak terasa jalan sama
+    // sekali), ScrollView juga ikut mengintercept. Sekarang SATU
+    // mekanisme buat queue + list playlist lokal:
+    // - sentuh gagang (tahan sebentar / langsung seret) = drag aktif,
+    //   parent dilarang intercept, scroll tidak bentrok;
+    // - baris yang diseret mengikuti jari (translationY), baris lain
+    //   bergeser membuka celah di slot tujuan = indikator posisi,
+    //   baris aktif terangkat + stroke turquoise + gagang menyala;
+    // - daftar TIDAK dibangun ulang selama drag; data + urutan view
+    //   baru dipindah sekali pas jari dilepas, lalu callback simpan;
+    // - dekat tepi atas/bawah ScrollView = auto-scroll sambil drag;
+    // - klik baris tetap play (gagang mengonsumsi sentuhannya sendiri).
+    interface ReorderCallback{ void moved(int from,int to); }
+    ScrollView ancestorScroll(View v){
+        ViewParent par=v.getParent();
+        while(par!=null){ if(par instanceof ScrollView) return (ScrollView)par;
+            par=par.getParent(); }
+        return null; }
+    void attachDragHandle(final LinearLayout handle,final LinearLayout row,
+            final LinearLayout container,final ReorderCallback cb){
+        handle.setOnTouchListener(new View.OnTouchListener(){
+            float startRawY=0,lastRawY=0; int startIdx=-1,targetIdx=-1;
+            int pitch=0,scrollStart=0; boolean active=false,down=false;
+            android.graphics.drawable.Drawable origBg=null;
+            ScrollView scroll=null; Runnable autoScroll=null;
+            void disallow(boolean dis){
+                ViewParent par=handle.getParent();
+                while(par!=null){ par.requestDisallowInterceptTouchEvent(dis);
+                    par=par.getParent(); } }
+            void layoutDrag(){
+                if(!active||pitch<=0) return;
+                float dy=lastRawY-startRawY
+                    +((scroll!=null?scroll.getScrollY():0)-scrollStart);
+                int n=container.getChildCount();
+                float clamped=Math.max(-startIdx*pitch,
+                    Math.min((n-1-startIdx)*pitch,dy));
+                row.setTranslationY(clamped);
+                int t=startIdx+Math.round(clamped/pitch);
+                t=Math.max(0,Math.min(n-1,t));
+                if(t!=targetIdx){
+                    targetIdx=t;
+                    handle.setContentDescription(
+                        "Seret buat urut ulang, posisi "+(t+1)+" dari "+n);
+                    for(int i=0;i<n;i++){
+                        View c=container.getChildAt(i);
+                        if(c==row) continue;
+                        float ty=0;
+                        if(targetIdx>startIdx&&i>startIdx&&i<=targetIdx) ty=-pitch;
+                        else if(targetIdx<startIdx&&i>=targetIdx&&i<startIdx) ty=pitch;
+                        c.animate().translationY(ty).setDuration(130).start();
+                    }
+                }
+            }
+            void activate(){
+                if(active||!down) return;
+                active=true;
+                row.setElevation(dp(10));
+                GradientDrawable g=rounded(CARD,16);
+                g.setStroke(dp(2),TURQ); row.setBackground(g);
+                setIcon(handle,"grip",TURQ);
+                handle.performHapticFeedback(
+                    android.view.HapticFeedbackConstants.LONG_PRESS);
+                layoutDrag();
+            }
+            void finish(boolean commit){
+                if(autoScroll!=null) handler.removeCallbacks(autoScroll);
+                autoScroll=null;
+                disallow(false);
+                int from=startIdx,to=targetIdx;
+                for(int i=0;i<container.getChildCount();i++){
+                    View c=container.getChildAt(i);
+                    c.animate().cancel(); c.setTranslationY(0); }
+                row.setElevation(0);
+                if(origBg!=null) row.setBackground(origBg);
+                setIcon(handle,"grip",MUTED);
+                boolean wasActive=active;
+                active=false; down=false; startIdx=-1; targetIdx=-1;
+                if(commit&&wasActive&&from>=0&&to>=0&&from!=to){
+                    container.removeView(row);
+                    container.addView(row,to);
+                    cb.moved(from,to);
+                }
+            }
+            public boolean onTouch(View v,MotionEvent ev){
+                switch(ev.getActionMasked()){
+                case MotionEvent.ACTION_DOWN: {
+                    down=true; active=false;
+                    startRawY=lastRawY=ev.getRawY();
+                    startIdx=targetIdx=container.indexOfChild(row);
+                    if(startIdx<0||container.getChildCount()<2){ down=false; return false; }
+                    LinearLayout.LayoutParams lp=
+                        (LinearLayout.LayoutParams)row.getLayoutParams();
+                    pitch=row.getHeight()+(lp!=null?lp.bottomMargin:0);
+                    if(pitch<=0) pitch=dp(68);
+                    origBg=row.getBackground();
+                    scroll=ancestorScroll(row);
+                    scrollStart=scroll!=null?scroll.getScrollY():0;
+                    disallow(true);
+                    // tahan sebentar = aktif; seret langsung juga aktif
+                    handler.postDelayed(()->activate(),140);
+                    return true; }
+                case MotionEvent.ACTION_MOVE: {
+                    if(!down) return false;
+                    lastRawY=ev.getRawY();
+                    if(!active&&Math.abs(lastRawY-startRawY)>dp(10)) activate();
+                    if(active){
+                        layoutDrag();
+                        if(scroll!=null&&autoScroll==null){
+                            autoScroll=new Runnable(){ public void run(){
+                                if(!active||scroll==null) return;
+                                int[] loc=new int[2];
+                                scroll.getLocationOnScreen(loc);
+                                int edge=dp(72),dir=0;
+                                if(lastRawY<loc[1]+edge) dir=-1;
+                                else if(lastRawY>loc[1]+scroll.getHeight()-edge) dir=1;
+                                if(dir!=0){ scroll.scrollBy(0,dir*dp(14));
+                                    layoutDrag(); }
+                                handler.postDelayed(this,16); } };
+                            handler.post(autoScroll);
+                        }
+                    }
+                    return true; }
+                case MotionEvent.ACTION_UP:
+                    if(!down) return false;
+                    lastRawY=ev.getRawY();
+                    if(active) layoutDrag();
+                    finish(true);
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    if(down) finish(false);
+                    return true;
+                }
+                return false;
+            }
+        });
+    }
     // List seperti biasa: nomor, cover kotak, judul, artis,
     // durasi kanan, menu. Klik baris = putar dari antrean ini.
     void addDetailRows(LinearLayout parent,List<Track> tracks){
+        addDetailRows(parent,tracks,null); }
+    void addDetailRows(LinearLayout parent,final List<Track> tracks,
+            final ReorderCallback reorder){
+        // wadah khusus baris: drag reorder menggeser anak wadah ini
+        // saja, header/seksi lain di parent tidak ikut kegeser.
+        LinearLayout list=new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        parent.addView(list);
         for(int i=0;i<tracks.size();i++){
             final int idx=i; Track t=tracks.get(i);
             boolean playing=svc!=null&&svc.current()!=null
@@ -1296,6 +1445,7 @@ public class MainActivity extends Activity {
             rlp.bottomMargin=dp(8); row.setLayoutParams(rlp);
             TextView num=tv(String.valueOf(i+1),14,
                 playing?SAND:MUTED,true);
+            num.setTag("rownum");
             num.setGravity(Gravity.CENTER);
             row.addView(num,new LinearLayout.LayoutParams(dp(38),-2));
             row.addView(coverBox(t.cover,52,10));
@@ -1318,8 +1468,23 @@ public class MainActivity extends Activity {
                 row.addView(dur,new LinearLayout.LayoutParams(dp(52),-2)); }
             LinearLayout menu=iconBtn("dots",MUTED,"Menu lagu");
             menu.setOnClickListener(v->trackMenu(t)); row.addView(menu);
+            if(reorder!=null){
+                LinearLayout handle=iconBtn("grip",MUTED,
+                    "Seret buat urut ulang");
+                row.addView(handle);
+                attachDragHandle(handle,row,list,(from,to)->{
+                    Track mv=tracks.remove(from); tracks.add(to,mv);
+                    // nomor baris mengikuti urutan baru
+                    for(int j=0;j<list.getChildCount();j++){
+                        View numV=((LinearLayout)list.getChildAt(j))
+                            .findViewWithTag("rownum");
+                        if(numV instanceof TextView)
+                            ((TextView)numV).setText(String.valueOf(j+1)); }
+                    reorder.moved(from,to);
+                });
+            }
             row.setOnClickListener(v->play(tracks,idx));
-            parent.addView(row);
+            list.addView(row);
         }
     }
     // Card grid multi-baris: kolom ikut lebar konten nyata,
@@ -1370,6 +1535,13 @@ public class MainActivity extends Activity {
     void renderTrackDetail(String title,String subtitle,String description,
             String cover,String kind,List<Track> primary,List<Track> playSongs,
             List<Innertube.Section> sections,String selfId,String emptyText){
+        renderTrackDetail(title,subtitle,description,cover,kind,primary,
+            playSongs,sections,selfId,emptyText,null); }
+    void renderTrackDetail(String title,String subtitle,String description,
+            String cover,String kind,final List<Track> primary,
+            final List<Track> playSongs,
+            List<Innertube.Section> sections,String selfId,String emptyText,
+            final ReorderCallback reorder){
         content.removeAllViews();
         List<Track> songs=playSongs==null?new ArrayList<>():playSongs;
         String coverUrl=cover!=null&&!cover.isEmpty()?cover
@@ -1476,7 +1648,13 @@ public class MainActivity extends Activity {
                     elp.topMargin=dp(10); empty.addView(et,elp);
                     body.addView(empty);
                 } else if(cardView[0]) addTrackGrid(body,primary);
-                else addDetailRows(body,primary);
+                else addDetailRows(body,primary,reorder==null?null:(from,to)->{
+                    // urutan Putar/Acak ikut urutan list yang baru
+                    if(playSongs!=null&&playSongs!=primary
+                            &&playSongs.size()==primary.size()){
+                        playSongs.clear(); playSongs.addAll(primary); }
+                    reorder.moved(from,to);
+                });
             }
             if(sections!=null){
                 Set<String> shownCards=new HashSet<>();
@@ -1508,12 +1686,25 @@ public class MainActivity extends Activity {
             store.setPrefS("detail_view","card"); rebuild.run(); });
         rebuild.run();
     }
-    void renderLocalPlaylist(String name,List<Track> songs,String subtitle){
+    void renderLocalPlaylist(final String name,List<Track> songs,String subtitle){
         tab="Detail"; updateNav(); status.setText(name);
         String cover=!songs.isEmpty()?songs.get(0).cover:"";
+        final List<Track> ordered=new ArrayList<>(songs);
         renderTrackDetail(name,subtitle,"",cover,"Playlist",
-            new ArrayList<>(songs),new ArrayList<>(songs),null,null,
-            "Kosong. Menu lagu → Tambah ke playlist.");
+            ordered,new ArrayList<>(songs),null,null,
+            "Kosong. Menu lagu → Tambah ke playlist.",
+            (from,to)->{
+                // urutan baru disimpan persisten: playlist lokal ke
+                // map playlists, Downloaded ke daftar unduhan.
+                if(name.equals("Downloaded"))
+                    store.saveDownloads(ordered);
+                else{
+                    Map<String,List<Track>> m=store.playlists();
+                    m.put(name,new ArrayList<>(ordered));
+                    store.savePlaylists(m);
+                }
+                toast("Urutan "+name+" disimpan");
+            });
     }
     void play(List<Track> q,int idx){
         if(svc==null) bindService();
@@ -2671,7 +2862,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(dp(44),dp(44));
         clp.leftMargin=dp(8); head.addView(close,clp);
         queuePanel.addView(head);
-        TextView hint=tv("Seret gagang kanan buat urut ulang",13,MUTED,false);
+        TextView hint=tv("Tahan gagang 6 titik kanan, seret buat urut ulang",13,MUTED,false);
         hint.setPadding(0,dp(4),0,dp(14)); queuePanel.addView(hint);
         ScrollView scroll=new ScrollView(this); scroll.setVerticalScrollBarEnabled(false);
         LinearLayout list=new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
@@ -2723,19 +2914,11 @@ public class MainActivity extends Activity {
                     else { svc.removeQueue(idx); rebuildQueue(); } }).show(); });
             row.addView(menu);
             LinearLayout handle=iconBtn("grip",MUTED,"Seret buat urut ulang");
-            final int[] startY={0}; final int[] cur={idx};
-            handle.setOnTouchListener((v,ev)->{
-                if(ev.getAction()==MotionEvent.ACTION_DOWN){
-                    startY[0]=(int)ev.getRawY(); cur[0]=idx; return true; }
-                if(ev.getAction()==MotionEvent.ACTION_MOVE){
-                    int dy=(int)ev.getRawY()-startY[0];
-                    int steps=dy/dp(60);
-                    int target=Math.max(0,Math.min(svc.queue.size()-1,idx+steps));
-                    if(target!=cur[0]){ svc.moveQueue(cur[0],target); cur[0]=target;
-                        rebuildQueue(); }
-                    return true; }
-                return false; });
             row.addView(handle);
+            // drag generik v27: rebuildQueue HANYA sesudah jari lepas
+            // (di callback), tidak di tengah gerakan.
+            attachDragHandle(handle,row,list,(from,to)->{
+                svc.moveQueue(from,to); rebuildQueue(); });
             row.setOnClickListener(v->play(svc.queue,idx));
             list.addView(row);
         }

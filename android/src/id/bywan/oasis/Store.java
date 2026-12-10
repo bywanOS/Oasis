@@ -96,6 +96,13 @@ public class Store {
         for(Track x:l) if(x.key().equals(t.key())) return;
         l.add(0,t.copy()); saveTrackList("downloads",l); }
     public void clearDownloads(){ saveTrackList("downloads",new ArrayList<>()); }
+    public void saveDownloads(List<Track> l){ saveTrackList("downloads",l); }
+    // Antrean persisten (v27): urutan hasil drag gagang 6 titik
+    // kesimpan + dipulihkan pas service lahir lagi (pause, tidak
+    // auto-play). Index ikut disimpan biar lagu aktif tetap sama.
+    public List<Track> savedQueue(){ return trackList("queue"); }
+    public void saveQueue(List<Track> q,int idx){
+        saveTrackList("queue",q); setPrefI("queue_index",idx); }
     public boolean isDownloaded(Track t){ for(Track x:downloads()) if(x.key().equals(t.key())) return true; return false; }
     public List<Track> history(){ return trackList("history"); }
     public void pushHistory(Track t){ if(t==null) return; List<Track> l=history();

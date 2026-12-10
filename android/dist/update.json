@@ -1,8 +1,8 @@
 {
-  "versionCode": 26,
-  "versionName": "26.0",
-  "notes": "Oasis 26.0: halaman playlist/album/podcast header cover+info+Putar/Acak, toggle List/Card, list bernomor atau grid multi-baris, bukan satu baris slide kosong.",
+  "versionCode": 27,
+  "versionName": "27.0",
+  "notes": "Oasis 27.0: gagang drag 6 titik antrean + playlist lokal beneran jalan, celah indikator posisi, urutan kesimpan persisten.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "0ecd07e68217b60cc7a4ae87048ee12ca333d57e768b597a8c26d2f38027f90b",
-  "size": 375197
+  "sha256": "07293079446931832d6aaec59039c053d553210ea77f7444446cf8af6f8241fc",
+  "size": 379293
 }
