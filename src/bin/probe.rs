@@ -65,6 +65,27 @@ fn main() {
             std::process::exit(2);
         }
     }
+    // Home rekomendasi + isi playlist pertama.
+    match mpb::innertube::home() {
+        Ok(sections) => {
+            for s in &sections {
+                println!("home seksi \"{}\": {} lagu, {} playlist", s.title, s.songs.len(), s.playlists.len());
+                for t in s.songs.iter().take(3) {
+                    println!("  lagu: {} | {} | {:.0}s", t.title, t.artist, t.duration_sec);
+                }
+                for c in s.playlists.iter().take(3) {
+                    println!("  playlist: {} | {}", c.title, c.subtitle);
+                }
+            }
+            if let Some(card) = sections.iter().flat_map(|s| s.playlists.iter()).next() {
+                match mpb::innertube::playlist_tracks(&card.browse_id) {
+                    Ok(tracks) => println!("isi playlist \"{}\": {} lagu, pertama: {}", card.title, tracks.len(), tracks.first().map(|t| t.title.as_str()).unwrap_or("-")),
+                    Err(e) => println!("isi playlist GAGAL: {e}"),
+                }
+            }
+        }
+        Err(e) => println!("HOME GAGAL: {e}"),
+    }
     // LRCLIB sekalian
     match mpb::lrclib::fetch_lyrics(&first.title, &first.artist, &first.album, first.duration_sec) {
         Some(l) => println!(

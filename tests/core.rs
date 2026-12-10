@@ -218,3 +218,77 @@ fn akhir_lagu_putus_di_tengah_bukan_habis() {
     // Durasi tidak diketahui + EOF = habis.
     assert_eq!(track_end(0.0, 0.0, true, None), TrackEnd::Ended);
 }
+
+#[test]
+fn parse_home_seksi_lagu_dan_playlist() {
+    let data = serde_json::json!({
+        "contents": {"sectionListRenderer": {"contents": [
+            {"musicCarouselShelfRenderer": {
+                "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "Mix lagu"}]}}},
+                "contents": [
+                    {"musicResponsiveListItemRenderer": {
+                        "playlistItemData": {"videoId": "abc123"},
+                        "flexColumns": [
+                            {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Lagu Satu"}]}}},
+                            {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artis A"}]}}}
+                        ],
+                        "fixedColumns": [
+                            {"musicResponsiveListItemFixedColumnRenderer": {"text": {"runs": [{"text": "4.11"}]}}}
+                        ]
+                    }}
+                ]
+            }},
+            {"musicCarouselShelfRenderer": {
+                "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "Throwbacks"}]}}},
+                "contents": [
+                    {"musicTwoRowItemRenderer": {
+                        "title": {"runs": [{"text": "Rock 80an"}]},
+                        "subtitle": {"runs": [{"text": "Bon Jovi, Queen"}]},
+                        "navigationEndpoint": {"browseEndpoint": {"browseId": "VLRDCLAK5uy_x"}},
+                        "thumbnailRenderer": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                            {"url": "https://yt3.googleusercontent.com/p=w226-h226-l90-rj"}
+                        ]}}}
+                    }},
+                    {"musicTwoRowItemRenderer": {
+                        "title": {"runs": [{"text": "Album Saja"}]},
+                        "subtitle": {"runs": [{"text": "Album"}]},
+                        "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_album"}}
+                    }}
+                ]
+            }}
+        ]}}
+    });
+    let sections = mpb::innertube::parse_home(&data);
+    assert_eq!(sections.len(), 2);
+    assert_eq!(sections[0].title, "Mix lagu");
+    assert_eq!(sections[0].songs.len(), 1);
+    assert_eq!(sections[0].songs[0].title, "Lagu Satu");
+    assert_eq!(sections[0].songs[0].duration_sec, 251.0, "durasi fixed 4.11 = 4:11");
+    assert_eq!(sections[1].playlists.len(), 1, "album MPREb dilewati");
+    assert_eq!(sections[1].playlists[0].title, "Rock 80an");
+    assert_eq!(sections[1].playlists[0].browse_id, "VLRDCLAK5uy_x");
+}
+
+#[test]
+fn playlist_lokal_tambah_duplikat_hapus_dan_simpan_muat() {
+    let mut p = mpb::model::Playlist::new("Favorit".into());
+    assert!(p.add(track("a")));
+    assert!(p.add(track("b")));
+    assert!(!p.add(track("a")), "duplikat tidak masuk dua kali");
+    assert_eq!(p.tracks.len(), 2);
+    assert!(p.remove(0));
+    assert_eq!(p.tracks[0].title, "b");
+    assert!(!p.remove(9));
+    // Simpan/muat lewat JSON settings, termasuk settings lama tanpa field.
+    let s = mpb::settings::Settings {
+        playlists: vec![p],
+        ..Default::default()
+    };
+    let json = serde_json::to_string(&s).unwrap();
+    let back: mpb::settings::Settings = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.playlists.len(), 1);
+    assert_eq!(back.playlists[0].name, "Favorit");
+    let lama = r#"{"volume":0.5,"last_folder":null,"shuffle":false,"repeat":"Off","queue":[],"queue_index":0}"#;
+    let old: mpb::settings::Settings = serde_json::from_str(lama).unwrap();
+    assert!(old.playlists.is_empty(), "settings lama tetap kebaca");
+}

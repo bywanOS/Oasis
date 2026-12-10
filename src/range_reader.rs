@@ -35,7 +35,7 @@ pub struct HttpRangeReader {
     /// Dipanggil saat server menolak (403/410, URL kedaluwarsa/dibatasi):
     /// kembalikan URL stream segar untuk lagu yang sama, reader lanjut
     /// dari posisi byte yang sama. Tanpa ini satu 403 = lagu kepotong.
-    refresh: Option<Box<dyn FnMut() -> Option<String> + Send>>,
+    refresh: Option<Mutex<Box<dyn FnMut() -> Option<String> + Send>>>,
 }
 
 impl HttpRangeReader {
@@ -76,7 +76,7 @@ impl HttpRangeReader {
     }
 
     pub fn set_refresh(&mut self, f: Box<dyn FnMut() -> Option<String> + Send>) {
-        self.refresh = Some(f);
+        self.refresh = Some(Mutex::new(f));
     }
 
     fn fill(&mut self) -> io::Result<()> {
@@ -111,8 +111,9 @@ impl HttpRangeReader {
                     let url_dead = msg.contains("403") || msg.contains("410");
                     if url_dead && !refreshed {
                         refreshed = true;
-                        if let Some(f) = self.refresh.as_mut() {
-                            if let Some(new_url) = f() {
+                        if let Some(f) = self.refresh.as_ref() {
+                            let new_url = f.lock().ok().and_then(|mut g| g());
+                            if let Some(new_url) = new_url {
                                 self.url = new_url;
                                 if let Ok(mut s) = self.stats.lock() {
                                     s.refreshes += 1;

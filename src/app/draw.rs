@@ -134,6 +134,7 @@ impl App {
             self.draw_lyrics(w - lyrics_w, lyrics_w, h);
         }
         self.draw_nowbar(w, h);
+        self.draw_add_menu(w, h);
         self.draw_tooltip();
         unsafe {
             let _ = self.target.EndDraw(None, None);
@@ -145,7 +146,9 @@ impl App {
         self.text("Music Player", &self.f20b.clone(), rect(PAD, 20.0, SIDEBAR_W - PAD, 48.0), &self.ink(1.0));
         self.text("Bywan", &self.f15b.clone(), rect(PAD, 46.0, SIDEBAR_W - PAD, 68.0), &self.brush(color(RED.0, RED.1, RED.2, 1.0)));
         let nav = [
-            (Tab::YouTube, "headphones", "YouTube Music", Action::TabYt),
+            (Tab::Home, "home", "Home", Action::TabHome),
+            (Tab::YouTube, "headphones", "Cari", Action::TabYt),
+            (Tab::Playlist, "list-bullets", "Playlist", Action::TabPlaylist),
             (Tab::Local, "folder-open", "File Lokal", Action::TabLocal),
         ];
         for (i, (tab, icon, label, action)) in nav.iter().enumerate() {
@@ -173,7 +176,351 @@ impl App {
         self.text(&self.status.clone(), &self.f11wrap.clone(), rect(PAD, qy + 26.0, SIDEBAR_W - PAD, qy + 84.0), &self.dim(0.9));
     }
 
+    /// Satu baris lagu, dipakai Search/Home/Detail/Playlist/Lokal.
+    /// `add` = aksi tombol + (tambah ke playlist), `remove` = tombol x.
+    fn song_row(
+        &mut self,
+        x: f32,
+        w: f32,
+        y: f32,
+        t: &Track,
+        action: Action,
+        add: Option<Action>,
+        remove: Option<Action>,
+    ) {
+        let r = rect(x + PAD, y + 2.0, x + w - PAD, y + ROW_H - 2.0);
+        let is_cur = self.current_track().map(|c| c.key()) == Some(t.key());
+        if is_cur {
+            self.rr(r, RADIUS, &self.brush(color(RED.0, RED.1, RED.2, 0.14)));
+        } else if self.hov(r) {
+            self.rr(r, RADIUS, &self.brush(color(1.0, 1.0, 1.0, 0.05)));
+        }
+        let th = rect(r.left + 8.0, r.top + 6.0, r.left + 48.0, r.bottom - 6.0);
+        self.rr(th, 6.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        let bmp = self.thumbs.get(&t.key()).flatten();
+        match bmp {
+            Some(bmp) => unsafe {
+                self.target.DrawBitmap(&bmp, Some(&th), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
+            },
+            None => {
+                self.icon("music-notes", (th.left + th.right) / 2.0, (th.top + th.bottom) / 2.0, 20.0, color(0.5, 0.5, 0.54, 1.0));
+            }
+        }
+        let mut right = r.right - 64.0;
+        if remove.is_some() {
+            right -= 40.0;
+        }
+        if add.is_some() {
+            right -= 40.0;
+        }
+        let title_brush = if is_cur { self.brush(color(RED.0, RED.1, RED.2, 1.0)) } else { self.ink(1.0) };
+        self.text(&t.title, &self.f13b.clone(), rect(th.right + 12.0, r.top + 4.0, right, r.top + 28.0), &title_brush);
+        let sub = if t.album.is_empty() {
+            t.artist.clone()
+        } else {
+            format!("{} • {}", t.artist, t.album)
+        };
+        self.text(&sub, &self.f12.clone(), rect(th.right + 12.0, r.top + 26.0, right, r.bottom - 2.0), &self.dim(1.0));
+        let dur = mpb::fmt_dur(t.duration_sec);
+        self.text(&dur, &self.f12r.clone(), rect(r.right - 60.0, r.top, r.right - 12.0, r.bottom), &self.dim(1.0));
+        if is_cur && self.playing {
+            self.icon("pause", r.right - 76.0, (r.top + r.bottom) / 2.0, 16.0, color(RED.0, RED.1, RED.2, 1.0));
+        }
+        self.hit(r, action, None);
+        // Tombol sesudah hit baris supaya menang di hit-test terbalik.
+        let cy = (r.top + r.bottom) / 2.0;
+        let mut bx = r.right - 92.0;
+        if let Some(act) = add {
+            self.icon_btn(bx, cy, 36.0, "plus", 18.0, color(0.85, 0.85, 0.88, 1.0), act, "Tambah ke playlist");
+            bx -= 40.0;
+        }
+        if let Some(act) = remove {
+            self.icon_btn(bx, cy, 36.0, "x", 18.0, color(0.85, 0.85, 0.88, 1.0), act, "Keluarkan dari playlist");
+        }
+    }
+
+    fn empty_msg(&mut self, x: f32, w: f32, top: f32, bottom: f32, msg: &str) {
+        let (cx, icon_cy, tr) = mpb::playback::empty_state_layout(x, top, x + w, bottom);
+        self.icon("music-notes", cx, icon_cy, 44.0, color(0.35, 0.35, 0.38, 1.0));
+        self.text(msg, &self.f13c.clone(), rect(tr.0, tr.1, tr.2, tr.3), &self.dim(1.0));
+    }
+
+    fn scroll_list(
+        &mut self,
+        x: f32,
+        w: f32,
+        top: f32,
+        bottom: f32,
+        total_h: f32,
+        draw: &mut dyn FnMut(&mut App, f32),
+    ) {
+        let max_scroll = (total_h - (bottom - top)).max(0.0);
+        self.list_scroll = self.list_scroll.clamp(0.0, max_scroll);
+        unsafe {
+            self.target.PushAxisAlignedClip(
+                &rect(x, top, x + w, bottom),
+                windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+            );
+        }
+        draw(self, top - self.list_scroll);
+        unsafe { self.target.PopAxisAlignedClip() };
+        if max_scroll > 0.0 {
+            let track_h = bottom - top;
+            let thumb_h = (track_h * track_h / total_h).max(32.0);
+            let thumb_y = top + (track_h - thumb_h) * (self.list_scroll / max_scroll);
+            self.rr(rect(x + w - 8.0, thumb_y, x + w - 4.0, thumb_y + thumb_h), 2.0, &self.brush(color(1.0, 1.0, 1.0, 0.22)));
+        }
+    }
+
     fn draw_main(&mut self, x: f32, w: f32, h: f32) {
+        match self.tab {
+            Tab::Home => self.draw_home(x, w, h),
+            Tab::Playlist => self.draw_playlist_tab(x, w, h),
+            Tab::YouTube | Tab::Local => self.draw_search_local(x, w, h),
+        }
+    }
+
+    fn draw_home(&mut self, x: f32, w: f32, h: f32) {
+        if self.detail.is_some() {
+            self.draw_detail(x, w, h);
+            return;
+        }
+        self.text("Home", &self.f20b.clone(), rect(x + PAD, 14.0, x + w - PAD, 44.0), &self.ink(1.0));
+        self.text(
+            "Rekomendasi umum YouTube Music, bukan personal. Yang personal butuh login Google.",
+            &self.f12.clone(),
+            rect(x + PAD, 42.0, x + w - PAD, 62.0),
+            &self.dim(1.0),
+        );
+        let top = 70.0;
+        let bottom = h - NOWBAR_H - 8.0;
+        if self.home_sections.is_empty() {
+            let msg = if self.loading {
+                "Memuat rekomendasi…"
+            } else {
+                "Rekomendasi belum kebuka. Cek koneksi, lalu buka Home lagi."
+            };
+            self.empty_msg(x, w, top, bottom, msg);
+            return;
+        }
+        // Tinggi total: judul seksi 36 + baris lagu/playlist 56.
+        let total_h: f32 = self
+            .home_sections
+            .iter()
+            .map(|s| 36.0 + (s.songs.len() + s.playlists.len()) as f32 * ROW_H + GAP)
+            .sum();
+        let sections = self.home_sections.clone();
+        self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
+            for (si, section) in sections.iter().enumerate() {
+                if y + 36.0 > top && y < bottom {
+                    app.text(&section.title, &app.f15b.clone(), rect(x + PAD, y, x + w - PAD, y + 32.0), &app.ink(1.0));
+                }
+                y += 36.0;
+                for (i, t) in section.songs.iter().enumerate() {
+                    if y + ROW_H > top && y < bottom {
+                        app.song_row(x, w, y, t, Action::HomeSong(si, i), Some(Action::AddMenu(2, si, i)), None);
+                    }
+                    y += ROW_H;
+                }
+                for (i, card) in section.playlists.iter().enumerate() {
+                    if y + ROW_H > top && y < bottom {
+                        let r = rect(x + PAD, y + 2.0, x + w - PAD, y + ROW_H - 2.0);
+                        if app.hov(r) {
+                            app.rr(r, RADIUS, &app.brush(color(1.0, 1.0, 1.0, 0.05)));
+                        }
+                        let th = rect(r.left + 8.0, r.top + 6.0, r.left + 48.0, r.bottom - 6.0);
+                        app.rr(th, 6.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+                        match app.thumbs.get(&card.key()).flatten() {
+                            Some(bmp) => unsafe {
+                                app.target.DrawBitmap(&bmp, Some(&th), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
+                            },
+                            None => {
+                                app.icon("list-bullets", (th.left + th.right) / 2.0, (th.top + th.bottom) / 2.0, 20.0, color(0.5, 0.5, 0.54, 1.0));
+                            }
+                        }
+                        app.text(&card.title, &app.f13b.clone(), rect(th.right + 12.0, r.top + 4.0, r.right - 56.0, r.top + 28.0), &app.ink(1.0));
+                        app.text(&card.subtitle, &app.f12.clone(), rect(th.right + 12.0, r.top + 26.0, r.right - 56.0, r.bottom - 2.0), &app.dim(1.0));
+                        app.icon("play", r.right - 28.0, (r.top + r.bottom) / 2.0, 18.0, color(RED.0, RED.1, RED.2, 1.0));
+                        app.hit(r, Action::HomeCard(si, i), Some("Lihat isi playlist"));
+                    }
+                    y += ROW_H;
+                }
+                y += GAP;
+            }
+        });
+    }
+
+    fn draw_detail(&mut self, x: f32, w: f32, h: f32) {
+        let (title, tracks) = match &self.detail {
+            Some(d) => (d.title.clone(), d.tracks.clone()),
+            None => return,
+        };
+        // Header: kembali (label jelas) + judul + Putar semua.
+        let back = rect(x + PAD, 14.0, x + PAD + 104.0, 50.0);
+        self.rr(back, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        self.icon("skip-back", back.left + 20.0, (back.top + back.bottom) / 2.0, 18.0, color(0.96, 0.96, 0.97, 1.0));
+        self.text("Kembali", &self.f13b.clone(), rect(back.left + 36.0, back.top, back.right - 8.0, back.bottom), &self.ink(1.0));
+        self.hit(back, Action::DetailBack, None);
+        self.text(&title, &self.f15b.clone(), rect(back.right + 12.0, 14.0, x + w - PAD - 148.0, 50.0), &self.ink(1.0));
+        let play_all = rect(x + w - PAD - 136.0, 14.0, x + w - PAD, 50.0);
+        self.rr(play_all, RADIUS, &self.brush(color(RED.0, RED.1, RED.2, 1.0)));
+        self.icon("play", play_all.left + 22.0, (play_all.top + play_all.bottom) / 2.0, 18.0, color(1.0, 1.0, 1.0, 1.0));
+        self.text("Putar semua", &self.f13b.clone(), rect(play_all.left + 40.0, play_all.top, play_all.right - 8.0, play_all.bottom), &self.ink(1.0));
+        self.hit(play_all, Action::DetailPlayAll, None);
+        let top = 62.0;
+        let bottom = h - NOWBAR_H - 8.0;
+        let total_h = tracks.len() as f32 * ROW_H;
+        self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
+            for (i, t) in tracks.iter().enumerate() {
+                if y + ROW_H > top && y < bottom {
+                    app.song_row(x, w, y, t, Action::DetailRow(i), Some(Action::AddMenu(3, i, 0)), None);
+                }
+                y += ROW_H;
+            }
+        });
+    }
+
+    fn draw_playlist_tab(&mut self, x: f32, w: f32, h: f32) {
+        if let Some(open) = self.pl_open {
+            if open < self.playlists.len() {
+                self.draw_playlist_detail(x, w, h, open);
+                return;
+            }
+            self.pl_open = None;
+        }
+        self.text("Playlist", &self.f20b.clone(), rect(x + PAD, 14.0, x + w - PAD, 44.0), &self.ink(1.0));
+        // Buat playlist: nama + tombol berlabel.
+        let box_r = rect(x + PAD, 52.0, x + w - PAD - 124.0, 96.0);
+        self.rr(box_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        if self.pl_focus {
+            unsafe {
+                let _ = self.target.DrawRoundedRectangle(
+                    &D2D1_ROUNDED_RECT { rect: box_r, radiusX: RADIUS, radiusY: RADIUS },
+                    &self.brush(color(RED.0, RED.1, RED.2, 0.9)),
+                    1.4,
+                    None,
+                );
+            }
+        }
+        let shown = if self.pl_name_text.is_empty() {
+            "Nama playlist baru…".to_string()
+        } else {
+            self.pl_name_text.clone()
+        };
+        let brush = if self.pl_name_text.is_empty() { self.dim(0.8) } else { self.ink(1.0) };
+        self.text(&shown, &self.f13.clone(), rect(box_r.left + 16.0, box_r.top, box_r.right - 12.0, box_r.bottom), &brush);
+        if self.pl_focus && self.caret_on {
+            let tw = self.text_w(&self.pl_name_text.clone(), &self.f13.clone());
+            let cx = (box_r.left + 16.0 + tw + 2.0).min(box_r.right - 10.0);
+            self.fill(rect(cx, box_r.top + 10.0, cx + 1.6, box_r.bottom - 10.0), &self.ink(1.0));
+        }
+        self.hit(box_r, Action::PlNameBox, None);
+        let create = rect(box_r.right + 8.0, 52.0, x + w - PAD, 96.0);
+        self.rr(create, RADIUS, &self.brush(color(RED.0, RED.1, RED.2, 1.0)));
+        self.icon("plus", create.left + 22.0, (create.top + create.bottom) / 2.0, 18.0, color(1.0, 1.0, 1.0, 1.0));
+        self.text("Buat", &self.f13b.clone(), rect(create.left + 40.0, create.top, create.right - 8.0, create.bottom), &self.ink(1.0));
+        self.hit(create, Action::PlCreate, None);
+        let top = 108.0;
+        let bottom = h - NOWBAR_H - 8.0;
+        if self.playlists.is_empty() {
+            self.empty_msg(x, w, top, bottom, "Belum ada playlist. Buat di atas, lalu tambah lagu pakai tombol + di baris lagu.");
+            return;
+        }
+        let playlists = self.playlists.clone();
+        let total_h = playlists.len() as f32 * ROW_H;
+        self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
+            for (i, p) in playlists.iter().enumerate() {
+                if y + ROW_H > top && y < bottom {
+                    let r = rect(x + PAD, y + 2.0, x + w - PAD, y + ROW_H - 2.0);
+                    if app.hov(r) {
+                        app.rr(r, RADIUS, &app.brush(color(1.0, 1.0, 1.0, 0.05)));
+                    }
+                    let th = rect(r.left + 8.0, r.top + 6.0, r.left + 48.0, r.bottom - 6.0);
+                    app.rr(th, 6.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+                    app.icon("list-bullets", (th.left + th.right) / 2.0, (th.top + th.bottom) / 2.0, 20.0, color(RED.0, RED.1, RED.2, 1.0));
+                    app.text(&p.name, &app.f13b.clone(), rect(th.right + 12.0, r.top + 4.0, r.right - 96.0, r.top + 28.0), &app.ink(1.0));
+                    app.text(&format!("{} lagu", p.tracks.len()), &app.f12.clone(), rect(th.right + 12.0, r.top + 26.0, r.right - 96.0, r.bottom - 2.0), &app.dim(1.0));
+                    app.hit(r, Action::PlOpen(i), Some("Lihat isi playlist"));
+                    let cy = (r.top + r.bottom) / 2.0;
+                    app.icon_btn(r.right - 64.0, cy, 36.0, "play", 18.0, color(RED.0, RED.1, RED.2, 1.0), Action::PlPlay(i), "Putar playlist");
+                    app.icon_btn(r.right - 24.0, cy, 36.0, "trash", 18.0, color(0.85, 0.85, 0.88, 1.0), Action::PlDelete(i), "Hapus playlist");
+                }
+                y += ROW_H;
+            }
+        });
+    }
+
+    fn draw_playlist_detail(&mut self, x: f32, w: f32, h: f32, open: usize) {
+        let (name, tracks) = {
+            let p = &self.playlists[open];
+            (p.name.clone(), p.tracks.clone())
+        };
+        let back = rect(x + PAD, 14.0, x + PAD + 104.0, 50.0);
+        self.rr(back, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        self.icon("skip-back", back.left + 20.0, (back.top + back.bottom) / 2.0, 18.0, color(0.96, 0.96, 0.97, 1.0));
+        self.text("Kembali", &self.f13b.clone(), rect(back.left + 36.0, back.top, back.right - 8.0, back.bottom), &self.ink(1.0));
+        self.hit(back, Action::PlBack, None);
+        self.text(&name, &self.f15b.clone(), rect(back.right + 12.0, 14.0, x + w - PAD - 148.0, 50.0), &self.ink(1.0));
+        let play_all = rect(x + w - PAD - 136.0, 14.0, x + w - PAD, 50.0);
+        self.rr(play_all, RADIUS, &self.brush(color(RED.0, RED.1, RED.2, 1.0)));
+        self.icon("play", play_all.left + 22.0, (play_all.top + play_all.bottom) / 2.0, 18.0, color(1.0, 1.0, 1.0, 1.0));
+        self.text("Putar semua", &self.f13b.clone(), rect(play_all.left + 40.0, play_all.top, play_all.right - 8.0, play_all.bottom), &self.ink(1.0));
+        self.hit(play_all, Action::PlPlayAll, None);
+        let top = 62.0;
+        let bottom = h - NOWBAR_H - 8.0;
+        if tracks.is_empty() {
+            self.empty_msg(x, w, top, bottom, "Playlist ini masih kosong. Tambah lagu pakai tombol + di baris lagu mana pun.");
+            return;
+        }
+        let total_h = tracks.len() as f32 * ROW_H;
+        self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
+            for (i, t) in tracks.iter().enumerate() {
+                if y + ROW_H > top && y < bottom {
+                    app.song_row(x, w, y, t, Action::PlRow(i), None, Some(Action::PlRowRemove(i)));
+                }
+                y += ROW_H;
+            }
+        });
+    }
+
+    /// Popup pilih playlist tujuan buat tombol + di baris lagu.
+    fn draw_add_menu(&mut self, w: f32, h: f32) {
+        let Some(track) = self.add_menu.clone() else { return };
+        self.fill(rect(0.0, 0.0, w, h), &self.brush(color(0.0, 0.0, 0.0, 0.55)));
+        self.hit(rect(0.0, 0.0, w, h), Action::AddMenuClose, None);
+        let rows = self.playlists.len() + 1;
+        let pw = 360.0f32.min(w - 32.0);
+        let ph = 84.0 + rows as f32 * 44.0;
+        let px = (w - pw) / 2.0;
+        let py = ((h - ph) / 2.0).max(16.0);
+        let panel = rect(px, py, px + pw, py + ph);
+        self.rr(panel, 14.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+        self.text("Tambah ke playlist", &self.f15b.clone(), rect(px + PAD, py + 12.0, px + pw - PAD, py + 40.0), &self.ink(1.0));
+        self.text(&track.title, &self.f12.clone(), rect(px + PAD, py + 38.0, px + pw - PAD, py + 60.0), &self.dim(1.0));
+        let mut y = py + 68.0;
+        let playlists = self.playlists.clone();
+        for (i, p) in playlists.iter().enumerate() {
+            let r = rect(px + 12.0, y, px + pw - 12.0, y + 40.0);
+            if self.hov(r) {
+                self.rr(r, RADIUS, &self.brush(color(1.0, 1.0, 1.0, 0.07)));
+            }
+            self.icon("list-bullets", r.left + 20.0, (r.top + r.bottom) / 2.0, 18.0, color(0.85, 0.85, 0.88, 1.0));
+            self.text(&p.name, &self.f13b.clone(), rect(r.left + 40.0, r.top, r.right - 64.0, r.bottom), &self.ink(1.0));
+            self.text(&format!("{} lagu", p.tracks.len()), &self.f12r.clone(), rect(r.right - 60.0, r.top, r.right - 12.0, r.bottom), &self.dim(1.0));
+            self.hit(r, Action::AddTo(i), None);
+            y += 44.0;
+        }
+        let r = rect(px + 12.0, y, px + pw - 12.0, y + 40.0);
+        if self.hov(r) {
+            self.rr(r, RADIUS, &self.brush(color(RED.0, RED.1, RED.2, 0.14)));
+        }
+        self.icon("plus", r.left + 20.0, (r.top + r.bottom) / 2.0, 18.0, color(RED.0, RED.1, RED.2, 1.0));
+        self.text("Playlist baru", &self.f13b.clone(), rect(r.left + 40.0, r.top, r.right - 12.0, r.bottom), &self.brush(color(RED.0, RED.1, RED.2, 1.0)));
+        self.hit(r, Action::AddToNew, None);
+    }
+
+
+    fn draw_search_local(&mut self, x: f32, w: f32, h: f32) {
         let top = PAD;
         match self.tab {
             Tab::YouTube => {
@@ -208,7 +555,7 @@ impl App {
                 self.icon("magnifying-glass", (go.left + go.right) / 2.0, (go.top + go.bottom) / 2.0, 20.0, color(1.0, 1.0, 1.0, 1.0));
                 self.hit(go, Action::SearchGo, Some("Cari"));
             }
-            Tab::Local => {
+            _ => {
                 let label = self
                     .local_folder
                     .clone()
@@ -227,95 +574,34 @@ impl App {
                 self.hit(b2, Action::PickFiles, Some("Tambah file"));
             }
         }
-        // Daftar lagu.
         let list_top = top + 44.0 + GAP;
         let list_bottom = h - NOWBAR_H - 8.0;
-        let track_count = match self.tab {
-            Tab::YouTube => self.yt_results.len(),
-            Tab::Local => self.local_tracks.len(),
+        let tracks = match self.tab {
+            Tab::YouTube => self.yt_results.clone(),
+            _ => self.local_tracks.clone(),
         };
-        if track_count == 0 {
+        if tracks.is_empty() {
             let msg = if self.loading {
                 "Memuat…"
             } else {
                 match self.tab {
                     Tab::YouTube => "Belum ada hasil. Cari lagu dulu di atas.",
-                    Tab::Local => "Folder kosong atau belum dipilih. Buka folder, tambah file, atau drag-drop ke jendela ini.",
+                    _ => "Folder kosong atau belum dipilih. Buka folder, tambah file, atau drag-drop ke jendela ini.",
                 }
             };
-            // Ikon + teks satu grup center matematis (layout murni di
-            // mpb::playback::empty_state_layout, dites unit). Teks pakai
-            // format alignment CENTER; format lama leading yang bikin
-            // teks rata kiri walau rect-nya di tengah.
-            let (cx, icon_cy, tr) =
-                mpb::playback::empty_state_layout(x, list_top, x + w, list_bottom);
-            self.icon("music-notes", cx, icon_cy, 44.0, color(0.35, 0.35, 0.38, 1.0));
-            self.text(msg, &self.f13c.clone(), rect(tr.0, tr.1, tr.2, tr.3), &self.dim(1.0));
+            self.empty_msg(x, w, list_top, list_bottom, msg);
             return;
         }
-        let max_scroll = (track_count as f32 * ROW_H - (list_bottom - list_top)).max(0.0);
-        self.list_scroll = self.list_scroll.clamp(0.0, max_scroll);
-        let cur_key = self.current_track().map(|t| t.key());
-        unsafe {
-            self.target.PushAxisAlignedClip(
-                &rect(x, list_top, x + w, list_bottom),
-                windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-            );
-        }
-        for i in 0..track_count {
-            let y = list_top + i as f32 * ROW_H - self.list_scroll;
-            if y + ROW_H < list_top || y > list_bottom {
-                continue;
-            }
-            // Clone satu baris terlihat saja (dulu: seluruh daftar tiap frame).
-            let t = match self.tab {
-                Tab::YouTube => self.yt_results[i].clone(),
-                Tab::Local => self.local_tracks[i].clone(),
-            };
-            let r = rect(x + PAD, y + 2.0, x + w - PAD, y + ROW_H - 2.0);
-            let is_cur = cur_key.as_deref() == Some(t.key().as_str());
-            if is_cur {
-                self.rr(r, RADIUS, &self.brush(color(RED.0, RED.1, RED.2, 0.14)));
-            } else if self.hov(r) {
-                self.rr(r, RADIUS, &self.brush(color(1.0, 1.0, 1.0, 0.05)));
-            }
-            // Thumb 40x40.
-            let th = rect(r.left + 8.0, r.top + 6.0, r.left + 48.0, r.bottom - 6.0);
-            self.rr(th, 6.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-            let bmp = self.thumbs.get(&t.key()).flatten();
-            match bmp {
-                Some(bmp) => unsafe {
-                    self.target.DrawBitmap(&bmp, Some(&th), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
-                },
-                None => {
-                    self.icon("music-notes", (th.left + th.right) / 2.0, (th.top + th.bottom) / 2.0, 20.0, color(0.5, 0.5, 0.54, 1.0));
+        let kind: u8 = if self.tab == Tab::YouTube { 0 } else { 1 };
+        let total_h = tracks.len() as f32 * ROW_H;
+        self.scroll_list(x, w, list_top, list_bottom, total_h, &mut |app, mut y| {
+            for (i, t) in tracks.iter().enumerate() {
+                if y + ROW_H > list_top && y < list_bottom {
+                    app.song_row(x, w, y, t, Action::Row(i), Some(Action::AddMenu(kind, i, 0)), None);
                 }
+                y += ROW_H;
             }
-            let title_brush = if is_cur { self.brush(color(RED.0, RED.1, RED.2, 1.0)) } else { self.ink(1.0) };
-            self.text(&t.title, &self.f13b.clone(), rect(th.right + 12.0, r.top + 4.0, r.right - 64.0, r.top + 28.0), &title_brush);
-            let sub = if t.album.is_empty() {
-                t.artist.clone()
-            } else {
-                format!("{} • {}", t.artist, t.album)
-            };
-            self.text(&sub, &self.f12.clone(), rect(th.right + 12.0, r.top + 26.0, r.right - 64.0, r.bottom - 2.0), &self.dim(1.0));
-            let dur = mpb::fmt_dur(t.duration_sec);
-            // Format trailing di-cache di App; dulu dibuat baru per baris
-            // per frame (COM churn).
-            self.text(&dur, &self.f12r.clone(), rect(r.right - 60.0, r.top, r.right - 12.0, r.bottom), &self.dim(1.0));
-            if is_cur && self.playing {
-                self.icon("pause", r.right - 76.0, (r.top + r.bottom) / 2.0, 16.0, color(RED.0, RED.1, RED.2, 1.0));
-            }
-            self.hit(r, Action::Row(i), None);
-        }
-        unsafe { self.target.PopAxisAlignedClip() };
-        // Scrollbar tipis.
-        if max_scroll > 0.0 {
-            let track_h = list_bottom - list_top;
-            let thumb_h = (track_h * track_h / (track_count as f32 * ROW_H)).max(32.0);
-            let thumb_y = list_top + (track_h - thumb_h) * (self.list_scroll / max_scroll);
-            self.rr(rect(x + w - 8.0, thumb_y, x + w - 4.0, thumb_y + thumb_h), 2.0, &self.brush(color(1.0, 1.0, 1.0, 0.22)));
-        }
+        });
     }
 
     fn draw_lyrics(&mut self, x: f32, w: f32, h: f32) {

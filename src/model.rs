@@ -27,3 +27,55 @@ impl Track {
         matches!(self.source, Source::Local { .. })
     }
 }
+
+/// Playlist lokal buatan user, tersimpan di settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Playlist {
+    pub name: String,
+    pub tracks: Vec<Track>,
+}
+
+impl Playlist {
+    pub fn new(name: String) -> Self {
+        Self { name, tracks: Vec::new() }
+    }
+    /// Tambah lagu; duplikat (key sama) tidak dimasukkan dua kali.
+    pub fn add(&mut self, track: Track) -> bool {
+        if self.tracks.iter().any(|t| t.key() == track.key()) {
+            return false;
+        }
+        self.tracks.push(track);
+        true
+    }
+    pub fn remove(&mut self, idx: usize) -> bool {
+        if idx < self.tracks.len() {
+            self.tracks.remove(idx);
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// Kartu playlist rekomendasi dari Home YouTube Music.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlaylistCard {
+    pub title: String,
+    pub subtitle: String,
+    pub browse_id: String,
+    pub cover_url: Option<String>,
+}
+
+impl PlaylistCard {
+    pub fn key(&self) -> String {
+        format!("pl:{}", self.browse_id)
+    }
+}
+
+/// Satu seksi Home: judul + lagu dan/atau kartu playlist.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HomeSection {
+    pub title: String,
+    pub songs: Vec<Track>,
+    pub playlists: Vec<PlaylistCard>,
+}

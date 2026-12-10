@@ -1,4 +1,4 @@
-use crate::model::{Source, Track};
+use crate::model::{HomeSection, PlaylistCard, Source, Track};
 use serde_json::{json, Value};
 
 // Kunci publik WEB_REMIX yang memang dikirim ke semua browser pengunjung
@@ -144,6 +144,23 @@ fn parse_item(item: &Value) -> Option<Track> {
             artist = part.trim().to_string();
         } else if album.is_empty() {
             album = part.trim().to_string();
+        }
+    }
+    if duration == 0.0 {
+        // Playlist/Home: durasi di fixedColumns, format lokal "4.11".
+        if let Some(fixed) = item.get("fixedColumns").and_then(|f| f.as_array()) {
+            for col in fixed {
+                let txt: String = col
+                    .pointer("/musicResponsiveListItemFixedColumnRenderer/text/runs")
+                    .and_then(|r| r.as_array())
+                    .map(|arr| arr.iter().filter_map(|r| r.get("text").and_then(|t| t.as_str())).collect())
+                    .unwrap_or_default();
+                let norm = txt.trim().replace('.', ":");
+                if let Some(d) = crate::parse_dur_text(&norm) {
+                    duration = d;
+                    break;
+                }
+            }
         }
     }
     let cover_url = item
@@ -345,4 +362,159 @@ pub fn parse_player(data: &Value, client_name: &str) -> Result<StreamInfo, Strin
         duration_sec: duration,
         client: client_name.to_string(),
     })
+}
+
+fn browse(browse_id: &str) -> Result<Value, String> {
+    let body = json!({
+        "context": {"client": {
+            "clientName": "WEB_REMIX", "clientVersion": WEB_REMIX_VER,
+            "hl": "id", "gl": "ID", "utcOffsetMinutes": 420
+        }},
+        "browseId": browse_id
+    });
+    let url = format!(
+        "https://music.youtube.com/youtubei/v1/browse?key={WEB_REMIX_KEY}&prettyPrint=false"
+    );
+    post_json(
+        &url,
+        &body,
+        &[
+            ("User-Agent", UA_WEB),
+            ("Origin", "https://music.youtube.com"),
+            ("Referer", "https://music.youtube.com/"),
+            ("X-YouTube-Client-Name", "67"),
+            ("X-YouTube-Client-Version", WEB_REMIX_VER),
+        ],
+    )
+}
+
+/// Home rekomendasi tanpa login. Probe 2026-12-10: FEmusic_home kebuka
+/// tanpa akun, isinya seksi umum ("Mix lagu" 20 lagu, "Throwbacks"
+/// 10 playlist). Ini BUKAN rekomendasi personal; personal butuh login
+/// Google, dan UI harus bilang begitu apa adanya.
+pub fn home() -> Result<Vec<HomeSection>, String> {
+    let data = browse("FEmusic_home")?;
+    let sections = parse_home(&data);
+    if sections.is_empty() {
+        if let Some(err) = data.pointer("/error/message").and_then(|v| v.as_str()) {
+            return Err(format!("YouTube Music menolak: {err}"));
+        }
+        return Err("Home kosong dari YouTube Music".into());
+    }
+    Ok(sections)
+}
+
+pub fn parse_home(data: &Value) -> Vec<HomeSection> {
+    let mut shelves: Vec<&Value> = Vec::new();
+    collect_shelves(data, &mut shelves);
+    let mut out = Vec::new();
+    for shelf in shelves {
+        let title = shelf
+            .pointer("/header/musicCarouselShelfBasicHeaderRenderer/title/runs")
+            .and_then(|r| r.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|r| r.get("text").and_then(|t| t.as_str()))
+                    .collect::<String>()
+            })
+            .unwrap_or_default();
+        let mut section = HomeSection {
+            title: title.trim().to_string(),
+            ..Default::default()
+        };
+        if let Some(contents) = shelf.get("contents").and_then(|c| c.as_array()) {
+            for item in contents {
+                if let Some(resp) = item.get("musicResponsiveListItemRenderer") {
+                    if let Some(t) = parse_item(resp) {
+                        if !section.songs.iter().any(|x: &Track| x.key() == t.key()) {
+                            section.songs.push(t);
+                        }
+                    }
+                } else if let Some(card) = item.get("musicTwoRowItemRenderer") {
+                    if let Some(c) = parse_playlist_card(card) {
+                        section.playlists.push(c);
+                    }
+                }
+            }
+        }
+        if !section.songs.is_empty() || !section.playlists.is_empty() {
+            out.push(section);
+        }
+    }
+    out
+}
+
+fn collect_shelves<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+    match v {
+        Value::Object(map) => {
+            if let Some(shelf) = map.get("musicCarouselShelfRenderer") {
+                out.push(shelf);
+                return; // isi shelf tidak perlu ditelusuri lagi
+            }
+            for child in map.values() {
+                collect_shelves(child, out);
+            }
+        }
+        Value::Array(arr) => {
+            for child in arr {
+                collect_shelves(child, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn parse_playlist_card(item: &Value) -> Option<PlaylistCard> {
+    let browse_id = item
+        .pointer("/navigationEndpoint/browseEndpoint/browseId")
+        .and_then(|v| v.as_str())?
+        .to_string();
+    // Hanya playlist (VL...) yang bisa dibuka isinya di sini; album
+    // MPREb dan artis UC dilewati jujur, bukan diklik lalu kosong.
+    if !browse_id.starts_with("VL") {
+        return None;
+    }
+    let runs_text = |path: &str| -> String {
+        item.pointer(path)
+            .and_then(|r| r.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|r| r.get("text").and_then(|t| t.as_str()))
+                    .collect::<String>()
+            })
+            .unwrap_or_default()
+    };
+    let title = runs_text("/title/runs");
+    if title.trim().is_empty() {
+        return None;
+    }
+    let cover_url = item
+        .pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail/thumbnails")
+        .and_then(|t| t.as_array())
+        .and_then(|arr| arr.last())
+        .and_then(|t| t.get("url"))
+        .and_then(|u| u.as_str())
+        .map(|s| crate::cover_url_sized(s, 240));
+    Some(PlaylistCard {
+        title: title.trim().to_string(),
+        subtitle: runs_text("/subtitle/runs").trim().to_string(),
+        browse_id,
+        cover_url,
+    })
+}
+
+/// Isi playlist rekomendasi (browse VL...). Probe 2026-12-10: satu
+/// playlist Throwbacks isinya 87 lagu; dibatasi 50 biar antrean dan
+/// thumbnail tidak membengkak.
+pub fn playlist_tracks(browse_id: &str) -> Result<Vec<Track>, String> {
+    let data = browse(browse_id)?;
+    let mut tracks = parse_search(&data);
+    tracks.truncate(50);
+    if tracks.is_empty() {
+        if let Some(err) = data.pointer("/error/message").and_then(|v| v.as_str()) {
+            return Err(format!("YouTube Music menolak: {err}"));
+        }
+        return Err("Playlist ini kosong atau tidak kebuka".into());
+    }
+    Ok(tracks)
 }

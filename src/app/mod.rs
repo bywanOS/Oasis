@@ -5,7 +5,7 @@ pub mod smtc;
 
 use engine::{Cmd, Engine};
 use mpb::lrclib::Lyrics;
-use mpb::model::{Source, Track};
+use mpb::model::{HomeSection, Playlist, Source, Track};
 use mpb::queue::{Queue, Repeat};
 use smtc::{Smtc, SmtcEvent};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -61,14 +61,44 @@ pub const RED: (f32, f32, f32) = (1.0, 0.23, 0.19);
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tab {
+    Home,
     YouTube,
+    Playlist,
     Local,
+}
+
+/// Detail playlist rekomendasi yang sedang dibuka dari Home.
+pub struct Detail {
+    pub title: String,
+    pub tracks: Vec<Track>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Action {
+    TabHome,
     TabYt,
+    TabPlaylist,
     TabLocal,
+    HomeSong(usize, usize),
+    HomeCard(usize, usize),
+    DetailRow(usize),
+    DetailPlayAll,
+    DetailBack,
+    /// Tombol + di baris lagu: (jenis daftar, a, b).
+    /// 0=search idx, 1=lokal idx, 2=home seksi+idx, 3=detail idx.
+    AddMenu(u8, usize, usize),
+    AddTo(usize),
+    AddToNew,
+    AddMenuClose,
+    PlNameBox,
+    PlCreate,
+    PlOpen(usize),
+    PlPlay(usize),
+    PlDelete(usize),
+    PlRow(usize),
+    PlRowRemove(usize),
+    PlPlayAll,
+    PlBack,
     SearchBox,
     SearchGo,
     PickFolder,
@@ -92,6 +122,8 @@ pub struct Hit {
 }
 
 pub enum Msg {
+    HomeDone(Result<Vec<HomeSection>, String>),
+    PlaylistTracksDone { title: String, result: Result<Vec<Track>, String> },
     SearchDone(Result<(Vec<Track>, Option<String>), String>),
     StreamReady { key: String, result: Result<mpb::innertube::StreamInfo, String> },
     LocalScan { folder: String, tracks: Vec<Track> },
@@ -129,6 +161,15 @@ pub struct App {
     pub search_focus: bool,
     pub caret_on: bool,
     pub yt_results: Vec<Track>,
+    pub home_sections: Vec<HomeSection>,
+    pub home_requested: bool,
+    pub detail: Option<Detail>,
+    pub playlists: Vec<Playlist>,
+    pub pl_open: Option<usize>,
+    pub pl_name_text: String,
+    pub pl_focus: bool,
+    /// Popup "tambah ke playlist" buat lagu ini.
+    pub add_menu: Option<Track>,
     pub local_tracks: Vec<Track>,
     pub local_folder: Option<String>,
     pub queue: Queue,
@@ -179,6 +220,9 @@ pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
         "plus" => include_bytes!("../../assets/icons/icon-plus.alpha"),
         "headphones" => include_bytes!("../../assets/icons/icon-headphones.alpha"),
         "x" => include_bytes!("../../assets/icons/icon-x.alpha"),
+        "home" => include_bytes!("../../assets/icons/icon-home.alpha"),
+        "trash" => include_bytes!("../../assets/icons/icon-trash.alpha"),
+        "check" => include_bytes!("../../assets/icons/icon-check.alpha"),
         _ => return None,
     })
 }
@@ -319,11 +363,19 @@ pub fn run() {
             hits: Vec::new(),
             mouse: (-1.0, -1.0),
             icon_cache: Vec::new(),
-            tab: Tab::YouTube,
+            tab: Tab::Home,
             search_text: String::new(),
-            search_focus: true,
+            search_focus: false,
             caret_on: true,
             yt_results: Vec::new(),
+            home_sections: Vec::new(),
+            home_requested: false,
+            detail: None,
+            playlists: settings.playlists.clone(),
+            pl_open: None,
+            pl_name_text: String::new(),
+            pl_focus: false,
+            add_menu: None,
             local_tracks: Vec::new(),
             local_folder: settings.last_folder.clone(),
             queue,
@@ -333,7 +385,7 @@ pub fn run() {
             playing: false,
             started: false,
             pos_sec: 0.0,
-            status: "Cari lagu di YouTube Music, atau buka folder lokal.".into(),
+            status: "Rekomendasi umum YouTube Music. Personal butuh login Google.".into(),
             loading: false,
             visitor: None,
             lyrics_open: false,
@@ -469,12 +521,19 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             LRESULT(0)
         }
         WM_CHAR => {
+            let ch = char::from_u32(wparam.0 as u32).unwrap_or('\0');
             if app.search_focus && app.tab == Tab::YouTube {
-                let ch = char::from_u32(wparam.0 as u32).unwrap_or('\0');
                 if ch == '\u{8}' {
                     app.search_text.pop();
                 } else if ch >= ' ' && ch != '\u{7f}' {
                     app.search_text.push(ch);
+                }
+                let _ = InvalidateRect(hwnd, None, false);
+            } else if app.pl_focus && app.tab == Tab::Playlist {
+                if ch == '\u{8}' {
+                    app.pl_name_text.pop();
+                } else if ch >= ' ' && ch != '\u{7f}' && app.pl_name_text.chars().count() < 48 {
+                    app.pl_name_text.push(ch);
                 }
                 let _ = InvalidateRect(hwnd, None, false);
             }
@@ -484,6 +543,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             let vk = wparam.0 as u16;
             if vk == VK_RETURN.0 && app.search_focus {
                 app.do_search();
+            } else if vk == VK_RETURN.0 && app.pl_focus {
+                app.create_playlist();
             } else if vk == VK_BACK.0 && app.search_focus {
                 // WM_CHAR juga mengirim backspace; jangan dobel.
             } else if vk == VK_SPACE.0 && !app.search_focus {
@@ -494,6 +555,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 app.prev_track();
             } else if vk == VK_ESCAPE.0 {
                 app.search_focus = false;
+                app.pl_focus = false;
+                app.add_menu = None;
             }
             let _ = InvalidateRect(hwnd, None, false);
             LRESULT(0)

@@ -17,6 +17,7 @@ impl App {
             repeat: self.queue.repeat,
             queue: self.queue.tracks.clone(),
             queue_index: self.queue.current_index().unwrap_or(0),
+            playlists: self.playlists.clone(),
         });
     }
 
@@ -32,6 +33,48 @@ impl App {
         self.spawn(move || {
             let _ = tx.send(Msg::SearchDone(mpb::innertube::search(&q)));
         });
+    }
+
+    /// Home dimuat lazy sesudah window tampil (tick pertama), bukan
+    /// saat launch: baseline idle tidak naik gara-gara rekomendasi.
+    pub fn load_home(&mut self) {
+        if self.home_requested {
+            return;
+        }
+        self.home_requested = true;
+        self.loading = true;
+        let tx = self.tx.clone();
+        self.spawn(move || {
+            let _ = tx.send(Msg::HomeDone(mpb::innertube::home()));
+        });
+    }
+
+    pub fn create_playlist(&mut self) {
+        let name = self.pl_name_text.trim().to_string();
+        let name = if name.is_empty() {
+            format!("Playlist {}", self.playlists.len() + 1)
+        } else {
+            name
+        };
+        self.playlists.push(mpb::model::Playlist::new(name.clone()));
+        self.pl_name_text.clear();
+        self.status = format!("Playlist \"{name}\" dibuat.");
+        self.save_settings();
+    }
+
+    fn add_track_to_playlist(&mut self, idx: usize) {
+        let Some(track) = self.add_menu.take() else { return };
+        if idx >= self.playlists.len() {
+            return;
+        }
+        let title = track.title.clone();
+        let pl_name = self.playlists[idx].name.clone();
+        if self.playlists[idx].add(track) {
+            self.status = format!("\"{title}\" masuk ke {pl_name}.");
+        } else {
+            self.status = format!("\"{title}\" sudah ada di {pl_name}.");
+        }
+        self.save_settings();
     }
 
     pub fn spawn_scan(&mut self, folder: String) {
@@ -69,8 +112,149 @@ impl App {
 
     pub fn on_action(&mut self, action: Action, r: D2D_RECT_F, x: f32) {
         match action {
+            Action::TabHome => {
+                self.tab = Tab::Home;
+                self.detail = None;
+                self.list_scroll = 0.0;
+                self.load_home();
+            }
             Action::TabYt => {
                 self.tab = Tab::YouTube;
+                self.list_scroll = 0.0;
+            }
+            Action::TabPlaylist => {
+                self.tab = Tab::Playlist;
+                self.list_scroll = 0.0;
+            }
+            Action::HomeSong(sec, idx) => {
+                if let Some(section) = self.home_sections.get(sec) {
+                    let list = section.songs.clone();
+                    if idx < list.len() {
+                        self.queue.set(list, idx);
+                        self.play_current();
+                    }
+                }
+            }
+            Action::HomeCard(sec, idx) => {
+                if let Some(card) = self
+                    .home_sections
+                    .get(sec)
+                    .and_then(|s| s.playlists.get(idx))
+                    .cloned()
+                {
+                    self.loading = true;
+                    self.status = format!("Membuka playlist {}…", card.title);
+                    let tx = self.tx.clone();
+                    self.spawn(move || {
+                        let result = mpb::innertube::playlist_tracks(&card.browse_id);
+                        let _ = tx.send(Msg::PlaylistTracksDone { title: card.title, result });
+                    });
+                }
+            }
+            Action::DetailRow(idx) => {
+                if let Some(d) = &self.detail {
+                    let list = d.tracks.clone();
+                    if idx < list.len() {
+                        self.queue.set(list, idx);
+                        self.play_current();
+                    }
+                }
+            }
+            Action::DetailPlayAll => {
+                if let Some(d) = &self.detail {
+                    if !d.tracks.is_empty() {
+                        let list = d.tracks.clone();
+                        self.queue.set(list, 0);
+                        self.play_current();
+                    }
+                }
+            }
+            Action::DetailBack => {
+                self.detail = None;
+                self.list_scroll = 0.0;
+            }
+            Action::AddMenu(kind, a, b) => {
+                let track = match kind {
+                    0 => self.yt_results.get(a).cloned(),
+                    1 => self.local_tracks.get(a).cloned(),
+                    2 => self
+                        .home_sections
+                        .get(a)
+                        .and_then(|s| s.songs.get(b))
+                        .cloned(),
+                    _ => self.detail.as_ref().and_then(|d| d.tracks.get(a)).cloned(),
+                };
+                self.add_menu = track;
+            }
+            Action::AddTo(idx) => self.add_track_to_playlist(idx),
+            Action::AddToNew => {
+                let name = format!("Playlist {}", self.playlists.len() + 1);
+                self.playlists.push(mpb::model::Playlist::new(name));
+                let idx = self.playlists.len() - 1;
+                self.add_track_to_playlist(idx);
+            }
+            Action::AddMenuClose => self.add_menu = None,
+            Action::PlNameBox => {
+                self.pl_focus = true;
+                self.search_focus = false;
+            }
+            Action::PlCreate => self.create_playlist(),
+            Action::PlOpen(idx) => {
+                if idx < self.playlists.len() {
+                    self.pl_open = Some(idx);
+                    self.list_scroll = 0.0;
+                }
+            }
+            Action::PlPlay(idx) => {
+                if let Some(p) = self.playlists.get(idx) {
+                    if p.tracks.is_empty() {
+                        self.status = format!("Playlist {} masih kosong.", p.name);
+                    } else {
+                        let list = p.tracks.clone();
+                        self.queue.set(list, 0);
+                        self.play_current();
+                    }
+                }
+            }
+            Action::PlDelete(idx) => {
+                if idx < self.playlists.len() {
+                    let name = self.playlists[idx].name.clone();
+                    self.playlists.remove(idx);
+                    if self.pl_open == Some(idx) {
+                        self.pl_open = None;
+                    }
+                    self.status = format!("Playlist {name} dihapus.");
+                    self.save_settings();
+                }
+            }
+            Action::PlRow(idx) => {
+                if let Some(open) = self.pl_open {
+                    if let Some(p) = self.playlists.get(open) {
+                        let list = p.tracks.clone();
+                        if idx < list.len() {
+                            self.queue.set(list, idx);
+                            self.play_current();
+                        }
+                    }
+                }
+            }
+            Action::PlRowRemove(idx) => {
+                if let Some(open) = self.pl_open {
+                    if let Some(p) = self.playlists.get_mut(open) {
+                        if p.remove(idx) {
+                            self.status = "Lagu dikeluarkan dari playlist.".into();
+                            self.save_settings();
+                        }
+                    }
+                }
+            }
+            Action::PlPlayAll => {
+                if let Some(open) = self.pl_open {
+                    self.on_action(Action::PlPlay(open), r, x);
+                }
+            }
+            Action::PlBack => {
+                self.pl_open = None;
                 self.list_scroll = 0.0;
             }
             Action::TabLocal => {
@@ -88,6 +272,7 @@ impl App {
                 let list = match self.tab {
                     Tab::YouTube => self.yt_results.clone(),
                     Tab::Local => self.local_tracks.clone(),
+                    _ => Vec::new(),
                 };
                 if idx < list.len() {
                     self.queue.set(list, idx);
@@ -286,6 +471,9 @@ impl App {
 
     pub fn tick(&mut self) {
         self.tick_count += 1;
+        if self.tick_count == 2 {
+            self.load_home();
+        }
         if self.tick_count % 2 == 0 {
             self.caret_on = !self.caret_on;
         }
@@ -356,6 +544,34 @@ impl App {
     pub fn drain_msgs(&mut self) {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
+                Msg::HomeDone(Ok(sections)) => {
+                    self.loading = false;
+                    let songs: usize = sections.iter().map(|s| s.songs.len()).sum();
+                    let pls: usize = sections.iter().map(|s| s.playlists.len()).sum();
+                    self.status = format!(
+                        "Home: {songs} lagu + {pls} playlist rekomendasi umum. Personal butuh login Google."
+                    );
+                    self.home_sections = sections;
+                    self.fetch_home_thumbs();
+                }
+                Msg::HomeDone(Err(e)) => {
+                    self.loading = false;
+                    self.status = format!("Home gagal dimuat: {e}");
+                }
+                Msg::PlaylistTracksDone { title, result } => {
+                    self.loading = false;
+                    match result {
+                        Ok(tracks) => {
+                            self.status = format!("Playlist {title}: {} lagu.", tracks.len());
+                            self.fetch_thumbs_for(&tracks);
+                            self.detail = Some(Detail { title, tracks });
+                            self.list_scroll = 0.0;
+                        }
+                        Err(e) => {
+                            self.status = format!("Playlist gagal dibuka: {e}");
+                        }
+                    }
+                }
                 Msg::SearchDone(Ok((tracks, visitor))) => {
                     self.loading = false;
                     if visitor.is_some() {
@@ -364,7 +580,7 @@ impl App {
                     self.status = format!("{} lagu ketemu.", tracks.len());
                     self.yt_results = tracks;
                     self.list_scroll = 0.0;
-                    self.fetch_thumbs();
+                    self.fetch_thumbs_for(&self.yt_results.clone());
                 }
                 Msg::SearchDone(Err(e)) => {
                     self.loading = false;
@@ -466,15 +682,38 @@ impl App {
         }
     }
 
-    fn fetch_thumbs(&mut self) {
-        let wanted: Vec<(String, String)> = self
-            .yt_results
+    fn fetch_home_thumbs(&mut self) {
+        let mut tracks: Vec<Track> = Vec::new();
+        let mut cards: Vec<(String, String)> = Vec::new();
+        for s in &self.home_sections {
+            tracks.extend(s.songs.iter().cloned());
+            for c in &s.playlists {
+                if let Some(u) = &c.cover_url {
+                    cards.push((c.key(), mpb::cover_url_sized(u, 120)));
+                }
+            }
+        }
+        self.fetch_thumbs_for(&tracks);
+        self.fetch_thumb_urls(cards);
+    }
+
+    fn fetch_thumbs_for(&mut self, tracks: &[Track]) {
+        let wanted: Vec<(String, String)> = tracks
             .iter()
             .filter_map(|t| {
                 t.cover_url
                     .clone()
                     .map(|u| (t.key(), mpb::cover_url_sized(&u, 120)))
             })
+            .filter(|(k, _)| !self.thumbs.contains(k))
+            .take(24)
+            .collect();
+        self.fetch_thumb_urls(wanted);
+    }
+
+    fn fetch_thumb_urls(&mut self, wanted: Vec<(String, String)>) {
+        let wanted: Vec<(String, String)> = wanted
+            .into_iter()
             .filter(|(k, _)| !self.thumbs.contains(k))
             .take(24)
             .collect();

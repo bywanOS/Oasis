@@ -1,4 +1,4 @@
-use crate::model::Track;
+use crate::model::{Playlist, Track};
 use crate::queue::Repeat;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -11,6 +11,10 @@ pub struct Settings {
     pub repeat: Repeat,
     pub queue: Vec<Track>,
     pub queue_index: usize,
+    /// Playlist lokal user. #[serde(default)] supaya settings lama
+    /// (sebelum ada playlist) tetap kebaca, bukan ke-reset.
+    #[serde(default)]
+    pub playlists: Vec<Playlist>,
 }
 
 impl Default for Settings {
@@ -22,6 +26,7 @@ impl Default for Settings {
             repeat: Repeat::Off,
             queue: Vec::new(),
             queue_index: 0,
+            playlists: Vec::new(),
         }
     }
 }
