@@ -434,4 +434,81 @@ public class Innertube {
         for(String[] c:out) if(c[2].startsWith("MPSP")) pods.add(c);
         return pods.isEmpty()?out:pods;
     }
+
+    // --- v8: halaman artis (referensi Musa) data nyata innertube ---
+    public static class ArtistPage{
+        public String name="", cover="", about="", monthly="", subscribers="", views="";
+        public List<Track> topSongs=new ArrayList<>();
+        public List<String[]> albums=new ArrayList<>(); // title,subtitle,browseId,cover
+        public List<Section> other=new ArrayList<>();
+    }
+    static JSONObject findObj(Object v,String key){
+        if(v instanceof JSONObject){ JSONObject o=(JSONObject)v;
+            if(o.has(key)) return o.optJSONObject(key);
+            Iterator<String> it=o.keys();
+            while(it.hasNext()){ JSONObject r=findObj(o.opt(it.next()),key);
+                if(r!=null) return r; } }
+        else if(v instanceof JSONArray){ JSONArray a=(JSONArray)v;
+            for(int i=0;i<a.length();i++){ JSONObject r=findObj(a.opt(i),key);
+                if(r!=null) return r; } }
+        return null;
+    }
+    static String runsOf(JSONObject o,String key){
+        try{ JSONArray runs=o.getJSONObject(key).getJSONArray("runs");
+            StringBuilder sb=new StringBuilder();
+            for(int i=0;i<runs.length();i++) sb.append(runs.getJSONObject(i).optString("text"));
+            return sb.toString().trim();
+        }catch(Exception e){ return ""; }
+    }
+    public static ArtistPage artistPage(String artistId,String cookie) throws Exception {
+        JSONObject body=new JSONObject().put("context",ctx("id")).put("browseId",artistId);
+        JSONObject data=post("https://music.youtube.com/youtubei/v1/browse?key="+KEY+"&prettyPrint=false",body,webHeaders(cookie));
+        if(data.has("error")) throw new Exception("YouTube Music menolak: "
+            +data.getJSONObject("error").optString("message"));
+        ArtistPage ap=new ArtistPage();
+        JSONObject h=findObj(data,"musicImmersiveHeaderRenderer");
+        if(h==null) h=findObj(data,"musicVisualHeaderRenderer");
+        if(h!=null){
+            ap.name=runsOf(h,"title");
+            ap.about=runsOf(h,"description");
+            ap.monthly=runsOf(h,"monthlyListenerCount");
+            try{ JSONObject sub=h.getJSONObject("subscriptionButton")
+                    .getJSONObject("subscribeButtonRenderer");
+                ap.subscribers=runsOf(sub,"subscriberCountText");
+            }catch(Exception ignored){}
+            try{ JSONArray th=h.getJSONObject("thumbnail")
+                    .getJSONObject("musicThumbnailRenderer").getJSONObject("thumbnail")
+                    .getJSONArray("thumbnails");
+                String url=th.getJSONObject(th.length()-1).optString("url");
+                // header artis rasio lebar =w1440-h600; minta kotak besar
+                ap.cover=url.replaceAll("=w\\d+-h\\d+","=w1080-h1080");
+            }catch(Exception ignored){}
+        }
+        JSONObject desc=findObj(data,"musicDescriptionShelfRenderer");
+        if(desc!=null){
+            if(ap.about.isEmpty()) ap.about=runsOf(desc,"description");
+            ap.views=runsOf(desc,"subheader");
+        }
+        // Lagu teratas: musicShelfRenderer pertama
+        JSONObject shelf=findObj(data,"musicShelfRenderer");
+        if(shelf!=null){
+            JSONArray contents=shelf.optJSONArray("contents");
+            if(contents!=null) for(int i=0;i<contents.length();i++){
+                JSONObject item=contents.optJSONObject(i); if(item==null) continue;
+                Track t=parseItem(item.optJSONObject("musicResponsiveListItemRenderer"));
+                if(t!=null&&!contains(ap.topSongs,t)) ap.topSongs.add(t);
+            }
+        }
+        if(ap.topSongs.isEmpty()) ap.topSongs=parseItems(data);
+        if(ap.topSongs.size()>10) ap.topSongs=new ArrayList<>(ap.topSongs.subList(0,10));
+        // Album/Single dari carousel, seksi lain apa adanya
+        for(Section sec:parseHome(data)){
+            String t=sec.title.toLowerCase();
+            if(t.contains("album")||t.contains("single")) ap.albums.addAll(sec.playlists);
+            else if(!sec.playlists.isEmpty()||!sec.songs.isEmpty()) ap.other.add(sec);
+        }
+        if(ap.name.isEmpty()&&ap.topSongs.isEmpty())
+            throw new Exception("Halaman artis kosong atau tidak kebuka");
+        return ap;
+    }
 }

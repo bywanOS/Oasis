@@ -329,3 +329,19 @@
   logo+search+cast, hero tumpuk cover atas teks bawah judul
   2 baris Play pill horizontal, kartu 168dp, player bar mini
   (tanpa prev/lirik/volume), ganti breakpoint = recreate.
+- APK v8 (Mr Wan 2026-12-11 01:24 WIB, referensi UI Musa): sidebar
+  lebar 236dp logo+Oasis, Home/Explore/Library/Profile ikon Lucide+
+  label sebaris, Playlists list cover kecil+nama+jumlah lagu+plus
+  (klik buka, tahan hapus selain Lagu Disukai), Settings+Login bawah.
+  Halaman artis (menu View artist / Library artis / nama artis hero+
+  Now Playing): hero cover raksasa nama tipografi besar bawah + chip
+  audiens bulanan + Putar/Acak, panel kanan search+profil+About
+  (More/Less)+Top Songs Shuffle/Radio+baris kompak, Albums strip
+  bawah + seksi lain. Data NYATA innertube artistPage
+  (musicImmersiveHeaderRenderer/description shelf/shelf/carousel):
+  subscriber/audiens/views/About hanya kalau server kirim, jangan
+  karang plays/followers. Player bar tipis transparan satu baris:
+  cover+judul kiri, prev/play/next+waktu+seek tengah,
+  volume/shuffle/repeat/queue/lirik/menu kanan; sempit seek tipis
+  atas + mini. Profile: akun/statistik asli/riwayat. Topbar search
+  kanan 420dp. Preview docs/preview-v8-mock.png = mock, bukan tablet.

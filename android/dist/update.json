@@ -1,7 +1,7 @@
 {
-  "versionCode": 7,
-  "versionName": "7.0",
-  "notes": "Oasis 7.0: slide nyingkap lebar kartu berubah ngikutin jari, notifikasi kartu warna cover, layout sempit/portrait bottom nav + hero tumpuk + player mini.",
+  "versionCode": 8,
+  "versionName": "8.0",
+  "notes": "Oasis 8.0: UI ala Musa \u2014 sidebar lebar + Playlists, halaman artis hero raksasa + About/Top Songs/Albums data nyata, player bar tipis transparan, Profile.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "3bc93d269d47f2db81c3471862bb15b6a8eadc3cb70fed9f0059e4fecccc3b61"
+  "sha256": "2de2fafffb0b9c4fc4d5becae61a851e14596e16c416333c4ea0ff03cc125062"
 }
