@@ -138,13 +138,25 @@ fn parse_item(item: &Value) -> Option<Track> {
     let mut album = String::new();
     let mut duration = 0f64;
     for (i, part) in sub.iter().enumerate() {
-        if let Some(d) = crate::parse_dur_text(part.trim()) {
+        let part = part.trim();
+        if let Some(d) = crate::parse_dur_text(part) {
             duration = d;
+        } else if part.contains("pemutaran") || part.contains("views") || part.contains("plays") {
+            // Home: kolom kedua "Artis • 165 jt pemutaran" — jumlah
+            // putar, bukan album (dulu tampil jadi album palsu).
+            continue;
         } else if i == 0 {
-            artist = part.trim().to_string();
+            artist = part.to_string();
         } else if album.is_empty() {
-            album = part.trim().to_string();
+            album = part.to_string();
         }
+    }
+    if album.is_empty() {
+        // Home: album ada di flexColumn ketiga. Durasi memang tidak
+        // dikirim server buat Home (probe live 2026-12-10: tidak ada
+        // fixedColumns), jadi duration tetap 0 = tidak diketahui,
+        // UI menampilkan --:-- dan terisi sesudah stream diambil.
+        album = cols.get(2).map(|c| runs(c).join("")).unwrap_or_default().trim().to_string();
     }
     if duration == 0.0 {
         // Playlist/Home: durasi di fixedColumns, format lokal "4.11".

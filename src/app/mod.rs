@@ -4,9 +4,9 @@ pub mod engine;
 pub mod smtc;
 
 use engine::{Cmd, Engine};
-use mpb::lrclib::Lyrics;
-use mpb::model::{HomeSection, Playlist, Source, Track};
-use mpb::queue::{Queue, Repeat};
+use oasis::lrclib::Lyrics;
+use oasis::model::{HomeSection, Playlist, Source, Track};
+use oasis::queue::{Queue, Repeat};
 use smtc::{Smtc, SmtcEvent};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use windows::core::w;
@@ -54,10 +54,18 @@ pub fn color(r: f32, g: f32, b: f32, a: f32) -> D2D1_COLOR_F {
 pub fn rect(l: f32, t: f32, r: f32, b: f32) -> D2D_RECT_F {
     D2D_RECT_F { left: l, top: t, right: r, bottom: b }
 }
-pub const BG: (f32, f32, f32) = (0.039, 0.039, 0.043);
-pub const PANEL: (f32, f32, f32) = (0.078, 0.078, 0.086);
-pub const CARD: (f32, f32, f32) = (0.11, 0.11, 0.118);
-pub const RED: (f32, f32, f32) = (1.0, 0.23, 0.19);
+// Palet Oasis sendiri (dari logo v2, koreksi Mr Wan 2026-12-10:
+// jangan apa-apa merah hitam branding Bywan). Teal malam = dasar,
+// turquoise = aksen aktif, pasir = play + highlight, hijau palem
+// secukupnya. Satu token per makna, dipakai konsisten di semua tab.
+pub const BG: (f32, f32, f32) = (0.024, 0.133, 0.169); // #06222B teal malam
+pub const PANEL: (f32, f32, f32) = (0.039, 0.180, 0.227); // #0A2E3A
+pub const CARD: (f32, f32, f32) = (0.059, 0.227, 0.282); // #0F3A48
+pub const TURQ: (f32, f32, f32) = (0.243, 0.839, 0.773); // #3ED6C5 aksen aktif
+pub const SAND: (f32, f32, f32) = (0.949, 0.753, 0.471); // #F2C078 play/highlight
+pub const PALM: (f32, f32, f32) = (0.435, 0.659, 0.310); // #6FA84F palem
+pub const INK: (f32, f32, f32) = (0.957, 0.937, 0.902); // putih hangat
+pub const DIM: (f32, f32, f32) = (0.616, 0.722, 0.737); // abu teal
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tab {
@@ -125,7 +133,7 @@ pub enum Msg {
     HomeDone(Result<Vec<HomeSection>, String>),
     PlaylistTracksDone { title: String, result: Result<Vec<Track>, String> },
     SearchDone(Result<(Vec<Track>, Option<String>), String>),
-    StreamReady { key: String, result: Result<mpb::innertube::StreamInfo, String> },
+    StreamReady { key: String, result: Result<oasis::innertube::StreamInfo, String> },
     LocalScan { folder: String, tracks: Vec<Track> },
     Lyrics { key: String, lyrics: Option<Lyrics> },
     Cover { key: String, bytes: Option<Vec<u8>> },
@@ -156,6 +164,9 @@ pub struct App {
     pub hits: Vec<Hit>,
     pub mouse: (f32, f32),
     pub icon_cache: Vec<(String, ID2D1Bitmap)>,
+    /// Logo Oasis sementara (aset assets/logo-oasis.png, verdict
+    /// Mr Wan pending — gampang diganti, satu file itu saja).
+    pub logo_bmp: Option<ID2D1Bitmap>,
     /// Cache brush per warna: dulu CreateSolidColorBrush dipanggil
     /// puluhan kali per frame (COM churn + heap). Warna yang dipakai
     /// cuma belasan, jadi di-cache permanen.
@@ -196,7 +207,7 @@ pub struct App {
     pub cover_bytes: Option<Vec<u8>>,
     // Batas keras 36 thumb 80x80 (~25 KB/bitmap): cache lama tanpa
     // batas bikin Private naik tiap search (audit RAM 2026-12-10).
-    pub thumbs: mpb::cache::LruCache<String, Option<ID2D1Bitmap>>,
+    pub thumbs: oasis::cache::LruCache<String, Option<ID2D1Bitmap>>,
     pub smtc: Option<Smtc>,
     pub tx: Sender<Msg>,
     pub rx: Receiver<Msg>,
@@ -279,7 +290,7 @@ pub fn run() {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let hinst = GetModuleHandleW(None).expect("module");
-        let class_name = w!("MusicPlayerBywanWindow");
+        let class_name = w!("OasisWindow");
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
             hInstance: hinst.into(),
@@ -289,10 +300,12 @@ pub fn run() {
             ..Default::default()
         };
         RegisterClassW(&wc);
+        // Nama app buat overlay Windows/SMTC/taskbar: Oasis.
+        let _ = windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(w!("Oasis"));
         let hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             class_name,
-            w!("Music Player Bywan"),
+            w!("Oasis — Open Audio Streaming & Internal Songs"),
             WS_OVERLAPPEDWINDOW,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -334,7 +347,7 @@ pub fn run() {
             .expect("render target");
         let dw: IDWriteFactory =
             DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).expect("dwrite");
-        let settings = mpb::settings::load();
+        let settings = oasis::settings::load();
         let (tx, rx) = channel::<Msg>();
         let (smtc_tx, smtc_rx) = channel::<SmtcEvent>();
         let engine = Engine::spawn();
@@ -367,6 +380,7 @@ pub fn run() {
             hits: Vec::new(),
             mouse: (-1.0, -1.0),
             icon_cache: Vec::new(),
+            logo_bmp: None,
             brush_cache: std::cell::RefCell::new(Vec::new()),
             tab: Tab::Home,
             search_text: String::new(),
@@ -401,7 +415,7 @@ pub fn run() {
             cover_bmp: None,
             cover_key: String::new(),
             cover_bytes: None,
-            thumbs: mpb::cache::LruCache::new(36),
+            thumbs: oasis::cache::LruCache::new(36),
             smtc: Smtc::register(hwnd, smtc_tx),
             tx,
             rx,
@@ -657,8 +671,9 @@ impl App {
     pub fn release_graphics(&mut self) {
         let _ = unsafe { self.target.Resize(&D2D_SIZE_U { width: 1, height: 1 }) };
         self.icon_cache.clear();
+        self.logo_bmp = None;
         self.brush_cache.borrow_mut().clear();
-        self.thumbs = mpb::cache::LruCache::new(36);
+        self.thumbs = oasis::cache::LruCache::new(36);
         self.cover_bmp = None;
         // cover_bytes (maks 256 KB) ditahan supaya cover nowbar bisa
         // dibangun ulang sesudah restore tanpa fetch ulang.
@@ -674,10 +689,10 @@ impl App {
         }
     }
     pub fn ink(&self, a: f32) -> ID2D1SolidColorBrush {
-        self.brush(color(0.96, 0.96, 0.97, a))
+        self.brush(color(INK.0, INK.1, INK.2, a))
     }
     pub fn dim(&self, a: f32) -> ID2D1SolidColorBrush {
-        self.brush(color(0.64, 0.64, 0.68, a))
+        self.brush(color(DIM.0, DIM.1, DIM.2, a))
     }
     pub fn text(&self, s: &str, fmt: &IDWriteTextFormat, r: D2D_RECT_F, b: &ID2D1SolidColorBrush) {
         let wide: Vec<u16> = s.encode_utf16().collect();

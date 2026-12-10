@@ -1,15 +1,15 @@
 [package]
-name = "music-player-bywan"
+name = "oasis"
 version = "0.1.0"
 edition = "2021"
-description = "Music Player Bywan: YouTube Music + file lokal, Rust + Win32/Direct2D, ringan."
+description = "Oasis — Open Audio Streaming & Internal Songs: YouTube Music + file lokal, Rust + Win32/Direct2D, ringan."
 
 [lib]
-name = "mpb"
+name = "oasis"
 path = "src/lib.rs"
 
 [[bin]]
-name = "MusicPlayerBywan"
+name = "Oasis"
 path = "src/main.rs"
 
 [[bin]]

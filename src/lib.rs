@@ -29,7 +29,7 @@ pub fn http_agent() -> ureq::Agent {
             ureq::Agent::config_builder()
                 .timeout_connect(Some(std::time::Duration::from_secs(8)))
                 .timeout_per_read(Some(std::time::Duration::from_secs(20)))
-                .user_agent("MusicPlayerBywan/0.1")
+                .user_agent("Oasis/0.1")
                 // Pool kecil: koneksi idle menahan buffer TLS/socket.
                 // 4 total / 2 per host cukup buat search+stream+thumb.
                 .max_idle_connections(4)

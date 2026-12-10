@@ -1,6 +1,6 @@
-# Oasis (Music Player Bywan)
+# Oasis — Open Audio Streaming & Internal Songs
 
-Music player Windows versi Bywan, pengganti Resona yang keukur 358 MB
+Music player Windows, pengganti Resona yang keukur 358 MB
 WorkingSet / 676 MB private di laptop Mr Wan cuma buat muter lagu.
 Dibangun Rust + Win32/Direct2D, jalur yang sama kayak Nomad.
 Target RAM di bawah 80 MB pas muter lagu — target, bukan klaim;
@@ -8,10 +8,17 @@ angka aslinya diukur di laptop Mr Wan.
 
 Nama publiknya **Oasis** (dipilih Mr Wan 2026-12-10, trio
 Nomad–Caravan–Oasis), kepanjangannya dari kata-katanya sendiri:
-**Open Audio Streaming & Internal Songs**. Rename judul window/nama
-exe/folder settings belum dilakukan, itu batch terpisah; exe masih
-MusicPlayerBywan.exe. Windows dulu; APK Android antre sesudah batch
-lagu-full/Home-playlist/RAM terpasang dan terukur, dan APK-nya wajib
+**Open Audio Streaming & Internal Songs**. Rename total selesai di
+batch 5 (2026-12-10): judul window, exe `Oasis.exe`, folder settings
+`%APPDATA%\Oasis` dengan migrasi otomatis dari folder lama
+MusicPlayerBywan (playlist/antrean tidak hilang, file lama tidak
+dihapus). Identitas visual Oasis sendiri — teal malam, turquoise,
+pasir, hijau palem dari logo v2 — bukan merah-hitam branding Bywan
+(koreksi keras Mr Wan 2026-12-10). Logo v2 masih sementara, verdict
+Mr Wan pending; asetnya `assets/logo-oasis.png` + `assets/oasis.ico`,
+satu file masing-masing, gampang diganti. Windows dulu; antrean
+berikutnya login YouTube opsional (guest tetap full) lalu APK
+Android, dan APK-nya wajib
 in-app update dari versi pertama (cek versi saat dibuka, popup
 update, unduh APK, verifikasi hash, buka installer Android — pola
 Bywan Agent/Caravan). Inti innertube/lirik/playlist dijaga tidak
@@ -19,16 +26,17 @@ terikat Windows supaya gampang dibagi ke APK nanti.
 
 ## Cara jalanin
 
-Jalankan `MusicPlayerBywan.exe`. Tidak perlu install, tidak ada WebView.
+Jalankan `Oasis.exe`. Tidak perlu install, tidak ada WebView.
 
 Build dari source (di VM Linux, cross-compile):
 
 ```
 cargo test
-cargo build --release --target x86_64-pc-windows-gnu --bin MusicPlayerBywan
+cargo build --release --target x86_64-pc-windows-gnu --bin Oasis
 ```
 
-Hasil: `target/x86_64-pc-windows-gnu/release/MusicPlayerBywan.exe`.
+Hasil: `target/x86_64-pc-windows-gnu/release/Oasis.exe` (ikon +
+version info disematkan build.rs lewat windres kalau tersedia).
 
 Probe innertube live (search + stream + lirik, tanpa GUI):
 
@@ -62,7 +70,7 @@ cargo run --bin probe-innertube -- "Raissa Anggiani Losing Us"
 - Antrean, next/prev, seek, volume, mute, shuffle, repeat off/all/one.
 - **SMTC asli** didaftarkan ke jendela: judul/artis/album/cover/posisi
   kebaca overlay Windows, media keys, dan Nomad — tanpa baca player.json.
-- Lirik LRCLIB sinkron per baris (baris aktif merah + pill), auto-scroll,
+- Lirik LRCLIB sinkron per baris (baris aktif pasir + pill), auto-scroll,
   fallback lirik polos.
 - RAM dijaga: thumbnail diminta ukuran tampil (120/240), decode thumb
   64px/cover 112px, cache thumb LRU berbatas 36, satu HTTP agent
@@ -70,13 +78,13 @@ cargo run --bin probe-innertube -- "Raissa Anggiani Losing Us"
   lagu habis, redraw cuma saat ada perubahan, brush di-cache per
   warna (dulu dibuat ulang puluhan kali per frame), minimize melepas
   backbuffer render target + bitmap thumb/ikon, TLS Schannel bawaan
-  Windows (bukan rustls+aws-lc), codec symphonia seperlunya. Angka terakhir di laptop (2026-12-10,
-  batch 3 baseline, exe 2,89 MB): idle stabil WS 71,3 / Private
-  81,3 MB, streaming Private 89,6–91,4 MB — target <80 MB BELUM
-  tercapai dan prediksi 85–89 meleset; Schannel terbukti jalan di
-  Windows (search 20 + stream). Akar sisa baseline audio/D2D/heap,
-  bukan TLS. Detail: docs/laptop-batch3-2026-12-10.txt.
-- Setting ringan di `%APPDATA%\MusicPlayerBywan\settings.json`:
+  Windows (bukan rustls+aws-lc), codec symphonia seperlunya. Angka
+  terakhir di laptop (2026-12-10, batch 4): idle+Home Private
+  85,8 MB, streaming Private 86,9–89,1 MB — target <80 MB BELUM
+  tercapai. Lagu full + auto-next terbukti di batch 4. Detail:
+  docs/laptop-batch4-2026-12-10.txt.
+- Setting ringan di `%APPDATA%\Oasis\settings.json` (migrasi
+  otomatis dari folder lama MusicPlayerBywan):
   folder terakhir, volume, shuffle/repeat, antrean terakhir, playlist.
 
 ## Batasan jujur

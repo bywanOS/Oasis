@@ -10,7 +10,7 @@ impl App {
     }
 
     pub fn save_settings(&self) {
-        mpb::settings::save(&mpb::settings::Settings {
+        oasis::settings::save(&oasis::settings::Settings {
             volume: self.volume,
             last_folder: self.local_folder.clone(),
             shuffle: self.queue.shuffle,
@@ -31,7 +31,7 @@ impl App {
         self.status = format!("Mencari \"{q}\" di YouTube Music…");
         let tx = self.tx.clone();
         self.spawn(move || {
-            let _ = tx.send(Msg::SearchDone(mpb::innertube::search(&q)));
+            let _ = tx.send(Msg::SearchDone(oasis::innertube::search(&q)));
         });
     }
 
@@ -45,7 +45,7 @@ impl App {
         self.loading = true;
         let tx = self.tx.clone();
         self.spawn(move || {
-            let _ = tx.send(Msg::HomeDone(mpb::innertube::home()));
+            let _ = tx.send(Msg::HomeDone(oasis::innertube::home()));
         });
     }
 
@@ -56,7 +56,7 @@ impl App {
         } else {
             name
         };
-        self.playlists.push(mpb::model::Playlist::new(name.clone()));
+        self.playlists.push(oasis::model::Playlist::new(name.clone()));
         self.pl_name_text.clear();
         self.status = format!("Playlist \"{name}\" dibuat.");
         self.save_settings();
@@ -82,7 +82,7 @@ impl App {
         self.status = format!("Memindai {folder}…");
         let tx = self.tx.clone();
         self.spawn(move || {
-            let tracks = mpb::local::scan_folder(std::path::Path::new(&folder));
+            let tracks = oasis::local::scan_folder(std::path::Path::new(&folder));
             let _ = tx.send(Msg::LocalScan { folder, tracks });
         });
     }
@@ -99,8 +99,8 @@ impl App {
         }
         let tracks: Vec<Track> = paths
             .iter()
-            .filter(|p| mpb::local::is_audio(std::path::Path::new(p)))
-            .map(|p| mpb::local::track_from_file(std::path::Path::new(p)))
+            .filter(|p| oasis::local::is_audio(std::path::Path::new(p)))
+            .map(|p| oasis::local::track_from_file(std::path::Path::new(p)))
             .collect();
         if !tracks.is_empty() {
             self.tab = Tab::Local;
@@ -146,7 +146,7 @@ impl App {
                     self.status = format!("Membuka playlist {}…", card.title);
                     let tx = self.tx.clone();
                     self.spawn(move || {
-                        let result = mpb::innertube::playlist_tracks(&card.browse_id);
+                        let result = oasis::innertube::playlist_tracks(&card.browse_id);
                         let _ = tx.send(Msg::PlaylistTracksDone { title: card.title, result });
                     });
                 }
@@ -189,7 +189,7 @@ impl App {
             Action::AddTo(idx) => self.add_track_to_playlist(idx),
             Action::AddToNew => {
                 let name = format!("Playlist {}", self.playlists.len() + 1);
-                self.playlists.push(mpb::model::Playlist::new(name));
+                self.playlists.push(oasis::model::Playlist::new(name));
                 let idx = self.playlists.len() - 1;
                 self.add_track_to_playlist(idx);
             }
@@ -353,9 +353,9 @@ impl App {
         // Dorong status eksplisit sekarang juga, jangan tunggu snapshot
         // engine (race itu yang bikin status SMTC bohong).
         self.smtc_push(if self.playing {
-            mpb::playback::PlaybackState::Playing
+            oasis::playback::PlaybackState::Playing
         } else {
-            mpb::playback::PlaybackState::Paused
+            oasis::playback::PlaybackState::Paused
         });
     }
 
@@ -395,7 +395,7 @@ impl App {
         self.status = format!("Memutar {} — {}", track.title, track.artist);
         if let Some(smtc) = &self.smtc {
             smtc.update_track(&track.title, &track.artist, &track.album, None);
-            smtc.update_state(mpb::playback::PlaybackState::Playing, 0.0, track.duration_sec);
+            smtc.update_state(oasis::playback::PlaybackState::Playing, 0.0, track.duration_sec);
         }
         // Lirik + cover di background.
         {
@@ -408,7 +408,7 @@ impl App {
                 track.duration_sec,
             );
             self.spawn(move || {
-                let lyrics = mpb::lrclib::fetch_lyrics(&title, &artist, &album, dur);
+                let lyrics = oasis::lrclib::fetch_lyrics(&title, &artist, &album, dur);
                 let _ = tx.send(Msg::Lyrics { key, lyrics });
             });
         }
@@ -422,7 +422,7 @@ impl App {
             };
             self.spawn(move || {
                 let bytes = if let Some(p) = local_path {
-                    mpb::local::embedded_cover(std::path::Path::new(&p))
+                    oasis::local::embedded_cover(std::path::Path::new(&p))
                 } else if let Some(url) = cover_url {
                     fetch_bytes(&url, 256 * 1024)
                 } else {
@@ -443,7 +443,7 @@ impl App {
                 let vid = video_id.clone();
                 let visitor = self.visitor.clone();
                 self.spawn(move || {
-                    let result = mpb::innertube::stream_url(&vid, visitor.as_deref());
+                    let result = oasis::innertube::stream_url(&vid, visitor.as_deref());
                     let _ = tx.send(Msg::StreamReady { key, result });
                 });
             }
@@ -454,7 +454,7 @@ impl App {
     /// Status SMTC dari snapshot engine (sumber kebenaran).
     pub fn smtc_state(&self) {
         let snap = self.engine.snapshot();
-        let state = mpb::playback::PlaybackState::from_engine(
+        let state = oasis::playback::PlaybackState::from_engine(
             self.started,
             snap.loaded,
             snap.playing,
@@ -463,7 +463,7 @@ impl App {
         self.smtc_push(state);
     }
 
-    pub fn smtc_push(&self, state: mpb::playback::PlaybackState) {
+    pub fn smtc_push(&self, state: oasis::playback::PlaybackState) {
         if let Some(smtc) = &self.smtc {
             smtc.update_state(state, self.pos_sec, self.duration());
         }
@@ -490,7 +490,7 @@ impl App {
                     if self.engine.snapshot().loaded {
                         self.engine.send(Cmd::Resume);
                         self.playing = true;
-                        self.smtc_push(mpb::playback::PlaybackState::Playing);
+                        self.smtc_push(oasis::playback::PlaybackState::Playing);
                     } else if self.queue.current().is_some() {
                         self.play_current();
                     }
@@ -498,7 +498,7 @@ impl App {
                 SmtcEvent::Pause => {
                     self.engine.send(Cmd::Pause);
                     self.playing = false;
-                    self.smtc_push(mpb::playback::PlaybackState::Paused);
+                    self.smtc_push(oasis::playback::PlaybackState::Paused);
                 }
                 SmtcEvent::Next => self.next_track(false),
                 SmtcEvent::Previous => self.prev_track(),
@@ -519,7 +519,7 @@ impl App {
         }
         if let Some(err) = snap.error {
             if self.status != err {
-                mpb::settings::log_error(&err);
+                oasis::settings::log_error(&err);
                 self.status = err;
                 self.playing = false;
                 self.smtc_state();
@@ -588,7 +588,7 @@ impl App {
                 }
                 Msg::StreamReady { key, result } => {
                     self.loading = false;
-                    if self.current_track().map(|t| t.key()) != Some(key) {
+                    if self.current_track().map(|t| t.key()) != Some(key.clone()) {
                         continue; // lagu sudah ganti, hasil basi dibuang
                     }
                     match result {
@@ -596,6 +596,28 @@ impl App {
                             if info.duration_sec > 0.0 {
                                 if let Some(idx) = self.queue.current_index() {
                                     self.queue.tracks[idx].duration_sec = info.duration_sec;
+                                }
+                                // Durasi Home awalnya tidak diketahui;
+                                // sesudah stream diambil, sebarkan ke
+                                // daftar asal biar barisnya ikut terisi.
+                                for sec in self.home_sections.iter_mut() {
+                                    for t in sec.songs.iter_mut() {
+                                        if t.key() == key {
+                                            t.duration_sec = info.duration_sec;
+                                        }
+                                    }
+                                }
+                                for t in self.yt_results.iter_mut() {
+                                    if t.key() == key {
+                                        t.duration_sec = info.duration_sec;
+                                    }
+                                }
+                                if let Some(d) = self.detail.as_mut() {
+                                    for t in d.tracks.iter_mut() {
+                                        if t.key() == key {
+                                            t.duration_sec = info.duration_sec;
+                                        }
+                                    }
                                 }
                             }
                             let video_id = match self.current_track().map(|t| t.source) {
@@ -618,8 +640,8 @@ impl App {
                         Err(e) => {
                             self.playing = false;
                             self.started = false;
-                            self.smtc_push(mpb::playback::PlaybackState::Stopped);
-                            mpb::settings::log_error(&format!("stream gagal diambil: {e}"));
+                            self.smtc_push(oasis::playback::PlaybackState::Stopped);
+                            oasis::settings::log_error(&format!("stream gagal diambil: {e}"));
                             self.status = format!(
                                 "Stream YouTube Music gagal diambil ({e}). Coba lagu lain atau cari ulang."
                             );
@@ -691,7 +713,7 @@ impl App {
             tracks.extend(s.songs.iter().cloned());
             for c in &s.playlists {
                 if let Some(u) = &c.cover_url {
-                    cards.push((c.key(), mpb::cover_url_sized(u, 120)));
+                    cards.push((c.key(), oasis::cover_url_sized(u, 120)));
                 }
             }
         }
@@ -705,7 +727,7 @@ impl App {
             .filter_map(|t| {
                 t.cover_url
                     .clone()
-                    .map(|u| (t.key(), mpb::cover_url_sized(&u, 120)))
+                    .map(|u| (t.key(), oasis::cover_url_sized(&u, 120)))
             })
             .filter(|(k, _)| !self.thumbs.contains(k))
             .take(24)
@@ -783,7 +805,7 @@ impl App {
 }
 
 pub fn fetch_bytes(url: &str, cap: u64) -> Option<Vec<u8>> {
-    let resp = mpb::http_agent().get(url).call().ok()?;
+    let resp = oasis::http_agent().get(url).call().ok()?;
     let mut buf = Vec::new();
     resp.into_body()
         .into_reader()

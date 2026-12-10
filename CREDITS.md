@@ -29,3 +29,9 @@
 ## Layanan
 - YouTube Music lewat innertube (antarmuka privat, tidak resmi).
 - LRCLIB (https://lrclib.net) buat lirik.
+
+## Logo
+- Logo Oasis v2 sementara (kolam turquoise O + palem + play pasir),
+  generate 2026-12-10, verdict Mr Wan masih pending. Aset:
+  `assets/logo-oasis.png` (UI) + `assets/oasis.ico` (exe). Logo v1
+  merah-hitam dibuang, tidak dipakai.

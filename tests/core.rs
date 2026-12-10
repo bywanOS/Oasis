@@ -1,6 +1,6 @@
-use mpb::lrc::{active_line, parse_lrc};
-use mpb::model::{Source, Track};
-use mpb::queue::{Queue, Repeat};
+use oasis::lrc::{active_line, parse_lrc};
+use oasis::model::{Source, Track};
+use oasis::queue::{Queue, Repeat};
 
 fn track(n: &str) -> Track {
     Track {
@@ -68,7 +68,7 @@ fn queue_shuffle_lagu_pilihan_tetap_pertama_dan_semua_kebagian() {
 fn innertube_parse_search_fixture() {
     let raw = include_str!("fixtures/search.json");
     let v: serde_json::Value = serde_json::from_str(raw).unwrap();
-    let tracks = mpb::innertube::parse_search(&v);
+    let tracks = oasis::innertube::parse_search(&v);
     assert_eq!(tracks.len(), 2);
     assert_eq!(tracks[0].title, "Losing Us.");
     assert_eq!(tracks[0].artist, "Raissa Anggiani");
@@ -94,13 +94,13 @@ fn innertube_parse_player_pilih_audio_terbaik_dan_error_jujur() {
             {"itag": 999, "mimeType": "audio/mp4", "averageBitrate": 999999, "signatureCipher": "x"}
         ]}
     });
-    let info = mpb::innertube::parse_player(&ok, "ANDROID_VR").unwrap();
+    let info = oasis::innertube::parse_player(&ok, "ANDROID_VR").unwrap();
     // m4a/AAC wajib menang atas opus walau bitrate opus lebih tinggi:
     // symphonia tidak bisa decode opus (gagal nyata di laptop 2026-12-10).
     assert_eq!(info.itag, 140);
     assert_eq!(info.content_length, Some(3836898));
     let bad = serde_json::json!({"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "Sign in to confirm you're not a bot"}});
-    let err = mpb::innertube::parse_player(&bad, "IOS").unwrap_err();
+    let err = oasis::innertube::parse_player(&bad, "IOS").unwrap_err();
     assert!(err.contains("LOGIN_REQUIRED"));
 }
 
@@ -113,7 +113,7 @@ fn scan_lokal_hanya_audio_dan_metadata_fallback_nama_file() {
     std::fs::write(sub.join("dua.flac"), b"x").unwrap();
     std::fs::write(dir.join("catatan.txt"), b"x").unwrap();
     std::fs::write(dir.join("cover.jpg"), b"x").unwrap();
-    let tracks = mpb::local::scan_folder(&dir);
+    let tracks = oasis::local::scan_folder(&dir);
     assert_eq!(tracks.len(), 2);
     assert!(tracks.iter().any(|t| t.title == "lagu satu"));
     assert!(tracks.iter().all(|t| t.is_local()));
@@ -122,7 +122,7 @@ fn scan_lokal_hanya_audio_dan_metadata_fallback_nama_file() {
 
 #[test]
 fn cache_thumb_berbatas_dan_lru() {
-    let mut c: mpb::cache::LruCache<String, i32> = mpb::cache::LruCache::new(3);
+    let mut c: oasis::cache::LruCache<String, i32> = oasis::cache::LruCache::new(3);
     for i in 0..10 {
         c.insert(format!("k{i}"), i);
     }
@@ -139,19 +139,19 @@ fn cache_thumb_berbatas_dan_lru() {
 
 #[test]
 fn status_smtc_dari_state_engine() {
-    use mpb::playback::PlaybackState::*;
+    use oasis::playback::PlaybackState::*;
     // Belum pernah play (antrean restore): Stopped, bukan Playing.
-    assert_eq!(mpb::playback::PlaybackState::from_engine(false, false, false, false), Stopped);
+    assert_eq!(oasis::playback::PlaybackState::from_engine(false, false, false, false), Stopped);
     // Stream masih diambil sesudah tekan play: Playing.
-    assert_eq!(mpb::playback::PlaybackState::from_engine(true, false, false, false), Playing);
-    assert_eq!(mpb::playback::PlaybackState::from_engine(true, true, true, false), Playing);
+    assert_eq!(oasis::playback::PlaybackState::from_engine(true, false, false, false), Playing);
+    assert_eq!(oasis::playback::PlaybackState::from_engine(true, true, true, false), Playing);
     // Inti bug 2026-12-10: pause harus Paused, rate 0.
-    let paused = mpb::playback::PlaybackState::from_engine(true, true, false, false);
+    let paused = oasis::playback::PlaybackState::from_engine(true, true, false, false);
     assert_eq!(paused, Paused);
     assert_eq!(paused.rate(), 0.0);
     assert_eq!(Playing.rate(), 1.0);
     // Error decoder/stream: Stopped.
-    assert_eq!(mpb::playback::PlaybackState::from_engine(true, false, false, true), Stopped);
+    assert_eq!(oasis::playback::PlaybackState::from_engine(true, false, false, true), Stopped);
 }
 
 #[test]
@@ -163,7 +163,7 @@ fn empty_state_center_matematis_semua_ukuran() {
         (208.0, 72.0, 848.0, 324.0),   // jendela kecil 640x420
         (0.0, 0.0, 500.0, 300.0),
     ] {
-        let (cx, icon_cy, tr) = mpb::playback::empty_state_layout(l, t, r, b);
+        let (cx, icon_cy, tr) = oasis::playback::empty_state_layout(l, t, r, b);
         let area_cx = (l + r) / 2.0;
         let area_cy = (t + b) / 2.0;
         assert!((cx - area_cx).abs() < 0.01, "ikon tidak center horizontal");
@@ -182,28 +182,28 @@ fn empty_state_center_matematis_semua_ukuran() {
 #[test]
 fn cover_url_dikecilkan_ke_ukuran_tampil() {
     assert_eq!(
-        mpb::cover_url_sized("https://yt3.googleusercontent.com/abc=w544-h544-l90-rj", 120),
+        oasis::cover_url_sized("https://yt3.googleusercontent.com/abc=w544-h544-l90-rj", 120),
         "https://yt3.googleusercontent.com/abc=w120-h120-l90-rj"
     );
     assert_eq!(
-        mpb::cover_url_sized("https://yt3.googleusercontent.com/abc=s544", 240),
+        oasis::cover_url_sized("https://yt3.googleusercontent.com/abc=s544", 240),
         "https://yt3.googleusercontent.com/abc=w240-h240-l90-rj"
     );
     // Tanpa pola ukuran: apa adanya.
     assert_eq!(
-        mpb::cover_url_sized("https://yt3.googleusercontent.com/fixture120", 120),
+        oasis::cover_url_sized("https://yt3.googleusercontent.com/fixture120", 120),
         "https://yt3.googleusercontent.com/fixture120"
     );
 }
 
 #[test]
 fn chunk_range_reader_kecil() {
-    assert!(mpb::range_reader::CHUNK_SIZE <= 256 * 1024);
+    assert!(oasis::range_reader::CHUNK_SIZE <= 256 * 1024);
 }
 
 #[test]
 fn akhir_lagu_putus_di_tengah_bukan_habis() {
-    use mpb::playback::{track_end, TrackEnd};
+    use oasis::playback::{track_end, TrackEnd};
     // Kasus bug 2026-12-10: stream 403 di ~65 detik dari lagu 237 detik.
     match track_end(65.0, 237.0, false, Some("stream putus di tengah lagu: http status: 403")) {
         TrackEnd::Failed(e) => assert!(e.contains("403")),
@@ -258,7 +258,7 @@ fn parse_home_seksi_lagu_dan_playlist() {
             }}
         ]}}
     });
-    let sections = mpb::innertube::parse_home(&data);
+    let sections = oasis::innertube::parse_home(&data);
     assert_eq!(sections.len(), 2);
     assert_eq!(sections[0].title, "Mix lagu");
     assert_eq!(sections[0].songs.len(), 1);
@@ -271,7 +271,7 @@ fn parse_home_seksi_lagu_dan_playlist() {
 
 #[test]
 fn playlist_lokal_tambah_duplikat_hapus_dan_simpan_muat() {
-    let mut p = mpb::model::Playlist::new("Favorit".into());
+    let mut p = oasis::model::Playlist::new("Favorit".into());
     assert!(p.add(track("a")));
     assert!(p.add(track("b")));
     assert!(!p.add(track("a")), "duplikat tidak masuk dua kali");
@@ -280,15 +280,65 @@ fn playlist_lokal_tambah_duplikat_hapus_dan_simpan_muat() {
     assert_eq!(p.tracks[0].title, "b");
     assert!(!p.remove(9));
     // Simpan/muat lewat JSON settings, termasuk settings lama tanpa field.
-    let s = mpb::settings::Settings {
+    let s = oasis::settings::Settings {
         playlists: vec![p],
         ..Default::default()
     };
     let json = serde_json::to_string(&s).unwrap();
-    let back: mpb::settings::Settings = serde_json::from_str(&json).unwrap();
+    let back: oasis::settings::Settings = serde_json::from_str(&json).unwrap();
     assert_eq!(back.playlists.len(), 1);
     assert_eq!(back.playlists[0].name, "Favorit");
     let lama = r#"{"volume":0.5,"last_folder":null,"shuffle":false,"repeat":"Off","queue":[],"queue_index":0}"#;
-    let old: mpb::settings::Settings = serde_json::from_str(lama).unwrap();
+    let old: oasis::settings::Settings = serde_json::from_str(lama).unwrap();
     assert!(old.playlists.is_empty(), "settings lama tetap kebaca");
+}
+
+#[test]
+fn migrasi_settings_musicplayerbywan_ke_oasis() {
+    let base = std::env::temp_dir().join(format!("oasis-migrasi-test-{}", std::process::id()));
+    let legacy = base.join("MusicPlayerBywan").join("settings.json");
+    let new = base.join("Oasis").join("settings.json");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+    let isi = r#"{"volume":0.5,"last_folder":null,"shuffle":true,"repeat":"All","queue":[],"queue_index":0,"playlists":[{"name":"Favorit","tracks":[]}]}"#;
+    std::fs::write(&legacy, isi).unwrap();
+    assert!(oasis::settings::migrate_settings(&new, &legacy), "migrasi pertama jalan");
+    assert_eq!(std::fs::read_to_string(&new).unwrap(), isi, "isi utuh pindah");
+    assert!(legacy.exists(), "file lama tidak dihapus");
+    let s: oasis::settings::Settings =
+        serde_json::from_str(&std::fs::read_to_string(&new).unwrap()).unwrap();
+    assert_eq!(s.playlists.len(), 1, "playlist ikut pindah");
+    // Settings Oasis yang sudah ada tidak ditimpa migrasi ulang.
+    std::fs::write(&new, "{}").unwrap();
+    assert!(!oasis::settings::migrate_settings(&new, &legacy));
+    assert_eq!(std::fs::read_to_string(&new).unwrap(), "{}");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn parse_home_album_dari_flex_ketiga_bukan_pemutaran() {
+    // Bentuk asli Home live 2026-12-10: flex1 "Artis • 165 jt
+    // pemutaran", flex2 album, tidak ada fixedColumns/durasi.
+    let data = serde_json::json!({
+        "contents": {"sectionListRenderer": {"contents": [
+            {"musicCarouselShelfRenderer": {
+                "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "Mix lagu"}]}}},
+                "contents": [
+                    {"musicResponsiveListItemRenderer": {
+                        "playlistItemData": {"videoId": "xyz789"},
+                        "flexColumns": [
+                            {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Negoro Angin"}]}}},
+                            {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Denny Caknan"}, {"text": " • "}, {"text": "165 jt pemutaran"}]}}},
+                            {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Negoro Angin"}]}}}
+                        ]
+                    }}
+                ]
+            }}
+        ]}}
+    });
+    let sections = oasis::innertube::parse_home(&data);
+    let t = &sections[0].songs[0];
+    assert_eq!(t.artist, "Denny Caknan");
+    assert_eq!(t.album, "Negoro Angin", "album dari flex ketiga");
+    assert_eq!(t.duration_sec, 0.0, "durasi Home memang tidak dikirim server");
 }

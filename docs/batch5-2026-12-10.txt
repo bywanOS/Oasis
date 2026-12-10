@@ -1,0 +1,90 @@
+Oasis batch 5 (VM saja, laptop TIDAK disentuh), 2026-12-10
+Permintaan Mr Wan 14:16-14:18 WIB: (1) nama app masih Music Player
+Bywan, (2) UI dibuat ulang, (3) logo sementara, (4) koreksi keras:
+jangan apa-apa merah hitam branding Bywan, Oasis identitas sendiri.
+App di laptop lagi kebuka playing; install nunggu ACC baru.
+
+1) RENAME TOTAL KE OASIS
+- Judul window: "Oasis — Open Audio Streaming & Internal Songs".
+- Exe: Oasis.exe (bin Cargo diganti; package + lib juga oasis,
+  mpb:: -> oasis:: di semua kode/tes).
+- Settings: %APPDATA%\Oasis\settings.json + error.log di folder
+  yang sama. Migrasi otomatis dari %APPDATA%\MusicPlayerBywan:
+  disalin utuh kalau folder baru belum ada, file lama TIDAK dihapus,
+  settings Oasis yang sudah ada tidak ditimpa, dan kalau salin gagal
+  load membaca langsung dari folder lama (playlist/antrean/volume
+  tidak reset). Dites unit dengan folder temp (isi utuh, playlist
+  ikut, migrasi ulang tidak menimpa).
+- SMTC/nama app: AppUserModelID "Oasis" dipasang sebelum window
+  dibuat; version info exe ProductName/FileDescription Oasis.
+- README/AGENTS/CREDITS diperbarui, termasuk antrean login YT
+  opsional sebelum APK. String "Bywan" di exe tinggal jalur migrasi
+  lama saja (terverifikasi strings).
+
+2) UI REDESIGN — PALET OASIS SENDIRI
+- Token satu sumber di src/app/mod.rs: BG teal malam #06222B,
+  PANEL #0A2E3A, CARD #0F3A48, TURQ #3ED6C5 aksen aktif,
+  SAND #F2C078 play + highlight, PALM #6FA84F secukupnya,
+  INK putih hangat, DIM abu teal. Token RED dihapus; grep kode
+  tidak ada merah/Bywan di UI (komentar koreksi saja).
+- Sidebar: logo + "Oasis" + kepanjangan turquoise, nav
+  Home/Cari/Playlist/File Lokal ikon Phosphor, aktif = kartu +
+  stripe + ikon/label turquoise, antrean + status wrap di bawah.
+- Home: seksi rekomendasi, baris lagu dasar panel teal, lagu aktif
+  turquoise tipis + judul turquoise + ikon pause pasir; kartu
+  playlist rekomendasi sekarang grid 3 kolom (2 kalau sempit),
+  cover besar, tombol play pasir di cover, judul + isi di bawah.
+- Now-playing bar: kontrol satu grup rapat tengah (shuffle/prev/
+  play lingkaran pasir ikon teal gelap/next/repeat), aktif
+  shuffle/repeat/lirik turquoise, seek pasir, volume turquoise,
+  ikon universal tanpa label + tooltip tetap.
+- Panel lirik: baris aktif pill pasir tipis + teks pasir bold
+  (dulu merah), baris lewat redup.
+- Tombol berlabel (Putar semua/Buat) latar pasir teks teal gelap;
+  fokus input ring turquoise; popup tambah playlist teal;
+  scrollbar turquoise; tooltip kartu teal. Spacing tetap skala
+  PAD/GAP/ROW_H yang sama di semua tab.
+- Durasi Home 0:00: probe live struktur Home membuktikan server
+  memang tidak mengirim durasi (tidak ada fixedColumns; flex1
+  "Artis • 165 jt pemutaran", flex2 album). Perbaikan jujur:
+  album diambil dari flex ketiga, "pemutaran" tidak lagi jadi
+  album palsu, durasi tidak diketahui tampil --:-- (bukan 0:00),
+  dan sesudah stream diambil durasi aslinya disebarkan ke baris
+  Home/Cari/detail yang sama. Dites unit parse bentuk asli.
+
+3) LOGO SEMENTARA V2
+- Aset dari generate v2 (kolam turquoise O + palem + play pasir):
+  assets/logo-oasis.png 128px 17 KB (logo sidebar, decode 96px)
+  + assets/oasis.ico multi-ukuran 16-256 (ikon exe lewat
+  build.rs + windres, .rsrc 85 KB terverifikasi di exe).
+- Verdict Mr Wan MASIH PENDING: logo dipasang sebagai aset yang
+  gampang diganti (dua file itu saja). Logo v1 merah-hitam dibuang,
+  tidak dipakai di mana pun.
+
+4) TIDAK DIRUSAK + BUKTI
+- cargo test 17 passed (15 lama + migrasi settings + parse Home
+  album/pemutaran).
+- Probe live sesudah rename: search 20, stream VISIONOS itag 140
+  ftypdash + seek, Home Mix lagu 20 + Throwbacks 10 playlist,
+  isi playlist 50, LRCLIB 48 baris synced.
+- Build windows-gnu OK (linker toolchain-mingw; llvm-mingw gagal
+  link personality, dicatat apa adanya). Exe
+  dist-next5/Oasis.exe 3.058.688 byte (batch 4: 2.952.192; naik
+  ~106 KB = ikon resource 85 KB + logo PNG 17 KB + kode UI),
+  SHA256 53a90508968626aae99b65fc9072644111b6d7f7e00ae37720995fafa7bff53e.
+- Prediksi RAM jujur: baseline nyaris tidak naik (<0,5 MB) —
+  resource ikon file-backed/shared, logo bitmap 96x96 ~37 KB dan
+  dilepas saat minimize bareng bitmap lain, tidak ada cache/buffer
+  baru, brush cache tetap berbatas. Angka beneran cuma dari laptop;
+  batch 4 terakhir idle+Home Private 85,8, streaming 86,9-89,1,
+  target <80 belum tercapai dan batch ini tidak mengklaim mengubahnya.
+- Screenshot UI tidak bisa dari VM, tidak dikarang.
+
+BELUM TERBUKTI SAMPAI LAPTOP (butuh ACC ganti exe + restart;
+app lama MusicPlayerBywan.exe di laptop masih jalan playing)
+- Tampilan UI baru + logo di sidebar/taskbar, klik kartu grid Home.
+- Migrasi settings asli Mr Wan (playlist/antrean utuh di folder Oasis).
+- SMTC/Nomad menampilkan nama Oasis, lagu full tetap, RAM baru.
+- File lokal tetap belum dites di laptop.
+Antrean sesudah batch ini terpasang: login YouTube opsional
+(guest tetap full), lalu APK + in-app update.

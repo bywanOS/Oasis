@@ -7,7 +7,7 @@ fn main() {
         .nth(1)
         .unwrap_or_else(|| "Raissa Anggiani Losing Us".into());
     println!("query: {query}");
-    let (tracks, visitor) = match mpb::innertube::search(&query) {
+    let (tracks, visitor) = match oasis::innertube::search(&query) {
         Ok(v) => v,
         Err(e) => {
             println!("SEARCH GAGAL: {e}");
@@ -25,10 +25,10 @@ fn main() {
         println!("tidak ada hasil");
         std::process::exit(1);
     };
-    let mpb::model::Source::YouTube { video_id } = &first.source else {
+    let oasis::model::Source::YouTube { video_id } = &first.source else {
         unreachable!()
     };
-    match mpb::innertube::stream_url(video_id, visitor.as_deref()) {
+    match oasis::innertube::stream_url(video_id, visitor.as_deref()) {
         Ok(info) => {
             let host = info
                 .url
@@ -41,7 +41,7 @@ fn main() {
                 info.client, info.itag, info.mime, info.content_length, host
             );
             // Cek Range beneran jalan (yang dipakai HttpRangeReader).
-            match mpb::range_reader::HttpRangeReader::new(info.url.clone(), info.content_length) {
+            match oasis::range_reader::HttpRangeReader::new(info.url.clone(), info.content_length) {
                 Ok(mut r) => {
                     use std::io::{Seek, SeekFrom};
                     let mut buf = [0u8; 1024];
@@ -66,7 +66,7 @@ fn main() {
         }
     }
     // Home rekomendasi + isi playlist pertama.
-    match mpb::innertube::home() {
+    match oasis::innertube::home() {
         Ok(sections) => {
             for s in &sections {
                 println!("home seksi \"{}\": {} lagu, {} playlist", s.title, s.songs.len(), s.playlists.len());
@@ -78,7 +78,7 @@ fn main() {
                 }
             }
             if let Some(card) = sections.iter().flat_map(|s| s.playlists.iter()).next() {
-                match mpb::innertube::playlist_tracks(&card.browse_id) {
+                match oasis::innertube::playlist_tracks(&card.browse_id) {
                     Ok(tracks) => println!("isi playlist \"{}\": {} lagu, pertama: {}", card.title, tracks.len(), tracks.first().map(|t| t.title.as_str()).unwrap_or("-")),
                     Err(e) => println!("isi playlist GAGAL: {e}"),
                 }
@@ -87,7 +87,7 @@ fn main() {
         Err(e) => println!("HOME GAGAL: {e}"),
     }
     // LRCLIB sekalian
-    match mpb::lrclib::fetch_lyrics(&first.title, &first.artist, &first.album, first.duration_sec) {
+    match oasis::lrclib::fetch_lyrics(&first.title, &first.artist, &first.album, first.duration_sec) {
         Some(l) => println!(
             "lrclib: {} baris, synced={}",
             l.lines.len(),

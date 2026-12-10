@@ -103,11 +103,11 @@ impl Smtc {
 
     pub fn update_state(
         &self,
-        state: mpb::playback::PlaybackState,
+        state: oasis::playback::PlaybackState,
         pos_sec: f64,
         duration_sec: f64,
     ) {
-        use mpb::playback::PlaybackState;
+        use oasis::playback::PlaybackState;
         let _ = self.controls.SetPlaybackStatus(match state {
             PlaybackState::Playing => MediaPlaybackStatus::Playing,
             PlaybackState::Paused => MediaPlaybackStatus::Paused,

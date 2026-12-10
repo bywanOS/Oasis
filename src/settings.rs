@@ -33,6 +33,19 @@ impl Default for Settings {
 
 pub fn settings_path() -> PathBuf {
     if let Ok(appdata) = std::env::var("APPDATA") {
+        return PathBuf::from(appdata).join("Oasis").join("settings.json");
+    }
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    PathBuf::from(home)
+        .join(".config")
+        .join("oasis")
+        .join("settings.json")
+}
+
+/// Folder lama sebelum rename ke Oasis (2026-12-10). Settings di sini
+/// (playlist/antrean/volume) wajib ikut pindah, bukan hilang.
+fn legacy_settings_path() -> PathBuf {
+    if let Ok(appdata) = std::env::var("APPDATA") {
         return PathBuf::from(appdata)
             .join("MusicPlayerBywan")
             .join("settings.json");
@@ -44,11 +57,30 @@ pub fn settings_path() -> PathBuf {
         .join("settings.json")
 }
 
+/// Salin settings lama ke folder Oasis kalau yang baru belum ada.
+/// File lama tidak dihapus/ditimpa (bisa jadi cadangan), dan settings
+/// Oasis yang sudah ada tidak pernah ditimpa migrasi.
+pub fn migrate_settings(new_path: &std::path::Path, legacy_path: &std::path::Path) -> bool {
+    if new_path.exists() || !legacy_path.exists() {
+        return false;
+    }
+    if let Some(dir) = new_path.parent() {
+        if std::fs::create_dir_all(dir).is_err() {
+            return false;
+        }
+    }
+    std::fs::copy(legacy_path, new_path).is_ok()
+}
+
 pub fn load() -> Settings {
     let p = settings_path();
-    std::fs::read_to_string(p)
+    migrate_settings(&p, &legacy_settings_path());
+    // Kalau salin migrasi gagal, baca langsung dari folder lama
+    // daripada reset playlist/antrean user.
+    let text = std::fs::read_to_string(&p)
         .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
+        .or_else(|| std::fs::read_to_string(legacy_settings_path()).ok());
+    text.and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
 
@@ -62,7 +94,7 @@ pub fn save(s: &Settings) {
     }
 }
 
-/// Error lengkap ditulis ke AppData\\MusicPlayerBywan\\error.log supaya
+/// Error lengkap ditulis ke AppData\\Oasis\\error.log supaya
 /// diagnosis tidak nebak dari pesan UI yang kepotong.
 pub fn log_error(msg: &str) {
     let p = settings_path().with_file_name("error.log");
