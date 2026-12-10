@@ -1,8 +1,1 @@
-{
-  "versionCode": 28,
-  "versionName": "28.0",
-  "notes": "Oasis 28.0: terjemahan lirik beneran (gratis tanpa key, toggle bahasa, cache per lagu), cari lirik manual LRCLIB kalau kosong/salah dengan mapping kesimpan, romanization ICU Any-Latin.",
-  "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "d8d24242d2320d749c1080798bdd0e7dfb55371818c7b58afdd5c645307ca1bb",
-  "size": 387555
-}
+{"apkUrl":"https://bywan.my.id/oasis/Oasis.apk","notes":"Oasis 29.0: wave lingkaran vinyl beneran memudar — gelombang lahir di tepi vinyl, membesar keluar sampai tepi wadah sambil opacity memudar hilang, gelombang baru lahir mengikuti pacing lagu (ketukan BPM/energi), bukan ring permanen yang cuma getar.","sha256":"b92222beb955ff02ed122f876bd5550713ad50789c55c7b0c37271bf0733c9e9","size":387555,"versionCode":29,"versionName":"29.0"}

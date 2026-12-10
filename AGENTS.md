@@ -627,3 +627,21 @@
   balik otomatis. Romanization audit: NFD diakritik saja tidak
   mengubah aksara non-Latin, sekarang ICU Any-Latin; Latin-ASCII
   API 29+ fallback NFD, ikon type terpisah dari languages.
+- APK v29 (Mr Wan 2026-12-11 06:51 WIB, wave lingkaran vinyl
+  "bukan memudar malah cuma getar doang"): akar ring lama 3 ring
+  PERMANEN di radius tetap (r+10/24/38dp) yang cuma geser 10dp
+  siklus lalu snap balik + alpha tidak pernah habis = terbaca
+  getar/jitter, bukan gelombang memudar. Ripple fullscreen vinyl
+  WAJIB siklus hidup beneran: tiap gelombang lahir di tepi vinyl
+  (r+3dp), radius membesar MONOTON ease-out sampai tepi wadah
+  (min(cx,cy)-3dp), alpha naik cepat 8% awal lalu memudar
+  smoothstep sampai 0 persis pas umur habis lalu dibuang, stroke
+  menipis 2,5->1dp. Gelombang baru lahir ikut pacing lagu: ada
+  BPM estimasi onset = tiap ketukan 60000/BPM, belum ada =
+  interval energi RMS 900->600ms; umur ~2,6 ketukan dijepit
+  1400-2600ms, kekuatan alpha dari energi nyata dijepit.
+  Wobble organik TETAP per gelombang (seed), amplitudo mengecil
+  pas membesar, DILARANG wobble/radius bergetar di tempat.
+  Pause = tidak ada kelahiran baru, gelombang yang sudah lahir
+  menyelesaikan pudarnya (tick tetap 50ms selama hasRipples),
+  play lagi gelombang lahir seketika.

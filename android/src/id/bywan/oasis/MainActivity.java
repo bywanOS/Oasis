@@ -842,7 +842,8 @@ public class MainActivity extends Activity {
         if(svc==null) bindService();
         refreshSeek();
         if(vinyl!=null&&svc!=null){ vinyl.playing=svc.playing; vinyl.invalidate(); }
-        handler.postDelayed(this,vinyl!=null&&svc!=null&&(svc.playing||vinyl.speed>0.5f)?50:500); } };
+        handler.postDelayed(this,vinyl!=null&&svc!=null
+            &&(svc.playing||vinyl.speed>0.5f||vinyl.hasRipples())?50:500); } };
 
 
     // Timeline seek empat gaya (Settings, persisten timeline_style):
@@ -3154,6 +3155,23 @@ public class MainActivity extends Activity {
     public class VinylView extends View {
         Bitmap bmp=null; float angle=0; boolean playing=false; long last=0;
         float speed=0; // derajat/detik, dihaluskan ke target pacing
+        // Ripple beneran (v29, koreksi Mr Wan "cuma getar doang"):
+        // tiap gelombang LAHIR di tepi vinyl, radiusnya membesar
+        // monoton keluar sampai tepi wadah, opacity memudar sampai
+        // hilang, lalu dibuang. Bukan ring permanen di radius tetap
+        // yang cuma geser kecil lalu snap balik (itu getarnya).
+        // Gelombang baru lahir mengikuti pacing lagu: tiap ketukan
+        // BPM estimasi onset PCM; belum ada BPM, interval dari
+        // energi RMS. Pause = tidak ada kelahiran baru, gelombang
+        // yang sudah lahir menyelesaikan pudarnya lalu habis.
+        class Ripple{
+            long born; float lifeMs; float strength; float seed;
+            Ripple(long b,float life,float s,float sd){
+                born=b; lifeMs=life; strength=s; seed=sd; }
+        }
+        final java.util.ArrayDeque<Ripple> ripples=new java.util.ArrayDeque<>();
+        long nextRippleAt=0; int rippleSeed=0;
+        boolean hasRipples(){ return !ripples.isEmpty(); }
         VinylView(Context c){ super(c); }
         protected void onDraw(Canvas cv){
             super.onDraw(cv);
@@ -3161,10 +3179,9 @@ public class MainActivity extends Activity {
             // Pacing lagu: BPM estimasi onset PCM (60->30°/dtk,
             // 120->60, 180->90); belum ada BPM pakai energi RMS.
             // Pause: target 0, melambat halus berhenti di sudut akhir.
-            float target=0;
+            float target=0; float bpm=0; float en=0;
+            if(svc!=null&&svc.pcm!=null){ bpm=svc.pcm.bpm; en=svc.pcm.energy; }
             if(playing){
-                float bpm=(svc!=null&&svc.pcm!=null)?svc.pcm.bpm:0;
-                float en=(svc!=null&&svc.pcm!=null)?svc.pcm.energy:0;
                 target=bpm>=40?Math.max(24f,Math.min(96f,bpm*0.5f))
                     :36f+36f*en;
             }
@@ -3178,18 +3195,52 @@ public class MainActivity extends Activity {
             float cx=getWidth()/2f, cy=getHeight()/2f;
             float r=Math.min(cx,cy)*0.72f;
             Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-            // riak resonansi tidak beraturan organik
-            for(int ring=0;ring<3;ring++){
-                float pace=Math.max(0.25f,speed/60f);
-                float rr=r+dp(10+ring*14)+((now/(40/pace)+ring*30)%30)/30f*dp(10);
-                float alpha=(90-ring*28-((now/(40/pace)+ring*30)%30))*(0.4f+0.6f*Math.min(1f,pace));
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(2));
-                p.setColor(TURQ); p.setAlpha(Math.max(0,(int)alpha));
+            // Kelahiran gelombang ikut pacing: ada BPM = tiap
+            // ketukan (60000/BPM ms), belum ada = interval energi
+            // 900->600ms. Umur gelombang ~2,6 ketukan (min 1400,
+            // maks 2600ms) biar sempat membesar sampai tepi wadah
+            // dan memudar habis sebelum dibuang. Kekuatan dari
+            // energi RMS nyata, dijepit biar lagu pelan tetap
+            // kelihatan dan lagu keras tidak menyilaukan.
+            if(playing&&now>=nextRippleAt){
+                float beatMs=bpm>=40?60000f/Math.min(180f,bpm)
+                    :900f-300f*Math.min(1f,en);
+                float life=Math.max(1400f,Math.min(2600f,beatMs*2.6f));
+                float strength=0.45f+0.55f*Math.min(1f,en*1.4f);
+                ripples.addLast(new Ripple(now,life,strength,rippleSeed++*1.37f));
+                while(ripples.size()>6) ripples.pollFirst();
+                nextRippleAt=now+(long)beatMs;
+            }
+            if(!playing) nextRippleAt=0; // play lagi = gelombang lahir seketika
+            // Gambar gelombang dari yang tertua: radius monoton
+            // membesar tepi vinyl -> tepi wadah (ease-out halus),
+            // alpha naik cepat di awal lalu memudar smoothstep
+            // sampai 0 persis pas umur habis, stroke menipis.
+            // Wobble organik TETAP per gelombang (seed), amplitudo
+            // mengecil pas membesar — bentuknya tidak bergetar.
+            float rMax=Math.min(cx,cy)-dp(3);
+            java.util.Iterator<Ripple> it=ripples.iterator();
+            while(it.hasNext()){
+                Ripple rp=it.next();
+                float age=(now-rp.born)/rp.lifeMs;
+                if(age>=1f){ it.remove(); continue; }
+                if(age<0f) continue;
+                float ease=1f-(1f-age)*(1f-age);
+                float rr=(r+dp(3))+(rMax-r-dp(3))*ease;
+                float fadeIn=Math.min(1f,age/0.08f);
+                float fadeOut=1f-age*age*(3f-2f*age); // smoothstep turun
+                float alpha=150f*rp.strength*fadeIn*fadeOut;
+                if(alpha<1f) continue;
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth((2.5f-1.5f*age)
+                    *getResources().getDisplayMetrics().density);
+                p.setColor(TURQ); p.setAlpha((int)alpha);
+                float wobAmp=0.02f*(1f-age*0.6f);
                 Path path=new Path();
                 for(int a=0;a<=360;a+=6){
                     double rad=Math.toRadians(a);
-                    float wob=1f+0.035f*(float)Math.sin(rad*3+ring*1.7)
-                        +0.025f*(float)Math.sin(rad*5-ring);
+                    float wob=1f+wobAmp*(float)Math.sin(rad*3+rp.seed)
+                        +wobAmp*0.7f*(float)Math.sin(rad*5-rp.seed*1.3f);
                     float x=cx+(float)Math.cos(rad)*rr*wob;
                     float y=cy+(float)Math.sin(rad)*rr*wob;
                     if(a==0) path.moveTo(x,y); else path.lineTo(x,y);
