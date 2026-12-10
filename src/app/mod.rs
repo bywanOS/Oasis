@@ -37,15 +37,15 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
     GetDpiForWindow, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{SetCapture, ReleaseCapture, VK_BACK, VK_RETURN, VK_SPACE, VK_LEFT, VK_RIGHT, VK_ESCAPE};
-use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, SetCapture, ReleaseCapture, VK_BACK, VK_CONTROL, VK_RETURN, VK_SPACE, VK_LEFT, VK_RIGHT, VK_ESCAPE};
+use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, Shell_NotifyIconW, HDROP, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 // Token layout: satu skala spacing kelipatan 4.
 pub const PAD: f32 = 16.0;
 pub const GAP: f32 = 12.0;
 pub const SIDEBAR_W: f32 = 208.0;
-pub const NOWBAR_H: f32 = 96.0;
+pub const NOWBAR_H: f32 = 84.0;
 /// Titlebar custom frameless (revisi Mr Wan 15:09 WIB): window
 /// tanpa frame putih Windows, titlebar menyatu warna UI.
 pub const TITLEBAR_H: f32 = 40.0;
@@ -63,9 +63,11 @@ pub fn rect(l: f32, t: f32, r: f32, b: f32) -> D2D_RECT_F {
 // turquoise = aksen aktif, pasir = play + highlight, hijau palem
 // secukupnya. Satu token per makna, dipakai konsisten di semua tab.
 // Lebih dark atas revisi Mr Wan 2026-12-10 15:09 WIB.
-pub const BG: (f32, f32, f32) = (0.008, 0.067, 0.086); // #021116 teal malam pekat
-pub const PANEL: (f32, f32, f32) = (0.016, 0.110, 0.141); // #041C24
-pub const CARD: (f32, f32, f32) = (0.031, 0.165, 0.212); // #082A36
+// Hijau sangat gelap mendekati hitam-hijau (Mr Wan 15:16 WIB,
+// referensi Resona): panel hampir hitam, aksen cuma aktif/play.
+pub const BG: (f32, f32, f32) = (0.004, 0.027, 0.020); // #010705
+pub const PANEL: (f32, f32, f32) = (0.020, 0.063, 0.043); // #05100B
+pub const CARD: (f32, f32, f32) = (0.043, 0.110, 0.078); // #0B1C14
 pub const TURQ: (f32, f32, f32) = (0.243, 0.839, 0.773); // #3ED6C5 aksen aktif
 pub const SAND: (f32, f32, f32) = (0.949, 0.753, 0.471); // #F2C078 play/highlight
 pub const PALM: (f32, f32, f32) = (0.435, 0.659, 0.310); // #6FA84F palem
@@ -78,6 +80,7 @@ pub enum Tab {
     YouTube,
     Playlist,
     Local,
+    History,
 }
 
 /// Detail playlist rekomendasi yang sedang dibuka dari Home.
@@ -135,6 +138,16 @@ pub enum Action {
     WinMin,
     WinMax,
     WinClose,
+    TabHistory,
+    Mood(&'static str),
+    SearchPill,
+    LikedSongs,
+    Downloads,
+    FeaturedPlay,
+    FeaturedShuffle,
+    QuickPlayAll,
+    LikeCurrent,
+    ShareCurrent,
 }
 
 pub struct Hit {
@@ -247,6 +260,7 @@ pub struct App {
     pub drag: Option<Action>,
     pub tick_count: u64,
     pub maximized: bool,
+    pub quit: bool,
 }
 
 pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
@@ -362,6 +376,7 @@ pub fn run() {
         let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(0), LPARAM(app_icon.0 as isize));
         // DWM gelap buat sisa frame (bayangan/border) menyatu UI.
         set_dark_frame(hwnd);
+        add_tray_icon(hwnd, app_icon);
         let dpi = GetDpiForWindow(hwnd).max(96) as f32;
         let scale = dpi / 96.0;
         let factory: ID2D1Factory =
@@ -478,6 +493,7 @@ pub fn run() {
             drag: None,
             tick_count: 0,
             maximized: false,
+            quit: false,
         });
         let ptr = Box::into_raw(app);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
@@ -565,6 +581,44 @@ pub fn set_dark_frame(hwnd: HWND) {
     }
 }
 
+/// Ikon tray logo gelombang (Mr Wan 15:16 WIB): close masuk
+/// tray, musik tetap jalan; klik tray buka lagi; menu kanan
+/// Buka Oasis + Keluar beneran.
+pub const WM_TRAY: u32 = WM_APP + 3;
+pub fn tray_data(hwnd: HWND, icon: HICON) -> NOTIFYICONDATAW {
+    let mut tip = [0u16; 128];
+    for (i, c) in "Oasis".encode_utf16().enumerate() {
+        tip[i] = c;
+    }
+    NOTIFYICONDATAW {
+        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: 1,
+        uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
+        uCallbackMessage: WM_TRAY,
+        hIcon: icon,
+        szTip: tip,
+        ..Default::default()
+    }
+}
+pub fn add_tray_icon(hwnd: HWND, icon: HICON) {
+    unsafe {
+        let _ = Shell_NotifyIconW(NIM_ADD, &tray_data(hwnd, icon));
+    }
+}
+pub fn remove_tray_icon(hwnd: HWND) {
+    unsafe {
+        let _ = Shell_NotifyIconW(NIM_DELETE, &tray_data(hwnd, HICON(0)));
+    }
+}
+pub fn show_window(hwnd: HWND) {
+    unsafe {
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        let _ = ShowWindow(hwnd, SW_RESTORE);
+        let _ = SetForegroundWindow(hwnd);
+    }
+}
+
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let Some(app) = app_from(hwnd) else {
         return DefWindowProcW(hwnd, msg, wparam, lparam);
@@ -626,7 +680,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 // Tombol window di kanan = client (klik jalan),
                 // sisa titlebar = caption (drag + double-click
                 // maximize dari sistem).
-                if x > w - 46.0 * 3.0 {
+                if x > w - 46.0 * 3.0 - 124.0 || ((w - 420.0f32.min(w - 520.0).max(180.0)) / 2.0 < x && x < (w + 420.0f32.min(w - 520.0).max(180.0)) / 2.0) {
                     return LRESULT(HTCLIENT as isize);
                 }
                 return LRESULT(HTCAPTION as isize);
@@ -765,6 +819,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_KEYDOWN => {
             let vk = wparam.0 as u16;
+            if vk == b'K' as u16 && GetKeyState(VK_CONTROL.0 as i32) < 0 {
+                app.tab = Tab::YouTube;
+                app.search_focus = true;
+                let _ = InvalidateRect(hwnd, None, false);
+                return LRESULT(0);
+            }
             if vk == VK_RETURN.0 && app.search_focus {
                 app.do_search();
             } else if vk == VK_RETURN.0 && app.pl_focus {
@@ -825,6 +885,55 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         m if m == WM_ASYNC => {
             app.drain_msgs();
             let _ = InvalidateRect(hwnd, None, false);
+            LRESULT(0)
+        }
+        WM_CLOSE => {
+            if app.quit {
+                remove_tray_icon(hwnd);
+                let _ = DestroyWindow(hwnd);
+            } else {
+                // Close = masuk tray, musik tetap jalan.
+                app.save_settings();
+                let _ = ShowWindow(hwnd, SW_HIDE);
+                app.status = "Oasis jalan di tray. Klik ikon tray buat buka lagi.".into();
+            }
+            LRESULT(0)
+        }
+        WM_TRAY => {
+            let event = (lparam.0 & 0xffff) as u32;
+            if event == WM_LBUTTONUP || event == WM_LBUTTONDBLCLK {
+                show_window(hwnd);
+                let _ = InvalidateRect(hwnd, None, false);
+            } else if event == WM_RBUTTONUP {
+                if let Ok(menu) = CreatePopupMenu() {
+                    let _ = AppendMenuW(menu, MF_STRING, 1, w!("Buka Oasis"));
+                    let _ = AppendMenuW(menu, MF_STRING, 2, w!("Keluar"));
+                    let mut pt = windows::Win32::Foundation::POINT::default();
+                    let _ = GetCursorPos(&mut pt);
+                    let _ = SetForegroundWindow(hwnd);
+                    let cmd = TrackPopupMenu(
+                        menu,
+                        TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                        pt.x,
+                        pt.y,
+                        0,
+                        hwnd,
+                        None,
+                    );
+                    let _ = DestroyMenu(menu);
+                    match cmd.0 {
+                        1 => {
+                            show_window(hwnd);
+                            let _ = InvalidateRect(hwnd, None, false);
+                        }
+                        2 => {
+                            app.quit = true;
+                            let _ = PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
+                        }
+                        _ => {}
+                    }
+                }
+            }
             LRESULT(0)
         }
         WM_DESTROY => {

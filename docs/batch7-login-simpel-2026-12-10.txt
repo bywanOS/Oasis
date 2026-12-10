@@ -41,3 +41,25 @@ BUKTI VM
 - Build windows-gnu OK. dist-next7/Oasis.exe 3.248.640 byte
   SHA256 100a3bd04410dba332a05c92af5b78788886408c3f34115faaef1da1561f5713
   + WebView2Loader.dll SHA256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+
+REVISI 15:14-15:16 WIB (referensi Resona Mr Wan)
+- UI dibuat ulang: frameless gelap, titlebar logo+Oasis kiri,
+  search pill tengah Ctrl+K, akun + min/max/close kanan;
+  sidebar panel rounded Home/Browse/Library/History, Your
+  Library, Liked songs, Downloads 0 songs jujur; tengah
+  sapaan, chips mood (klik = cari mood), grid lagu 2 kolom,
+  kartu Featured Play/Shuffle, Quick picks Play all, seksi
+  playlist rekomendasi; kanan Now Playing cover besar,
+  judul/artis, tambah playlist/bagikan, Next in queue asli,
+  About artist hanya album asli (tidak invent); bottom bar
+  cover+judul, kontrol rapat play lingkaran turquoise, seek,
+  volume. Aset/branding Resona tidak dicopy.
+- Hijau sangat gelap hitam-hijau: BG #010705, PANEL #05100B,
+  CARD #0B1C14; aksen turquoise aktif/play, pasir secukupnya.
+- Close masuk system tray (logo gelombang), musik tetap
+  jalan, klik tray buka lagi, menu kanan Buka Oasis/Keluar.
+- Login jendela Google TERBUKTI kebuka di laptop 15:15 WIB
+  (screenshot halaman Sign in Google, tidak diketik apa pun);
+  sesudah ditutup proses WebView2 balik baseline 12.
+- Exe final batch7 3.266.560 byte SHA256
+  602deaa4427cee9d2126016f798b3d2516a7db95f6a7446c5b26e1ed67ecc622

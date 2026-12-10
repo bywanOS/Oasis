@@ -429,6 +429,75 @@ impl App {
                 self.home_sections.clear();
                 self.load_home();
             }
+            Action::TabHistory => {
+                self.tab = Tab::History;
+                self.detail = None;
+                if self.home_sections.is_empty() {
+                    self.load_home();
+                }
+            }
+            Action::Mood(m) => {
+                self.tab = Tab::YouTube;
+                self.search_text = m.to_string();
+                self.search_focus = false;
+                self.do_search();
+            }
+            Action::SearchPill => {
+                self.tab = Tab::YouTube;
+                self.search_focus = true;
+            }
+            Action::LikedSongs => {
+                if let Some(sec) = self.home_sections.iter().find(|s| s.title.contains("disukai")) {
+                    self.detail = Some(Detail { title: sec.title.clone(), tracks: sec.songs.clone() });
+                    self.tab = Tab::Home;
+                    self.list_scroll = 0.0;
+                } else if self.auth.is_some() {
+                    self.status = "Lagu disukai belum kebaca. Buka Home buat muat ulang.".into();
+                    self.load_home();
+                } else {
+                    self.status = "Lagu disukai butuh login Google dulu.".into();
+                }
+            }
+            Action::Downloads => {
+                self.status = "Downloads belum ada di Oasis (0 lagu).".into();
+            }
+            Action::FeaturedPlay => {
+                if let Some(sec) = self.home_sections.first() {
+                    if !sec.songs.is_empty() {
+                        self.queue.set(sec.songs.clone(), 0); self.play_current();
+                    }
+                }
+            }
+            Action::FeaturedShuffle => {
+                self.queue.set_shuffle(true);
+                if let Some(sec) = self.home_sections.first() {
+                    if !sec.songs.is_empty() {
+                        self.queue.set(sec.songs.clone(), 0); self.play_current();
+                    }
+                }
+            }
+            Action::QuickPlayAll => {
+                if let Some(sec) = self.home_sections.first() {
+                    if sec.songs.len() > 8 {
+                        self.queue.set(sec.songs[8..].to_vec(), 0); self.play_current();
+                    }
+                }
+            }
+            Action::LikeCurrent => {
+                if let Some(t) = self.current_track() {
+                    self.add_menu = Some(t);
+                }
+            }
+            Action::ShareCurrent => {
+                if let Some(t) = self.current_track() {
+                    self.status = match &t.source {
+                        Source::YouTube { video_id } => {
+                            format!("Link lagu: https://music.youtube.com/watch?v={video_id}")
+                        }
+                        Source::Local { path } => format!("File lokal: {path}"),
+                    };
+                }
+            }
             Action::WinMin => unsafe {
                 let _ = ShowWindow(self.hwnd, SW_MINIMIZE);
             },
