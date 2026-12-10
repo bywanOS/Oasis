@@ -13,19 +13,29 @@ pub fn http_agent() -> ureq::Agent {
     // Satu agent bersama (clone murah, pool koneksi + sesi TLS dipakai
     // ulang). Sebelum ini tiap fetch bikin Agent baru: 24 thumbnail =
     // 24 pool/TLS config, RAM dan handshake boros (audit 2026-12-10).
-    // Verifier sertifikat platform (Windows cert store), bukan cuma webpki:
-    // proxy/antivirus lokal yang sah tetap jalan, dan proxy env dihormati.
+    // Windows: TLS Schannel bawaan OS + cert store Windows (native-tls),
+    // bukan rustls+aws-lc yang ikut baseline heap/kode. RootCerts
+    // PlatformVerifier di native-tls = built-in roots OS.
+    // Non-Windows (probe VM): rustls + platform verifier.
     static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
     AGENT
         .get_or_init(|| {
-            let tls = ureq::tls::TlsConfig::builder()
-                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-                .build();
+            let mut tls = ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier);
+            #[cfg(windows)]
+            {
+                tls = tls.provider(ureq::tls::TlsProvider::NativeTls);
+            }
             ureq::Agent::config_builder()
                 .timeout_connect(Some(std::time::Duration::from_secs(8)))
                 .timeout_per_read(Some(std::time::Duration::from_secs(20)))
                 .user_agent("MusicPlayerBywan/0.1")
-                .tls_config(tls)
+                // Pool kecil: koneksi idle menahan buffer TLS/socket.
+                // 4 total / 2 per host cukup buat search+stream+thumb.
+                .max_idle_connections(4)
+                .max_idle_connections_per_host(2)
+                .max_idle_age(std::time::Duration::from_secs(30))
+                .tls_config(tls.build())
                 .build()
                 .into()
         })

@@ -550,12 +550,17 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
 impl App {
     pub fn spawn<F: FnOnce() + Send + 'static>(&self, f: F) {
         let hwnd = self.hwnd;
-        std::thread::spawn(move || {
-            f();
-            unsafe {
-                let _ = PostMessageW(hwnd, WM_ASYNC, WPARAM(0), LPARAM(0));
-            }
-        });
+        // Worker async (search/thumb/lirik/scan): stack 512 KiB cukup,
+        // default 2 MiB per thread ikut commit Private saat banyak spawn.
+        let _ = std::thread::Builder::new()
+            .name("worker".into())
+            .stack_size(512 * 1024)
+            .spawn(move || {
+                f();
+                unsafe {
+                    let _ = PostMessageW(hwnd, WM_ASYNC, WPARAM(0), LPARAM(0));
+                }
+            });
     }
     pub fn brush(&self, c: D2D1_COLOR_F) -> ID2D1SolidColorBrush {
         unsafe { self.target.CreateSolidColorBrush(&c, None).expect("brush") }

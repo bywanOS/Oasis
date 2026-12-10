@@ -1,4 +1,4 @@
-# Music Player Bywan
+# Oasis (Music Player Bywan)
 
 Music player Windows versi Bywan, pengganti Resona yang keukur 358 MB
 WorkingSet / 676 MB private di laptop Mr Wan cuma buat muter lagu.
@@ -6,7 +6,10 @@ Dibangun Rust + Win32/Direct2D, jalur yang sama kayak Nomad.
 Target RAM di bawah 80 MB pas muter lagu — target, bukan klaim;
 angka aslinya diukur di laptop Mr Wan.
 
-Nama final belum dipilih, ini codename. Windows dulu.
+Nama publiknya **Oasis** (dipilih Mr Wan 2026-12-10, trio
+Nomad–Caravan–Oasis). Rename judul window/nama exe/folder settings
+belum dilakukan, itu batch terpisah; exe masih MusicPlayerBywan.exe.
+Windows dulu.
 
 ## Cara jalanin
 
@@ -35,7 +38,9 @@ cargo run --bin probe-innertube -- "Raissa Anggiani Losing Us"
   utuh, seek jalan). Format diutamakan m4a/AAC itag 140 (decoder
   symphonia tidak bisa opus).
 - **File lokal**: buka folder/file (dialog Windows), drag-drop,
-  scan rekursif mp3/flac/ogg/wav/m4a/aac/opus, metadata + cover tertanam.
+  scan rekursif mp3/flac/ogg/wav/m4a/aac, metadata + cover tertanam.
+  Opus tidak didukung (decoder symphonia tidak punya codec opus),
+  alac/adpcm/aiff/caf/mkv juga dipangkas dari build demi RAM.
 - Satu engine rodio + symphonia buat dua sumber.
 - Antrean, next/prev, seek, volume, mute, shuffle, repeat off/all/one.
 - **SMTC asli** didaftarkan ke jendela: judul/artis/album/cover/posisi
@@ -44,10 +49,12 @@ cargo run --bin probe-innertube -- "Raissa Anggiani Losing Us"
   fallback lirik polos.
 - RAM dijaga: thumbnail diminta ukuran tampil (120/240), decode thumb
   80px/cover 160px, cache thumb LRU berbatas 36, satu HTTP agent
-  bersama, sink audio lazy, redraw cuma saat ada perubahan. Angka
-  terakhir di laptop (2026-12-10, build sebelum batch ini): streaming
-  WS ~79 MB / Private ~94 MB — target <80 MB belum tercapai, batch
-  penghematan menunggu ukur ulang di laptop.
+  bersama (pool idle dibatasi), sink audio lazy, redraw cuma saat ada
+  perubahan, TLS Schannel bawaan Windows (bukan rustls+aws-lc),
+  codec symphonia seperlunya. Angka terakhir di laptop (2026-12-10,
+  batch 2): idle Private 81,7 MB, streaming WS 76–79 / Private
+  91–92 MB — target <80 MB belum tercapai. Batch baseline sesudahnya
+  memangkas exe 4,44 MB -> 2,89 MB, menunggu ukur ulang di laptop.
 - Setting ringan di `%APPDATA%\MusicPlayerBywan\settings.json`:
   folder terakhir, volume, shuffle/repeat, antrean terakhir.
 

@@ -20,7 +20,8 @@
 
 ## Library
 - rodio + symphonia (playback/decode), lofty (metadata),
-  ureq + rustls (HTTP/TLS), windows crate (Win32/WinRT/SMTC),
+  ureq + native-tls/Schannel di Windows (HTTP/TLS; rustls cuma buat
+  probe non-Windows), windows crate (Win32/WinRT/SMTC),
   serde/serde_json. Lisensi masing-masing MIT/Apache-2.0/MPL-2.0
   (symphonia MPL-2.0).
 

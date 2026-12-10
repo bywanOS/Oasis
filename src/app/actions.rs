@@ -526,7 +526,7 @@ impl App {
                 "Add-Type -AssemblyName System.Windows.Forms; \
                  $d = New-Object System.Windows.Forms.OpenFileDialog; \
                  $d.Multiselect = $true; $d.Title = 'Pilih file musik'; \
-                 $d.Filter = 'Audio|*.mp3;*.flac;*.ogg;*.wav;*.m4a;*.aac;*.opus'; \
+                 $d.Filter = 'Audio|*.mp3;*.flac;*.ogg;*.wav;*.m4a;*.aac'; \
                  if ($d.ShowDialog() -eq 'OK') { $d.FileNames | ForEach-Object { $_ } }",
             );
             let _ = tx.send(Msg::PickedFiles(out));

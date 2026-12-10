@@ -1,7 +1,9 @@
 use crate::model::{Source, Track};
 use std::path::{Path, PathBuf};
 
-pub const AUDIO_EXTS: [&str; 8] = ["mp3", "flac", "ogg", "wav", "m4a", "aac", "opus", "oga"];
+// Opus TIDAK masuk daftar: decoder symphonia tidak punya codec opus,
+// file .opus yang ter-scan cuma akan gagal diputar (jujur, bukan pajangan).
+pub const AUDIO_EXTS: [&str; 7] = ["mp3", "flac", "ogg", "wav", "m4a", "aac", "oga"];
 
 pub fn is_audio(path: &Path) -> bool {
     path.extension()

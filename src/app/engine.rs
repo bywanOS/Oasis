@@ -35,7 +35,12 @@ impl Engine {
         let (tx, rx) = channel::<Cmd>();
         let state = Arc::new(Mutex::new(EngineState::default()));
         let st = state.clone();
-        std::thread::spawn(move || run(rx, st));
+        // Stack 1 MiB (default Rust 2 MiB): decoder symphonia butuh
+        // ruang, tapi tidak sedalam itu. Commit stack ikut Private.
+        let _ = std::thread::Builder::new()
+            .name("engine".into())
+            .stack_size(1024 * 1024)
+            .spawn(move || run(rx, st));
         Engine { tx, state }
     }
     pub fn send(&self, cmd: Cmd) {
