@@ -63,3 +63,11 @@
 - TLS Windows = Schannel (native-tls), jangan nyalakan lagi default
   ureq (rustls+aws-lc) di Windows. Codec symphonia seperlunya saja;
   opus/alac/adpcm/aiff/caf/mkv tidak didukung, jangan dijanjikan.
+- Divider gelombang DILARANG (Mr Wan 16:20 WIB "ini apaan dah"):
+  motif gelombang cukup logo/seek/hover halus, jangan garis
+  coretan divider sapaan/hero/rail/nowbar/kartu. Empty state
+  pakai ilustrasi splash Oasis kartu rounded + judul pendek +
+  teks natural + tombol aksi jelas, grup tengah, gap rata
+  (16:21 WIB, ring+not generik ditolak). Gap sisi per sisi
+  RP-111: padding tombol/pill/kartu/panel kiri=kanan
+  atas=bawah satu token, ukur geometri screenshot.

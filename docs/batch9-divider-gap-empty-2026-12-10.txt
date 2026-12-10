@@ -1,0 +1,65 @@
+Oasis batch 9 — buang divider gelombang + audit gap RP-111 +
+empty state baru, 2026-12-10 WIB
+Revisi Mr Wan: 16:20 divider gelombang "ini apaan dah",
+16:20 tombol Login gap sisi per sisi belum diterapkan,
+16:21 empty state playlist jelek ring+not generik.
+
+DIVIDER GELOMBANG DIBUANG TOTAL
+- fn wave() + semua panggilan dihapus: sapaan, hero, rail,
+  hover kartu playlist, nowbar. Motif tinggal logo + seek
+  titik pasir ring turquoise. Jarak sapaan->hero dirapikan
+  (hero top 72, gap 10 dari subjudul).
+
+AUDIT GAP SISI PER SISI (geometri screenshot batch8 1180x760
++ kode, token luar 8, PAD 16, GAP 12)
+Anomali ketemu + dibenerin:
+- Panel bawah vs nowbar: gap 10, nowbar bawah 6, sisi 8.
+  Sekarang panel bottom ch-NOWBAR-16, nowbar 8 semua sisi,
+  tinggi 84, cover pad 14 atas=bawah, seek label tidak
+  lagi kepotong di tepi bawah.
+- Tombol Login rail: grup ikon+teks tidak tengah, status
+  di bawahnya kepotong (area 36px buat 3 baris). Sekarang
+  btn 48 ikon cy+16 teks +26..44 (pad atas~7 bawah~7,
+  teks f12c tengah beneran), blok bawah dihitung dari
+  panel bottom: login48+8+antrean18+8+status42+pad8.
+  Rail pitch 56 btn48 gap8 rata biar muat tanpa tumpang.
+- Login pill titlebar: teks pad kiri12 kanan8 -> tengah.
+- Hero: teks kiri20 vs cover kanan16, tombol bawah18,
+  teks bisa masuk bawah cover. Sekarang pad16 rata,
+  teks dibatasi cover-16, tombol bottom pad16.
+- Chips: teks kiri14 kanan6 -> tengah, pad14=14.
+- Grid lagu: teks atas8 bawah4 kanan10 -> 6/6/12.
+- Kartu playlist: subtitle bawah8 vs kiri12 -> 12 rata,
+  play pad12 kanan=bawah.
+- Now Playing Next: label atas10 artist bawah6 -> 12/8;
+  About teks f12 kepotong ellipsis -> f11wrap.
+- Header Riwayat top22 vs lain 16 -> 16, judul Indonesia.
+- Konten bottom -8 vs panel -16 -> rata -16 semua tab.
+- Plus rail tanpa label -> ikon+label Playlist seperti row lain.
+Belum dibenerin (catatan audit): ikon Login masih headphones
+(belum ada aset user-circle Phosphor), tile Disukai/Unduh/
+Lokal berwarna vs nav polos (disengaja pembeda library),
+cover Now Playing bisa kosong kalau cover lagu restore
+belum ke-fetch, status rail tetap sempit 72px (3 baris muat
+sekarang, teks panjang tetap wrap).
+
+EMPTY STATE BARU (semua permukaan)
+- Ilustrasi splash Oasis kartu rounded 320x200 (sudut alpha
+  rounded di bitmap) + logo gelombang transparan pojok,
+  judul pendek, teks natural 2 baris tengah, tombol aksi
+  pasir jelas. Grup tengah matematis, gap 16/8 satu token.
+- Playlist: "Belum ada playlist" + Buat playlist (fokus
+  kotak nama). Detail kosong: Cari lagu. Riwayat tamu:
+  Login YouTube; login: Ke Home. Home gagal: Coba lagi.
+  Search: Mulai cari. Lokal: Buka folder. Lirik: tanpa tombol.
+
+BUKTI VM
+- cargo test: suite utama 18 passed (total lintas suite
+  seperti batch sebelumnya), 0 gagal.
+- Build windows-gnu OK (linker toolchain-mingw lokal).
+- Exe dist-next9/Oasis.exe 3.344.896 byte SHA256
+  2eca521576bb8609e023bd91ad3b1f0980443aebfffd79118c61cab1a871257c
+  + WebView2Loader.dll. Hash file terkirim ke laptop cocok.
+- BELUM terpasang/terbukti di laptop: langkah install
+  terblokir di tengah, screenshot final belum ada. Jangan
+  klaim batch 9 jalan di laptop Mr Wan.

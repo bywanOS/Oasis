@@ -188,6 +188,8 @@ pub struct App {
     pub f13: IDWriteTextFormat,
     pub f13b: IDWriteTextFormat,
     pub f15b: IDWriteTextFormat,
+    pub f15bc: IDWriteTextFormat,
+    pub f12cwrap: IDWriteTextFormat,
     pub f20b: IDWriteTextFormat,
     pub f14wrap: IDWriteTextFormat,
     pub f16bwrap: IDWriteTextFormat,
@@ -201,6 +203,7 @@ pub struct App {
     /// Splash ilustrasi oasis ACC Mr Wan (assets/splash-oasis.jpg):
     /// tampil singkat pas buka, bitmap dilepas sesudah lewat/klik.
     pub splash_bmp: Option<ID2D1Bitmap>,
+    pub empty_bmp: Option<ID2D1Bitmap>,
     pub splash_size: (u32, u32),
     pub splash_until: std::time::Instant,
     pub splash_done: bool,
@@ -446,6 +449,8 @@ pub fn run() {
             f13: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, false),
             f13b: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, false),
             f15b: make_format(&dw, 15.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, false),
+            f15bc: make_format(&dw, 15.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, false),
+            f12cwrap: make_format(&dw, 12.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER, true),
             f20b: make_format(&dw, 20.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, false),
             f14wrap: make_format(&dw, 14.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, true),
             f16bwrap: make_format(&dw, 16.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, true),
@@ -458,6 +463,7 @@ pub fn run() {
             icon_cache: Vec::new(),
             logo_bmp: None,
             splash_bmp: None,
+            empty_bmp: None,
             splash_size: (0, 0),
             splash_until: std::time::Instant::now() + std::time::Duration::from_millis(1600),
             splash_done: false,
