@@ -34,6 +34,92 @@ pub struct Settings {
     pub hero_auto: bool,
     #[serde(default = "def_true")]
     pub lyrics_auto: bool,
+    /// Posisi+ukuran window terakhir (Mr Wan 19:24 WIB: Oasis
+    /// muncul kiri atas sesudah reboot/buka lagi karena dulu
+    /// CW_USEDEFAULT terus). None = belum pernah kesimpan,
+    /// pertama kali center di monitor cursor/utama.
+    #[serde(default)]
+    pub window: Option<WindowPlacement>,
+}
+
+/// Rect window normal (bukan maximized/minimized) dalam piksel
+/// fisik koordinat layar virtual (multi-monitor bisa negatif)
+/// + keadaan maximized. Restore dari maximized balik ke rect ini.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowPlacement {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    #[serde(default)]
+    pub maximized: bool,
+}
+
+pub const WIN_MIN_W: i32 = 900;
+pub const WIN_MIN_H: i32 = 560;
+pub const WIN_DEF_W: i32 = 1180;
+pub const WIN_DEF_H: i32 = 760;
+
+/// Tentukan rect buka dari data tersimpan + work area monitor
+/// yang ADA sekarang. `fallback` = work area monitor cursor
+/// (atau utama). Aturan:
+/// - belum ada data: ukuran default, center di fallback;
+/// - data masih kelihatan cukup di monitor mana pun: pakai,
+///   dijepit utuh masuk work area monitor itu (monitor dicabut/
+///   resolusi berubah tidak bikin window nyangkut di luar);
+/// - data di luar semua monitor: center di fallback, ukuran
+///   tersimpan dipertahankan sejauh muat.
+pub fn resolve_window_placement(
+    saved: Option<WindowPlacement>,
+    monitors: &[(i32, i32, i32, i32)],
+    fallback: (i32, i32, i32, i32),
+) -> WindowPlacement {
+    let fit = |w: i32, h: i32, work: (i32, i32, i32, i32)| {
+        (
+            w.clamp(WIN_MIN_W.min(work.2 - work.0), (work.2 - work.0).max(1)),
+            h.clamp(WIN_MIN_H.min(work.3 - work.1), (work.3 - work.1).max(1)),
+        )
+    };
+    let center = |w: i32, h: i32, work: (i32, i32, i32, i32), maximized: bool| {
+        let (w, h) = fit(w, h, work);
+        WindowPlacement {
+            x: work.0 + (work.2 - work.0 - w) / 2,
+            y: work.1 + (work.3 - work.1 - h) / 2,
+            w,
+            h,
+            maximized,
+        }
+    };
+    let Some(s) = saved else {
+        return center(WIN_DEF_W, WIN_DEF_H, fallback, false);
+    };
+    // Monitor dengan irisan terbesar terhadap rect tersimpan.
+    let mut best: Option<((i32, i32, i32, i32), i64, i32, i32)> = None;
+    for &m in monitors {
+        let iw = (s.x + s.w).min(m.2) - s.x.max(m.0);
+        let ih = (s.y + s.h).min(m.3) - s.y.max(m.1);
+        if iw > 0 && ih > 0 {
+            let area = iw as i64 * ih as i64;
+            if best.map_or(true, |(_, a, _, _)| area > a) {
+                best = Some((m, area, iw, ih));
+            }
+        }
+    }
+    // Kelihatan cukup = titlebar bisa diraih: irisan lebar
+    // >=160 dan tinggi >=80. Kurang dari itu anggap hilang.
+    match best {
+        Some((m, _, iw, ih)) if iw >= 160 && ih >= 80 => {
+            let (w, h) = fit(s.w, s.h, m);
+            WindowPlacement {
+                x: s.x.clamp(m.0, (m.2 - w).max(m.0)),
+                y: s.y.clamp(m.1, (m.3 - h).max(m.1)),
+                w,
+                h,
+                maximized: s.maximized,
+            }
+        }
+        _ => center(s.w, s.h, fallback, s.maximized),
+    }
 }
 
 fn def_rail() -> f32 { 176.0 }
@@ -60,6 +146,7 @@ impl Default for Settings {
             close_to_tray: true,
             hero_auto: true,
             lyrics_auto: true,
+            window: None,
         }
     }
 }
@@ -141,5 +228,61 @@ pub fn log_error(msg: &str) {
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
         let _ = writeln!(f, "[{secs}] {msg}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Dua monitor: kiri 1920x1080 di x negatif, utama 1920x1040 work.
+    const MONS: [(i32, i32, i32, i32); 2] = [(-1920, 0, 0, 1040), (0, 0, 1920, 1040)];
+
+    #[test]
+    fn pertama_kali_center_di_fallback() {
+        let p = resolve_window_placement(None, &MONS, MONS[1]);
+        assert_eq!((p.w, p.h), (1180, 760));
+        assert_eq!((p.x, p.y), ((1920 - 1180) / 2, (1040 - 760) / 2));
+        assert!(!p.maximized);
+    }
+
+    #[test]
+    fn rect_monitor_kiri_negatif_dipulihkan() {
+        let s = WindowPlacement { x: -1500, y: 120, w: 1180, h: 760, maximized: false };
+        assert_eq!(resolve_window_placement(Some(s), &MONS, MONS[1]), s);
+    }
+
+    #[test]
+    fn monitor_dicabut_center_utama_ukuran_ikut() {
+        let s = WindowPlacement { x: -1500, y: 120, w: 1000, h: 700, maximized: true };
+        let p = resolve_window_placement(Some(s), &[MONS[1]], MONS[1]);
+        assert_eq!((p.x, p.y, p.w, p.h), (460, 170, 1000, 700));
+        assert!(p.maximized);
+    }
+
+    #[test]
+    fn sebagian_keluar_dijepit_masuk_work_area() {
+        let s = WindowPlacement { x: 1700, y: 900, w: 1180, h: 760, maximized: false };
+        let p = resolve_window_placement(Some(s), &MONS, MONS[1]);
+        assert_eq!((p.x, p.y), (1920 - 1180, 1040 - 760));
+    }
+
+    #[test]
+    fn ukuran_rusak_dijepit_min_dan_maks() {
+        let kecil = WindowPlacement { x: 10, y: 10, w: 10, h: 10, maximized: false };
+        let p = resolve_window_placement(Some(kecil), &MONS, MONS[1]);
+        assert_eq!((p.w, p.h), (WIN_MIN_W, WIN_MIN_H));
+        let gede = WindowPlacement { x: 10, y: 10, w: 9999, h: 9999, maximized: false };
+        let p = resolve_window_placement(Some(gede), &MONS, MONS[1]);
+        assert_eq!((p.x, p.y, p.w, p.h), (0, 0, 1920, 1040));
+    }
+
+    #[test]
+    fn settings_lama_tanpa_window_tetap_kebaca() {
+        let s: Settings = serde_json::from_str(
+            r#"{"volume":0.5,"last_folder":null,"shuffle":false,"repeat":"Off","queue":[],"queue_index":0}"#,
+        )
+        .unwrap();
+        assert_eq!(s.window, None);
     }
 }

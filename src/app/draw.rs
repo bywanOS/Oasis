@@ -72,6 +72,59 @@ impl App {
             &[(0.0, TURQ, 0.10), (0.45, PANEL, 0.0), (1.0, BG, dark)]);
         self.glow_corner(r, rad, r.left, r.top, (r.right - r.left) * 0.55, TURQ, 0.12);
     }
+    /// Gambar cover MENGISI rect tujuan tanpa distorsi rasio
+    /// (Mr Wan 19:30 WIB: cover hero gepeng karena bitmap kotak
+    /// dipaksa ke rect persegi panjang): sumber di-crop tengah
+    /// mengikuti aspek tujuan (aspect-fill), bukan di-stretch.
+    fn cover_fill(&self, bmp: &ID2D1Bitmap, dst: D2D_RECT_F, opacity: f32) {
+        unsafe {
+            let size = bmp.GetSize();
+            if size.width <= 0.0 || size.height <= 0.0 {
+                return;
+            }
+            let dst_aspect = (dst.right - dst.left) / (dst.bottom - dst.top).max(1.0);
+            let src_aspect = size.width / size.height;
+            let src = if src_aspect > dst_aspect {
+                let w = size.height * dst_aspect;
+                rect((size.width - w) / 2.0, 0.0, (size.width + w) / 2.0, size.height)
+            } else {
+                let h = size.width / dst_aspect;
+                rect(0.0, (size.height - h) / 2.0, size.width, (size.height + h) / 2.0)
+            };
+            self.target.DrawBitmap(bmp, Some(&dst), opacity,
+                                   D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, Some(&src));
+        }
+    }
+    /// Clip rounded rect (cover full-bleed hero tidak boleh
+    /// nongol di sudut panel). Balik true kalau layer kepasang,
+    /// wajib PopLayer sesudahnya.
+    fn push_rounded_clip(&self, r: D2D_RECT_F, rad: f32) -> bool {
+        use windows::Win32::Graphics::Direct2D::{
+            D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_LAYER_OPTIONS_NONE, D2D1_LAYER_PARAMETERS,
+        };
+        unsafe {
+            let Ok(geom) = self.factory.CreateRoundedRectangleGeometry(&D2D1_ROUNDED_RECT {
+                rect: r,
+                radiusX: rad * self.radius_factor,
+                radiusY: rad * self.radius_factor,
+            }) else { return false };
+            let Ok(layer) = self.target.CreateLayer(None) else { return false };
+            let params = D2D1_LAYER_PARAMETERS {
+                contentBounds: r,
+                geometricMask: std::mem::ManuallyDrop::new(Some(
+                    windows::core::Interface::cast(&geom).unwrap(),
+                )),
+                maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                maskTransform: windows::Foundation::Numerics::Matrix3x2::identity(),
+                opacity: 1.0,
+                opacityBrush: std::mem::ManuallyDrop::new(None),
+                layerOptions: D2D1_LAYER_OPTIONS_NONE,
+            };
+            self.target.PushLayer(&params, &layer);
+            true
+        }
+    }
+
     fn circle(&self, cx: f32, cy: f32, rad: f32, b: &ID2D1SolidColorBrush) {
         unsafe {
             self.target.FillEllipse(
@@ -473,21 +526,45 @@ impl App {
             self.text("Playlist", &self.f13b.clone(), rect(pr.left + 52.0, y, pr.right - 12.0, y + 44.0), &self.dim(1.0));
         }
         self.hit(pr, Action::TabPlaylistCreate, Some("Buat playlist"));
-        // Bawah: login + antrean/status. Mode ciut status teks
-        // disembunyikan (jangan sempit kepotong), cukup ikon
-        // login + angka antrean, tooltip menjelaskan.
-        // Gear Settings: ikon universal TANPA label (tooltip saja),
-        // di atas tombol Login, kedua mode rail.
-        let ay = h - NOWBAR_H - 16.0 - 132.0;
-        let gear_r = rect(x + rw / 2.0 - 22.0, ay - 52.0, x + rw / 2.0 + 22.0, ay - 8.0);
-        if self.tab == Tab::Settings {
-            self.rr(gear_r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
-        } else if self.hov(gear_r) {
-            self.rr(gear_r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
+        // Grup bawah rail (Mr Wan 19:25 WIB: gear jangan
+        // melayang sendirian di atas Login): Pengaturan jadi
+        // baris nav penuh ikon+label pola sama persis nav atas
+        // (tinggi 44, pad sisi 8, ikon di +28, label +46, pitch
+        // 50 = gap 6), langsung di atas Login, satu grup
+        // menempel bawah panel pad 8. Ciut: ikon saja tanpa
+        // label, geometri baris sama, grup tetap di bawah.
+        let panel_bottom = h - NOWBAR_H - 16.0;
+        // Wide + status antrean di bawah Login kalau muat
+        // tanpa nabrak baris Playlist; window pendek: status
+        // teks dilepas, grup tetap utuh di bawah.
+        let show_status = !collapsed && panel_bottom - 182.0 >= y + 8.0;
+        let group_top = if show_status {
+            panel_bottom - 182.0
+        } else {
+            panel_bottom - 8.0 - 44.0 - 6.0 - 44.0
+        };
+        let set_r = rect(x + 8.0, group_top, x + rw - 8.0, group_top + 44.0);
+        let set_active = self.tab == Tab::Settings;
+        if set_active {
+            self.rr(set_r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
+        } else if self.hov(set_r) {
+            self.rr(set_r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
         }
-        self.icon("gear", x + rw / 2.0, ay - 30.0, 20.0,
-                  if self.tab == Tab::Settings { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(DIM.0, DIM.1, DIM.2, 1.0) });
-        self.hit(gear_r, Action::TabSettings, Some("Pengaturan"));
+        let set_c = if set_active { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(DIM.0, DIM.1, DIM.2, 1.0) };
+        if collapsed {
+            self.icon("gear", x + rw / 2.0, group_top + 22.0, 20.0, set_c);
+            self.hit(set_r, Action::TabSettings, Some("Pengaturan"));
+        } else {
+            if set_active {
+                self.circle(set_r.left + 8.0, group_top + 22.0, 2.5, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
+            }
+            self.icon("gear", set_r.left + 28.0, group_top + 22.0, 20.0, set_c);
+            self.text("Pengaturan", &self.f13b.clone(),
+                      rect(set_r.left + 46.0, group_top, set_r.right - 12.0, group_top + 44.0),
+                      &self.brush(set_c));
+            self.hit(set_r, Action::TabSettings, None);
+        }
+        let ay = group_top + 50.0;
         let (btn, act, tip) = if self.auth.is_some() {
             ("Logout", Action::AuthLogout, "Logout")
         } else {
@@ -507,10 +584,12 @@ impl App {
             self.pill_btn(btn_r, Some("headphones"), btn,
                           color(CARD.0, CARD.1, CARD.2, 1.0),
                           color(TURQ.0, TURQ.1, TURQ.2, 1.0), act);
-            self.text(&format!("Antrean {}", self.queue.len()), &self.f12.clone(),
-                      rect(x + 16.0, ay + 52.0, x + rw - 16.0, ay + 72.0), &self.dim(1.0));
-            self.text(&self.status.clone(), &self.f11wrap.clone(),
-                      rect(x + 16.0, ay + 74.0, x + rw - 16.0, ay + 124.0), &self.dim(0.9));
+            if show_status {
+                self.text(&format!("Antrean {}", self.queue.len()), &self.f12.clone(),
+                          rect(x + 16.0, ay + 52.0, x + rw - 16.0, ay + 72.0), &self.dim(1.0));
+                self.text(&self.status.clone(), &self.f11wrap.clone(),
+                          rect(x + 16.0, ay + 74.0, x + rw - 16.0, ay + 124.0), &self.dim(0.9));
+            }
         }
     }
 
@@ -539,9 +618,7 @@ impl App {
         self.rr(th, 6.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         let bmp = self.thumbs.get(&t.key()).flatten();
         match bmp {
-            Some(bmp) => unsafe {
-                self.target.DrawBitmap(&bmp, Some(&th), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
-            },
+            Some(bmp) => self.cover_fill(&bmp, th, 1.0),
             None => {
                 self.icon("music-notes", (th.left + th.right) / 2.0, (th.top + th.bottom) / 2.0, 20.0, color(DIM.0, DIM.1, DIM.2, 0.75));
             }
@@ -722,7 +799,7 @@ impl App {
             }
             ry += 60.0;
             app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Carousel hero otomatis",
-                           "Pilihan Mata Air bergeser sendiri tiap 5 detik.", app.hero_auto, Action::SetToggle(1));
+                           "Cover hero bergeser sendiri tiap 5 detik.", app.hero_auto, Action::SetToggle(1));
             y += 44.0 + 3.0 * 60.0 + 24.0;
             // Layout
             let mut ry = app.set_section(x, w, y, "Layout", 2.0);
@@ -905,7 +982,7 @@ impl App {
             total_h += 36.0 + sec.songs.len() as f32 * ROW_H + grid as f32 * (card_h + GAP) + GAP;
         }
         self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
-            // Carousel hero Pilihan Mata Air (Mr Wan 17:54 WIB):
+            // Carousel hero (Mr Wan 17:54 WIB):
             // 5 lagu pertama rekomendasi Home asli, auto-slide
             // 5 dtk (tick), dot klik, swipe drag, Play/Shuffle
             // ikut item aktif. Cover kanan fade gradasi ke panel.
@@ -917,39 +994,59 @@ impl App {
                     app.rr(r, RADIUS_LG, &app.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
                     app.hit(r, Action::HeroSwipe, None);
                     let idx = app.hero_idx.min(hero_n - 1);
-                    // Animasi slide 350ms: item lama geser keluar,
-                    // item aktif masuk dari kanan.
-                    let prog = (app.hero_anim.elapsed().as_millis() as f32 / 350.0).clamp(0.0, 1.0);
-                    let ease = 1.0 - (1.0 - prog) * (1.0 - prog);
-                    let mut items: Vec<(usize, f32)> = vec![(idx, (1.0 - ease) * 60.0)];
+                    // Slide SMOOTH (Mr Wan 19:29 WIB): 450ms
+                    // easeInOutCubic + crossfade, timer 16ms pas
+                    // animasi (tick). Dulu 350ms linear-ish di
+                    // timer 250ms = patah, dua teks full-opacity
+                    // overlap sesaat.
+                    let prog = (app.hero_anim.elapsed().as_millis() as f32 / 450.0).clamp(0.0, 1.0);
+                    let ease = if prog < 0.5 {
+                        4.0 * prog * prog * prog
+                    } else {
+                        1.0 - (-2.0 * prog + 2.0).powi(3) / 2.0
+                    };
+                    // (index, geser x, alpha)
+                    let mut items: Vec<(usize, f32, f32)> = Vec::new();
                     if let Some(prev) = app.hero_prev {
-                        if prev < hero_n && prev != idx {
-                            items.insert(0, (prev, -ease * 60.0));
+                        if prev < hero_n && prev != idx && prog < 1.0 {
+                            items.push((prev, -56.0 * ease, 1.0 - ease));
+                            items.push((idx, 56.0 * (1.0 - ease), ease));
                         }
                     }
-                    for (i, dx) in items {
-                        let t = &first.songs[i];
-                        let cov = rect(r.right - 212.0 + dx, r.top + 16.0, r.right - 16.0 + dx, r.bottom - 32.0);
-                        app.rr(cov, RADIUS, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+                    if items.is_empty() {
+                        items.push((idx, 0.0, 1.0));
+                    }
+                    // Cover FULL-BLEED mengisi hero + fade (Mr Wan
+                    // 19:30 WIB): aspect-fill crop tengah, rasio
+                    // utuh tidak gepeng; teks di atas fade
+                    // diagonal gelap kiri-bawah -> jernih
+                    // kanan-atas. Label PILIHAN MATA AIR dihapus
+                    // (19:29 WIB).
+                    let clipped = app.push_rounded_clip(r, RADIUS_LG);
+                    for (i, dx, alpha) in &items {
+                        let t = &first.songs[*i];
+                        let dst = rect(r.left + dx, r.top, r.right + dx, r.bottom);
                         match app.thumbs_big.get(&t.key()).flatten().or_else(|| app.thumbs.get(&t.key()).flatten()) {
-                            Some(bmp) => unsafe {
-                                app.target.DrawBitmap(&bmp, Some(&cov), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
-                            },
-                            None => app.icon("music-notes", (cov.left + cov.right) / 2.0, (cov.top + cov.bottom) / 2.0, 40.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0)),
+                            Some(bmp) => app.cover_fill(&bmp, dst, *alpha),
+                            None => app.icon("music-notes", (r.left + r.right) / 2.0 + dx,
+                                             (r.top + r.bottom) / 2.0, 40.0,
+                                             color(TURQ.0, TURQ.1, TURQ.2, *alpha)),
                         }
-                        // Gradasi DIAGONAL multi-arah (17:59):
-                        // cover fade kiri-bawah ke kanan-atas
-                        // menyatu panel, glow turquoise sudut
-                        // kanan-atas, gelap diagonal kiri-bawah.
-                        app.grad_diag(rect(cov.left - 110.0, r.top + 4.0, cov.right, r.bottom - 4.0), RADIUS,
-                            (cov.left - 110.0, r.bottom), (cov.left + 90.0, r.top),
-                            &[(0.0, PANEL, 1.0), (0.55, PANEL, 0.55), (1.0, PANEL, 0.0)]);
-                        app.glow_corner(r, RADIUS_LG, r.right, r.top, 260.0, TURQ, 0.16);
-                        app.grad_diag(r, RADIUS_LG, (r.left, r.bottom), (r.right, r.top),
-                            &[(0.0, BG, 0.55), (0.5, BG, 0.12), (1.0, BG, 0.0)]);
-                        app.text("PILIHAN MATA AIR", &app.f11.clone(), rect(r.left + 20.0 + dx, r.top + 20.0, r.right - 232.0, r.top + 40.0), &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
-                        app.text(&t.title, &app.f20b.clone(), rect(r.left + 20.0 + dx, r.top + 42.0, r.right - 232.0, r.top + 76.0), &app.ink(1.0));
-                        app.text(&t.artist, &app.f13.clone(), rect(r.left + 20.0 + dx, r.top + 78.0, r.right - 232.0, r.top + 102.0), &app.dim(1.0));
+                    }
+                    app.grad_diag(r, RADIUS_LG, (r.left, r.bottom), (r.right, r.top),
+                        &[(0.0, BG, 0.94), (0.45, BG, 0.58), (0.75, BG, 0.16), (1.0, BG, 0.0)]);
+                    app.glow_corner(r, RADIUS_LG, r.right, r.top, 260.0, TURQ, 0.12);
+                    for (i, dx, alpha) in &items {
+                        let t = &first.songs[*i];
+                        app.text(&t.title, &app.f20b.clone(),
+                                 rect(r.left + 20.0 + dx, r.top + 24.0, r.right - 120.0 + dx, r.top + 58.0),
+                                 &app.brush(color(INK.0, INK.1, INK.2, *alpha)));
+                        app.text(&t.artist, &app.f13.clone(),
+                                 rect(r.left + 20.0 + dx, r.top + 60.0, r.right - 120.0 + dx, r.top + 84.0),
+                                 &app.brush(color(DIM.0, DIM.1, DIM.2, *alpha)));
+                    }
+                    if clipped {
+                        unsafe { app.target.PopLayer() };
                     }
                     let pw = app.pill_w(true, "Play");
                     let play = rect(r.left + 20.0, r.bottom - 76.0, r.left + 20.0 + pw, r.bottom - 36.0);
@@ -1011,9 +1108,7 @@ impl App {
                     }
                     let th = rect(r.left, r.top, r.left + 56.0, r.bottom);
                     match app.thumbs.get(&t.key()).flatten() {
-                        Some(bmp) => unsafe {
-                            app.target.DrawBitmap(&bmp, Some(&th), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
-                        },
+                        Some(bmp) => app.cover_fill(&bmp, th, 1.0),
                         None => app.icon("music-notes", (th.left + th.right) / 2.0, (th.top + th.bottom) / 2.0, 22.0, color(DIM.0, DIM.1, DIM.2, 0.8)),
                     }
                     app.text(&t.title, &app.f13b.clone(), rect(th.right + 12.0, r.top + 6.0, r.right - 12.0, r.top + 28.0), &app.ink(1.0));
@@ -1068,9 +1163,7 @@ impl App {
                         let cov = rect(r.left + 8.0, r.top + 8.0, r.right - 8.0, r.bottom - 8.0);
                         app.rr(cov, RADIUS_SM, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
                         match app.thumbs_big.get(&card.key()).flatten().or_else(|| app.thumbs.get(&card.key()).flatten()) {
-                            Some(bmp) => unsafe {
-                                app.target.DrawBitmap(&bmp, Some(&cov), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
-                            },
+                            Some(bmp) => app.cover_fill(&bmp, cov, 1.0),
                             None => app.icon("list-bullets", (cov.left + cov.right) / 2.0, (cov.top + cov.bottom) / 2.0, 28.0, color(PALM.0, PALM.1, PALM.2, 1.0)),
                         }
                         // Gradasi DIAGONAL (17:59): gelap pekat
@@ -1417,9 +1510,7 @@ impl App {
         let cov = rect(x + PAD, 52.0, x + PAD + cov_w, 52.0 + cov_w);
         self.rr(cov, RADIUS_SM, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         match &self.cover_bmp {
-            Some(bmp) => unsafe {
-                self.target.DrawBitmap(bmp, Some(&cov), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
-            },
+            Some(bmp) => self.cover_fill(bmp, cov, 1.0),
             None => self.icon("music-notes", (cov.left + cov.right) / 2.0, (cov.top + cov.bottom) / 2.0, 48.0, color(DIM.0, DIM.1, DIM.2, 0.8)),
         }
         let (title, artist, album) = match &track {
@@ -1629,9 +1720,7 @@ impl App {
         let cov = rect(PAD, y + 14.0, PAD + 56.0, y + 70.0);
         self.rr(cov, 8.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         match &self.cover_bmp {
-            Some(bmp) => unsafe {
-                self.target.DrawBitmap(bmp, Some(&cov), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
-            },
+            Some(bmp) => self.cover_fill(bmp, cov, 1.0),
             None => {
                 self.icon("music-notes", (cov.left + cov.right) / 2.0, (cov.top + cov.bottom) / 2.0, 26.0, color(DIM.0, DIM.1, DIM.2, 0.75));
             }

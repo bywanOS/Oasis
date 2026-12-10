@@ -31,7 +31,7 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_WORD_WRAPPING_WRAP,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromWindow, ScreenToClient, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT};
+use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, EnumDisplayMonitors, GetMonitorInfoW, InvalidateRect, MonitorFromPoint, MonitorFromWindow, ScreenToClient, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT};
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
@@ -204,6 +204,7 @@ pub enum Msg {
 
 pub struct App {
     pub hwnd: HWND,
+    pub factory: ID2D1Factory,
     pub target: ID2D1HwndRenderTarget,
     pub dw: IDWriteFactory,
     pub scale: f32,
@@ -315,6 +316,11 @@ pub struct App {
     pub drag: Option<Action>,
     pub tick_count: u64,
     pub maximized: bool,
+    /// Rect window normal terakhir + kapan berubah (debounce
+    /// simpan di tick): posisi dipulihkan sesudah buka lagi/
+    /// reboot (Mr Wan 19:24 WIB, dulu CW_USEDEFAULT kiri atas).
+    pub win_normal: Option<oasis::settings::WindowPlacement>,
+    pub win_dirty_at: Option<std::time::Instant>,
     pub quit: bool,
     /// Geometri scrollbar panel aktif (x,w,top,bottom,total_h)
     /// buat drag thumb + klik track (Mr Wan 15:30 WIB).
@@ -410,6 +416,56 @@ fn make_format(
 const WM_ASYNC: u32 = WM_APP + 2;
 const TIMER_TICK: usize = 1;
 
+/// Work area semua monitor yang ada sekarang + fallback
+/// (monitor di bawah cursor, kalau gagal monitor utama).
+/// Buat validasi rect tersimpan: monitor dicabut/resolusi
+/// berubah tidak boleh bikin window nyangkut di luar layar.
+fn monitor_work_areas() -> (Vec<(i32, i32, i32, i32)>, (i32, i32, i32, i32)) {
+    unsafe extern "system" fn cb(
+        mon: HMONITOR,
+        _hdc: HDC,
+        _rc: *mut RECT,
+        data: LPARAM,
+    ) -> windows::Win32::Foundation::BOOL {
+        let out = &mut *(data.0 as *mut Vec<((i32, i32, i32, i32), bool)>);
+        let mut mi = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if GetMonitorInfoW(mon, &mut mi).as_bool() {
+            let w = mi.rcWork;
+            out.push(((w.left, w.top, w.right, w.bottom), mi.dwFlags & 1 != 0));
+        }
+        windows::Win32::Foundation::BOOL(1)
+    }
+    unsafe {
+        let mut found: Vec<((i32, i32, i32, i32), bool)> = Vec::new();
+        let _ = EnumDisplayMonitors(None, None, Some(cb), LPARAM(&mut found as *mut _ as isize));
+        let monitors: Vec<_> = found.iter().map(|(w, _)| *w).collect();
+        let mut pt = windows::Win32::Foundation::POINT::default();
+        let cursor_work = if GetCursorPos(&mut pt).is_ok() {
+            let mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+            let mut mi = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if GetMonitorInfoW(mon, &mut mi).as_bool() {
+                let w = mi.rcWork;
+                Some((w.left, w.top, w.right, w.bottom))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let fallback = cursor_work
+            .or_else(|| found.iter().find(|(_, primary)| *primary).map(|(w, _)| *w))
+            .or_else(|| monitors.first().copied())
+            .unwrap_or((0, 0, 1920, 1080));
+        (monitors, fallback)
+    }
+}
+
 pub fn run() {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -434,6 +490,13 @@ pub fn run() {
         RegisterClassW(&wc);
         // Nama app buat overlay Windows/SMTC/taskbar: Oasis.
         let _ = windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(w!("Oasis"));
+        // Posisi terakhir dipulihkan (validasi monitor yang ada);
+        // belum ada data = center monitor cursor/utama. Dulu
+        // CW_USEDEFAULT: tiap buka/reboot nongol kiri atas.
+        let settings = oasis::settings::load();
+        let (monitors, fallback) = monitor_work_areas();
+        let placement =
+            oasis::settings::resolve_window_placement(settings.window, &monitors, fallback);
         let hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             class_name,
@@ -442,10 +505,10 @@ pub fn run() {
             // minimize/maximize tetap dari WS_THICKFRAME dkk,
             // titlebar digambar sendiri (draw_titlebar).
             WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
-            1180,
-            760,
+            placement.x,
+            placement.y,
+            placement.w,
+            placement.h,
             None,
             None,
             hinst,
@@ -488,7 +551,6 @@ pub fn run() {
             .expect("render target");
         let dw: IDWriteFactory =
             DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).expect("dwrite");
-        let settings = oasis::settings::load();
         let (tx, rx) = channel::<Msg>();
         let (smtc_tx, smtc_rx) = channel::<SmtcEvent>();
         let engine = Engine::spawn();
@@ -501,6 +563,7 @@ pub fn run() {
         }
         let app = Box::new(App {
             hwnd,
+            factory,
             target,
             f11: make_format(&dw, 11.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, false),
             f11wrap: make_format(&dw, 11.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, true),
@@ -586,7 +649,9 @@ pub fn run() {
             seek_at: std::time::Instant::now(),
             drag: None,
             tick_count: 0,
-            maximized: false,
+            maximized: placement.maximized,
+            win_normal: Some(placement),
+            win_dirty_at: None,
             quit: false,
             sb_geom: None,
             sb_drag_offset: 0.0,
@@ -611,7 +676,10 @@ pub fn run() {
             (*ptr).spawn_scan(folder);
         }
         let _ = SetTimer(hwnd, TIMER_TICK, 250, None);
-        let _ = ShowWindow(hwnd, SW_SHOW);
+        // Maximized tersimpan: buka langsung maximized, rect
+        // normal hasil CreateWindow jadi tujuan restore.
+        let _ = ShowWindow(hwnd, if placement.maximized { SW_MAXIMIZE } else { SW_SHOW });
+        (*ptr).capture_window();
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             let _ = TranslateMessage(&msg);
@@ -726,8 +794,14 @@ pub fn remove_tray_icon(hwnd: HWND) {
 }
 pub fn show_window(hwnd: HWND) {
     unsafe {
-        let _ = ShowWindow(hwnd, SW_SHOW);
-        let _ = ShowWindow(hwnd, SW_RESTORE);
+        // SW_RESTORE cuma kalau minimized; window maximized yang
+        // disembunyikan ke tray harus balik maximized, bukan
+        // ke-restore jadi kecil.
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        } else {
+            let _ = ShowWindow(hwnd, SW_SHOW);
+        }
         let _ = SetForegroundWindow(hwnd);
     }
 }
@@ -824,6 +898,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 return LRESULT(0);
             }
             app.maximized = wparam.0 == 2; // SIZE_MAXIMIZED
+            app.capture_window();
+            app.win_dirty_at = Some(std::time::Instant::now());
             let w_px = (lparam.0 & 0xffff) as u32;
             let h_px = ((lparam.0 >> 16) & 0xffff) as u32;
             if w_px > 0 && h_px > 0 {
@@ -839,7 +915,32 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         WM_DPICHANGED => {
             app.scale = ((wparam.0 & 0xffff) as f32 / 96.0).max(0.5);
             unsafe { app.target.SetDpi(96.0 * app.scale, 96.0 * app.scale) };
+            // Rect saran sistem buat DPI monitor baru: terapkan,
+            // jangan abaikan (window bisa lompat/ukuran salah
+            // pas pindah monitor beda DPI).
+            let r = &*(lparam.0 as *const RECT);
+            let _ = SetWindowPos(hwnd, None, r.left, r.top,
+                                 r.right - r.left, r.bottom - r.top,
+                                 SWP_NOZORDER | SWP_NOACTIVATE);
             LRESULT(0)
+        }
+        WM_MOVE => {
+            app.capture_window();
+            app.win_dirty_at = Some(std::time::Instant::now());
+            LRESULT(0)
+        }
+        WM_EXITSIZEMOVE => {
+            // Drag/resize selesai: simpan sekarang juga.
+            app.capture_window();
+            app.win_dirty_at = None;
+            app.save_settings();
+            LRESULT(0)
+        }
+        WM_QUERYENDSESSION => {
+            // Reboot/shutdown: simpan posisi sebelum sesi mati.
+            app.capture_window();
+            app.save_settings();
+            LRESULT(1)
         }
         WM_SETCURSOR => {
             // Kursor resize di pembatas panel (drag divider).
@@ -1077,7 +1178,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             LRESULT(0)
         }
         WM_CLOSE => {
+            app.capture_window();
             if app.quit || !app.close_to_tray {
+                app.save_settings();
                 remove_tray_icon(hwnd);
                 let _ = DestroyWindow(hwnd);
             } else {
@@ -1135,6 +1238,33 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
 }
 
 impl App {
+    /// Catat rect normal + keadaan maximized sekarang buat
+    /// disimpan. Minimized dilewati (rect-nya posisi parkir
+    /// Windows, bukan posisi user); maximized rect normal
+    /// lama dipertahankan buat restore.
+    pub fn capture_window(&mut self) {
+        unsafe {
+            if IsIconic(self.hwnd).as_bool() {
+                return;
+            }
+            if IsZoomed(self.hwnd).as_bool() {
+                self.maximized = true;
+                return;
+            }
+            self.maximized = false;
+            let mut r = RECT::default();
+            if GetWindowRect(self.hwnd, &mut r).is_ok() && r.right > r.left && r.bottom > r.top {
+                self.win_normal = Some(oasis::settings::WindowPlacement {
+                    x: r.left,
+                    y: r.top,
+                    w: r.right - r.left,
+                    h: r.bottom - r.top,
+                    maximized: false,
+                });
+            }
+        }
+    }
+
     pub fn spawn<F: FnOnce() + Send + 'static>(&self, f: F) {
         let hwnd = self.hwnd;
         // Worker async (search/thumb/lirik/scan): stack 512 KiB cukup,

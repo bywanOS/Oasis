@@ -53,6 +53,10 @@ impl App {
             close_to_tray: self.close_to_tray,
             hero_auto: self.hero_auto,
             lyrics_auto: self.lyrics_auto,
+            window: self.win_normal.map(|mut p| {
+                p.maximized = self.maximized;
+                p
+            }),
         });
     }
 
@@ -915,6 +919,15 @@ impl App {
 
     pub fn tick(&mut self) {
         self.tick_count += 1;
+        // Posisi window berubah (move/resize/maximize): simpan
+        // sesudah diam 600ms, bukan tiap event WM_MOVE (tulis
+        // settings.json beruntun pas drag). Reboot mendadak
+        // sesudah geser tetap kebawa.
+        if self.win_dirty_at.map_or(false, |t| t.elapsed() >= std::time::Duration::from_millis(600)) {
+            self.win_dirty_at = None;
+            self.capture_window();
+            self.save_settings();
+        }
         if self.tick_count == 2 {
             self.load_home();
         }
@@ -1009,10 +1022,17 @@ impl App {
             hero_flip = true;
         }
         if self.hero_prev.is_some()
-            && self.hero_anim.elapsed() > std::time::Duration::from_millis(350) {
+            && self.hero_anim.elapsed() > std::time::Duration::from_millis(450) {
             self.hero_prev = None;
         }
         let hero_animating = self.hero_prev.is_some();
+        // Slide carousel halus (Mr Wan 19:29 WIB): timer tick
+        // 250ms bikin animasi patah 4fps. Pas animasi jalan
+        // timer dipercepat 16ms (~60fps), selesai balik 250ms
+        // biar idle tetap hemat.
+        unsafe {
+            let _ = SetTimer(self.hwnd, TIMER_TICK, if hero_animating { 16 } else { 250 }, None);
+        }
         if self.playing || self.loading || smtc_event || caret_blink || self.drag.is_some() || splash_flip || hero_flip || hero_animating {
             unsafe {
                 let _ = InvalidateRect(self.hwnd, None, false);

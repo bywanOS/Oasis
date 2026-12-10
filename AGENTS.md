@@ -157,3 +157,26 @@
   dicatat bukan ditelan. Range reader: stats eof/error reset
   pas seek balik + fetch pulih, respons wajib 206
   Content-Range start persis.
+- Posisi window PERSISTEN (Mr Wan 19:24 WIB, muncul kiri atas
+  sesudah reboot): rect normal + maximized kesimpan settings
+  (window) saat move/resize (debounce tick 600ms + EXITSIZEMOVE
+  + close + QUERYENDSESSION), dipulihkan saat buka divalidasi
+  work area monitor yang ada (resolve_window_placement di
+  settings.rs, dites unit): masih kelihatan = jepit masuk work
+  area, monitor hilang = center monitor cursor/utama, belum ada
+  data = center ukuran default. Minimized jangan dicatat.
+  Tray buka lagi jangan un-maximize. WM_DPICHANGED terapkan
+  rect saran sistem.
+- Grup bawah rail (19:25 WIB): Pengaturan baris nav penuh
+  ikon+label pola nav atas (44/pad 8/ikon +28/label +46/pitch
+  50) langsung di atas Login satu grup menempel bawah panel;
+  gear melayang sendirian dilarang. Ciut ikon saja tanpa label.
+  Window pendek: status antrean teks dilepas, grup utuh.
+- Hero carousel smooth (19:29 WIB): slide 450ms easeInOutCubic
+  + crossfade alpha (teks lama/baru tidak overlap full), timer
+  tick 16ms selama animasi lalu balik 250ms. Label
+  PILIHAN MATA AIR DIHAPUS. Cover hero FULL-BLEED + fade
+  diagonal (19:30 WIB), aspect-fill crop tengah lewat
+  cover_fill, DILARANG stretch bitmap kotak ke rect gepeng;
+  semua cover (baris/grid/kartu/Now Playing/nowbar) lewat
+  cover_fill juga.
