@@ -419,3 +419,14 @@
   klik, spinner loading di tombol play, lirik/cover paralel,
   bitmap notifikasi di-cache (ticker tidak blok main thread),
   onPrepared PCM pas bunyi pertama.
+- APK v14 (Mr Wan 2026-12-11 02:06 WIB, Home sepi cuma 2 baris,
+  ikuti Resona): FEmusic_home tamu memang cuma Mix + Playlist
+  trending (probe), Home kaya dari Explore + Charts server asli
+  (album terbaru, Trending, episode, tangga lagu, genre, album/
+  artis teratas) via Innertube.homeRich, seksi kosong/palsu
+  dilarang, gagal halaman dilewati jujur. Urutan: sapaan, mood
+  chips, hero featured, speed dial (pin/riwayat/disukai asli),
+  quick picks grid rapat 3 kolom landscape/1 sempit, lalu seksi
+  horizontal kartu kotak 164/140 peel slide, artis avatar
+  lingkaran klik halaman artis. Item responsive tanpa videoId
+  (album/artis teratas) jadi kartu browseEndpoint MPRE/UC.

@@ -921,7 +921,7 @@ public class MainActivity extends Activity {
     void loadHome(){
         setStatus(store.cookie()!=null?"Memuat Home personal...":"Memuat rekomendasi umum (mode tamu)...");
         new Thread(()->{ try{
-            homeSections=Innertube.home(store.cookie());
+            homeSections=Innertube.homeRich(store.cookie());
             runOnUiThread(()->{ status.setText(store.cookie()!=null?
                 "Home personal":"Rekomendasi umum — login buat yang personal");
                 if(tab.equals("Home")) render(); });
@@ -990,7 +990,7 @@ public class MainActivity extends Activity {
         hs.setHorizontalScrollBarEnabled(false);
         hs.setClipChildren(false); hs.setClipToPadding(false);
         row.setClipChildren(false);
-        row.setPadding(dp(4),dp(10),dp(24),dp(10));
+        row.setPadding(dp(4),dp(4),dp(24),dp(6));
         hs.addView(row);
         hs.post(()->{ // kunci lebar dasar tiap item sekali
             for(int i=0;i<row.getChildCount();i++){ View c=row.getChildAt(i);
@@ -1077,7 +1077,7 @@ public class MainActivity extends Activity {
     void sectionTitle(String s){ sectionHeader(s,null,null); }
     void sectionHeader(String s,String action,View.OnClickListener click){
         LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0,dp(22),0,dp(12));
+        row.setPadding(0,dp(18),0,dp(8));
         row.addView(tv(s,19,TEXT,true),new LinearLayout.LayoutParams(0,-2,1));
         if(action!=null){ TextView a=tv(action,13,TURQ,true);
             a.setPadding(dp(10),dp(6),dp(2),dp(6)); a.setOnClickListener(click);
@@ -1103,39 +1103,20 @@ public class MainActivity extends Activity {
         return "audio"; }
     String greeting(){ int h=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         return h<11?"Selamat pagi":h<15?"Selamat siang":h<19?"Selamat sore":"Selamat malam"; }
+    // Home padat ala Resona (Mr Wan 02:06 WIB, sepi cuma 2 baris):
+    // sapaan -> mood chips -> hero featured -> speed dial -> quick
+    // picks grid rapat -> banyak seksi horizontal server asli (Mix,
+    // playlist trending, album terbaru, Trending, artis/album teratas,
+    // tangga lagu, episode) scroll vertikal kaya. Kartu kotak peel.
     void renderHome(){
         TextView greet=tv(greeting(),narrow()?22:26,TEXT,true);
         greet.setPadding(0,dp(6),0,dp(2)); content.addView(greet);
         content.addView(tv(store.cookie()!=null
-            ?"Rekomendasi personal buat kamu":"Rekomendasi umum · mode tamu",13,MUTED,false));
+            ?"Rekomendasi personal buat kamu":"Rekomendasi umum \u00b7 mode tamu",13,MUTED,false));
         if(homeSections==null){
             TextView load=tv("Memuat rekomendasi...",15,MUTED,false);
             load.setPadding(0,dp(24),0,0); content.addView(load); return; }
-        // Hero carousel: cover kotak full atas-bawah kanan, fade kiri tanpa garis
-        for(Innertube.Section sec:homeSections) if(!sec.songs.isEmpty()){
-            heroSongs=new ArrayList<>(sec.songs.subList(0,Math.min(5,sec.songs.size())));
-            break; }
-        if(heroSongs!=null&&!heroSongs.isEmpty()){
-            heroIndex=Math.min(heroIndex,heroSongs.size()-1);
-            buildHero(content,-1);
-            startHeroAuto();
-        }
-        // Speed dial
-        List<Track> dial=new ArrayList<>(); Set<String> seen=new HashSet<>();
-        for(Track t:store.speedDial()) if(seen.add(t.key())) dial.add(t);
-        for(Track t:store.history()) if(seen.add(t.key())) dial.add(t);
-        for(Track t:store.playlists().get("Lagu Disukai")) if(seen.add(t.key())) dial.add(t);
-        if(!dial.isEmpty()){
-            sectionHeader("Speed dial","Putar semua",v->play(dial,0));
-            LinearLayout row=new LinearLayout(this);
-            for(int i=0;i<Math.min(dial.size(),12);i++){
-                final int idx=i;
-                row.addView(songCard(dial.get(i),narrow()?152:184,v->play(dial,idx)));
-            }
-            content.addView(revealRow(row,narrow()?152:184));
-        }
-        // Chips mood ringkas outline
-        sectionTitle("Mood");
+        // Chips mood ringkas outline, langsung bawah sapaan
         LinearLayout chips=new LinearLayout(this);
         for(String mood:new String[]{"Santai","Fokus","Semangat!","Sedih","Romantis",
                 "Tidur","Olah Raga","Bepergian","Merasa senang","Parti","Gaming"}){
@@ -1150,6 +1131,75 @@ public class MainActivity extends Activity {
         }
         content.addView(revealRow(chips,110));
         if(categories==null) loadCategories();
+        // Hero carousel featured: cover kotak full atas-bawah kanan
+        for(Innertube.Section sec:homeSections) if(!sec.songs.isEmpty()){
+            heroSongs=new ArrayList<>(sec.songs.subList(0,Math.min(5,sec.songs.size())));
+            break; }
+        if(heroSongs!=null&&!heroSongs.isEmpty()){
+            heroIndex=Math.min(heroIndex,heroSongs.size()-1);
+            buildHero(content,-1);
+            startHeroAuto();
+        }
+        int card=narrow()?140:164;
+        // Speed dial: pin + riwayat + disukai (asli punya user)
+        List<Track> dial=new ArrayList<>(); Set<String> seen=new HashSet<>();
+        for(Track t:store.speedDial()) if(seen.add(t.key())) dial.add(t);
+        for(Track t:store.history()) if(seen.add(t.key())) dial.add(t);
+        for(Track t:store.playlists().get("Lagu Disukai")) if(seen.add(t.key())) dial.add(t);
+        if(!dial.isEmpty()){
+            sectionHeader("Speed dial","Putar semua",v->play(dial,0));
+            LinearLayout row=new LinearLayout(this);
+            for(int i=0;i<Math.min(dial.size(),14);i++){
+                final int idx=i;
+                row.addView(songCard(dial.get(i),card,v->play(dial,idx)));
+            }
+            content.addView(revealRow(row,card));
+        }
+        // Quick picks: grid rapat baris kompak dari lagu server
+        // sesudah 5 hero, biar tidak dobel persis sama hero.
+        List<Track> picks=new ArrayList<>(); Set<String> pseen=new HashSet<>();
+        if(heroSongs!=null) for(Track t:heroSongs) pseen.add(t.key());
+        for(Innertube.Section sec:homeSections)
+            for(Track t:sec.songs)
+                if(!filteredOut(t)&&pseen.add(t.key())) picks.add(t);
+        if(picks.size()>=4){
+            List<Track> qp=new ArrayList<>(picks.subList(0,Math.min(12,picks.size())));
+            sectionHeader("Quick picks","Putar semua",v->play(qp,0));
+            int cols=narrow()?1:3;
+            for(int i=0;i<qp.size();i+=cols){
+                LinearLayout row=new LinearLayout(this);
+                for(int j=i;j<Math.min(qp.size(),i+cols);j++){
+                    final int idx=j; Track t=qp.get(j);
+                    LinearLayout cell=new LinearLayout(this);
+                    cell.setGravity(Gravity.CENTER_VERTICAL);
+                    cell.setBackground(rounded(PANEL,14));
+                    cell.setPadding(dp(8),dp(8),dp(12),dp(8));
+                    cell.addView(coverBox(t.cover,52,10));
+                    LinearLayout texts=new LinearLayout(this);
+                    texts.setOrientation(LinearLayout.VERTICAL);
+                    LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(0,-2,1);
+                    tlp.leftMargin=dp(10);
+                    TextView tt=tv(t.title,14,TEXT,true); tt.setSingleLine(true);
+                    tt.setEllipsize(TextUtils.TruncateAt.END); texts.addView(tt);
+                    TextView ta=tv(t.artist,12,MUTED,false); ta.setSingleLine(true);
+                    ta.setEllipsize(TextUtils.TruncateAt.END); texts.addView(ta);
+                    cell.addView(texts,tlp);
+                    LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(0,-2,1);
+                    clp.setMargins(0,0,j<i+cols-1?dp(10):0,dp(10));
+                    cell.setLayoutParams(clp);
+                    cell.setOnClickListener(v->play(qp,idx));
+                    cell.setOnLongClickListener(v->{ trackMenu(t); return true; });
+                    pressReveal(cell);
+                    row.addView(cell);
+                }
+                // sel kosong penyeimbang biar kolom terakhir tidak melebar
+                for(int j=qp.size();j<i+cols;j++){
+                    View sp=new View(this);
+                    LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(0,1,1);
+                    slp.leftMargin=dp(10); row.addView(sp,slp); }
+                content.addView(row);
+            }
+        }
         renderSections(homeSections);
     }
     // Hero NYINGKAP: lapisan lagu sekarang menyempit jadi celah di sisi
@@ -1384,6 +1434,29 @@ public class MainActivity extends Activity {
         return squareCard(t.cover,t.title,t.artist,size,true,click,
             v->{ trackMenu(t); return true; });
     }
+    // Kartu artis: avatar lingkaran + nama tengah, klik halaman artis.
+    LinearLayout artistCard(String[] c,int size){
+        LinearLayout cell=new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(dp(size),-2);
+        clp.rightMargin=dp(12); cell.setLayoutParams(clp);
+        int av=size-28;
+        FrameLayout cover=coverBox(c[3],av,av/2);
+        cell.addView(cover);
+        TextView tt=tv(c[0],13,TEXT,true); tt.setSingleLine(true);
+        tt.setEllipsize(TextUtils.TruncateAt.END); tt.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(dp(size-8),-2);
+        tlp.topMargin=dp(8); cell.addView(tt,tlp);
+        if(!c[1].isEmpty()){
+            TextView ta=tv(c[1],11,MUTED,false); ta.setSingleLine(true);
+            ta.setEllipsize(TextUtils.TruncateAt.END); ta.setGravity(Gravity.CENTER);
+            cell.addView(ta,new LinearLayout.LayoutParams(dp(size-8),-2)); }
+        cell.setTag(new Object[]{dp(size),cover,tt,null});
+        cell.setOnClickListener(v->openArtist(c[2],c[0],c[3]));
+        pressReveal(cell);
+        return cell;
+    }
     void renderSections(List<Innertube.Section> secs){
         for(Innertube.Section s:secs){
             if(!s.songs.isEmpty()){
@@ -1394,18 +1467,23 @@ public class MainActivity extends Activity {
                 for(int i=0;i<songs.size();i++){
                     final int idx=i; Track t=songs.get(i);
                     if(filteredOut(t)) continue;
-                    row.addView(songCard(t,narrow()?152:184,v->play(songs,idx)));
+                    row.addView(songCard(t,narrow()?140:164,v->play(songs,idx)));
                 }
-                content.addView(revealRow(row,narrow()?152:184));
+                content.addView(revealRow(row,narrow()?140:164));
             }
             if(!s.playlists.isEmpty()){
                 if(s.songs.isEmpty()&&!s.title.isEmpty()) sectionTitle(s.title);
                 LinearLayout row=new LinearLayout(this);
+                int shown=0;
                 for(String[] c:s.playlists){
-                    row.addView(squareCard(c[3],c[0],c[1],narrow()?152:184,
-                        false,v->openBrowse(c[2],null,c[0]),null));
+                    if(shown++>=20) break;
+                    if(c[2].startsWith("UC"))
+                        row.addView(artistCard(c,narrow()?140:164));
+                    else
+                        row.addView(squareCard(c[3],c[0],c[1],narrow()?140:164,
+                            false,v->openBrowse(c[2],null,c[0]),null));
                 }
-                content.addView(revealRow(row,narrow()?152:184));
+                content.addView(revealRow(row,narrow()?140:164));
             }
         }
     }

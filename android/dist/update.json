@@ -1,7 +1,7 @@
 {
-  "versionCode": 13,
-  "versionName": "13.0",
-  "notes": "Oasis 13.0: hero fade mulus tanpa seam, notifikasi rounded seragam, play lebih responsif.",
+  "versionCode": 14,
+  "versionName": "14.0",
+  "notes": "Oasis 14.0: Home padat ala Resona, quick picks + banyak seksi server asli.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "0693b3fecd09e1ec5edd526597a49dd7bd054f5f811af7342d4c453408095baf"
+  "sha256": "c56dd3da1a2dfdf934031a72f8bb82e5159e8763227b51f5ae11f7a531492aed"
 }
