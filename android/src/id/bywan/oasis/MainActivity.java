@@ -1176,7 +1176,7 @@ public class MainActivity extends Activity {
             runOnUiThread(()->{ status.setText(title); tab="Detail";
                 content.removeAllViews();
                 content.addView(tv(title,22,TEXT,true));
-                renderSections(secs); });
+                renderSections(secs,false); });
         }catch(Exception e){ setStatus("Gagal membuka: "+e.getMessage()); } }).start();
     }
     void play(List<Track> q,int idx){
@@ -1192,6 +1192,10 @@ public class MainActivity extends Activity {
             &&(s.contains("official video")||s.contains("music video"))) return true;
         return false;
     }
+    // Tidak tertarik (v21): lagu/artis disembunyikan user dari Home.
+    // Hanya permukaan Home; search/Library/artist page tetap tampil
+    // karena itu pilihan user sendiri, bukan rekomendasi server.
+    boolean hiddenOut(Track t){ return store.isHidden(t); }
 
     // ---------- render ----------
     // Slide NYINGKAP persis rasa referensi video (frame 4,8-7,1 dtk):
@@ -1351,10 +1355,15 @@ public class MainActivity extends Activity {
         }
         content.addView(revealRow(chips,110));
         if(categories==null) loadCategories();
-        // Hero carousel featured: cover kotak full atas-bawah kanan
-        for(Innertube.Section sec:homeSections) if(!sec.songs.isEmpty()){
-            heroSongs=new ArrayList<>(sec.songs.subList(0,Math.min(5,sec.songs.size())));
-            break; }
+        // Hero carousel featured: cover kotak full atas-bawah kanan.
+        // Lagu/artis yang disembunyikan user tidak boleh jadi hero;
+        // kumpulkan dari seksi-seksi awal sampai 5 yang lolos filter.
+        heroSongs=new ArrayList<>(); Set<String> hseen=new HashSet<>();
+        for(Innertube.Section sec:homeSections){
+            for(Track t:sec.songs)
+                if(!filteredOut(t)&&!hiddenOut(t)&&heroSongs.size()<5
+                        &&hseen.add(t.key())) heroSongs.add(t);
+            if(heroSongs.size()>=5) break; }
         if(heroSongs!=null&&!heroSongs.isEmpty()){
             heroIndex=Math.min(heroIndex,heroSongs.size()-1);
             buildHero(content,-1);
@@ -1363,9 +1372,9 @@ public class MainActivity extends Activity {
         int card=narrow()?140:164;
         // Speed dial: pin + riwayat + disukai (asli punya user)
         List<Track> dial=new ArrayList<>(); Set<String> seen=new HashSet<>();
-        for(Track t:store.speedDial()) if(seen.add(t.key())) dial.add(t);
-        for(Track t:store.history()) if(seen.add(t.key())) dial.add(t);
-        for(Track t:store.playlists().get("Lagu Disukai")) if(seen.add(t.key())) dial.add(t);
+        for(Track t:store.speedDial()) if(!hiddenOut(t)&&seen.add(t.key())) dial.add(t);
+        for(Track t:store.history()) if(!hiddenOut(t)&&seen.add(t.key())) dial.add(t);
+        for(Track t:store.playlists().get("Lagu Disukai")) if(!hiddenOut(t)&&seen.add(t.key())) dial.add(t);
         if(!dial.isEmpty()){
             sectionHeader("Speed dial","Putar semua",v->play(dial,0));
             LinearLayout row=new LinearLayout(this);
@@ -1381,7 +1390,7 @@ public class MainActivity extends Activity {
         if(heroSongs!=null) for(Track t:heroSongs) pseen.add(t.key());
         for(Innertube.Section sec:homeSections)
             for(Track t:sec.songs)
-                if(!filteredOut(t)&&pseen.add(t.key())) picks.add(t);
+                if(!filteredOut(t)&&!hiddenOut(t)&&pseen.add(t.key())) picks.add(t);
         if(picks.size()>=4){
             List<Track> qp=new ArrayList<>(picks.subList(0,Math.min(12,picks.size())));
             sectionHeader("Quick picks","Putar semua",v->play(qp,0));
@@ -1420,7 +1429,7 @@ public class MainActivity extends Activity {
                 content.addView(row);
             }
         }
-        renderSections(homeSections);
+        renderSections(homeSections,true);
     }
     // Hero NYINGKAP: lapisan lagu sekarang menyempit jadi celah di sisi
     // arah drag, lapisan berikutnya terungkap melebar dari sisi lawan,
@@ -1443,7 +1452,11 @@ public class MainActivity extends Activity {
         layer.setBackground(bg);
         clipRounded(layer,20);
         FrameLayout cover=new FrameLayout(this);
-        ImageView iv=new ImageView(this); iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        // Cover hero WAJIB full atas-bawah panel (Mr Wan 03:35 WIB):
+        // cover 16:9 dipasang FIT_CENTER di kotak persegi = band panel
+        // atas/bawah. CENTER_CROP: gambar diskala sampai menutup kotak
+        // penuh, kelebihan sisi dipotong tengah, tanpa distorsi.
+        ImageView iv=new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         cover.addView(iv,new FrameLayout.LayoutParams(-1,-1));
         loadCover(f.cover,iv);
         SmoothFade fade;
@@ -1513,6 +1526,13 @@ public class MainActivity extends Activity {
         shuffle.setOnClickListener(v->{
             List<Track> q=new ArrayList<>(heroSongs);
             Collections.shuffle(q); play(q,0); });
+        // Tidak tertarik langsung dari hero (rekomendasi server yang
+        // tidak diinginkan, mis. dangdut): sembunyikan lagu/artis ini
+        // dari Home, persisten lokal.
+        LinearLayout hide=iconBtn("eye_off",MUTED,"Tidak tertarik");
+        LinearLayout.LayoutParams hlp=new LinearLayout.LayoutParams(dp(44),dp(44));
+        hlp.leftMargin=dp(6); actions.addView(hide,hlp);
+        hide.setOnClickListener(v->notInterested(heroSongs.get(idx)));
         return actions;
     }
     FrameLayout heroCurrent,heroPrev,heroNext; boolean heroAnimating=false;
@@ -1743,16 +1763,19 @@ public class MainActivity extends Activity {
         pressReveal(cell);
         return cell;
     }
-    void renderSections(List<Innertube.Section> secs){
+    void renderSections(List<Innertube.Section> secs,boolean home){
         for(Innertube.Section s:secs){
-            if(!s.songs.isEmpty()){
-                List<Track> songs=s.songs;
+            // di Home, lagu/artis tersembunyi dibuang sebelum header
+            // digambar biar tidak ada seksi kosong yatim
+            List<Track> songs=new ArrayList<>();
+            for(Track t:s.songs)
+                if(!filteredOut(t)&&!(home&&hiddenOut(t))) songs.add(t);
+            if(!songs.isEmpty()){
                 if(!s.title.isEmpty())
                     sectionHeader(s.title,"Putar semua",v->play(songs,0));
                 LinearLayout row=new LinearLayout(this);
                 for(int i=0;i<songs.size();i++){
                     final int idx=i; Track t=songs.get(i);
-                    if(filteredOut(t)) continue;
                     row.addView(songCard(t,narrow()?140:164,v->play(songs,idx)));
                 }
                 content.addView(revealRow(row,narrow()?140:164));
@@ -1762,6 +1785,8 @@ public class MainActivity extends Activity {
                 LinearLayout row=new LinearLayout(this);
                 int shown=0;
                 for(String[] c:s.playlists){
+                    if(home&&c[2].startsWith("UC")
+                            &&store.hiddenMapHasArtist(c[2])) continue;
                     if(shown++>=20) break;
                     if(c[2].startsWith("UC"))
                         row.addView(artistCard(c,narrow()?140:164));
@@ -2022,6 +2047,9 @@ public class MainActivity extends Activity {
         if(t.contains("lyric")) return "lyrics";
         if(t.contains("download")) return "download";
         if(t.contains("speed dial")) return "pin";
+        if(t.contains("tidak tertarik")||t.contains("jangan tampilkan")
+                ||t.contains("sembunyikan")) return "eye_off";
+        if(t.contains("tampilkan lagi")) return "refresh";
         if(t.contains("details")) return "info";
         if(t.contains("menu lagu")) return "dots";
         if(t.contains("mati")) return "x";
@@ -2043,6 +2071,20 @@ public class MainActivity extends Activity {
                     new LinearLayout.LayoutParams(0,-2,1));
                 if(pos==selected) row.addView(icon("check",SAND,18));
                 return row; } }; }
+    // ---------- tidak tertarik / sembunyikan dari Home ----------
+    void notInterested(final Track t){
+        String[] opts=t.artist.trim().isEmpty()
+            ?new String[]{"Sembunyikan lagu ini dari Home"}
+            :new String[]{"Sembunyikan lagu ini dari Home",
+                "Jangan tampilkan artis "+t.artist+" di Home"};
+        dialog().setTrackHeader(t).setTitle("Tidak tertarik")
+            .setAdapter(iconAdapter(opts,-1),(d,w)->{
+                if(w==0){ store.hideTrack(t);
+                    toast("Lagu disembunyikan dari Home"); }
+                else { store.hideArtist(t);
+                    toast(t.artist+" disembunyikan dari Home"); }
+                if(tab.equals("Home")) render();
+            }).show(); }
     // ---------- menu lagu ----------
     void trackMenu(Track t){
         List<String> items=new ArrayList<>(Arrays.asList(
@@ -2054,6 +2096,10 @@ public class MainActivity extends Activity {
         items.add("Lyric preview");
         if(t.videoId!=null&&!t.videoId.isEmpty()&&!store.isDownloaded(t)) items.add("Download");
         items.add(store.isPinned(t)?"Lepas dari speed dial":"Pin ke speed dial");
+        if(store.isHiddenTrack(t)) items.add("Tampilkan lagi lagu ini di Home");
+        else items.add("Tidak tertarik");
+        if(store.isHiddenArtist(t)) items.add("Tampilkan lagi artis ini di Home");
+        else if(!t.artist.trim().isEmpty()) items.add("Jangan tampilkan artis ini di Home");
         items.add("Details");
         String[] arr=items.toArray(new String[0]);
         dialog().setTrackHeader(t)
@@ -2075,6 +2121,17 @@ public class MainActivity extends Activity {
                 else if(a.contains("Download")) downloadTrack(t);
                 else if(a.contains("speed dial")){ boolean p=store.togglePin(t);
                     toast(p?"Dipin ke speed dial":"Dilepas dari speed dial");
+                    if(tab.equals("Home")) render(); }
+                else if(a.equals("Tidak tertarik")) notInterested(t);
+                else if(a.contains("Jangan tampilkan artis")){
+                    store.hideArtist(t);
+                    toast(t.artist+" disembunyikan dari Home");
+                    if(tab.equals("Home")) render(); }
+                else if(a.contains("Tampilkan lagi lagu")){
+                    store.unhideTrack(t); toast("Lagu tampil lagi di Home");
+                    if(tab.equals("Home")) render(); }
+                else if(a.contains("Tampilkan lagi artis")){
+                    store.unhideArtist(t); toast("Artis tampil lagi di Home");
                     if(tab.equals("Home")) render(); }
                 else if(a.contains("Details")) trackDetails(t);
             }).show();
@@ -2820,6 +2877,28 @@ public class MainActivity extends Activity {
             "romanization",false);
         actionRow("AI translator","Belum bisa: belum ada layanan terjemahan yang tersambung",
             v->toast("AI translator belum tersedia di Oasis"));
+        settingHeader("Rekomendasi");
+        actionRow("Lagu & artis disembunyikan",
+            "Rekomendasi Home dari YouTube Music (personal kalau login, "
+            +"umum kalau tamu) \u00b7 "+store.hiddenCount()+" disembunyikan",
+            v->{
+                List<String> labels=store.hiddenLabels();
+                if(labels.isEmpty()){
+                    dialog().setTitle("Lagu & artis disembunyikan")
+                        .setMessage("Belum ada yang disembunyikan. "
+                            +"Pakai \u201cTidak tertarik\u201d di hero atau menu lagu "
+                            +"buat menyembunyikan lagu/artis dari Home.")
+                        .setPositiveButton("Oke",null).show();
+                } else {
+                    StringBuilder sb=new StringBuilder();
+                    for(String l:labels) sb.append(l).append("\n");
+                    dialog().setTitle("Lagu & artis disembunyikan")
+                        .setMessage(sb.toString().trim())
+                        .setPositiveButton("Tampilkan semua lagi",(d,w)->{
+                            store.clearHidden();
+                            toast("Semua tampil lagi di Home"); render(); })
+                        .setNegativeButton("Tutup",null).show();
+                } });
         settingHeader("Playback");
         toggleRow("Crossfade","Lagu baru fade-in halus (belum overlap dua lagu)",
             "crossfade",false);
@@ -2858,14 +2937,14 @@ public class MainActivity extends Activity {
         toggleRow("Cek update otomatis","Pas Oasis dibuka","auto_update",true);
         actionRow("Check for updates","In-app update Oasis",v->Updater.check(this,true));
         settingHeader("About");
-        content.addView(tv("Oasis 20.0\nOpen Audio Streaming & Internal Songs\n"
+        content.addView(tv("Oasis 21.0\nOpen Audio Streaming & Internal Songs\n"
             +"YouTube Music + file lokal. Lirik LRCLIB.\n"
             +"Oasis tidak berafiliasi dengan YouTube/Google. "
             +"Playback memakai antarmuka privat YouTube Music dan bisa berubah "
             +"kalau YouTube mengubahnya.",14,MUTED,false));
         actionRow("About & licenses","Lisensi komponen",v->
             dialog().setTitle("About & licenses")
-                .setMessage("Oasis 20.0 — Open Audio Streaming & Internal Songs\n\n"
+                .setMessage("Oasis 21.0 — Open Audio Streaming & Internal Songs\n\n"
                     +"• Lirik: LRCLIB (lrclib.net)\n"
                     +"• Streaming: antarmuka privat YouTube Music (innertube)\n"
                     +"• Ikon: Lucide (ISC), stroke rounded\n"
@@ -3144,7 +3223,7 @@ public class MainActivity extends Activity {
             for(String[] c:ap.albums) strip.addView(albumCard(c,wide?176:148));
             content.addView(revealRow(strip,wide?176:148));
         }
-        renderSections(ap.other);
+        renderSections(ap.other,false);
     }
 
     // Login simpel: WebView Google, cookie SAPISID disimpan terenkripsi.

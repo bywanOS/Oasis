@@ -491,3 +491,21 @@
   tanda aktif: Timeline seek preview mini animasi 4 gaya (SeekView
   preview, sapuan posisi), Theme swatch warna, kualitas deskripsi +
   centang, sleep timer centang pilihan aktif, tambah playlist ikon.
+- APK v21 (Mr Wan 2026-12-11 03:35 WIB, hero Amnesia cover 16:9
+  band atas/bawah + dangdut muncul): cover hero WAJIB full
+  atas-bawah panel — CENTER_CROP kotak persegi setinggi hero
+  (lebar) / kotak sempit, crop tengah tanpa distorsi; FIT_CENTER
+  di kotak persegi = band panel, dilarang buat hero. Audit sama:
+  hero artis sudah CENTER_CROP, cover notifikasi squareCover
+  crop tengah (max scale, bukan fit). Kartu grid tetap FIT_CENTER
+  utuh (aturan v9, bukan hero). Rekomendasi Home = server
+  YouTube Music (personal kalau login cookie, umum/tamu kalau
+  tidak; homeRich FEmusic_home+Explore+Charts) — Oasis tidak
+  bisa mengubah server, jadi kontrol lokal persisten: tombol
+  eye-off "Tidak tertarik" di hero + menu lagu (sembunyikan lagu
+  ini / jangan tampilkan artis ini di Home), filter hanya
+  permukaan Home (hero/quick picks/speed dial/seksi Home/kartu
+  artis Home), search/Library/halaman artis tetap tampil,
+  batalkan di Settings > Rekomendasi > Lagu & artis
+  disembunyikan (daftar + tampilkan semua lagi). Jangan karang
+  filter genre server yang tidak ada datanya.

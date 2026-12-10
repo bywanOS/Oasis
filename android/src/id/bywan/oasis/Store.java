@@ -104,4 +104,54 @@ public class Store {
         l.add(0,t.copy()); while(l.size()>30) l.remove(l.size()-1);
         saveTrackList("history",l); }
     public void clearCookie(){ sp.edit().remove("auth").apply(); }
+
+    // --- v21: tidak tertarik / sembunyikan dari Home (persisten lokal) ---
+    // Rekomendasi Home datang dari server YouTube Music (personal kalau
+    // login, umum kalau tamu); Oasis tidak bisa mengubah servernya,
+    // jadi filter lokal ini menyembunyikan lagu/artis pilihan user
+    // dari permukaan Home. Search/Library tetap menampilkan (user
+    // nyari sendiri), dan bisa dibatalkan di Settings > Rekomendasi.
+    JSONObject hiddenMap(String k){
+        try{ return new JSONObject(sp.getString(k,"{}")); }
+        catch(Exception e){ return new JSONObject(); } }
+    void saveHiddenMap(String k,JSONObject o){
+        sp.edit().putString(k,o.toString()).apply(); }
+    String artistKey(Track t){
+        if(t.artistId!=null&&!t.artistId.isEmpty()) return t.artistId;
+        return "name:"+t.artist.trim().toLowerCase(); }
+    public boolean isHiddenTrack(Track t){
+        return hiddenMap("hidden_tracks").has(t.key()); }
+    public boolean isHiddenArtist(Track t){
+        return !t.artist.trim().isEmpty()
+            &&hiddenMap("hidden_artists").has(artistKey(t)); }
+    public boolean isHidden(Track t){ return isHiddenTrack(t)||isHiddenArtist(t); }
+    public void hideTrack(Track t){
+        JSONObject o=hiddenMap("hidden_tracks");
+        try{ o.put(t.key(),t.title+" — "+t.artist); }catch(Exception ignored){}
+        saveHiddenMap("hidden_tracks",o); }
+    public void hideArtist(Track t){
+        JSONObject o=hiddenMap("hidden_artists");
+        try{ o.put(artistKey(t),t.artist); }catch(Exception ignored){}
+        saveHiddenMap("hidden_artists",o); }
+    public void unhideTrack(Track t){
+        JSONObject o=hiddenMap("hidden_tracks"); o.remove(t.key());
+        saveHiddenMap("hidden_tracks",o); }
+    public void unhideArtist(Track t){
+        JSONObject o=hiddenMap("hidden_artists"); o.remove(artistKey(t));
+        saveHiddenMap("hidden_artists",o); }
+    public boolean hiddenMapHasArtist(String artistId){
+        return hiddenMap("hidden_artists").has(artistId); }
+    public int hiddenCount(){
+        return hiddenMap("hidden_tracks").length()
+            +hiddenMap("hidden_artists").length(); }
+    public List<String> hiddenLabels(){
+        List<String> out=new ArrayList<>();
+        JSONObject a=hiddenMap("hidden_artists"), s=hiddenMap("hidden_tracks");
+        Iterator<String> it=a.keys();
+        while(it.hasNext()) out.add("Artis: "+a.optString(it.next()));
+        it=s.keys();
+        while(it.hasNext()) out.add("Lagu: "+s.optString(it.next()));
+        Collections.sort(out); return out; }
+    public void clearHidden(){
+        sp.edit().remove("hidden_tracks").remove("hidden_artists").apply(); }
 }

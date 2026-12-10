@@ -507,7 +507,9 @@ public class PlayerService extends Service {
             new float[]{0,0,radiusPx,radiusPx,radiusPx,radiusPx,0,0},
             Path.Direction.CW);
         cv.clipPath(clip);
-        float scale=Math.min((float)size/src.getWidth(),
+        // crop tengah menutup kotak penuh (v21): min = fit, cover 16:9
+        // menyisakan band transparan atas/bawah kayak hero kemarin
+        float scale=Math.max((float)size/src.getWidth(),
             (float)size/src.getHeight());
         int dw=Math.round(src.getWidth()*scale);
         int dh=Math.round(src.getHeight()*scale);

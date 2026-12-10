@@ -1,7 +1,7 @@
 {
-  "versionCode": 20,
-  "versionName": "20.0",
-  "notes": "Oasis 20.0: playback AAC demuxer fMP4 sendiri + unduhan Range, pesan error manusiawi, popout Timeline seek ada preview animasi + tanda aktif.",
+  "versionCode": 21,
+  "versionName": "21.0",
+  "notes": "Oasis 21.0: cover hero full atas-bawah (crop tengah, tanpa band), tombol Tidak tertarik + Jangan tampilkan artis ini buat menyembunyikan rekomendasi dari Home.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "327e88b8c685de3516ff675374abe48a5528d5e7e105e0e31d308fd7254b3d7d"
+  "sha256": "2aa09fa53f05693e1d1c7a95e3be926959a9baee72685ab47ab37889168cb3e2"
 }
