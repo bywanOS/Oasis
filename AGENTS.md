@@ -234,3 +234,16 @@
   lirik 32 sama ikon lain (ukur visual bukan kotak).
   Sudut window rounded region RADIUS_LG x faktor (DWM saja
   bocor kotak di WS_POPUP), maximized kotak penuh.
+- Batch 24-28 (21:45-22:39 WIB): teks "Mata air lagumu
+  hari ini" DIHAPUS, hero naik. Auto-slide TIDAK dijeda
+  hover (akar slide tidak kelihatan: mouse parkir di hero
+  menahan selamanya + Home ke-scroll hero di luar viewport);
+  jeda hanya drag. Fade hero patokan gambar Someone To
+  Stay: gradasi lebar dominan horizontal, alpha panel ~0,97
+  di tepi kiri cover semua tinggi, larut tanpa garis.
+  Cover Now Playing FLUID ikut lebar panel (cap 248 dibuang),
+  batas anggaran tinggi, tengah kalau kena batas. Player
+  bar kanan INTI saja (hati/lirik/titik-tiga/volume pitch
+  44), sekunder ke menu titik-tiga berlabel. Hati outline
+  belum disukai, fill pasir penuh disukai, toggle Lagu
+  Disukai persisten.

@@ -676,6 +676,7 @@ impl App {
                 }
             }
             Action::AddCurrent => {
+                self.more_menu = false;
                 if let Some(t) = self.current_track() {
                     self.add_menu = Some(t);
                 }
@@ -683,6 +684,7 @@ impl App {
             Action::QueueToggle => {
                 self.queue_open = !self.queue_open;
                 self.sleep_menu = false;
+                self.more_menu = false;
             }
             Action::QueueJump(i) => {
                 if self.queue.jump_to(i).is_some() {
@@ -692,6 +694,11 @@ impl App {
             Action::SleepMenu => {
                 self.sleep_menu = !self.sleep_menu;
                 self.queue_open = false;
+                self.more_menu = false;
+            }
+            Action::MoreMenu => {
+                self.more_menu = !self.more_menu;
+                self.sleep_menu = false;
             }
             Action::SleepSet(min) => {
                 self.sleep_menu = false;
@@ -707,8 +714,10 @@ impl App {
             Action::FullscreenToggle => {
                 self.fullscreen = !self.fullscreen;
                 self.sleep_menu = false;
+                self.more_menu = false;
             }
             Action::MiniToggle => {
+                self.more_menu = false;
                 self.toggle_mini();
             }
             Action::LibFilter(i) => {
@@ -1189,13 +1198,14 @@ impl App {
             splash_flip = true;
         }
         let caret_blink = (self.search_focus || self.lyrics_search_focus) && self.tick_count % 2 == 0;
-        // Carousel hero auto-slide 5 dtk, jeda saat hover/drag.
+        // Carousel hero auto-slide 5 dtk. HOVER TIDAK menjeda
+        // lagi (Mr Wan 21:45 WIB: "mana penerapannya slide-
+        // slide ini, belum lihat gw"): akar slide tidak
+        // pernah kelihatan = mouse parkir di atas hero pas
+        // beliau nonton, hover-pause menahan selamanya.
+        // Jeda hanya selama drag swipe.
         let mut hero_flip = false;
-        let hero_hover = self.hero_rect.map_or(false, |r| {
-            self.mouse.0 >= r.left && self.mouse.0 <= r.right
-                && self.mouse.1 >= r.top && self.mouse.1 <= r.bottom
-        });
-        if self.hero_auto && self.tab == Tab::Home && self.hero_len() > 1 && !hero_hover
+        if self.hero_auto && self.tab == Tab::Home && self.hero_len() > 1
             && self.drag != Some(Action::HeroSwipe)
             && std::time::Instant::now() >= self.hero_next_at {
             let next = self.hero_idx + 1;
@@ -1275,6 +1285,11 @@ impl App {
                         }
                     });
                     self.home_sections = sections;
+                    // Slide pertama 5 dtk sesudah data datang,
+                    // bukan langsung lompat (timer dari buka app
+                    // bisa sudah lewat pas Home baru kebuka).
+                    self.hero_next_at = std::time::Instant::now()
+                        + std::time::Duration::from_secs(5);
                     self.fetch_home_thumbs();
                 }
                 Msg::HomeDone(Err(e), _) => {

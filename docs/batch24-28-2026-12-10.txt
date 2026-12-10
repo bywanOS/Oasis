@@ -1,0 +1,31 @@
+Oasis batch 24-28, 2026-12-10 21:45-22:45 WIB
+- "Mata air lagumu hari ini" dihapus total, hero naik (top 72->54).
+- Slide hero tidak kelihatan akar: (1) hover-pause menahan
+  selamanya saat mouse parkir di hero, (2) Home ke-scroll
+  hero di luar viewport. Hover tidak menjeda lagi, jeda
+  hanya drag; timer reset 5 dtk sesudah Home data datang.
+  Bukti docs/batch24/hero-a/b/c.png item+dot beda tiap 6 dtk
+  (Someone To Stay -> Yellow -> It Will Rain), hero-dot,
+  hero-swipe, hero-play (Play ikut item Yellow, NP Yellow).
+- Fade hero patokan gambar Mr Wan: gradasi lebar dominan
+  horizontal 90px sebelum cover s.d. dekat tepi kanan,
+  stop 1/.97/.82/.5/.2/0, tepi kiri larut semua tinggi.
+  Kartu playlist stop diperhalus.
+- Now Playing fluid: cap cover 248 dibuang, cover ikut
+  lebar panel padding rata, batas anggaran tinggi
+  (judul+Next+Credits muat), tengah kalau kena batas.
+  Bukti final-np-wide.png panel lebar + b25 sempit.
+- Player bar kanan inti: hati/lirik/titik-tiga/volume
+  pitch 44 slider 96. Menu berlabel: Tambah ke playlist,
+  Antrean, Sleep timer, Mini player, Fullscreen
+  (bar-menu-crop.png). Hati outline belum, fill pasir
+  penuh disukai (final-heart-*-zoom.png), toggle masuk/
+  keluar Lagu Disukai persisten save_settings, status
+  rail membuktikan. Lagu tes Yellow dikembalikan keluar.
+- Install laptop hash c52f8c7e...05bdf cocok VM, backup
+  Oasis.exe.bak-batch27, sesi 1 PID 25432, login/settings
+  utuh, helper/task dibersihkan. Tes lib 12 + core 20.
+- RAM WS 91,2 / Private 110,1 MB. Target <80 belum tercapai.
+- Catatan: build pakai llvm-mingw workspace/.tools +
+  RUSTFLAGS static unwind (apt mingw hilang sesudah
+  service restart).

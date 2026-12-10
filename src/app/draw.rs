@@ -380,6 +380,9 @@ impl App {
         if self.sleep_menu {
             self.draw_sleep_menu(w, ch);
         }
+        if self.more_menu {
+            self.draw_more_menu(w, ch);
+        }
         if self.fullscreen {
             self.draw_fullscreen(w, ch);
         }
@@ -1036,18 +1039,20 @@ impl App {
             Some(s) if !s.account_name.is_empty() => format!(", {}", s.account_name),
             _ => String::new(),
         };
+        // Sapaan "Mata air lagumu hari ini" DIHAPUS total
+        // (Mr Wan 21:45 WIB), layout naik: hero langsung di
+        // bawah sapaan jam, tidak ada baris kosong bekasnya.
         self.text(&format!("{greet}{name}"), &self.f20b.clone(), rect(x + PAD, 16.0, x + w - PAD, 46.0), &self.ink(1.0));
-        self.text("Mata air lagumu hari ini", &self.f12.clone(), rect(x + PAD, 44.0, x + w - PAD, 62.0), &self.brush(color(SAND.0, SAND.1, SAND.2, 0.95)));
         if self.home_sections.is_empty() {
             if self.loading {
-                self.empty_msg(x, w, 72.0, h - NOWBAR_H - 16.0, "Sebentar ya", "Lagi ngambil rekomendasi buat kamu…", None);
+                self.empty_msg(x, w, 54.0, h - NOWBAR_H - 16.0, "Sebentar ya", "Lagi ngambil rekomendasi buat kamu…", None);
             } else {
-                self.empty_msg(x, w, 72.0, h - NOWBAR_H - 16.0, "Mata airnya lagi kering", "Rekomendasi belum kebuka. Cek koneksi, lalu coba lagi.", Some(("Coba lagi", Action::TabHome)));
+                self.empty_msg(x, w, 54.0, h - NOWBAR_H - 16.0, "Mata airnya lagi kering", "Rekomendasi belum kebuka. Cek koneksi, lalu coba lagi.", Some(("Coba lagi", Action::TabHome)));
             }
             return;
         }
         let sections = self.home_sections.clone();
-        let top = 72.0;
+        let top = 54.0;
         let bottom = h - NOWBAR_H - 16.0;
         // Tinggi: chips 44 + grid 4 baris*64 + featured 196 +
         // quick picks + seksi playlist kartu.
@@ -1123,25 +1128,32 @@ impl App {
                                              color(TURQ.0, TURQ.1, TURQ.2, *alpha)),
                         }
                     }
-                    // Fade kiri cover: panel pekat di kiri
-                    // memudar diagonal masuk ke cover, plus
-                    // gelap tipis kiri-bawah buat teks.
-                    // Fade LEBAR + stop halus bertingkat
-                    // (Mr Wan 20:00 WIB: fade sempit ninggalin
-                    // garis vertikal tegas di tengah cover).
-                    // Rentang 400px, alpha turun mulus sampai
-                    // nol jauh di dalam cover, tanpa tepi.
-                    // Alpha 1 PERSIS di tepi kiri cover lalu
-                    // turun mulus ke nol 210px di dalam cover:
-                    // tepi cover larut ke panel, tidak ada
-                    // garis vertikal sama sekali.
-                    app.grad_diag(rect(cov.left - 10.0, r.top, cov.left + 200.0, r.bottom), 0.0,
-                        (cov.left - 10.0, r.bottom), (cov.left + 200.0, r.top + 30.0),
-                        &[(0.0, PANEL, 1.0), (0.25, PANEL, 0.84), (0.50, PANEL, 0.54),
-                          (0.75, PANEL, 0.24), (0.92, PANEL, 0.06), (1.0, PANEL, 0.0)]);
-                    app.grad_diag(r, RADIUS_LG, (r.left, r.bottom), (cov.left, r.top),
+                    // Fade cover patokan gambar Mr Wan 21:45 WIB
+                    // ("belum fade kyk gini maksud gw"): cover
+                    // kanan LARUT ke panel, tidak ada garis
+                    // batas sama sekali. Akar garis lama:
+                    // gradasi diagonal curam (bawah-kiri ke
+                    // atas+30) bikin alpha di tepi kiri cover
+                    // beda jauh atas vs bawah, sudut atas cover
+                    // muncul sebagai tepi keras. Sekarang
+                    // gradasi LEBAR dominan horizontal mulai
+                    // 90px sebelum cover sampai dekat tepi
+                    // kanan cover, kemiringan diagonal tipis
+                    // saja, stop smoothstep: tepi kiri cover
+                    // alpha panel ~0,9 di SEMUA tinggi, larut
+                    // mulus, kanan cover tetap kebaca.
+                    let fade_l = cov.left - 90.0;
+                    let fade_r = cov.right - 16.0;
+                    app.grad_diag(rect(fade_l, r.top, fade_r, r.bottom), 0.0,
+                        (fade_l, r.bottom - 18.0), (fade_r, r.top + 18.0),
+                        &[(0.0, PANEL, 1.0), (0.30, PANEL, 0.97), (0.50, PANEL, 0.82),
+                          (0.70, PANEL, 0.50), (0.85, PANEL, 0.20), (1.0, PANEL, 0.0)]);
+                    // Gelap diagonal kiri-bawah buat teks,
+                    // berhenti sebelum cover biar tidak bikin
+                    // tepi baru di atas cover.
+                    app.grad_diag(rect(r.left, r.top, cov.left - 40.0, r.bottom), RADIUS_LG,
+                        (r.left, r.bottom), (cov.left - 40.0, r.top),
                         &[(0.0, BG, 0.45), (0.6, BG, 0.10), (1.0, BG, 0.0)]);
-                    app.glow_corner(r, RADIUS_LG, r.right, r.top, 220.0, TURQ, 0.10);
                     for (i, dx, alpha) in &items {
                         let t = &first.songs[*i];
                         app.text(&t.title, &app.f20b.clone(),
@@ -1278,7 +1290,8 @@ impl App {
                         // kiri-bawah (teks) memudar ke kanan-atas,
                         // glow pasir tipis sudut kiri-bawah.
                         app.grad_diag(cov, 6.0, (cov.left, cov.bottom), (cov.right, cov.top),
-                            &[(0.0, BG, 0.94), (0.45, BG, 0.45), (0.75, BG, 0.10), (1.0, BG, 0.0)]);
+                            &[(0.0, BG, 0.94), (0.35, BG, 0.62), (0.60, BG, 0.30),
+                              (0.82, BG, 0.10), (1.0, BG, 0.0)]);
                         app.glow_corner(cov, 6.0, cov.left, cov.bottom,
                             (cov.right - cov.left) * 0.7, SAND, 0.10);
                         if app.hov(r) {
@@ -1727,8 +1740,16 @@ impl App {
         let bottom = h - NOWBAR_H - 16.0;
         self.text("Now Playing", &self.f13b.clone(), rect(x + PAD, 20.0, x + w - PAD, 44.0), &self.ink(1.0));
         let track = self.current_track();
-        let cov_w = (w - PAD * 2.0).min(248.0).min(bottom - 220.0).max(120.0);
-        let cov = rect(x + PAD, 52.0, x + PAD + cov_w, 52.0 + cov_w);
+        // Cover FLUID ikut lebar panel (Mr Wan 21:54 WIB: panel
+        // di-drag melebar tapi cover fixed 248, gap kanan
+        // besar). Lebar = isi panel penuh padding rata,
+        // dibatasi anggaran tinggi biar judul+Next+Credits
+        // tetap muat; kalau kena batas tinggi cover di-TENGAH
+        // horizontal (padding kiri=kanan), bukan nempel kiri.
+        let budget_h = (bottom - 52.0 - 78.0 - 100.0 - 140.0).max(120.0);
+        let cov_w = (w - PAD * 2.0).min(budget_h).max(120.0);
+        let cov_x = x + (w - cov_w) / 2.0;
+        let cov = rect(cov_x, 52.0, cov_x + cov_w, 52.0 + cov_w);
         self.rr(cov, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         match &self.cover_bmp {
             Some(bmp) => self.cover_rounded(bmp, cov, 1.0, RADIUS),
@@ -2054,53 +2075,40 @@ impl App {
         // quotes |16| speaker |16| slider 96 |16| tepi bar.
         // Cover kiri juga pad 16 dari tepi bar. Ikon quotes
         // DIPERTAHANKAN (ACC Mr Wan), ukuran optik 23.
-        // Grup kanan adaptasi Resona gaya Oasis (20:28 WIB):
-        // like, tambah playlist, queue, sleep timer, mini,
-        // fullscreen, lirik, volume. Pitch ikon 32 rata,
-        // slider 72, gap tepi 16. Layar sempit: ikon tengah
-        // disembunyikan, like/queue/fullscreen/lirik tetap.
+        // Grup kanan INTI saja (Mr Wan 22:39 WIB: ikon kanan
+        // numpuk). Sekunder (tambah playlist, antrean, sleep,
+        // mini, fullscreen) pindah ke menu titik-tiga
+        // BERLABEL. Sisa: hati, lirik, titik-tiga, volume.
+        // Pitch 44 lega rata, slider 96.
         let bar_right = w - 8.0;
-        let slider_w = 72.0;
+        let slider_w = 96.0;
         let slider_right = bar_right - 16.0;
         let slider_left = slider_right - slider_w;
-        let vol_cx = slider_left - 8.0 - 9.0; // ikon+slider satu unit, gap visual 8
+        let vol_cx = slider_left - 8.0 - 9.0;
         let group_right = slider_right;
         let lyrics_c = if self.lyrics_open { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(INK.0, INK.1, INK.2, 0.9) };
         let cy_r = y + 42.0;
-        let wide = w >= 1120.0;
-        // Urutan dari kanan: speaker, quotes, fullscreen,
-        // mini, sleep, queue, plus, heart.
-        let mut ix = vol_cx - 32.0; // pitch sama token ikon lain
-        let lyrics_cx = ix;
-        self.icon_btn(lyrics_cx, cy_r, 32.0, "quotes", 24.0, lyrics_c, Action::LyricsToggle, "Lirik");
-        ix -= 32.0;
-        self.glyph_btn(ix, cy_r, "fullscreen", color(INK.0, INK.1, INK.2, 0.9),
-                       Action::FullscreenToggle, "Fullscreen Now Playing + lirik (Esc keluar)");
-        if wide {
-            ix -= 32.0;
-            self.glyph_btn(ix, cy_r, "mini", color(INK.0, INK.1, INK.2, 0.9),
-                           Action::MiniToggle, "Mini player");
-            ix -= 32.0;
-            let sleep_c = if self.sleep_until.is_some() {
-                color(SAND.0, SAND.1, SAND.2, 1.0)
-            } else {
-                color(INK.0, INK.1, INK.2, 0.9)
-            };
-            self.icon_btn(ix, cy_r, 32.0, "moon", 20.0, sleep_c, Action::SleepMenu, "Sleep timer");
-        }
-        ix -= 32.0;
-        let queue_c = if self.queue_open { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(INK.0, INK.1, INK.2, 0.9) };
-        self.glyph_btn(ix, cy_r, "queue", queue_c, Action::QueueToggle, "Antrean (queue)");
-        if wide {
-            ix -= 32.0;
-            self.icon_btn(ix, cy_r, 32.0, "plus", 20.0, color(INK.0, INK.1, INK.2, 0.9),
-                          Action::AddCurrent, "Tambah ke playlist");
-        }
-        ix -= 32.0;
+        let dots_cx = vol_cx - 44.0;
+        let dots_c = if self.more_menu { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(INK.0, INK.1, INK.2, 0.9) };
+        self.icon_btn(dots_cx, cy_r, 40.0, "dots-three", 22.0, dots_c,
+                      Action::MoreMenu, "Menu lainnya");
+        let lyrics_cx = dots_cx - 44.0;
+        self.icon_btn(lyrics_cx, cy_r, 40.0, "quotes", 24.0, lyrics_c, Action::LyricsToggle, "Lirik");
+        let heart_cx = lyrics_cx - 44.0;
+        // Hati OUTLINE saat belum disukai, FILL penuh pasir
+        // saat disukai (Mr Wan 22:39 WIB: bukan ganti warna
+        // doang). Toggle masuk/keluar Lagu Disukai persisten
+        // (save_settings di handler LikeCurrent).
         let liked = track.as_ref().map_or(false, |t| self.is_liked(t));
-        let heart_c = if liked { color(SAND.0, SAND.1, SAND.2, 1.0) } else { color(INK.0, INK.1, INK.2, 0.9) };
-        self.icon_btn(ix, cy_r, 32.0, "heart", 20.0, heart_c, Action::LikeCurrent,
-                      if liked { "Keluarkan dari Lagu Disukai" } else { "Suka lagu ini" });
+        if liked {
+            self.icon_btn(heart_cx, cy_r, 40.0, "heart-fill", 21.0,
+                          color(SAND.0, SAND.1, SAND.2, 1.0),
+                          Action::LikeCurrent, "Keluarkan dari Lagu Disukai");
+        } else {
+            self.icon_btn(heart_cx, cy_r, 40.0, "heart-outline", 21.0,
+                          color(INK.0, INK.1, INK.2, 0.9),
+                          Action::LikeCurrent, "Suka lagu ini");
+        }
         let vol_icon = if self.volume <= 0.01 { "speaker-slash" } else { "speaker-high" };
         self.icon_btn(vol_cx, cy_r, 36.0, vol_icon, 20.0, color(INK.0, INK.1, INK.2, 1.0), Action::Mute, "Volume");
         let vol = rect(slider_left + 6.0, cy_r - 6.0, group_right - 6.0, cy_r + 6.0);
@@ -2193,6 +2201,42 @@ impl App {
         if start + rows < total {
             self.text(&format!("+{} lagu lagi sesudahnya", total - start - rows), &self.f12c.clone(),
                       rect(r.left + PAD, r.bottom - 30.0, r.right - PAD, r.bottom - 8.0), &self.dim(1.0));
+        }
+    }
+
+
+    /// Menu sekunder player bar (Mr Wan 22:39 WIB): ikon
+    /// kanan numpuk, yang sekunder pindah sini BERLABEL.
+    fn draw_more_menu(&mut self, w: f32, ch: f32) {
+        let rows: [(&str, &str, Action); 5] = [
+            ("plus", "Tambah ke playlist", Action::AddCurrent),
+            ("list-bullets", "Antrean", Action::QueueToggle),
+            ("moon", "Sleep timer", Action::SleepMenu),
+            ("squares-four", "Mini player", Action::MiniToggle),
+            ("arrow-square-out", "Fullscreen", Action::FullscreenToggle),
+        ];
+        let mw = 240.0;
+        let mh = 16.0 + rows.len() as f32 * 44.0;
+        let r = rect(w - mw - 16.0, ch - NOWBAR_H - 16.0 - mh, w - 16.0, ch - NOWBAR_H - 16.0);
+        self.rr(r, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 0.98)));
+        unsafe { let _ = self.target.DrawRoundedRectangle(
+            &D2D1_ROUNDED_RECT { rect: r, radiusX: RADIUS_LG * self.radius_factor, radiusY: RADIUS_LG * self.radius_factor },
+            &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.35)), 1.2, None); }
+        for (i, (icon, label, action)) in rows.iter().enumerate() {
+            let row = rect(r.left + 8.0, r.top + 8.0 + i as f32 * 44.0,
+                           r.right - 8.0, r.top + 8.0 + (i as f32 + 1.0) * 44.0);
+            if self.hov(row) {
+                self.rr(row, RADIUS_SM, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.12)));
+            }
+            let active = (*action == Action::QueueToggle && self.queue_open)
+                || (*action == Action::SleepMenu && self.sleep_until.is_some());
+            let c = if active { color(SAND.0, SAND.1, SAND.2, 1.0) }
+                    else { color(INK.0, INK.1, INK.2, 0.92) };
+            self.icon(icon, row.left + 24.0, (row.top + row.bottom) / 2.0, 20.0, c);
+            self.text(label, &self.f13.clone(),
+                      rect(row.left + 48.0, row.top, row.right - 12.0, row.bottom),
+                      &self.brush(c));
+            self.hit(row, *action, None);
         }
     }
 

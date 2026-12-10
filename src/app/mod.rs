@@ -193,6 +193,7 @@ pub enum Action {
     QueueToggle,
     QueueJump(usize),
     SleepMenu,
+    MoreMenu,
     /// Menit; 0 = matikan sleep timer.
     SleepSet(u16),
     MiniToggle,
@@ -379,6 +380,7 @@ pub struct App {
     pub reduced_motion: bool,
     pub queue_open: bool,
     pub sleep_menu: bool,
+    pub more_menu: bool,
     pub sleep_until: Option<std::time::Instant>,
     pub mini: bool,
     pub pre_mini: Option<oasis::settings::WindowPlacement>,
@@ -409,6 +411,9 @@ pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
         "clock-counter-clockwise" => include_bytes!("../../assets/icons/icon-clock-counter-clockwise.alpha"),
         "gear" => include_bytes!("../../assets/icons/icon-gear.alpha"),
         "heart" => include_bytes!("../../assets/icons/icon-heart.alpha"),
+        "heart-outline" => include_bytes!("../../assets/icons/icon-heart-outline.alpha"),
+        "heart-fill" => include_bytes!("../../assets/icons/icon-heart-fill.alpha"),
+        "dots-three" => include_bytes!("../../assets/icons/icon-dots-three.alpha"),
         "download-simple" => include_bytes!("../../assets/icons/icon-download-simple.alpha"),
         "share-network" => include_bytes!("../../assets/icons/icon-share-network.alpha"),
         "compass" => include_bytes!("../../assets/icons/icon-compass.alpha"),
@@ -434,6 +439,9 @@ pub fn icon_bbox(name: &str) -> (f32, f32, f32, f32) {
         "gear" => (5.0, 5.0, 86.0, 86.0),
         "headphones" => (9.0, 9.0, 79.0, 70.0),
         "heart" => (6.0, 15.0, 84.0, 72.0),
+        "heart-outline" => (6.0, 15.0, 84.0, 72.0),
+        "heart-fill" => (6.0, 15.0, 84.0, 72.0),
+        "dots-three" => (16.0, 40.0, 64.0, 16.0),
         "home" => (9.0, 9.0, 78.0, 78.0),
         "library" => (16.0, 18.0, 72.0, 64.0),
         "list-bullets" => (12.0, 12.0, 72.0, 72.0),
@@ -764,6 +772,7 @@ pub fn run() {
             reduced_motion: false,
             queue_open: false,
             sleep_menu: false,
+            more_menu: false,
             sleep_until: None,
             mini: false,
             pre_mini: None,
@@ -1255,6 +1264,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     app.queue_open = false;
                 } else if app.sleep_menu {
                     app.sleep_menu = false;
+                } else if app.more_menu {
+                    app.more_menu = false;
                 }
                 if app.lyrics_search_focus {
                     app.lyrics_query.clear();
