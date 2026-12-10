@@ -168,6 +168,18 @@ impl App {
         self.hits.push(Hit { r, action, tip });
     }
 
+    /// Auto-hide panel melayang (Mr Wan 23:03 WIB): backdrop
+    /// sewindow di bawah panel, klik luar = aksi nutup; klik
+    /// di dalam panel ditelan Noop (baris/tombol panel yang
+    /// didaftarkan sesudahnya tetap menang). Esc + klik kanan
+    /// luar + kehilangan fokus diurus di mod.rs.
+    fn floating(&mut self, w: f32, ch: f32, panel: D2D_RECT_F, close: Action) {
+        self.hit(rect(0.0, -TITLEBAR_H, w, ch), close, None);
+        self.hit(panel, Action::Noop, None);
+        self.floating_rects.push(rect(panel.left, panel.top + TITLEBAR_H,
+                                      panel.right, panel.bottom + TITLEBAR_H));
+    }
+
     pub fn icon(&mut self, name: &'static str, cx: f32, cy: f32, size: f32, c: D2D1_COLOR_F) {
         // Mask alpha Phosphor 96x96 ditint warna, box-average downscale (pola Nomad).
         let px = ((size * 3.0).round() as usize).clamp(24, 96);
@@ -306,6 +318,7 @@ impl App {
 
     pub fn draw(&mut self) {
         self.hits.clear();
+        self.floating_rects.clear();
         let (w, h) = if self.mini {
             (self.w.max(320.0), self.h.max(120.0))
         } else {
@@ -1561,13 +1574,16 @@ impl App {
     fn draw_add_menu(&mut self, w: f32, h: f32) {
         let Some(track) = self.add_menu.clone() else { return };
         self.fill(rect(0.0, 0.0, w, h), &self.brush(color(BG.0, BG.1, BG.2, 0.72)));
-        self.hit(rect(0.0, 0.0, w, h), Action::AddMenuClose, None);
+        self.hit(rect(0.0, -TITLEBAR_H, w, h), Action::AddMenuClose, None);
         let rows = self.playlists.len() + 1;
         let pw = 360.0f32.min(w - 32.0);
         let ph = 84.0 + rows as f32 * 44.0;
         let px = (w - pw) / 2.0;
         let py = ((h - ph) / 2.0).max(16.0);
         let panel = rect(px, py, px + pw, py + ph);
+        self.hit(panel, Action::Noop, None);
+        self.floating_rects.push(rect(panel.left, panel.top + TITLEBAR_H,
+                                      panel.right, panel.bottom + TITLEBAR_H));
         self.rr(panel, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
         self.text("Tambah ke playlist", &self.f15b.clone(), rect(px + PAD, py + 12.0, px + pw - PAD, py + 40.0), &self.ink(1.0));
         self.text(&track.title, &self.f12.clone(), rect(px + PAD, py + 38.0, px + pw - PAD, py + 60.0), &self.dim(1.0));
@@ -1603,14 +1619,16 @@ impl App {
             return;
         }
         self.fill(rect(0.0, 0.0, w, h), &self.brush(color(BG.0, BG.1, BG.2, 0.78)));
-        self.hit(rect(0.0, 0.0, w, h), Action::AuthClose, None);
+        self.hit(rect(0.0, -TITLEBAR_H, w, h), Action::AuthClose, None);
         let pw = 520.0f32.min(w - 32.0);
         let ph = 380.0f32.min(h - 32.0);
         let px = (w - pw) / 2.0;
         let py = ((h - ph) / 2.0).max(16.0);
         let panel = rect(px, py, px + pw, py + ph);
         self.rr(panel, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
-        self.hit(panel, Action::AuthClose, None);
+        self.hit(panel, Action::Noop, None);
+        self.floating_rects.push(rect(panel.left, panel.top + TITLEBAR_H,
+                                      panel.right, panel.bottom + TITLEBAR_H));
         self.text("Login YouTube (opsional)", &self.f15b.clone(), rect(px + PAD, py + 14.0, px + pw - PAD, py + 42.0), &self.ink(1.0));
         let info = "Mode tamu tetap full tanpa login. Login membuka Home personal, playlist YouTube Music, lagu disukai, dan riwayat.\n\nCara simpel: klik \u{201c}Login dengan Google\u{201d}, jendela Google kebuka, login kayak biasa, beres.\n\nKalau Google nolak jendela itu: buka music.youtube.com di browser biasa, login, salin cookie sesinya (yang ada SAPISID-nya), tempel di kotak bawah.";
         self.text(info, &self.f11wrap.clone(), rect(px + PAD, py + 44.0, px + pw - PAD, py + 170.0), &self.dim(1.0));
@@ -2156,6 +2174,7 @@ impl App {
     fn draw_queue_panel(&mut self, w: f32, ch: f32) {
         let pw = 348.0;
         let r = rect(w - pw - 8.0, 8.0, w - 8.0, ch - NOWBAR_H - 16.0);
+        self.floating(w, ch, r, Action::QueueToggle);
         self.rr(r, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 0.98)));
         unsafe { let _ = self.target.DrawRoundedRectangle(
             &D2D1_ROUNDED_RECT { rect: r, radiusX: RADIUS_LG * self.radius_factor, radiusY: RADIUS_LG * self.radius_factor },
@@ -2218,6 +2237,7 @@ impl App {
         let mw = 240.0;
         let mh = 16.0 + rows.len() as f32 * 44.0;
         let r = rect(w - mw - 16.0, ch - NOWBAR_H - 16.0 - mh, w - 16.0, ch - NOWBAR_H - 16.0);
+        self.floating(w, ch, r, Action::MoreMenu);
         self.rr(r, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 0.98)));
         unsafe { let _ = self.target.DrawRoundedRectangle(
             &D2D1_ROUNDED_RECT { rect: r, radiusX: RADIUS_LG * self.radius_factor, radiusY: RADIUS_LG * self.radius_factor },
@@ -2247,6 +2267,7 @@ impl App {
         let mw = 200.0;
         let mh = 44.0 + opts.len() as f32 * 40.0 + 8.0;
         let r = rect(w - mw - 16.0, ch - NOWBAR_H - 16.0 - mh, w - 16.0, ch - NOWBAR_H - 16.0);
+        self.floating(w, ch, r, Action::SleepMenu);
         self.rr(r, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 0.98)));
         unsafe { let _ = self.target.DrawRoundedRectangle(
             &D2D1_ROUNDED_RECT { rect: r, radiusX: RADIUS_LG * self.radius_factor, radiusY: RADIUS_LG * self.radius_factor },

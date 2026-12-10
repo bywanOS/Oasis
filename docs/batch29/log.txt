@@ -1,0 +1,12 @@
+windows=[(10487616, 'Oasis — Open Audio Streaming & Internal Songs')]
+client=1312x801 dpi=96 scale=1.0
+shot 00-initial.bmp
+shot 01-more-open.bmp
+shot 02-more-outside-closed.bmp
+shot 03-sleep-open.bmp
+shot 04-sleep-outside-closed.bmp
+shot 05-queue-open.bmp
+shot 06-queue-esc-closed.bmp
+shot 07-add-open.bmp
+shot 08-add-outside-closed.bmp
+done

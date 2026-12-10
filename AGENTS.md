@@ -247,3 +247,14 @@
   44), sekunder ke menu titik-tiga berlabel. Hati outline
   belum disukai, fill pasir penuh disukai, toggle Lagu
   Disukai persisten.
+- Dropdown/popout/panel melayang AUTO-HIDE (Mr Wan 23:03 WIB):
+  menu titik-tiga, sleep, queue, tambah playlist, panel login
+  wajib nutup klik luar + Esc, jangan stay. Pola: backdrop
+  sewindow hit nutup + panel Noop swallow (klik dalam jangan
+  ikut nutup) lewat draw::floating; Esc nutup semua floating
+  sekali (fullscreen hanya kalau tidak ada floating); klik
+  kanan luar + WM_ACTIVATEAPP inactive juga nutup. Satu
+  floating saja dalam satu waktu. Settings tidak punya
+  dropdown (segmented/toggle inline), tooltip bukan panel.
+  Build WAJIB gnullvm llvm-mingw + crt-static (batch 29:
+  build gnu toolchain-mingw crash c0000005 di laptop).

@@ -333,12 +333,25 @@ impl App {
         self.lyrics_scroll = offset - (bottom - top) / 2.0 + lh / 2.0;
     }
 
+    /// Auto-hide panel melayang (Mr Wan 23:03 WIB): menu
+    /// titik-tiga, sleep, queue, tambah playlist, panel login
+    /// wajib nutup klik luar + Esc, jangan stay kebuka.
+    pub fn close_floating(&mut self) {
+        self.queue_open = false;
+        self.sleep_menu = false;
+        self.more_menu = false;
+        self.add_menu = None;
+        self.auth_panel = false;
+        self.auth_focus = false;
+    }
+
     pub fn on_action(&mut self, action: Action, r: D2D_RECT_F, x: f32) {
         if !matches!(action, Action::LyricsSearchBox | Action::LyricsSearchPrev
             | Action::LyricsSearchNext | Action::LyricsSearchClear | Action::LyricsLine(_)) {
             self.lyrics_search_focus = false;
         }
         match action {
+            Action::Noop => {}
             Action::TabHome => {
                 self.tab = Tab::Home;
                 self.detail = None;
@@ -699,6 +712,7 @@ impl App {
             Action::MoreMenu => {
                 self.more_menu = !self.more_menu;
                 self.sleep_menu = false;
+                self.queue_open = false;
             }
             Action::SleepSet(min) => {
                 self.sleep_menu = false;
@@ -715,6 +729,7 @@ impl App {
                 self.fullscreen = !self.fullscreen;
                 self.sleep_menu = false;
                 self.more_menu = false;
+                self.queue_open = false;
             }
             Action::MiniToggle => {
                 self.more_menu = false;

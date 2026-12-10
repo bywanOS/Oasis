@@ -202,6 +202,9 @@ pub enum Action {
     LibFilter(u8),
     LibAlbum(usize),
     LibArtist(usize),
+    /// Klik di dalam panel melayang (bukan baris/tombol):
+    /// ditelan, panel jangan ikut nutup.
+    Noop,
 }
 
 pub struct Hit {
@@ -385,6 +388,9 @@ pub struct App {
     pub mini: bool,
     pub pre_mini: Option<oasis::settings::WindowPlacement>,
     pub lib_filter: u8,
+    /// Rect panel melayang yang lagi kebuka (koordinat window),
+    /// diisi tiap draw; buat auto-hide klik kanan luar.
+    pub floating_rects: Vec<D2D_RECT_F>,
 }
 
 pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
@@ -777,6 +783,7 @@ pub fn run() {
             mini: false,
             pre_mini: None,
             lib_filter: 0,
+            floating_rects: Vec::new(),
         });
         let ptr = Box::into_raw(app);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
@@ -1147,6 +1154,29 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             let _ = InvalidateRect(hwnd, None, false);
             LRESULT(0)
         }
+        WM_RBUTTONDOWN => {
+            // Klik kanan di luar panel melayang = nutup (klik
+            // kiri luar diurus backdrop hit tiap panel).
+            let x = (lparam.0 & 0xffff) as i16 as f32 / app.scale;
+            let y = ((lparam.0 >> 16) & 0xffff) as i16 as f32 / app.scale;
+            let inside = app.floating_rects.iter().any(|r| {
+                x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+            });
+            if !inside {
+                app.close_floating();
+            }
+            let _ = InvalidateRect(hwnd, None, false);
+            LRESULT(0)
+        }
+        WM_ACTIVATEAPP => {
+            // Klik aplikasi lain / Alt-Tab: panel melayang jangan
+            // stay kebuka pas balik.
+            if wparam.0 == 0 {
+                app.close_floating();
+                let _ = InvalidateRect(hwnd, None, false);
+            }
+            LRESULT(0)
+        }
         WM_LBUTTONUP => {
             if app.drag == Some(Action::HeroSwipe) {
                 let x = (lparam.0 & 0xffff) as i16 as f32 / app.scale;
@@ -1258,14 +1288,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             } else if vk == VK_LEFT.0 && !app.search_focus && !app.lyrics_search_focus {
                 app.prev_track();
             } else if vk == VK_ESCAPE.0 {
-                if app.fullscreen {
+                // Auto-hide (Mr Wan 23:03 WIB): Esc nutup SEMUA
+                // dropdown/popout/panel melayang sekali tekan;
+                // fullscreen keluar hanya kalau tidak ada yang
+                // melayang kebuka.
+                let floating = app.queue_open || app.sleep_menu || app.more_menu
+                    || app.add_menu.is_some() || app.auth_panel;
+                app.close_floating();
+                if !floating && app.fullscreen {
                     app.fullscreen = false;
-                } else if app.queue_open {
-                    app.queue_open = false;
-                } else if app.sleep_menu {
-                    app.sleep_menu = false;
-                } else if app.more_menu {
-                    app.more_menu = false;
                 }
                 if app.lyrics_search_focus {
                     app.lyrics_query.clear();
@@ -1274,9 +1305,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 }
                 app.search_focus = false;
                 app.pl_focus = false;
-                app.add_menu = None;
-                app.auth_panel = false;
-                app.auth_focus = false;
             }
             let _ = InvalidateRect(hwnd, None, false);
             LRESULT(0)

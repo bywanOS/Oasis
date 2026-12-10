@@ -1,0 +1,31 @@
+Batch 29 auto-hide dropdown/popout (Mr Wan 23:03 WIB)
+Audit: menu titik-tiga, sleep, queue STAY kebuka klik luar
+(akar: tidak ada backdrop, klik kena aksi di bawahnya).
+Tambah playlist + panel login sudah nutup via backdrop,
+tapi klik di dalam panel login ikut nutup (panel hit
+AuthClose) dan backdrop tidak nutup area titlebar.
+Settings: tidak ada dropdown (segmented/toggle inline).
+Tooltip: bukan panel, tidak diubah. Tray menu native OS.
+Fix: draw::floating backdrop sewindow + panel Noop swallow
+buat queue/sleep/titik-tiga; panel add/login swallow;
+backdrop nutup titlebar; Esc nutup semua floating sekali
+(fullscreen hanya kalau tidak ada floating); klik kanan
+luar + WM_ACTIVATEAPP inactive nutup; satu floating saja
+(MoreMenu/Fullscreen nutup queue juga).
+Tes lib+core lulus (core 20). Build pertama gnu
+toolchain-mingw CRASH c0000005 di laptop (2 proses mati,
+Event Log AppCrash) -> rebuild gnullvm llvm-mingw +
+crt-static resep batch 24-28, hash 0447a6f3...64cc4,
+terpasang sesi 1 PID 29520 hidup, backup bak-batch28,
+auth.bin tidak disentuh (20:05), helper dibersihkan.
+Bukti docs/batch29/matrix-autohide.png 3x3: 01 titik-tiga
+kebuka -> 02 klik luar tertutup; 03 sleep kebuka -> 04
+klik luar tertutup; 05 queue kebuka -> 06 Esc tertutup;
+07 tambah playlist kebuka -> 08 klik luar tertutup.
+Klik tes PostMessage + PrintWindow, pythonw sesi 1.
+RAM WS 76,3 / Private 116,1 MB, target <80 belum tercapai.
+Catatan: ada powershell sesi 1 muncul 23:10 WIB bukan dari
+helper (pythonw/schtasks), asal tidak terverifikasi.
+Belum teruji tangan Mr Wan: klik kanan luar, Alt-Tab,
+panel login klik luar (tidak dibuka tes biar sesi aman,
+pola backdrop sama dengan add yang terbukti).
