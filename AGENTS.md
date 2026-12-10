@@ -37,7 +37,7 @@
   vonis di oasis::playback::track_end, jangan auto-next diam-diam.
 - Home = rekomendasi umum tanpa login, jangan pura-pura personal.
   Dimuat lazy sesudah window tampil, thumb tetap cache berbatas.
-- Login YouTube OPSIONAL batch 6 (VM, belum install): OAuth device
+- Login YouTube OPSIONAL batch 6 (terpasang laptop 2026-12-10 14:55 WIB, mode tamu + panel login tertes; login asli menunggu Client ID Mr Wan): OAuth device
   flow resmi, client ID/secret TV milik Mr Wan sendiri, password
   tidak pernah lewat Oasis, sesi DPAPI auth.bin, logout hapus sesi,
   guest tetap full, token ditolak = jatuh ke Home umum + status
