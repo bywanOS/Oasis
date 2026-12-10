@@ -1,0 +1,63 @@
+Oasis batch 5 final — pasang + tes di laptop Mr Wan, 2026-12-10 WIB
+Keputusan final 14:36 WIB: splash tetap langit hijau awal, logo
+gelombang resonansi tidak beraturan tanpa daun (O for Oasis), warna
+logo disamakan palet splash (teal/turquoise kolam + pasir + teal
+malam; sampel logo latar #004451 vs langit splash #1A4B4F, ring
+turquoise, titik pasir — satu keluarga, tidak perlu recolor).
+ACC install+restart ada. Nomad/Caravan/Bywan Agent/ClipCut tidak disentuh.
+
+1. BUILD VM
+- cargo test 17 passed. Build windows-gnu --bin Oasis OK
+  (toolchain-mingw; bin probe gagal link, bukan app).
+- Exe final dist-next5/Oasis.exe 3.185.152 byte, SHA256
+  41cb8cd8e8999510d2d62706090a719b703b04c445f5ac25094b9ad315e76c08.
+
+2. PASANG
+- App lama MusicPlayerBywan PID 29000 jalan saat dicek, dihentikan
+  untuk restart (lagu yang main kepotong, sesuai ACC).
+- Oasis.exe dipasang C:\Users\Pongo\Oasis\Oasis.exe, hash laptop =
+  VM. Exe lama MusicPlayerBywan TIDAK dihapus (masih ada).
+- Launch sesi 1 PID 29448, jendela 1180x760, judul
+  "Oasis — Open Audio Streaming & Internal Songs".
+
+3. SPLASH + UI + LOGO — TERBUKTI SCREENSHOT
+- Splash ilustrasi langit hijau tampil penuh pas buka
+  (laptop-2026-12-10-batch5-splash.png), lalu masuk Home sendiri.
+- Home UI teal malam/turquoise/pasir, sidebar logo gelombang O +
+  Oasis + kepanjangan, nav Home/Cari/Playlist/File Lokal, kartu
+  baris lagu, durasi belum diketahui --:-- jujur
+  (laptop-2026-12-10-batch5-home.png). Home laptop kali ini
+  20 lagu + 10 playlist rekomendasi.
+- Ikon taskbar gelombang turquoise terlihat di taskbar; ikon
+  titlebar + logo sidebar sama.
+
+4. MIGRASI SETTINGS — TERBUKTI
+- %APPDATA%\Oasis\settings.json terbentuk 6.026 byte (sama persis
+  ukuran lama), volume 0,4732143 dan antrean 20 lagu kebawa utuh,
+  playlist 0 (memang kosong sebelumnya). Sidebar "Antrean: 20 lagu".
+  File lama %APPDATA%\MusicPlayerBywan tidak dihapus.
+
+5. LAGU BUNYI + SMTC NAMA OASIS — TERBUKTI
+- Klik Negoro Angin — Denny Caknan dari Home: posisi jalan 0:25 di
+  screenshot playing, durasi 5:13 terisi, baris aktif turquoise.
+- SMTC sesi 1: app=Oasis title=Negoro Angin artist=Denny Caknan
+  status=Playing rate=1 pos=62,5 end=313.
+- TryPause=True -> Paused rate=0 pos membeku 63,3 (dua cek).
+  TryPlay=True -> Playing rate=1 pos=65,5.
+
+6. RAM
+- Idle+Home awal sesudah load WS 93,6 / Private 97,0 (Home lagi
+  load), turun WS 89,5 / Private 88,0.
+- Streaming 6-26 dtk WS 94,6 / Private 91,1; streaming lanjut
+  WS 82,0 / Private 88,9; akhir WS 62,2 / Private 89,0.
+- VONIS jujur: streaming Private 88,9-91,1, naik ~2 MB dari batch 4
+  (86,9-89,1), idle+Home 88,0 vs batch 4 85,8. Splash+logo+UI baru
+  ada harganya. Target <80 BELUM tercapai.
+
+BERSIH-BERSIH
+- Task OasisTest5/5b/5c/5d + folder oasistest5 dihapus.
+- App ditinggal kebuka sesi 1 PID 29448 playing buat Mr Wan.
+- Belum teruji: file lokal di laptop, klik kartu playlist
+  rekomendasi (grid di bawah fold), ketik nama playlist manual,
+  pill Nomad (sinkron terbukti dari SMTC, Nomad tidak disentuh).
+Antrean berikutnya: login YouTube opsional, lalu APK + in-app update.

@@ -31,7 +31,9 @@
 - LRCLIB (https://lrclib.net) buat lirik.
 
 ## Logo
-- Logo Oasis v2 sementara (kolam turquoise O + palem + play pasir),
-  generate 2026-12-10, verdict Mr Wan masih pending. Aset:
+- Logo Oasis sementara (gelombang resonansi tidak beraturan tanpa
+  daun, turquoise, titik pasir), generate 2026-12-10, dipilih
+  final Mr Wan (opsi huruf O + aurora warna-warni ditolak). Splash ilustrasi oasis flat lofi
+  (assets/splash-oasis.jpg) ACC Mr Wan 2026-12-10. Aset:
   `assets/logo-oasis.png` (UI) + `assets/oasis.ico` (exe). Logo v1
   merah-hitam dibuang, tidak dipakai.

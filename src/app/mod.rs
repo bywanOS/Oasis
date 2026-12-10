@@ -164,9 +164,16 @@ pub struct App {
     pub hits: Vec<Hit>,
     pub mouse: (f32, f32),
     pub icon_cache: Vec<(String, ID2D1Bitmap)>,
-    /// Logo Oasis sementara (aset assets/logo-oasis.png, verdict
-    /// Mr Wan pending — gampang diganti, satu file itu saja).
+    /// Logo Oasis FINAL pilihan Mr Wan 2026-12-10: gelombang resonansi
+    /// tidak beraturan tanpa daun, turquoise, titik pasir tengah
+    /// (aset assets/logo-oasis.png; versi aurora warna-warni ditolak).
     pub logo_bmp: Option<ID2D1Bitmap>,
+    /// Splash ilustrasi oasis ACC Mr Wan (assets/splash-oasis.jpg):
+    /// tampil singkat pas buka, bitmap dilepas sesudah lewat/klik.
+    pub splash_bmp: Option<ID2D1Bitmap>,
+    pub splash_size: (u32, u32),
+    pub splash_until: std::time::Instant,
+    pub splash_done: bool,
     /// Cache brush per warna: dulu CreateSolidColorBrush dipanggil
     /// puluhan kali per frame (COM churn + heap). Warna yang dipakai
     /// cuma belasan, jadi di-cache permanen.
@@ -381,6 +388,10 @@ pub fn run() {
             mouse: (-1.0, -1.0),
             icon_cache: Vec::new(),
             logo_bmp: None,
+            splash_bmp: None,
+            splash_size: (0, 0),
+            splash_until: std::time::Instant::now() + std::time::Duration::from_millis(1600),
+            splash_done: false,
             brush_cache: std::cell::RefCell::new(Vec::new()),
             tab: Tab::Home,
             search_text: String::new(),
@@ -505,6 +516,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             LRESULT(0)
         }
         WM_LBUTTONDOWN => {
+            if !app.splash_done {
+                // Klik pas splash = langsung masuk, bitmap dilepas.
+                app.splash_done = true;
+                app.splash_bmp = None;
+                let _ = InvalidateRect(hwnd, None, false);
+                return LRESULT(0);
+            }
             let x = (lparam.0 & 0xffff) as i16 as f32 / app.scale;
             let y = ((lparam.0 >> 16) & 0xffff) as i16 as f32 / app.scale;
             app.mouse = (x, y);
@@ -672,6 +690,8 @@ impl App {
         let _ = unsafe { self.target.Resize(&D2D_SIZE_U { width: 1, height: 1 }) };
         self.icon_cache.clear();
         self.logo_bmp = None;
+        self.splash_bmp = None;
+        self.splash_done = true;
         self.brush_cache.borrow_mut().clear();
         self.thumbs = oasis::cache::LruCache::new(36);
         self.cover_bmp = None;

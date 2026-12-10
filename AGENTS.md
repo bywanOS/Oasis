@@ -24,8 +24,13 @@
 - Identitas visual Oasis SENDIRI: teal malam/turquoise/pasir/hijau
   palem (token di src/app/mod.rs). DILARANG merah-hitam branding
   Bywan di UI/logo mana pun (koreksi keras Mr Wan 2026-12-10
-  14:18 WIB). Logo v2 sementara, verdict pending; aset
+  14:18 WIB). Logo FINAL pilihan Mr Wan 14:33 WIB: gelombang resonansi
+  tidak beraturan tanpa daun, turquoise, titik pasir tengah
+  (ring gelombang = O Oasis; opsi huruf O ditolak, versi aurora
+  warna-warni ditolak). Aset
   assets/logo-oasis.png + assets/oasis.ico gampang diganti.
+  Splash ilustrasi oasis ACC (assets/splash-oasis.jpg), tampil
+  1,6 dtk pas buka/klik buat skip, bitmap dilepas sesudahnya.
 - Stream: VISIONOS duluan + validasi URL lewat 1 MiB. URL
   ANDROID_VR/IOS 403 sesudah byte 1048576 (lagu kepotong, terbukti
   probe 3 lagu 2026-12-10). Stream putus di tengah BUKAN lagu habis:

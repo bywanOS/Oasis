@@ -533,8 +533,15 @@ impl App {
         // Redraw cuma kalau ada yang berubah: tick 250ms yang selalu
         // invalidate bikin clone/brush/text-layout churn 4x/detik walau
         // idle, heap Private naik dan tidak turun (audit RAM).
+        // Splash lewat waktunya: lepas bitmap, gambar ulang sekali.
+        let mut splash_flip = false;
+        if !self.splash_done && std::time::Instant::now() >= self.splash_until {
+            self.splash_done = true;
+            self.splash_bmp = None;
+            splash_flip = true;
+        }
         let caret_blink = self.search_focus && self.tick_count % 2 == 0;
-        if self.playing || self.loading || smtc_event || caret_blink || self.drag.is_some() {
+        if self.playing || self.loading || smtc_event || caret_blink || self.drag.is_some() || splash_flip {
             unsafe {
                 let _ = InvalidateRect(self.hwnd, None, false);
             }
@@ -753,6 +760,28 @@ impl App {
                 }
             }
         });
+    }
+
+    pub fn bitmap_from_pixels(&self, w: u32, h: u32, bgra: &[u8]) -> Option<ID2D1Bitmap> {
+        unsafe {
+            self.target
+                .CreateBitmap(
+                    D2D_SIZE_U { width: w, height: h },
+                    Some(bgra.as_ptr() as *const std::ffi::c_void),
+                    w * 4,
+                    &windows::Win32::Graphics::Direct2D::D2D1_BITMAP_PROPERTIES {
+                        pixelFormat:
+                            windows::Win32::Graphics::Direct2D::Common::D2D1_PIXEL_FORMAT {
+                                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                                alphaMode:
+                                    windows::Win32::Graphics::Direct2D::Common::D2D1_ALPHA_MODE_PREMULTIPLIED,
+                            },
+                        dpiX: 96.0,
+                        dpiY: 96.0,
+                    },
+                )
+                .ok()
+        }
     }
 
     pub fn bitmap_from_cover(&self, c: &cover::Cover) -> Option<ID2D1Bitmap> {

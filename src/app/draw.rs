@@ -136,6 +136,7 @@ impl App {
         self.draw_nowbar(w, h);
         self.draw_add_menu(w, h);
         self.draw_tooltip();
+        self.draw_splash(w, h);
         unsafe {
             let _ = self.target.EndDraw(None, None);
         }
@@ -791,5 +792,48 @@ impl App {
         let r = rect(x, y, x + tw, y + 24.0);
         self.rr(r, 6.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.97)));
         self.text(tip, &self.f12c.clone(), r, &self.ink(1.0));
+    }
+}
+
+impl App {
+    /// Splash ilustrasi oasis (ACC Mr Wan): full-window cover-fit,
+    /// decode seukuran tampil (maks 1180x787), bitmap dilepas
+    /// sesudah splash lewat/klik (tick + WM_LBUTTONDOWN).
+    fn draw_splash(&mut self, w: f32, h: f32) {
+        if self.splash_done || std::time::Instant::now() >= self.splash_until {
+            return;
+        }
+        if self.splash_bmp.is_none() {
+            if let Some((bw, bh, px)) =
+                cover::decode_fit(include_bytes!("../../assets/splash-oasis.jpg"), 1180, 787)
+            {
+                self.splash_size = (bw, bh);
+                self.splash_bmp = self.bitmap_from_pixels(bw, bh, &px);
+            }
+        }
+        let Some(bmp) = self.splash_bmp.clone() else { return };
+        let (bw, bh) = (self.splash_size.0 as f32, self.splash_size.1 as f32);
+        if bw == 0.0 || bh == 0.0 {
+            return;
+        }
+        // Cover-fit: crop sumber mengikuti aspek window.
+        let win_aspect = w / h;
+        let img_aspect = bw / bh;
+        let src = if img_aspect > win_aspect {
+            let sw = bh * win_aspect;
+            rect((bw - sw) / 2.0, 0.0, (bw + sw) / 2.0, bh)
+        } else {
+            let sh = bw / win_aspect;
+            rect(0.0, (bh - sh) / 2.0, bw, (bh + sh) / 2.0)
+        };
+        unsafe {
+            self.target.DrawBitmap(
+                &bmp,
+                Some(&rect(0.0, 0.0, w, h)),
+                1.0,
+                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                Some(&src),
+            );
+        }
     }
 }

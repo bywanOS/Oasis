@@ -13,9 +13,10 @@ batch 5 (2026-12-10): judul window, exe `Oasis.exe`, folder settings
 `%APPDATA%\Oasis` dengan migrasi otomatis dari folder lama
 MusicPlayerBywan (playlist/antrean tidak hilang, file lama tidak
 dihapus). Identitas visual Oasis sendiri — teal malam, turquoise,
-pasir, hijau palem dari logo v2 — bukan merah-hitam branding Bywan
-(koreksi keras Mr Wan 2026-12-10). Logo v2 masih sementara, verdict
-Mr Wan pending; asetnya `assets/logo-oasis.png` + `assets/oasis.ico`,
+pasir, hijau palem — bukan merah-hitam branding Bywan
+(koreksi keras Mr Wan 2026-12-10). Logo gelombang resonansi
+turquoise pilihan final Mr Wan (ring gelombang = O Oasis);
+asetnya `assets/logo-oasis.png` + `assets/oasis.ico`,
 satu file masing-masing, gampang diganti. Windows dulu; antrean
 berikutnya login YouTube opsional (guest tetap full) lalu APK
 Android, dan APK-nya wajib
