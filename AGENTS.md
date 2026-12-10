@@ -440,3 +440,12 @@
   cacheDir wave-*.txt. Bucket belum ter-decode = datar redup,
   DILARANG pola waveform karangan. Drag SeekView = preview posisi
   + waktu langsung, seek sekali pas lepas.
+- APK v16 (Mr Wan 2026-12-11 02:13 WIB, referensi pita wave
+  berlapis): gaya timeline keempat Gelombang mengalir (default
+  baru, timeline_style persisten Garis/Gelombang/Garis-garis/
+  Gelombang mengalir): 4 pita transparan biru/violet tipis/teal/
+  turquoise simetris, amplitudo envelope puncak PCM nyata
+  dihaluskan + dinormalisasi, fase mengalir ikut pacing BPM/
+  energi, terlewat terang sisa redup, drag preview seek sekali
+  pas lepas. Player bar + fullscreen SeekView animasi 66ms pas
+  playing, notifikasi bitmap fase dari posisi (ticker 1 dtk).

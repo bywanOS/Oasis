@@ -506,10 +506,67 @@ public class PlayerService extends Service {
             new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
         return out;
     }
-    Bitmap waveBitmap(boolean bars,float frac,int h){
+    Bitmap waveBitmap(String style,float frac,int h){
         int w=720; Bitmap bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
         Canvas cv=new Canvas(bmp); Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        float[] pk=wavePeaks(); int n=90; float bw=(float)w/n;
+        float[] pk=wavePeaks();
+        if(style.equals("Gelombang mengalir")){
+            // Pita berlapis transparan sama kayak SeekView; fase dari
+            // posisi lagu biar ikut mengalir tiap ticker 1 dtk.
+            int n=110; float[] env=new float[n];
+            for(int i=0;i<n;i++){ int c=i*pk.length/n;
+                float sum=0; int cnt=0;
+                for(int k=-4;k<=4;k++){ int j=c+k;
+                    if(j<0||j>=pk.length) continue;
+                    if(pk[j]>=0){ sum+=pk[j]; cnt++; } }
+                env[i]=cnt>0?Math.min(1f,(float)Math.pow(
+                            Math.max(0.05f,sum/cnt)*1.6f,0.7f)):0.12f; }
+            for(int pass=0;pass<2;pass++){ float[] sm=new float[n];
+                for(int i=0;i<n;i++)
+                    sm[i]=(env[Math.max(0,i-1)]+2*env[i]
+                        +env[Math.min(n-1,i+1)])/4f; env=sm; }
+            double t=position()/1000.0;
+            float bpm=pcm!=null?pcm.bpm:0;
+            float pace=bpm>=40?Math.max(0.5f,Math.min(2f,bpm/90f)):1f;
+            int[] cols={0xFF2D7DFF,0xFF7A5CFF,0xFF14919B,0xFF3ED6C5};
+            float[] scale={1f,0.78f,0.6f,0.42f};
+            for(int pass=0;pass<2;pass++){
+                cv.save();
+                if(pass==0) cv.clipRect(frac*w,0,w,h);
+                else cv.clipRect(0,0,frac*w,h);
+                for(int layer=0;layer<4;layer++){
+                    Path path=new Path();
+                    double cycles=2.1+layer*0.75;
+                    double phase=t*pace*(1.1+layer*0.45)+layer*1.9;
+                    for(int dir=0;dir<2;dir++)
+                    for(int ii=0;ii<n;ii++){
+                        int i=dir==0?ii:n-1-ii;
+                        float x=w*i/(n-1f);
+                        double taper=0.22+0.78*Math.pow(
+                            Math.sin(Math.PI*i/(n-1f)),0.4);
+                        double wave=0.52+0.48*Math.abs(Math.sin(
+                            phase+2*Math.PI*cycles*i/(n-1f)));
+                        float half=(float)(env[i]*taper*wave
+                            *h*0.46f*scale[layer]);
+                        half=Math.max(1f,half);
+                        float off=(float)(Math.sin(phase*0.8
+                            +2*Math.PI*(cycles*0.6)*i/(n-1f))
+                            *h*0.07f*env[i]);
+                        float y=h/2f+off+(dir==0?-half:half);
+                        if(dir==0&&ii==0) path.moveTo(x,y);
+                        else path.lineTo(x,y); }
+                    path.close();
+                    p.setStyle(Paint.Style.FILL);
+                    int alpha=pass==1?105+layer*16:30+layer*7;
+                    p.setColor((alpha<<24)|(cols[layer]&0x00FFFFFF));
+                    cv.drawPath(path,p); }
+                cv.restore(); }
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f);
+            p.setColor(0x663ED6C5); cv.drawLine(0,h/2f,w,h/2f,p);
+            p.setColor(0xFF3ED6C5); cv.drawLine(0,h/2f,w*frac,h/2f,p);
+            return bmp; }
+        boolean bars=style.equals("Garis-garis");
+        int n=90; float bw=(float)w/n;
         for(int i=0;i<n;i++){
             float v=pk[i*pk.length/n];
             float bh=v<0?3f:Math.max(3f,v*(h-4));
@@ -545,17 +602,18 @@ public class PlayerService extends Service {
         rv.setProgressBar(R.id.notif_progress,1000,
             dur>0?(int)Math.min(1000,pos*1000/dur):0,false);
         // Timeline notifikasi ikut gaya Settings: Garis = ProgressBar,
-        // Gelombang/Garis-garis = bitmap puncak PCM nyata (display saja,
+        // Gelombang/Garis-garis/Gelombang mengalir = bitmap puncak PCM
+        // nyata (display saja,
         // RemoteViews tidak bisa drag). Belum ter-decode = datar redup.
         if(store==null) store=new Store(this);
-        String tl=store.prefS("timeline_style","Gelombang");
+        String tl=store.prefS("timeline_style","Gelombang mengalir");
         boolean waveStyle=!tl.equals("Garis");
         rv.setViewVisibility(R.id.notif_progress,
             waveStyle?android.view.View.GONE:android.view.View.VISIBLE);
         rv.setViewVisibility(R.id.notif_wave,
             waveStyle?android.view.View.VISIBLE:android.view.View.GONE);
         if(waveStyle) rv.setImageViewBitmap(R.id.notif_wave,
-            waveBitmap(tl.equals("Garis-garis"),
+            waveBitmap(tl,
                 dur>0?(float)pos/dur:0f,expanded?56:40));
         if(expanded){ rv.setTextViewText(R.id.notif_pos,fmtTime(pos));
             rv.setTextViewText(R.id.notif_dur,fmtTime(dur)); }

@@ -1,7 +1,7 @@
 {
-  "versionCode": 15,
-  "versionName": "15.0",
-  "notes": "Oasis 15.0: timeline seek Garis/Gelombang/Garis-garis di Settings, waveform dari PCM asli.",
+  "versionCode": 16,
+  "versionName": "16.0",
+  "notes": "Oasis 16.0: timeline Gelombang mengalir pita berlapis transparan di Settings.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "0edfe2bd8d9623403a46cfd9e3b6a3b9397ef4d4c382095164f407ae2578dd52"
+  "sha256": "85db7ae8903ebf36fd7fd0f206577f306032924ce35f5d75574add27285cb245"
 }

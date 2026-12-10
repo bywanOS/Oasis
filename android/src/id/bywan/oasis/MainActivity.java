@@ -723,19 +723,22 @@ public class MainActivity extends Activity {
         handler.postDelayed(this,vinyl!=null&&svc!=null&&(svc.playing||vinyl.speed>0.5f)?50:500); } };
 
 
-    // Timeline seek tiga gaya (Settings, persisten timeline_style):
-    // Garis / Gelombang waveform simetris / Garis-garis bars bawah.
+    // Timeline seek empat gaya (Settings, persisten timeline_style):
+    // Garis / Gelombang waveform simetris / Garis-garis bars bawah /
+    // Gelombang mengalir pita berlapis transparan (referensi Mr Wan).
     // Waveform dari puncak PCM nyata PlayerService.wavePeaks();
     // bucket belum ter-decode tampil datar redup, bukan pola karangan.
     // Drag = preview posisi + waktu langsung, seek sekali pas lepas.
     int timelineStyle(){
-        String v=store!=null?store.prefS("timeline_style","Gelombang"):"Gelombang";
-        return v.equals("Garis")?0:v.equals("Garis-garis")?2:1; }
+        String v=store!=null?store.prefS("timeline_style","Gelombang mengalir"):"Gelombang mengalir";
+        return v.equals("Garis")?0:v.equals("Garis-garis")?2:
+            v.equals("Gelombang mengalir")?3:1; }
     void applyTimelineStyle(){
         if(seek!=null){ seek.style=timelineStyle(); seek.invalidate(); }
         if(npSeek!=null){ npSeek.style=timelineStyle(); npSeek.invalidate(); } }
     class SeekView extends View {
-        int style=1; float frac=0f, dragFrac=-1f; float[] peaks=null;
+        int style=1; float frac=0f, dragFrac=-1f, pace=1f; boolean playing=false;
+        float[] peaks=null;
         Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         SeekView(){ super(MainActivity.this);
             setContentDescription("Timeline lagu"); }
@@ -761,6 +764,9 @@ public class MainActivity extends Activity {
         public boolean performClick(){ super.performClick(); return true; }
         protected void onDraw(Canvas cv){
             float w=getWidth(), h=getHeight(), cy=h/2f, f=shown();
+            if(style==3){ drawFlow(cv,w,h,cy,f);
+                if(playing) postInvalidateDelayed(66);
+                return; }
             if(style==0){
                 paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setStrokeWidth(dp(4)); paint.setColor(0xFF2A4A52);
@@ -783,6 +789,82 @@ public class MainActivity extends Activity {
                 else cv.drawRoundRect(x,cy-bh/2f,x2,cy+bh/2f,dp(2),dp(2),paint); }
             if(dragFrac>=0){ paint.setColor(SAND);
                 cv.drawCircle(w*f,cy,dp(5),paint); }
+        }
+        // Pita gelombang berlapis transparan biru-teal-turquoise
+        // (+ aksen violet tipis kayak referensi), simetris terhadap
+        // garis tengah, amplitudo dari envelope puncak PCM nyata
+        // yang dihaluskan; fase mengalir ikut pacing lagu (pace dari
+        // BPM/energi PcmEngine). Bagian terlewat terang, sisanya
+        // redup. Bucket belum ter-decode = pita datar tipis redup,
+        // bukan gelombang karangan.
+        void drawFlow(Canvas cv,float w,float h,float cy,float f){
+            int n=110; float[] env=new float[n];
+            for(int i=0;i<n;i++){
+                if(peaks==null){ env[i]=0.05f; continue; }
+                int c=i*peaks.length/n; float sum=0; int cnt=0;
+                for(int k=-4;k<=4;k++){ int j=c+k;
+                    if(j<0||j>=peaks.length) continue;
+                    if(peaks[j]>=0){ sum+=peaks[j]; cnt++; } }
+                env[i]=cnt>0?Math.min(1f,(float)Math.pow(
+                            Math.max(0.05f,sum/cnt)*1.6f,0.7f)):0.12f; }
+            // haluskan envelope biar pita mengalir, bukan patah-patah
+            for(int pass=0;pass<2;pass++){ float[] sm=new float[n];
+                for(int i=0;i<n;i++){ float a=env[Math.max(0,i-1)],
+                    b=env[i], c=env[Math.min(n-1,i+1)];
+                    sm[i]=(a+2*b+c)/4f; } env=sm; }
+            double t=System.currentTimeMillis()/1000.0;
+            int[] cols={0xFF2D7DFF,0xFF7A5CFF,0xFF14919B,0xFF3ED6C5};
+            float[] scale={1f,0.78f,0.6f,0.42f};
+            for(int pass=0;pass<2;pass++){
+                cv.save();
+                if(pass==0) cv.clipRect(f*w,0,w,h);
+                else cv.clipRect(0,0,f*w,h);
+                for(int layer=0;layer<4;layer++){
+                    Path path=new Path();
+                    double cycles=2.1+layer*0.75;
+                    double phase=t*pace*(1.1+layer*0.45)+layer*1.9;
+                    for(int i=0;i<n;i++){
+                        float x=w*i/(n-1f);
+                        double taper=0.22+0.78*Math.pow(
+                            Math.sin(Math.PI*i/(n-1f)),0.4);
+                        double wave=0.52+0.48*Math.abs(Math.sin(
+                            phase+2*Math.PI*cycles*i/(n-1f)));
+                        float half=(float)(env[i]*taper*wave
+                            *h*0.46f*scale[layer]);
+                        half=Math.max(dp(1),half);
+                        float off=(float)(Math.sin(phase*0.8
+                            +2*Math.PI*(cycles*0.6)*i/(n-1f))
+                            *h*0.07f*env[i]);
+                        if(i==0) path.moveTo(x,cy+off-half);
+                        else path.lineTo(x,cy+off-half); }
+                    for(int i=n-1;i>=0;i--){
+                        float x=w*i/(n-1f);
+                        double taper=0.22+0.78*Math.pow(
+                            Math.sin(Math.PI*i/(n-1f)),0.4);
+                        double wave=0.52+0.48*Math.abs(Math.sin(
+                            phase+2*Math.PI*cycles*i/(n-1f)));
+                        float half=(float)(env[i]*taper*wave
+                            *h*0.46f*scale[layer]);
+                        half=Math.max(dp(1),half);
+                        float off=(float)(Math.sin(phase*0.8
+                            +2*Math.PI*(cycles*0.6)*i/(n-1f))
+                            *h*0.07f*env[i]);
+                        path.lineTo(x,cy+off+half); }
+                    path.close();
+                    paint.setStyle(Paint.Style.FILL);
+                    int alpha=pass==1?105+layer*16:30+layer*7;
+                    paint.setColor((alpha<<24)|(cols[layer]&0x00FFFFFF));
+                    cv.drawPath(path,paint); }
+                cv.restore(); }
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(dp(1));
+            paint.setColor(0x663ED6C5);
+            cv.drawLine(0,cy,w,cy,paint);
+            paint.setColor(0xFF3ED6C5);
+            cv.drawLine(0,cy,w*f,cy,paint);
+            paint.setStyle(Paint.Style.FILL); paint.setColor(SAND);
+            cv.drawCircle(w*f,cy,dp(dragFrac>=0?6:4),paint);
         }
     }
     void seekPreview(float f){
@@ -948,11 +1030,17 @@ public class MainActivity extends Activity {
     void refreshSeek(){
         if(svc==null||svc.duration()<=0) return;
         float f=(float)svc.position()/svc.duration();
+        float bpm=svc.pcm!=null?svc.pcm.bpm:0;
+        float en=svc.pcm!=null?svc.pcm.energy:0;
+        float pace=bpm>=40?Math.max(0.5f,Math.min(2f,bpm/90f))
+            :0.7f+0.6f*Math.min(1f,en);
+        seek.pace=pace; seek.playing=svc.playing;
         if(seek.dragFrac<0){ seek.frac=f; seek.peaks=svc.wavePeaks();
             seek.invalidate(); }
         barTime.setText(fmt(svc.position()/1000));
         barDur.setText(fmt(svc.duration()/1000));
-        if(npSeek!=null){ if(npSeek.dragFrac<0){ npSeek.frac=f;
+        if(npSeek!=null){ npSeek.pace=pace; npSeek.playing=svc.playing;
+            if(npSeek.dragFrac<0){ npSeek.frac=f;
                 npSeek.peaks=svc.wavePeaks(); npSeek.invalidate(); }
             if(npPos!=null) npPos.setText(fmt(svc.position()/1000));
             if(npDur!=null) npDur.setText(fmt(svc.duration()/1000)); }
@@ -2454,7 +2542,7 @@ public class MainActivity extends Activity {
         content.addView(themeRow);
         toggleRow("Keep screen on","Layar tetap nyala selama Oasis kebuka","keep_screen",false);
         selectRow("Timeline seek","timeline_style",
-            new String[]{"Garis","Gelombang","Garis-garis"},"Gelombang");
+            new String[]{"Garis","Gelombang","Garis-garis","Gelombang mengalir"},"Gelombang mengalir");
         settingHeader("Lirik");
         toggleRow("Romanization","Tanda diakritik lirik disederhanakan ke Latin polos",
             "romanization",false);
