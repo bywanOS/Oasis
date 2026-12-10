@@ -1,0 +1,81 @@
+Oasis batch 16 + 17 — 2026-12-10 malam WIB
+============================================
+
+Batch 16 revisi Mr Wan (19:24-20:19 WIB), semua terpasang:
+1. Posisi window persisten rect+maximized settings, validasi
+   monitor (monitor kedua di kiri koordinat negatif), pertama
+   kali center. Bukti: rect [-1563,203,1240,800] balik persis
+   tiap restart install beruntun; move [-1500,170,1240,800]
+   monitor kiri balik persis; offscreen x=2250 -> center.
+2. Pengaturan baris nav ikon+label grup bawah rail di atas
+   Login/Logout, ciut ikon saja.
+3. Hero slide smooth 450ms easeInOutCubic + crossfade +
+   timer 16ms selama animasi. Label PILIHAN MATA AIR dihapus.
+4. Cover hero kotak utuh setinggi penuh hero sisi kanan,
+   fade kiri alpha 1 di tepi cover -> 0 di 210px dalam,
+   tanpa garis vertikal (zoom-hero). Hero dari seksi pertama
+   berisi lagu (Home personal tidak hilang hero-nya).
+5. Search bar tengah window lebar 640 kontras, Ctrl+K tetap.
+6. Radius turun 12/20/28 -> 8/14/18 satu skala.
+7. Player bar: grup kanan gap visual satu token, grup kiri
+   wadah halus padding rata; lalu ikon fitur batch 17 pitch
+   32 rata slider 72 gap tepi 16.
+8. Highlight lirik pill memeluk teks padding 16 kiri=kanan
+   tengah panel + Settings Stabilo/Huruf kontras/Mati
+   persisten. Tinggi baris variabel (wrap tidak kepotong).
+9. Titik pasir penanda dobel dihapus, satu indikator.
+10. Cover clip rounded inner=outer-padding: baris 14-8=6,
+    grid inset 6 inner 8, kartu playlist 14-8=6, Now Playing
+    RADIUS, player bar RADIUS_SM, hero clip radius hero.
+
+Batch 17 fitur adaptasi Resona gaya Oasis (20:28 WIB):
+1. Fullscreen Now Playing overlay: vinyl lingkaran + cincin
+   resonansi, lirik gede center+middle stabilo, seek +
+   kontrol + volume, Esc/X keluar. Bukti full3: seasons
+   muter 0:31, baris aktif tengah.
+2. Player bar ikon: like (playlist lokal "Lagu Disukai"
+   persisten), tambah playlist, queue panel, sleep timer
+   (Mati/15/30/45/60, pause beneran pas habis, sisa waktu
+   di menu), mini player 460x168 (rect normal dipulihkan
+   persis, rect mini tidak masuk settings), fullscreen,
+   lirik, volume. Layar sempit ikon tengah disembunyikan.
+3. Now Playing Next in queue + Open queue + Credits hanya
+   data asli (judul/artis/album/durasi/sumber); audience/
+   plays/tanggal TIDAK ada di innertube, tidak dikarang.
+   Cover NP cap 248 biar Credits muat.
+4. Library filter Semua/Playlist/Album/Artis dari kolam
+   lagu asli (playlist lokal + file lokal + disukai akun),
+   kartu Lagu Disukai hitungan asli (0 lokal + 0 akun saat
+   screenshot), Downloads 0 lagu jujur, artis lingkaran
+   inisial, album klik = isi lagu.
+5. Download offline BELUM ada (tidak dibuat tombol palsu).
+
+Bukti laptop:
+- Exe final dist-next17/Oasis.exe sha256
+  912c91c9bbd7812cb786b9ca0d62ad8ec837a8396e189939360a06d69c7be288
+  hash laptop = VM, backup Oasis.exe.bak-batch16.
+- cargo test lib 12 + core 20 lolos, build windows-gnu OK
+  tanpa warning.
+- RAM jujur: WS 94,6 MB / Private 112,2 MB pas muter
+  (target <80 Private BELUM tercapai).
+- Screenshot: batch16-final4, zoom-cover, zoom-hero,
+  zoom-bar, lyrics, settings(terganggu user), batch17-home,
+  queue, sleep, full, full3, library, mini, final.
+- Helper/task laptop dibersihkan, app ditinggal terbuka
+  login Home personal posisi Mr Wan, lagu muter.
+- Commit lokal batch16 8a4f9ad..70dd7cf, batch17 dd79fc6..
+  6d74760. TIDAK push/publish.
+
+Belum teruji/jujur:
+- Slide hero smoothness + drag divider + swipe rasa tangan
+  Mr Wan; rail ciut screenshot batch16 tidak keambil (user
+  aktif pakai); Settings opsi highlight screenshot ketimpa
+  aktivitas user (kode+Settings persisten, lirik stabilo
+  terbukti di panel + fullscreen).
+- Maximized restart belum bersih teruji ulang.
+- Sleep timer habis belum ditunggu beneran (kode tick pause
+  + SMTC Paused); like toggle belum diklik tes (tidak mau
+  ngotori playlist Mr Wan); album/artis list kosong karena
+  kolam lagu lokal kosong + disukai akun 0.
+- File lokal, tray klik kanan, nama playlist manual: lama.
+- APK Android + in-app update: antrean berikut.
