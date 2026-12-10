@@ -1,0 +1,5 @@
+APK Oasis Android v1 2026-12-11
+dist/Oasis.apk 103227 bytes sha256 db0a2dd9fbccbf2568577784464956b30dda1c2d0b01dcdf14298ba560fddf2e
+signed CN=Oasis, apksigner verify ok, aapt2 badging id.bywan.oasis vc1 vn1.0 min26 target34
+Probe live VM: search visitor ok, player VISIONOS status OK itag140 audio/mp4, Range lewat 1MiB 206, Home 2 shelf
+Belum teruji MatePad/emulator, login WebView belum terbukti, manifest update belum publish (ACC)

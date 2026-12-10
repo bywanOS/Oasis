@@ -1,0 +1,9 @@
+src/id/bywan/oasis/ApkProvider.java
+src/id/bywan/oasis/Track.java
+src/id/bywan/oasis/Innertube.java
+src/id/bywan/oasis/Lyrics.java
+src/id/bywan/oasis/Store.java
+src/id/bywan/oasis/Updater.java
+src/id/bywan/oasis/PlayerService.java
+src/id/bywan/oasis/MainActivity.java
+build/gen/id/bywan/oasis/R.java
