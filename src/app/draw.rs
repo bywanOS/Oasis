@@ -1052,11 +1052,14 @@ impl App {
                     // garis vertikal tegas di tengah cover).
                     // Rentang 400px, alpha turun mulus sampai
                     // nol jauh di dalam cover, tanpa tepi.
-                    app.grad_diag(rect(cov.left - 230.0, r.top, cov.left + 170.0, r.bottom), 0.0,
-                        (cov.left - 230.0, r.bottom), (cov.left + 170.0, r.top),
-                        &[(0.0, PANEL, 1.0), (0.30, PANEL, 0.88), (0.50, PANEL, 0.62),
-                          (0.68, PANEL, 0.36), (0.84, PANEL, 0.15), (0.94, PANEL, 0.04),
-                          (1.0, PANEL, 0.0)]);
+                    // Alpha 1 PERSIS di tepi kiri cover lalu
+                    // turun mulus ke nol 210px di dalam cover:
+                    // tepi cover larut ke panel, tidak ada
+                    // garis vertikal sama sekali.
+                    app.grad_diag(rect(cov.left - 10.0, r.top, cov.left + 200.0, r.bottom), 0.0,
+                        (cov.left - 10.0, r.bottom), (cov.left + 200.0, r.top + 30.0),
+                        &[(0.0, PANEL, 1.0), (0.25, PANEL, 0.84), (0.50, PANEL, 0.54),
+                          (0.75, PANEL, 0.24), (0.92, PANEL, 0.06), (1.0, PANEL, 0.0)]);
                     app.grad_diag(r, RADIUS_LG, (r.left, r.bottom), (cov.left, r.top),
                         &[(0.0, BG, 0.45), (0.6, BG, 0.10), (1.0, BG, 0.0)]);
                     app.glow_corner(r, RADIUS_LG, r.right, r.top, 220.0, TURQ, 0.10);
