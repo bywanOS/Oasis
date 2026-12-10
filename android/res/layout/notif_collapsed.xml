@@ -3,9 +3,9 @@
     android:layout_width="match_parent" android:layout_height="64dp">
     <ImageView android:id="@+id/notif_bg" android:layout_width="match_parent"
         android:layout_height="match_parent" android:scaleType="fitXY"/>
-    <ImageView android:id="@+id/notif_cover" android:layout_width="84dp"
+    <ImageView android:id="@+id/notif_cover" android:layout_width="64dp"
         android:layout_height="match_parent" android:layout_gravity="end"
-        android:scaleType="centerCrop"/>
+        android:scaleType="fitCenter"/>
     <ImageView android:id="@+id/notif_fade" android:layout_width="110dp"
         android:layout_height="match_parent" android:layout_gravity="end"
         android:scaleType="fitXY"/>

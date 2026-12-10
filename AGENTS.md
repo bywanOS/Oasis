@@ -345,3 +345,13 @@
   volume/shuffle/repeat/queue/lirik/menu kanan; sempit seek tipis
   atas + mini. Profile: akun/statistik asli/riwayat. Topbar search
   kanan 420dp. Preview docs/preview-v8-mock.png = mock, bukan tablet.
+- APK v9 (Mr Wan 2026-12-11 01:32 WIB): cover lagu/album/playlist
+  KOTAK 1:1 utuh rasio asli FIT_CENTER, DILARANG 4:3/landscape
+  (kartu 208x141 v7/v8 ditolak "gajelas"), clip rounded, fade bawah
+  + judul/artis di atas fade, slide nyingkap tetap (wadah
+  menyempit/melebar, gambar lebar tetap terungkap). Hero sempit cover
+  kotak 196dp tengah, hero lebar kotak setinggi hero; hero artis
+  imersif + avatar lingkaran boleh crop. Sidebar APK 3 keadaan
+  kesimpan sidebar_mode: lebar 236 / ikon doang 76 tanpa label /
+  sembunyi total; toggle chevron, pegangan tepi kiri klik/hover/
+  swipe kanan munculin lagi, konten melebar responsif.

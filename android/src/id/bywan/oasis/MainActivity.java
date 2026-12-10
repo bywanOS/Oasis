@@ -28,6 +28,7 @@ public class MainActivity extends Activity {
         protected boolean removeEldestEntry(Map.Entry<String,Bitmap> e){ return size()>64; } };
     FrameLayout root; LinearLayout nowPlaying=null, queuePanel=null;
     LinearLayout sidebarPlaylists=null; ImageView barShuffle, barRepeat;
+    LinearLayout railView=null; FrameLayout edgeHandle=null; int sidebarMode=0;
     ListView lyricList=null; List<Lyrics.Line> shownLyrics=null; int activeLyric=-1;
     VinylView vinyl=null; EditText searchBox;
 
@@ -97,7 +98,8 @@ public class MainActivity extends Activity {
         v.setOutlineProvider(new ViewOutlineProvider(){
             public void getOutline(View view,Outline o){
                 o.setRoundRect(0,0,view.getWidth(),view.getHeight(),dp(radius)); } }); }
-    // cover utuh kotak, clip rounded mengikuti wadah, placeholder nada
+    // cover KOTAK 1:1 utuh rasio asli (FIT_CENTER, kepala tidak kepotong),
+    // clip rounded mengikuti wadah, placeholder nada. DILARANG 4:3/landscape.
     FrameLayout coverBox(String url,int size,int radius){
         return coverBox(url,size,size,radius); }
     // Cover lebar tetap di tengah; wadahnya yang menyempit/melebar
@@ -109,7 +111,7 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER);
         f.addView(ph,pp);
         ImageView iv=new ImageView(this);
-        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
         FrameLayout.LayoutParams ip=new FrameLayout.LayoutParams(dp(w),dp(h),Gravity.CENTER);
         f.addView(iv,ip);
         f.setTag(iv);
@@ -164,6 +166,7 @@ public class MainActivity extends Activity {
             shell.addView(buildPlayerBar());
             shell.addView(buildBottomNav());
         } else {
+            sidebarMode=Math.max(0,Math.min(2,store.prefI("sidebar_mode",0)));
             shell.addView(buildRail());
             LinearLayout col=new LinearLayout(this);
             col.setOrientation(LinearLayout.VERTICAL);
@@ -178,6 +181,7 @@ public class MainActivity extends Activity {
             shell.addView(col,new LinearLayout.LayoutParams(0,-1,1));
         }
         root.addView(shell);
+        if(!narrow()) root.addView(buildEdgeHandle());
         setContentView(root);
         updateNav();
         handler.postDelayed(this::bindService,300);
@@ -189,46 +193,95 @@ public class MainActivity extends Activity {
     // Sidebar lebar ala referensi Musa, identitas Oasis: logo+nama,
     // Home/Explore/Library/Profile ikon+label sebaris, Playlists list
     // cover kecil+nama+jumlah lagu, Settings+Login di bawah.
+    // Sidebar 3 keadaan (Mr Wan 2026-12-11): 0 lebar penuh 236dp
+    // ikon+label+Playlists, 1 ciut 76dp ikon doang TANPA label terlihat
+    // (tooltip saja), 2 sembunyi total (konten melebar penuh, pegangan
+    // chevron di tepi kiri / hover / swipe kanan buat munculin lagi).
+    // State kesimpan prefs sidebar_mode.
     LinearLayout buildRail(){
-        LinearLayout rail=new LinearLayout(this); rail.setOrientation(LinearLayout.VERTICAL);
-        rail.setBackgroundColor(PANEL); rail.setPadding(dp(18),dp(20),dp(18),dp(16));
-        rail.setLayoutParams(new LinearLayout.LayoutParams(dp(236),-1));
-        LinearLayout brand=new LinearLayout(this); brand.setGravity(Gravity.CENTER_VERTICAL);
+        railView=new LinearLayout(this); railView.setOrientation(LinearLayout.VERTICAL);
+        railView.setBackgroundColor(PANEL);
+        railView.setClipChildren(true);
+        int w=sidebarMode==0?236:sidebarMode==1?76:0;
+        railView.setLayoutParams(new LinearLayout.LayoutParams(dp(w),-1));
+        if(sidebarMode==2) railView.setVisibility(View.GONE);
+        fillRail();
+        return railView;
+    }
+    void fillRail(){
+        if(railView==null) return;
+        railView.removeAllViews();
+        boolean icons=sidebarMode==1;
+        railView.setPadding(dp(icons?10:18),dp(20),dp(icons?10:18),dp(16));
+        LinearLayout brand=new LinearLayout(this);
+        if(icons){ brand.setOrientation(LinearLayout.VERTICAL);
+            brand.setGravity(Gravity.CENTER_HORIZONTAL); }
+        else brand.setGravity(Gravity.CENTER_VERTICAL);
         ImageView logo=new ImageView(this);
         logo.setImageResource(resId("logo_wave"));
         logo.setContentDescription("Oasis");
         brand.addView(logo,new LinearLayout.LayoutParams(dp(40),dp(40)));
-        TextView name=tv("Oasis",24,TEXT,true);
-        LinearLayout.LayoutParams nlp=new LinearLayout.LayoutParams(-2,-2);
-        nlp.leftMargin=dp(12); brand.addView(name,nlp);
+        if(!icons){
+            TextView name=tv("Oasis",24,TEXT,true);
+            LinearLayout.LayoutParams nlp=new LinearLayout.LayoutParams(0,-2,1);
+            nlp.leftMargin=dp(12); brand.addView(name,nlp);
+            LinearLayout toggle=iconBtn("chevron",MUTED,"Ciutkan sidebar");
+            toggle.getChildAt(0).setRotation(180);
+            toggle.setOnClickListener(v->setSidebarMode(1));
+            brand.addView(toggle);
+        } else {
+            LinearLayout toggle=iconBtn("chevron",MUTED,"Lebarkan sidebar");
+            toggle.setLayoutParams(new LinearLayout.LayoutParams(dp(44),dp(44)));
+            toggle.setOnClickListener(v->setSidebarMode(0));
+            LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(dp(44),dp(36));
+            tlp.topMargin=dp(6); tlp.gravity=Gravity.CENTER_HORIZONTAL;
+            brand.addView(toggle,tlp);
+        }
         LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-1,-2);
-        blp.bottomMargin=dp(26); rail.addView(brand,blp);
-        rail.addView(navItemWide("Home","Home","home"));
-        rail.addView(navItemWide("Explore","Browse","compass"));
-        rail.addView(navItemWide("Library","Library","library"));
-        rail.addView(navItemWide("Profile","Profile","user"));
-        LinearLayout plHead=new LinearLayout(this);
-        plHead.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams phlp=new LinearLayout.LayoutParams(-1,-2);
-        phlp.topMargin=dp(24); phlp.bottomMargin=dp(10); plHead.setLayoutParams(phlp);
-        plHead.addView(tv("Playlists",16,TEXT,true),
-            new LinearLayout.LayoutParams(0,-2,1));
-        LinearLayout plus=iconBtn("plus",MUTED,"Playlist baru");
-        plus.setLayoutParams(new LinearLayout.LayoutParams(dp(36),dp(36)));
-        plus.setOnClickListener(v->createPlaylistDialog());
-        plHead.addView(plus);
-        rail.addView(plHead);
+        blp.bottomMargin=dp(26); railView.addView(brand,blp);
+        railView.addView(navItemWide("Home","Home","home"));
+        railView.addView(navItemWide("Explore","Browse","compass"));
+        railView.addView(navItemWide("Library","Library","library"));
+        railView.addView(navItemWide("Profile","Profile","user"));
+        if(!icons){
+            LinearLayout plHead=new LinearLayout(this);
+            plHead.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams phlp=new LinearLayout.LayoutParams(-1,-2);
+            phlp.topMargin=dp(24); phlp.bottomMargin=dp(10); plHead.setLayoutParams(phlp);
+            plHead.addView(tv("Playlists",16,TEXT,true),
+                new LinearLayout.LayoutParams(0,-2,1));
+            LinearLayout plus=iconBtn("plus",MUTED,"Playlist baru");
+            plus.setLayoutParams(new LinearLayout.LayoutParams(dp(36),dp(36)));
+            plus.setOnClickListener(v->createPlaylistDialog());
+            plHead.addView(plus);
+            railView.addView(plHead);
+        } else {
+            LinearLayout plus=iconBtn("plus",MUTED,"Playlist baru");
+            LinearLayout.LayoutParams plp=new LinearLayout.LayoutParams(dp(48),dp(44));
+            plp.topMargin=dp(16); plp.bottomMargin=dp(6);
+            plp.gravity=Gravity.CENTER_HORIZONTAL; plus.setLayoutParams(plp);
+            plus.setOnClickListener(v->createPlaylistDialog());
+            railView.addView(plus);
+        }
         ScrollView plScroll=new ScrollView(this);
         plScroll.setVerticalScrollBarEnabled(false);
         sidebarPlaylists=new LinearLayout(this);
         sidebarPlaylists.setOrientation(LinearLayout.VERTICAL);
         plScroll.addView(sidebarPlaylists);
-        rail.addView(plScroll,new LinearLayout.LayoutParams(-1,0,1));
+        railView.addView(plScroll,new LinearLayout.LayoutParams(-1,0,1));
         refreshSidebarPlaylists();
-        rail.addView(navItemWide("Settings","Settings","gear"));
+        if(icons){
+            LinearLayout hide=iconBtn("chevron",MUTED,"Sembunyikan sidebar");
+            hide.getChildAt(0).setRotation(180);
+            LinearLayout.LayoutParams hlp=new LinearLayout.LayoutParams(dp(48),dp(44));
+            hlp.gravity=Gravity.CENTER_HORIZONTAL; hide.setLayoutParams(hlp);
+            hide.setOnClickListener(v->setSidebarMode(2));
+            railView.addView(hide);
+        }
+        railView.addView(navItemWide("Settings","Settings","gear"));
         LinearLayout login=new LinearLayout(this);
-        login.setGravity(Gravity.CENTER_VERTICAL);
-        login.setPadding(dp(12),dp(11),dp(12),dp(11));
+        login.setGravity(icons?Gravity.CENTER:Gravity.CENTER_VERTICAL);
+        login.setPadding(dp(icons?0:12),dp(11),dp(icons?0:12),dp(11));
         FrameLayout avatar=new FrameLayout(this);
         GradientDrawable circ=new GradientDrawable();
         circ.setShape(GradientDrawable.OVAL); circ.setColor(CARD);
@@ -236,26 +289,90 @@ public class MainActivity extends Activity {
         avatar.addView(icon("user",TURQ,20),
             new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));
         login.addView(avatar,new LinearLayout.LayoutParams(dp(34),dp(34)));
-        loginLabel=tv(store.cookie()!=null?"Logout":"Login YouTube",14,MUTED,false);
-        LinearLayout.LayoutParams llp=new LinearLayout.LayoutParams(-1,-2);
-        llp.leftMargin=dp(14); login.addView(loginLabel,llp);
-        login.setContentDescription("Login YouTube");
+        if(!icons){
+            loginLabel=tv(store.cookie()!=null?"Logout":"Login YouTube",14,MUTED,false);
+            LinearLayout.LayoutParams llp=new LinearLayout.LayoutParams(-1,-2);
+            llp.leftMargin=dp(14); login.addView(loginLabel,llp);
+        } else loginLabel=null;
+        login.setContentDescription(store.cookie()!=null?"Logout":"Login YouTube");
+        login.setTooltipText(store.cookie()!=null?"Logout":"Login YouTube");
         login.setOnClickListener(v->{ if(store.cookie()!=null){
-                store.clearCookie(); loginLabel.setText("Login YouTube");
+                store.clearCookie();
+                if(loginLabel!=null) loginLabel.setText("Login YouTube");
                 toast("Logout, kembali mode tamu"); loadHome(); }
             else showLogin(null); });
-        rail.addView(login);
-        return rail;
+        railView.addView(login);
+        updateNav();
+    }
+    void setSidebarMode(int mode){
+        mode=Math.max(0,Math.min(2,mode));
+        if(mode==sidebarMode&&railView!=null
+                &&railView.getVisibility()==(mode==2?View.GONE:View.VISIBLE)) return;
+        sidebarMode=mode;
+        store.setPrefI("sidebar_mode",mode);
+        if(railView==null) return;
+        final int target=dp(mode==0?236:mode==1?76:0);
+        int from=railView.getWidth();
+        if(mode!=2){ railView.setVisibility(View.VISIBLE); fillRail(); }
+        if(edgeHandle!=null)
+            edgeHandle.setVisibility(mode==2?View.VISIBLE:View.GONE);
+        android.animation.ValueAnimator va=
+            android.animation.ValueAnimator.ofInt(from,target);
+        va.setDuration(280);
+        va.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        va.addUpdateListener(a->{
+            LinearLayout.LayoutParams lp=
+                (LinearLayout.LayoutParams)railView.getLayoutParams();
+            lp.width=(Integer)a.getAnimatedValue(); railView.setLayoutParams(lp); });
+        va.addListener(new android.animation.AnimatorListenerAdapter(){
+            public void onAnimationEnd(android.animation.Animator a){
+                if(sidebarMode==2) railView.setVisibility(View.GONE);
+                // hero teks lebarnya ikut konten: gambar ulang Home
+                if(tab.equals("Home")) render();
+            } });
+        va.start();
+    }
+    // Pegangan tepi kiri pas sidebar sembunyi: klik / hover / swipe kanan
+    FrameLayout buildEdgeHandle(){
+        edgeHandle=new FrameLayout(this);
+        GradientDrawable g=rounded(CARD,999);
+        g.setStroke(dp(1),(TURQ&0x00FFFFFF)|0x55000000);
+        edgeHandle.setBackground(g);
+        edgeHandle.addView(icon("chevron",TURQ,18),
+            new FrameLayout.LayoutParams(dp(18),dp(18),Gravity.CENTER));
+        edgeHandle.setContentDescription("Munculkan sidebar");
+        edgeHandle.setTooltipText("Munculkan sidebar");
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(26),dp(76),
+            Gravity.START|Gravity.CENTER_VERTICAL);
+        lp.leftMargin=dp(4); edgeHandle.setLayoutParams(lp);
+        edgeHandle.setVisibility(sidebarMode==2?View.VISIBLE:View.GONE);
+        final float[] downX={0};
+        edgeHandle.setOnTouchListener((v,ev)->{
+            if(ev.getAction()==MotionEvent.ACTION_DOWN){ downX[0]=ev.getX(); return true; }
+            if(ev.getAction()==MotionEvent.ACTION_MOVE
+                    &&ev.getX()-downX[0]>dp(18)){ setSidebarMode(1); return true; }
+            if(ev.getAction()==MotionEvent.ACTION_UP){ setSidebarMode(1); return true; }
+            return true; });
+        edgeHandle.setOnHoverListener((v,ev)->{
+            if(ev.getAction()==MotionEvent.ACTION_HOVER_ENTER) setSidebarMode(1);
+            return false; });
+        return edgeHandle;
     }
     LinearLayout navItemWide(String display,String tabName,String iconName){
         LinearLayout item=new LinearLayout(this);
-        item.setGravity(Gravity.CENTER_VERTICAL);
-        item.setPadding(dp(12),dp(11),dp(12),dp(11));
+        boolean icons=sidebarMode==1;
+        item.setGravity(icons?Gravity.CENTER:Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(icons?0:12),dp(11),dp(icons?0:12),dp(11));
+        item.setContentDescription(display); item.setTooltipText(display);
         item.addView(icon(iconName,MUTED,22));
-        TextView t=tv(display,15,MUTED,false);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-        lp.leftMargin=dp(14); item.addView(t,lp);
-        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);
+        if(!icons){
+            TextView t=tv(display,15,MUTED,false);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+            lp.leftMargin=dp(14); item.addView(t,lp);
+        }
+        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(
+            icons?dp(56):-1,-2);
+        if(icons) ip.gravity=Gravity.CENTER_HORIZONTAL;
         ip.bottomMargin=dp(4); item.setLayoutParams(ip);
         item.setOnClickListener(v->{ tab=tabName; updateNav(); render();
             if(tabName.equals("Browse")&&categories==null) loadCategories(); });
@@ -296,6 +413,12 @@ public class MainActivity extends Activity {
                     new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));
                 row.addView(phBox,new LinearLayout.LayoutParams(dp(40),dp(40)));
             }
+            row.setContentDescription(plName+" · "+songs.size()+" lagu");
+            row.setTooltipText(plName+" · "+songs.size()+" lagu");
+            if(sidebarMode==1){
+                row.setGravity(Gravity.CENTER);
+                row.setPadding(dp(4),dp(6),dp(4),dp(6));
+            } else {
             LinearLayout texts=new LinearLayout(this);
             texts.setOrientation(LinearLayout.VERTICAL);
             texts.setPadding(dp(12),0,0,0);
@@ -303,6 +426,7 @@ public class MainActivity extends Activity {
             tt.setEllipsize(TextUtils.TruncateAt.END); texts.addView(tt);
             texts.addView(tv(songs.size()+" lagu",12,MUTED,false));
             row.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
+            }
             row.setOnClickListener(v->{ tab="Detail"; updateNav();
                 content.removeAllViews();
                 sectionHeader(plName,songs.isEmpty()?null:"Putar semua",
@@ -373,9 +497,10 @@ public class MainActivity extends Activity {
             LinearLayout item=e.getValue();
             item.setBackground(active?rounded(CARD,16):null);
             ((ImageView)item.getChildAt(0)).setColorFilter(active?TURQ:MUTED);
-            TextView t=(TextView)item.getChildAt(1);
-            t.setTextColor(active?TEXT:MUTED);
-            t.setTypeface(null,active?Typeface.BOLD:Typeface.NORMAL);
+            if(item.getChildCount()>1){
+                TextView t=(TextView)item.getChildAt(1);
+                t.setTextColor(active?TEXT:MUTED);
+                t.setTypeface(null,active?Typeface.BOLD:Typeface.NORMAL); }
         }
     }
     LinearLayout buildTopbar(){
@@ -479,7 +604,7 @@ public class MainActivity extends Activity {
         coverWrap.setBackground(rounded(CARD,10)); clipRounded(coverWrap,10);
         coverWrap.addView(icon("music",MUTED,22),
             new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));
-        barCover=new ImageView(this); barCover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        barCover=new ImageView(this); barCover.setScaleType(ImageView.ScaleType.FIT_CENTER);
         coverWrap.addView(barCover,new FrameLayout.LayoutParams(-1,-1));
         left.addView(coverWrap,new LinearLayout.LayoutParams(dp(46),dp(46)));
         LinearLayout texts=new LinearLayout(this); texts.setOrientation(LinearLayout.VERTICAL);
@@ -840,9 +965,9 @@ public class MainActivity extends Activity {
             LinearLayout row=new LinearLayout(this);
             for(int i=0;i<Math.min(dial.size(),12);i++){
                 final int idx=i;
-                row.addView(songCard(dial.get(i),narrow()?152:176,v->play(dial,idx)));
+                row.addView(songCard(dial.get(i),narrow()?152:184,v->play(dial,idx)));
             }
-            content.addView(revealRow(row,narrow()?152:176));
+            content.addView(revealRow(row,narrow()?152:184));
         }
         // Chips mood ringkas outline
         sectionTitle("Mood");
@@ -866,28 +991,30 @@ public class MainActivity extends Activity {
     // arah drag, lapisan berikutnya terungkap melebar dari sisi lawan,
     // mengikuti jari per piksel. Bukan scale/alpha tempelan.
     FrameLayout heroLayer(Track f,int idx,boolean interactive){
-        final int H=narrow()?336:248;
+        final int H=narrow()?372:248;
         FrameLayout layer=new FrameLayout(this);
         layer.setBackground(grad(PANEL,CARD,GradientDrawable.Orientation.TL_BR));
         clipRounded(layer,20);
         FrameLayout cover=new FrameLayout(this);
-        ImageView iv=new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ImageView iv=new ImageView(this); iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
         cover.addView(iv,new FrameLayout.LayoutParams(-1,-1));
         loadCover(f.cover,iv);
         View fade=new View(this);
         int panelA=(PANEL&0x00FFFFFF)|0xF7000000;
         LinearLayout texts=new LinearLayout(this); texts.setOrientation(LinearLayout.VERTICAL);
         if(narrow()){
-            // sempit: cover di atas selebar kartu, teks di bawahnya,
-            // judul 2 baris utuh, Play pill horizontal proporsional
-            layer.addView(cover,new FrameLayout.LayoutParams(-1,dp(168),
-                Gravity.TOP));
+            // sempit: cover KOTAK 1:1 di atas tengah (bukan landscape
+            // selebar kartu), teks di bawahnya, judul 2 baris utuh
+            FrameLayout.LayoutParams scp=new FrameLayout.LayoutParams(
+                dp(196),dp(196),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+            scp.topMargin=dp(16); layer.addView(cover,scp);
             GradientDrawable fg=new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x00000000,0x00000000,PANEL});
             fade.setBackground(fg);
-            layer.addView(fade,new FrameLayout.LayoutParams(-1,dp(168),
-                Gravity.TOP));
+            FrameLayout.LayoutParams sfp=new FrameLayout.LayoutParams(
+                dp(196),dp(196),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+            sfp.topMargin=dp(16); layer.addView(fade,sfp);
             texts.setPadding(dp(20),dp(14),dp(20),dp(18));
             TextView title=tv(f.title,22,TEXT,true);
             title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
@@ -922,7 +1049,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);
             ap.topMargin=dp(6); ap.bottomMargin=dp(20); texts.addView(artist,ap);
             if(interactive) texts.addView(heroActions(idx));
-            int heroWdp=widthDp()-132;
+            int heroWdp=widthDp()-40-(sidebarMode==0?236:sidebarMode==1?76:0);
             FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(
                 dp(Math.max(320,heroWdp-(H-70))),-1,Gravity.START);
             layer.addView(texts,tp);
@@ -945,7 +1072,7 @@ public class MainActivity extends Activity {
     }
     FrameLayout heroCurrent,heroPrev,heroNext; boolean heroAnimating=false;
     void buildHero(LinearLayout parent,int at){
-        final int H=narrow()?336:248, n=heroSongs.size();
+        final int H=narrow()?372:248, n=heroSongs.size();
         heroBox=new FrameLayout(this);
         clipRounded(heroBox,20);
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,dp(H));
@@ -1061,43 +1188,58 @@ public class MainActivity extends Activity {
             startHeroAuto(); };
         handler.postDelayed(heroTick,5000);
     }
-    // kartu lagu lebar landscape ala baris referensi: cover tetap
-    // di dalam, wadah menyempit/melebar pas slide (nyingkap)
-    LinearLayout songCard(Track t,int size,View.OnClickListener click){
-        int coverH=Math.round(size*0.68f);
+    // Kartu cover KOTAK 1:1 (Mr Wan 2026-12-11, 4:3/landscape DILARANG):
+    // cover utuh rasio asli clip rounded, fade gelap bawah, judul+artis
+    // di atas fade, play pasir pojok kanan bawah. Slide nyingkap tetap:
+    // wadah menyempit/melebar, gambar di dalam lebar tetap terpotong
+    // wadah (terungkap, bukan gepeng).
+    LinearLayout squareCard(String coverUrl,String title,String sub,int size,
+            boolean showPlay,View.OnClickListener click,
+            View.OnLongClickListener longClick){
         LinearLayout cell=new LinearLayout(this);
         cell.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(dp(size),-2);
         clp.rightMargin=dp(12); cell.setLayoutParams(clp);
-        FrameLayout cover=coverBox(t.cover,size,coverH,16);
+        FrameLayout cover=coverBox(coverUrl,size,size,16);
         View fade=new View(this);
         GradientDrawable fg=new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{0x00000000,0x00000000,0x9901090C});
+            new int[]{0x00000000,0x00000000,0xB301090C});
         fg.setCornerRadius(dp(16)); fade.setBackground(fg);
         cover.addView(fade,new FrameLayout.LayoutParams(-1,-1));
-        FrameLayout playCircle=new FrameLayout(this);
-        GradientDrawable circ=new GradientDrawable();
-        circ.setShape(GradientDrawable.OVAL); circ.setColor(SAND);
-        playCircle.setBackground(circ);
-        playCircle.addView(icon("play",0xFF1A1206,16),
-            new FrameLayout.LayoutParams(dp(16),dp(16),Gravity.CENTER));
-        FrameLayout.LayoutParams pcp=new FrameLayout.LayoutParams(dp(34),dp(34),
-            Gravity.BOTTOM|Gravity.END);
-        pcp.rightMargin=dp(10); pcp.bottomMargin=dp(10);
-        cover.addView(playCircle,pcp);
+        LinearLayout texts=new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(12),0,dp(6),dp(10));
+        TextView tt=tv(title,13,TEXT,true); tt.setSingleLine(true);
+        tt.setEllipsize(TextUtils.TruncateAt.END); texts.addView(tt);
+        TextView ta=tv(sub,12,0xCCFFFFFF,false); ta.setSingleLine(true);
+        ta.setEllipsize(TextUtils.TruncateAt.END); texts.addView(ta);
+        FrameLayout.LayoutParams tlp=new FrameLayout.LayoutParams(
+            dp(Math.max(60,size-(showPlay?52:12))),-2,
+            Gravity.BOTTOM|Gravity.START);
+        cover.addView(texts,tlp);
+        if(showPlay){
+            FrameLayout playCircle=new FrameLayout(this);
+            GradientDrawable circ=new GradientDrawable();
+            circ.setShape(GradientDrawable.OVAL); circ.setColor(SAND);
+            playCircle.setBackground(circ);
+            playCircle.addView(icon("play",0xFF1A1206,16),
+                new FrameLayout.LayoutParams(dp(16),dp(16),Gravity.CENTER));
+            FrameLayout.LayoutParams pcp=new FrameLayout.LayoutParams(dp(34),dp(34),
+                Gravity.BOTTOM|Gravity.END);
+            pcp.rightMargin=dp(10); pcp.bottomMargin=dp(10);
+            cover.addView(playCircle,pcp);
+        }
         cell.addView(cover);
-        TextView tt=tv(t.title,13,TEXT,true); tt.setSingleLine(true);
-        tt.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-1,-2);
-        tlp.topMargin=dp(9); cell.addView(tt,tlp);
-        TextView ta=tv(t.artist,12,MUTED,false); ta.setSingleLine(true);
-        ta.setEllipsize(TextUtils.TruncateAt.END); cell.addView(ta);
         cell.setTag(new Object[]{dp(size),cover,tt,ta});
         cell.setOnClickListener(click);
         pressReveal(cell);
-        cell.setOnLongClickListener(v->{ trackMenu(t); return true; });
+        if(longClick!=null) cell.setOnLongClickListener(longClick);
         return cell;
+    }
+    LinearLayout songCard(Track t,int size,View.OnClickListener click){
+        return squareCard(t.cover,t.title,t.artist,size,true,click,
+            v->{ trackMenu(t); return true; });
     }
     void renderSections(List<Innertube.Section> secs){
         for(Innertube.Section s:secs){
@@ -1109,38 +1251,18 @@ public class MainActivity extends Activity {
                 for(int i=0;i<songs.size();i++){
                     final int idx=i; Track t=songs.get(i);
                     if(filteredOut(t)) continue;
-                    row.addView(songCard(t,narrow()?168:208,v->play(songs,idx)));
+                    row.addView(songCard(t,narrow()?152:184,v->play(songs,idx)));
                 }
-                content.addView(revealRow(row,narrow()?168:208));
+                content.addView(revealRow(row,narrow()?152:184));
             }
             if(!s.playlists.isEmpty()){
                 if(s.songs.isEmpty()&&!s.title.isEmpty()) sectionTitle(s.title);
                 LinearLayout row=new LinearLayout(this);
                 for(String[] c:s.playlists){
-                    LinearLayout cell=new LinearLayout(this);
-                    cell.setOrientation(LinearLayout.VERTICAL);
-                    LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(dp(narrow()?168:208),-2);
-                    clp.rightMargin=dp(12); cell.setLayoutParams(clp);
-                    FrameLayout cover=coverBox(c[3],narrow()?168:208,narrow()?114:141,16);
-                    View fade=new View(this);
-                    GradientDrawable fg=new GradientDrawable(
-                        GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{0x00000000,0x00000000,0x9901090C});
-                    fg.setCornerRadius(dp(16)); fade.setBackground(fg);
-                    cover.addView(fade,new FrameLayout.LayoutParams(-1,-1));
-                    cell.addView(cover);
-                    TextView tt=tv(c[0],13,TEXT,true); tt.setSingleLine(true);
-                    tt.setEllipsize(TextUtils.TruncateAt.END);
-                    LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-1,-2);
-                    tlp.topMargin=dp(9); cell.addView(tt,tlp);
-                    TextView ta=tv(c[1],12,MUTED,false); ta.setSingleLine(true);
-                    ta.setEllipsize(TextUtils.TruncateAt.END); cell.addView(ta);
-                    cell.setOnClickListener(v->openBrowse(c[2],null,c[0]));
-                    pressReveal(cell);
-                    cell.setTag(new Object[]{dp(narrow()?168:208),cover,tt,ta});
-                    row.addView(cell);
+                    row.addView(squareCard(c[3],c[0],c[1],narrow()?152:184,
+                        false,v->openBrowse(c[2],null,c[0]),null));
                 }
-                content.addView(revealRow(row,narrow()?168:208));
+                content.addView(revealRow(row,narrow()?152:184));
             }
         }
     }
@@ -2120,28 +2242,8 @@ public class MainActivity extends Activity {
                     15,TEXT,false)); }); } }).start();
     }
     LinearLayout albumCard(String[] c,int size){
-        LinearLayout cell=new LinearLayout(this);
-        cell.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(dp(size),-2);
-        clp.rightMargin=dp(12); cell.setLayoutParams(clp);
-        FrameLayout cover=coverBox(c[3],size,size,14);
-        View fade=new View(this);
-        GradientDrawable fg=new GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{0x00000000,0x00000000,0x9901090C});
-        fg.setCornerRadius(dp(14)); fade.setBackground(fg);
-        cover.addView(fade,new FrameLayout.LayoutParams(-1,-1));
-        cell.addView(cover);
-        TextView tt=tv(c[0],13,TEXT,true); tt.setSingleLine(true);
-        tt.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-1,-2);
-        tlp.topMargin=dp(9); cell.addView(tt,tlp);
-        TextView ta=tv(c[1],12,MUTED,false); ta.setSingleLine(true);
-        ta.setEllipsize(TextUtils.TruncateAt.END); cell.addView(ta);
-        cell.setTag(new Object[]{dp(size),cover,tt,ta});
-        cell.setOnClickListener(v->openBrowse(c[2],null,c[0]));
-        pressReveal(cell);
-        return cell;
+        return squareCard(c[3],c[0],c[1],size,false,
+            v->openBrowse(c[2],null,c[0]),null);
     }
     void renderArtist(Innertube.ArtistPage ap){
         content.removeAllViews();

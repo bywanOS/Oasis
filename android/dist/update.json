@@ -1,7 +1,7 @@
 {
-  "versionCode": 8,
-  "versionName": "8.0",
-  "notes": "Oasis 8.0: UI ala Musa \u2014 sidebar lebar + Playlists, halaman artis hero raksasa + About/Top Songs/Albums data nyata, player bar tipis transparan, Profile.",
+  "versionCode": 9,
+  "versionName": "9.0",
+  "notes": "Oasis 9.0: cover kotak 1:1 utuh (4:3 dibuang), sidebar bisa ciut ikon doang / sembunyi total.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "2de2fafffb0b9c4fc4d5becae61a851e14596e16c416333c4ea0ff03cc125062"
+  "sha256": "7338c19dfc1c559b781ec0d0cae135e772de936ecba287d79e8a04ff85fbae4e"
 }
