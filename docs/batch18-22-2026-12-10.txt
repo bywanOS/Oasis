@@ -23,3 +23,10 @@ Oasis batch 18-22, 2026-12-10 21:04-21:40 WIB
 - RAM playing WS 101,2 / Private 122,3 MB. Target <80
   Private BELUM tercapai.
 - Tes lib 12 + core 20 lulus, build Windows bersih.
+Batch 23 (21:37 WIB): pill stabilo memeluk teks, padding
+atas=bawah 6 panel / 8 fullscreen, teks tengah vertikal,
+wrap dihitung baris terukur. Hash d06cd357...a35f, backup
+bak-batch22, RAM WS 101,0 / Private 123,2 MB playing.
+Screenshot docs/batch23/full-a.png + lyrics-active.png
+(pill fullscreen memeluk teks; panel rumus sama, shot
+panel aktif tidak tertangkap karena Mr Wan lagi pakai).

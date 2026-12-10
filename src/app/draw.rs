@@ -1927,7 +1927,15 @@ impl App {
             let hl_fmt = if is_active { self.f16bcwrap.clone() } else { self.f14cwrap.clone() };
             let hl_w = (self.text_w(hl_text, &hl_fmt) + 32.0).min(w - PAD * 2.0);
             let hl_cx = x + w / 2.0;
-            let hl_r = rect(hl_cx - hl_w / 2.0, y + 1.0, hl_cx + hl_w / 2.0, y + line_h - 1.0);
+            // Pill MEMELUK teks (Mr Wan 21:37 WIB): tinggi dari
+            // jumlah baris wrap terukur + padding atas=bawah 6,
+            // teks tengah vertikal pill. Dulu pill setinggi
+            // slot baris, teks nempel atas (format wrap NEAR).
+            let avail = (w - PAD * 2.0 - 16.0).max(80.0);
+            let rows = (self.text_w(hl_text, &hl_fmt) / avail).ceil().clamp(1.0, 3.0);
+            let pill_h = rows * 20.0 + 12.0;
+            let pill_y = y + (line_h - pill_h) / 2.0;
+            let hl_r = rect(hl_cx - hl_w / 2.0, pill_y, hl_cx + hl_w / 2.0, pill_y + pill_h);
             if is_match {
                 self.rr(hl_r, RADIUS_SM,
                         &self.brush(color(TURQ.0, TURQ.1, TURQ.2, if is_cur_match { 0.30 } else { 0.15 })));
@@ -1961,7 +1969,7 @@ impl App {
                 (self.f14cwrap.clone(), self.dim(0.85))
             };
             let text = if line_text.is_empty() { "♪" } else { &line_text };
-            self.text(text, &fmt, rect(x + PAD + 8.0, y, x + w - PAD - 8.0, y + line_h), &brush);
+            self.text(text, &fmt, rect(x + PAD + 8.0, pill_y + 6.0, x + w - PAD - 8.0, pill_y + pill_h - 6.0), &brush);
             if synced {
                 self.hit(rect(x + PAD, y, x + w - PAD, y + line_h),
                          Action::LyricsLine(i), Some("Lompat ke baris ini"));
@@ -2378,7 +2386,10 @@ impl App {
                     let y = mid_y + d as f32 * 64.0 - 32.0;
                     if d == 0 {
                         let hl_w = (self.text_w(shown, &self.f28bcwrap.clone()) + 48.0).min(lw);
-                        let hl = rect(lx + (lw - hl_w) / 2.0, y - 10.0, lx + (lw + hl_w) / 2.0, y + 78.0);
+                        let rows = (self.text_w(shown, &self.f28bcwrap.clone()) / (lw - 48.0).max(80.0)).ceil().clamp(1.0, 3.0);
+                        let pill_h = rows * 34.0 + 16.0;
+                        let pill_y = mid_y - pill_h / 2.0;
+                        let hl = rect(lx + (lw - hl_w) / 2.0, pill_y, lx + (lw + hl_w) / 2.0, pill_y + pill_h);
                         if self.lyrics_highlight == 0 {
                             self.rr(hl, RADIUS, &self.brush(color(SAND.0, SAND.1, SAND.2, 0.14)));
                         }
@@ -2387,7 +2398,7 @@ impl App {
                         } else {
                             self.brush(color(SAND.0, SAND.1, SAND.2, 1.0))
                         };
-                        self.text(shown, &self.f28bcwrap.clone(), rect(lx, y - 6.0, lx + lw, y + 74.0), &brush);
+                        self.text(shown, &self.f28bcwrap.clone(), rect(lx, pill_y + 8.0, lx + lw, pill_y + pill_h - 8.0), &brush);
                     } else {
                         let a = 0.75 - (d.abs() as f32) * 0.18;
                         self.text(shown, &self.f18cwrap.clone(), rect(lx, y + 12.0, lx + lw, y + 56.0), &self.dim(a.max(0.2)));
