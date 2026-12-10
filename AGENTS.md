@@ -98,3 +98,9 @@
   PostMessage + screenshot PrintWindow, jangan rebut
   foreground/klik buta, buktikan daftar proses
   conhost/powershell/cmd SessionId 1 sebelum=sesudah.
+- Tombol dobel DILARANG (Mr Wan 17:05 WIB, 2 Login dalam
+  1 page): Login/Logout SATU di rail bawah saja, titlebar
+  tanpa pill akun; CTA empty state jangan mengulang
+  kontrol yang sudah ada di page/rail yang sama; dua
+  entri rail jangan beraksi identik (+ Playlist = buat
+  + fokus nama, Library = buka tab).

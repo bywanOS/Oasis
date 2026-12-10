@@ -206,6 +206,13 @@ impl App {
                 self.tab = Tab::Playlist;
                 self.list_scroll = 0.0;
             }
+            Action::TabPlaylistCreate => {
+                self.tab = Tab::Playlist;
+                self.pl_open = None;
+                self.list_scroll = 0.0;
+                self.pl_focus = true;
+                self.search_focus = false;
+            }
             Action::HomeSong(sec, idx) => {
                 if let Some(section) = self.home_sections.get(sec) {
                     let list = section.songs.clone();

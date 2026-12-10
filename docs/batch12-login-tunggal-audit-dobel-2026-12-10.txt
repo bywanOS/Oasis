@@ -1,0 +1,46 @@
+Oasis batch 12, 2026-12-10 WIB
+Revisi Mr Wan 17:05 WIB: ada 2 tombol Login dalam 1 page
+(titlebar + rail bawah). Audit anomali dobel RP-112
+sekalian. STOP install laptop 17:09 WIB (dia lagi ngetik,
+keganggu popup): batch ini VM/source/build saja, BELUM
+dipasang ke laptop, screenshot laptop belum ada.
+
+LOGIN TUNGGAL
+- Login/Logout disisakan SATU di rail bawah dekat status
+  antrean (mode ciut ikon saja + tooltip). Pill Login di
+  titlebar dibuang total. Nama akun tetap tampil di sapaan
+  Home sesudah login.
+- CTA "Login YouTube" di empty state Riwayat juga dibuang
+  (dobel dengan rail di page yang sama); teksnya menunjuk
+  tombol Login di kiri bawah.
+- Sisa AuthOpen cuma rail + tombol "Login dengan Google"
+  di dalam panel login (progresi panel, bukan tombol page).
+
+AUDIT DOBEL LAIN (RP-112)
+- Library vs "+ Playlist" di rail: dulu aksinya identik
+  (TabPlaylist). Sekarang + Playlist = TabPlaylistCreate:
+  buka Library, tutup detail, fokus kotak nama playlist.
+- Empty Playlist: CTA "Buat playlist" dobel dengan kotak
+  nama + tombol Buat di atasnya -> CTA dibuang, teks
+  menunjuk kotak atas.
+- Empty Jelajah: CTA "Mulai cari" dobel dengan kotak cari
+  di atasnya -> dibuang. Pill cari titlebar disembunyikan
+  di tab Jelajah (kotak cari page itu sendiri sudah ada).
+- Empty Lokal: CTA "Buka folder" dobel dengan tombol
+  folder di header page -> dibuang, teks menunjuk tombol
+  folder di atas.
+- Sengaja dipertahankan (kontekstual, target beda): Play
+  hero vs PlayPause player bar, Putar semua per seksi,
+  tombol + per baris lagu, judul/artis Now Playing vs
+  player bar.
+
+BUKTI VM
+- cargo test 18 passed.
+- Build windows-gnu --bin Oasis OK (linker
+  toolchain-mingw).
+- Exe dist-next12/Oasis.exe 3.382.784 byte SHA256
+  a4414f15743bcf377c754053edfbd59190d5255b76f10eafd27b2cedd4b5f99e
+  + WebView2Loader.dll.
+- BELUM: install laptop, screenshot satu Login, bukti
+  proses console SessionId 1. Menunggu Mr Wan bilang
+  lanjut.

@@ -245,7 +245,11 @@ impl App {
             None => self.icon("music-notes", 24.0, 20.0, 18.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0)),
         }
         self.text("Oasis", &self.f13b.clone(), rect(44.0, 0.0, 160.0, TITLEBAR_H), &self.ink(0.95));
-        // Search pill tengah (Ctrl+K) kayak referensi.
+        // Search pill tengah (Ctrl+K). Di tab Jelajah pill ini
+        // disembunyikan: kotak cari di page itu sendiri sudah
+        // ada, dua kotak cari dalam satu page = dobel (audit
+        // RP-112, Mr Wan 17:05 WIB soal tombol dobel).
+        if self.tab != Tab::YouTube {
         let pill_w = 420.0f32.min(w - 520.0).max(180.0);
         let pill = rect((w - pill_w) / 2.0, 6.0, (w + pill_w) / 2.0, TITLEBAR_H - 6.0);
         self.rr(pill, 14.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
@@ -256,22 +260,11 @@ impl App {
         self.text("Cari lagu, artis, playlist", &self.f12.clone(), rect(pill.left + 34.0, 0.0, pill.right - 52.0, TITLEBAR_H), &self.dim(1.0));
         self.text("Ctrl K", &self.f11.clone(), rect(pill.right - 48.0, 0.0, pill.right - 10.0, TITLEBAR_H), &self.dim(0.8));
         self.hit_raw(pill, Action::SearchPill, Some("Cari (Ctrl+K)"));
-        // Akun kanan sebelum tombol window.
-        let acct = match &self.auth {
-            Some(s) if !s.account_name.is_empty() => s.account_name.clone(),
-            Some(_) => "Akun YouTube".to_string(),
-            None => "Login".to_string(),
-        };
-        // Login di kiri: kanan/atas ketutup pill Nomad. Atur
-        // layout BUKAN pill lagi (Mr Wan 16:52 WIB): drag
-        // pembatas panel langsung, lihat draw_dividers.
-        let acct_r = rect(100.0, 6.0, 180.0, TITLEBAR_H - 6.0);
-        self.rr(acct_r, 14.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-        if self.hov_raw(acct_r) {
-            self.rr(acct_r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)));
         }
-        self.text(&acct, &self.f12c.clone(), acct_r, &self.ink(0.95));
-        self.hit_raw(acct_r, if self.auth.is_some() { Action::AuthLogout } else { Action::AuthOpen }, Some(if self.auth.is_some() { "Logout" } else { "Login YouTube" }));
+        // Login/Logout SATU saja di rail bawah dekat status
+        // antrean (Mr Wan 17:05 WIB: dua tombol Login dalam
+        // satu page). Titlebar bersih, nama akun tampil di
+        // sapaan Home.
         let btns = [
             (Action::WinMin, "Minimize"),
             (Action::WinMax, if self.maximized { "Restore" } else { "Maximize" }),
@@ -422,7 +415,7 @@ impl App {
             self.icon("plus", pr.left + 28.0, y + 22.0, 19.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
             self.text("Playlist", &self.f13b.clone(), rect(pr.left + 52.0, y, pr.right - 12.0, y + 44.0), &self.dim(1.0));
         }
-        self.hit(pr, Action::TabPlaylist, Some("Buat playlist"));
+        self.hit(pr, Action::TabPlaylistCreate, Some("Buat playlist"));
         // Bawah: login + antrean/status. Mode ciut status teks
         // disembunyikan (jangan sempit kepotong), cukup ikon
         // login + angka antrean, tooltip menjelaskan.
@@ -623,7 +616,7 @@ impl App {
                 if self.auth.is_some() {
                     self.empty_msg(x, w, 58.0, h - NOWBAR_H - 16.0, "Riwayatmu masih sepi", "Putar lagu dulu, nanti riwayatnya nongol di sini.", Some(("Ke Home", Action::TabHome)));
                 } else {
-                    self.empty_msg(x, w, 58.0, h - NOWBAR_H - 16.0, "Riwayatmu masih sepi", "Login Google biar riwayat YouTube-mu kebawa ke Oasis.", Some(("Login YouTube", Action::AuthOpen)));
+                    self.empty_msg(x, w, 58.0, h - NOWBAR_H - 16.0, "Riwayatmu masih sepi", "Login Google lewat tombol Login di kiri bawah biar riwayat YouTube-mu kebawa ke Oasis.", None);
                 }
             }
         }
@@ -903,7 +896,7 @@ impl App {
         let top = 108.0;
         let bottom = h - NOWBAR_H - 16.0;
         if self.playlists.is_empty() {
-            self.empty_msg(x, w, top, bottom, "Belum ada playlist", "Bikin satu, terus isi lagu favoritmu pakai tombol +.", Some(("Buat playlist", Action::PlNameBox)));
+            self.empty_msg(x, w, top, bottom, "Belum ada playlist", "Ketik namanya di kotak atas, klik Buat, terus isi lagu favoritmu pakai tombol +.", None);
             return;
         }
         let playlists = self.playlists.clone();
@@ -1124,9 +1117,9 @@ impl App {
             if self.loading {
                 self.empty_msg(x, w, list_top, list_bottom, "Sebentar ya", "Lagi nyari lagunya…", None);
             } else if self.tab == Tab::YouTube {
-                self.empty_msg(x, w, list_top, list_bottom, "Mau denger apa?", "Ketik judul atau artis di atas, nanti hasilnya di sini.", Some(("Mulai cari", Action::SearchBox)));
+                self.empty_msg(x, w, list_top, list_bottom, "Mau denger apa?", "Ketik judul atau artis di kotak atas, nanti hasilnya di sini.", None);
             } else {
-                self.empty_msg(x, w, list_top, list_bottom, "Koleksi lokalmu", "Buka folder musikmu, atau drag-drop file ke jendela ini.", Some(("Buka folder", Action::PickFolder)));
+                self.empty_msg(x, w, list_top, list_bottom, "Koleksi lokalmu", "Buka folder musikmu pakai tombol folder di atas, atau drag-drop file ke jendela ini.", None);
             }
             return;
         }

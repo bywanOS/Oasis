@@ -94,6 +94,10 @@ pub enum Action {
     TabHome,
     TabYt,
     TabPlaylist,
+    /// + Playlist di rail: buka Library + fokus kotak nama
+    /// (beda dari Library yg cuma buka tab; dulu aksinya
+    /// identik = tombol dobel, audit RP-112 17:05 WIB).
+    TabPlaylistCreate,
     TabLocal,
     HomeSong(usize, usize),
     HomeCard(usize, usize),
