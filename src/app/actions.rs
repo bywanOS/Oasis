@@ -44,8 +44,76 @@ impl App {
         self.home_requested = true;
         self.loading = true;
         let tx = self.tx.clone();
+        let session = self.auth.clone();
         self.spawn(move || {
-            let _ = tx.send(Msg::HomeDone(oasis::innertube::home()));
+            // Login ada: Home personal dulu. Token ditolak/kedaluwarsa
+            // BUKAN akhir dunia — jatuh ke Home umum, status jujur.
+            if let Some(mut s) = session {
+                match oasis::auth::ensure_fresh(&mut s) {
+                    Ok(changed) => {
+                        if changed {
+                            let _ = oasis::auth::save_session(&s);
+                            let _ = tx.send(Msg::AuthSession(Some(s.clone())));
+                        }
+                        match oasis::innertube::home_personal(&s.access_token) {
+                            Ok(sections) => {
+                                let _ = tx.send(Msg::HomeDone(Ok(sections), None));
+                                return;
+                            }
+                            Err(e) => {
+                                let note = format!(
+                                    "Data personal ditolak ({e}). Ini Home umum; coba logout lalu login lagi."
+                                );
+                                let _ = tx.send(Msg::HomeDone(oasis::innertube::home(), Some(note)));
+                                return;
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        let note = format!("{e} Ini Home umum.");
+                        let _ = tx.send(Msg::HomeDone(oasis::innertube::home(), Some(note)));
+                        return;
+                    }
+                }
+            }
+            let _ = tx.send(Msg::HomeDone(oasis::innertube::home(), None));
+        });
+    }
+
+    /// Mulai OAuth device flow: worker minta kode, UI membuka
+    /// browser resmi Google + menampilkan kode, worker polling
+    /// sampai Mr Wan menyetujui. Password tidak pernah lewat Oasis.
+    pub fn start_login(&mut self) {
+        if self.auth_busy {
+            return;
+        }
+        let id = self.auth_id_text.trim().to_string();
+        let secret = self.auth_secret_text.trim().to_string();
+        if id.is_empty() || secret.is_empty() {
+            self.status =
+                "Isi dulu Client ID + Client secret OAuth TV dari Google Cloud Console.".into();
+            return;
+        }
+        self.auth_busy = true;
+        self.auth_code = None;
+        self.status = "Meminta kode login ke Google…".into();
+        let tx = self.tx.clone();
+        self.spawn(move || {
+            let tx_code = tx.clone();
+            let result = oasis::auth::login_blocking(&id, &secret, move |dc| {
+                let _ = tx_code.send(Msg::AuthCode {
+                    user_code: dc.user_code.clone(),
+                    url: dc.verification_url.clone(),
+                });
+            })
+            .and_then(|mut session| {
+                if let Some(name) = oasis::innertube::account_name(&session.access_token) {
+                    session.account_name = name;
+                }
+                oasis::auth::save_session(&session)?;
+                Ok(session)
+            });
+            let _ = tx.send(Msg::AuthDone(result));
         });
     }
 
@@ -145,8 +213,18 @@ impl App {
                     self.loading = true;
                     self.status = format!("Membuka playlist {}…", card.title);
                     let tx = self.tx.clone();
+                    let session = self.auth.clone();
                     self.spawn(move || {
-                        let result = oasis::innertube::playlist_tracks(&card.browse_id);
+                        // Playlist library privat butuh token; publik
+                        // tetap kebuka jalur tamu kalau token ditolak.
+                        let result = match &session {
+                            Some(s) => oasis::innertube::playlist_tracks_auth(
+                                &card.browse_id,
+                                &s.access_token,
+                            )
+                            .or_else(|_| oasis::innertube::playlist_tracks(&card.browse_id)),
+                            None => oasis::innertube::playlist_tracks(&card.browse_id),
+                        };
                         let _ = tx.send(Msg::PlaylistTracksDone { title: card.title, result });
                     });
                 }
@@ -320,6 +398,31 @@ impl App {
                 }
                 self.engine.send(Cmd::Volume(self.volume));
                 self.save_settings();
+            }
+            Action::AuthOpen => {
+                self.auth_panel = true;
+                self.auth_focus = 1;
+                self.auth_code = None;
+                if let Some(s) = &self.auth {
+                    self.auth_id_text = s.client_id.clone();
+                }
+            }
+            Action::AuthClose => {
+                self.auth_panel = false;
+                self.auth_focus = 0;
+            }
+            Action::AuthIdBox => self.auth_focus = 1,
+            Action::AuthSecretBox => self.auth_focus = 2,
+            Action::AuthStart => self.start_login(),
+            Action::AuthLogout => {
+                oasis::auth::delete_session();
+                self.auth = None;
+                self.auth_panel = false;
+                self.auth_focus = 0;
+                self.status = "Logout. Mode tamu tetap full: Home umum, cari, playlist lokal.".into();
+                self.home_requested = false;
+                self.home_sections.clear();
+                self.load_home();
             }
             Action::LyricsToggle => {
                 self.lyrics_open = !self.lyrics_open;
@@ -551,17 +654,21 @@ impl App {
     pub fn drain_msgs(&mut self) {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
-                Msg::HomeDone(Ok(sections)) => {
+                Msg::HomeDone(Ok(sections), note) => {
                     self.loading = false;
                     let songs: usize = sections.iter().map(|s| s.songs.len()).sum();
                     let pls: usize = sections.iter().map(|s| s.playlists.len()).sum();
-                    self.status = format!(
-                        "Home: {songs} lagu + {pls} playlist rekomendasi umum. Personal butuh login Google."
-                    );
+                    self.status = note.unwrap_or_else(|| {
+                        if self.auth.is_some() {
+                            format!("Home personal: {songs} lagu + {pls} playlist dari akunmu.")
+                        } else {
+                            format!("Home: {songs} lagu + {pls} playlist rekomendasi umum. Personal butuh login Google.")
+                        }
+                    });
                     self.home_sections = sections;
                     self.fetch_home_thumbs();
                 }
-                Msg::HomeDone(Err(e)) => {
+                Msg::HomeDone(Err(e), _) => {
                     self.loading = false;
                     self.status = format!("Home gagal dimuat: {e}");
                 }
@@ -698,6 +805,36 @@ impl App {
                         .and_then(|b| cover::decode_to(b, 64))
                         .and_then(|c| self.bitmap_from_cover(&c));
                     self.thumbs.insert(key, bmp);
+                }
+                Msg::AuthCode { user_code, url } => {
+                    self.auth_code = Some(user_code.clone());
+                    self.status = format!("Masukkan kode {user_code} di halaman Google yang kebuka.");
+                    open_browser(&url);
+                }
+                Msg::AuthDone(Ok(session)) => {
+                    self.auth_busy = false;
+                    self.auth_panel = false;
+                    self.auth_focus = 0;
+                    self.auth_code = None;
+                    self.auth_secret_text.clear();
+                    let name = if session.account_name.is_empty() {
+                        "akun YouTube".to_string()
+                    } else {
+                        session.account_name.clone()
+                    };
+                    self.auth = Some(session);
+                    self.status = format!("Login sebagai {name}. Memuat Home personal…");
+                    self.home_requested = false;
+                    self.home_sections.clear();
+                    self.load_home();
+                }
+                Msg::AuthDone(Err(e)) => {
+                    self.auth_busy = false;
+                    self.auth_code = None;
+                    self.status = format!("Login gagal: {e} Mode tamu tetap jalan.");
+                }
+                Msg::AuthSession(session) => {
+                    self.auth = session;
                 }
                 Msg::PickedFolder(Some(folder)) => {
                     self.local_folder = Some(folder.clone());

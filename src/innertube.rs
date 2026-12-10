@@ -530,3 +530,230 @@ pub fn playlist_tracks(browse_id: &str) -> Result<Vec<Track>, String> {
     }
     Ok(tracks)
 }
+
+/// Browse dengan token OAuth (Bearer). Pola ytmusicapi: client
+/// WEB_REMIX yang sama + header Authorization. Jujur: innertube
+/// privat, token OAuth dilaporkan mulai ditolak YTM sejak Sep 2025,
+/// jadi kegagalan di sini ditampilkan apa adanya dan UI jatuh
+/// kembali ke Home umum — guest tidak ikut rusak.
+fn browse_auth(browse_id: &str, access_token: &str) -> Result<Value, String> {
+    let body = json!({
+        "context": {"client": {
+            "clientName": "WEB_REMIX", "clientVersion": WEB_REMIX_VER,
+            "hl": "id", "gl": "ID", "utcOffsetMinutes": 420
+        }},
+        "browseId": browse_id
+    });
+    let url = format!(
+        "https://music.youtube.com/youtubei/v1/browse?key={WEB_REMIX_KEY}&prettyPrint=false"
+    );
+    let auth = format!("Bearer {access_token}");
+    post_json(
+        &url,
+        &body,
+        &[
+            ("User-Agent", UA_WEB),
+            ("Origin", "https://music.youtube.com"),
+            ("Referer", "https://music.youtube.com/"),
+            ("X-YouTube-Client-Name", "67"),
+            ("X-YouTube-Client-Version", WEB_REMIX_VER),
+            ("Authorization", &auth),
+            ("X-Goog-AuthUser", "0"),
+        ],
+    )
+}
+
+fn auth_error(data: &Value) -> Option<String> {
+    data.pointer("/error/message")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
+}
+
+/// Kartu playlist dari respons library (grid musicTwoRowItemRenderer
+/// dan/atau baris list dengan navigationEndpoint VL...).
+pub fn parse_library_cards(data: &Value) -> Vec<PlaylistCard> {
+    let mut cards: Vec<PlaylistCard> = Vec::new();
+    fn walk(v: &Value, out: &mut Vec<PlaylistCard>) {
+        match v {
+            Value::Object(map) => {
+                if let Some(card) = map.get("musicTwoRowItemRenderer") {
+                    if let Some(c) = parse_playlist_card(card) {
+                        if !out.iter().any(|x| x.browse_id == c.browse_id) {
+                            out.push(c);
+                        }
+                    }
+                }
+                if let Some(item) = map.get("musicResponsiveListItemRenderer") {
+                    if let Some(bid) = item
+                        .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                        .and_then(|b| b.as_str())
+                    {
+                        if bid.starts_with("VL") {
+                            let cols = item.get("flexColumns").and_then(|c| c.as_array());
+                            let title = cols
+                                .and_then(|c| c.first())
+                                .map(|c| runs(c).join(""))
+                                .unwrap_or_default();
+                            let subtitle = cols
+                                .and_then(|c| c.get(1))
+                                .map(|c| runs(c).join(""))
+                                .unwrap_or_default();
+                            if !title.trim().is_empty()
+                                && !out.iter().any(|x| x.browse_id == bid)
+                            {
+                                out.push(PlaylistCard {
+                                    title: title.trim().to_string(),
+                                    subtitle: subtitle.trim().to_string(),
+                                    browse_id: bid.to_string(),
+                                    cover_url: item
+                                        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
+                                        .and_then(|t| t.as_array())
+                                        .and_then(|a| a.last())
+                                        .and_then(|t| t.get("url"))
+                                        .and_then(|u| u.as_str())
+                                        .map(|s| crate::cover_url_sized(s, 240)),
+                                });
+                            }
+                        }
+                    }
+                }
+                for child in map.values() {
+                    walk(child, out);
+                }
+            }
+            Value::Array(arr) => {
+                for child in arr {
+                    walk(child, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    walk(data, &mut cards);
+    cards
+}
+
+/// Nama akun dari account_menu (activeAccountHeaderRenderer).
+pub fn parse_account_name(data: &Value) -> Option<String> {
+    fn find<'a>(v: &'a Value) -> Option<&'a Value> {
+        match v {
+            Value::Object(map) => {
+                if let Some(h) = map.get("activeAccountHeaderRenderer") {
+                    return Some(h);
+                }
+                map.values().find_map(find)
+            }
+            Value::Array(arr) => arr.iter().find_map(find),
+            _ => None,
+        }
+    }
+    let h = find(data)?;
+    let runs_text = |k: &str| -> String {
+        h.pointer(&format!("/{k}/runs"))
+            .and_then(|r| r.as_array())
+            .map(|a| a.iter().filter_map(|r| r.get("text").and_then(|t| t.as_str())).collect())
+            .unwrap_or_default()
+    };
+    let name = runs_text("accountName");
+    if !name.trim().is_empty() {
+        return Some(name.trim().to_string());
+    }
+    let handle = runs_text("channelHandle");
+    if !handle.trim().is_empty() {
+        return Some(handle.trim().to_string());
+    }
+    None
+}
+
+pub fn account_name(access_token: &str) -> Option<String> {
+    let body = json!({
+        "context": {"client": {
+            "clientName": "WEB_REMIX", "clientVersion": WEB_REMIX_VER,
+            "hl": "id", "gl": "ID", "utcOffsetMinutes": 420
+        }}
+    });
+    let url = format!(
+        "https://music.youtube.com/youtubei/v1/account/account_menu?key={WEB_REMIX_KEY}&prettyPrint=false"
+    );
+    let auth = format!("Bearer {access_token}");
+    let data = post_json(
+        &url,
+        &body,
+        &[
+            ("User-Agent", UA_WEB),
+            ("Origin", "https://music.youtube.com"),
+            ("Authorization", &auth),
+            ("X-Goog-AuthUser", "0"),
+        ],
+    )
+    .ok()?;
+    parse_account_name(&data)
+}
+
+/// Home personal + library sesudah login. Urutan: seksi Home
+/// personal (FEmusic_home terautentikasi), playlist library
+/// (FEmusic_liked_playlists), lagu disukai (VLLM), riwayat
+/// (FEmusic_history). Bagian yang gagal/kosong dilewati jujur;
+/// error hanya kalau semuanya gagal (token ditolak dsb).
+pub fn home_personal(access_token: &str) -> Result<Vec<HomeSection>, String> {
+    let mut out: Vec<HomeSection> = Vec::new();
+    let mut last_err = String::from("tidak ada data personal");
+    match browse_auth("FEmusic_home", access_token) {
+        Ok(data) => {
+            if let Some(e) = auth_error(&data) {
+                last_err = e;
+            } else {
+                out.extend(parse_home(&data));
+            }
+        }
+        Err(e) => last_err = e,
+    }
+    if let Ok(data) = browse_auth("FEmusic_liked_playlists", access_token) {
+        let cards = parse_library_cards(&data);
+        if !cards.is_empty() {
+            out.push(HomeSection {
+                title: "Playlist YouTube Music kamu".into(),
+                songs: Vec::new(),
+                playlists: cards,
+            });
+        } else if let Some(e) = auth_error(&data) {
+            last_err = e;
+        }
+    }
+    for (browse_id, title) in [("VLLM", "Lagu disukai"), ("FEmusic_history", "Riwayat putar")] {
+        if let Ok(data) = browse_auth(browse_id, access_token) {
+            let mut tracks = parse_search(&data);
+            tracks.truncate(50);
+            if !tracks.is_empty() {
+                out.push(HomeSection {
+                    title: title.into(),
+                    songs: tracks,
+                    playlists: Vec::new(),
+                });
+            } else if let Some(e) = auth_error(&data) {
+                last_err = e;
+            }
+        }
+    }
+    if out.is_empty() {
+        return Err(format!(
+            "Login kebaca tapi YouTube Music menolak data personal: {last_err}"
+        ));
+    }
+    Ok(out)
+}
+
+/// Isi playlist library sesudah login (playlist privat butuh token;
+/// playlist publik tetap bisa jalur guest playlist_tracks).
+pub fn playlist_tracks_auth(browse_id: &str, access_token: &str) -> Result<Vec<Track>, String> {
+    let data = browse_auth(browse_id, access_token)?;
+    let mut tracks = parse_search(&data);
+    tracks.truncate(50);
+    if tracks.is_empty() {
+        if let Some(err) = auth_error(&data) {
+            return Err(format!("YouTube Music menolak: {err}"));
+        }
+        return Err("Playlist ini kosong atau tidak kebuka".into());
+    }
+    Ok(tracks)
+}

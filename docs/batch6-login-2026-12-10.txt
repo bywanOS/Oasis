@@ -1,0 +1,58 @@
+Oasis batch 6 — login YouTube opsional, VM saja, 2026-12-10 WIB
+Laptop Mr Wan TIDAK disentuh, tidak install/restart. Tidak ada
+kredensial siapa pun dipakai buat tes.
+
+RISET JALUR LOGIN
+- ytmusicapi (pola player open-source sejenis): OAuth device flow
+  TV/limited-input resmi Google. Sejak Nov 2024 client OAuth
+  bersama dihapus Google; wajib OAuth client ID/secret sendiri
+  tipe "TVs and Limited Input devices" + YouTube Data API v3.
+  Sumber: ytmusicapi.readthedocs.io/en/stable/setup/oauth.html
+- featherplay: sign-in WebView2/browser sekali lalu tutup, ambil
+  cookie sesi. Ditolak buat Oasis: stack dikunci bukan WebView,
+  cookie SAPISID = kunci sesi penuh, gampang bocor, kedaluwarsa.
+- Risiko jujur: innertube privat. Laporan Sep 2025 OAuth mulai
+  kehilangan akses YTM (multi-scrobbler/ytmusicapi issues); token
+  bisa ditolak browse personal. Mitigasi di kode: gagal personal
+  jatuh ke Home umum + status apa adanya, guest tidak rusak.
+- Endpoint personal dari pola publik ytmusicapi/KasetPlus:
+  FEmusic_home (auth), FEmusic_liked_playlists, VLLM (liked),
+  FEmusic_history, account/account_menu. Belum terbukti di akun
+  asli sampai Mr Wan login sendiri.
+
+IMPLEMENTASI
+- src/auth.rs: device code, polling (pending/slow_down/denied/
+  expired), refresh token, sesi DPAPI Windows auth.bin di
+  %APPDATA%\Oasis (non-Windows probe: file 0600, tidak diklaim
+  terenkripsi), Debug Session menyembunyikan token/secret,
+  logout menghapus auth.bin. Token tidak masuk log/settings.
+- UI: sidebar status Mode tamu/Login: nama + tombol Login YouTube/
+  Logout berlabel; panel login Client ID/secret (Ctrl+V paste,
+  secret termask), Mulai login membuka browser resmi Google +
+  kode tampil di panel; sesudah login Home personal dimuat,
+  playlist library bisa dibuka pakai token (fallback guest).
+- Guest tetap full: Home umum, search, stream full, playlist
+  lokal, file lokal tidak berubah.
+
+BUKTI
+- cargo test: 21 passed (18 core + 3 auth: device code parse,
+  vonis polling, roundtrip sesi; parse library cards + nama akun).
+- Probe guest live: search 20, stream VISIONOS itag 140 + seek,
+  Home Mix lagu 20 + Throwbacks 10 playlist, isi playlist 50,
+  LRCLIB 48 baris synced.
+- Build windows-gnu --bin Oasis OK (linker toolchain-mingw),
+  tanpa warning. Exe dist-next6/Oasis.exe 3.224.064 byte
+  (batch 5: 3.185.152, +38.912), SHA256
+  54a59ba5b0875ce20212725121f9f56565b8c60e68db7cc83fdeee74692e5e7a.
+
+RAM PREDIKSI JUJUR
+- Kode login cuma jalan pas panel dibuka/login/Home personal;
+  tidak ada thread/WebView menetap. Prediksi naik <1 MB idle,
+  Home personal sekelas Home umum. Angka asli wajib diukur di
+  laptop; target <80 tetap belum tercapai (batch 5 streaming
+  Private 88,9-91,1).
+
+BELUM TERUJI (butuh Mr Wan)
+- Login asli + kode di browser, nama akun tampil, Home personal/
+  playlist library/liked/riwayat beneran kebuka dengan tokennya,
+  DPAPI di laptop, RAM sesudah login.

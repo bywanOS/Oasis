@@ -342,3 +342,40 @@ fn parse_home_album_dari_flex_ketiga_bukan_pemutaran() {
     assert_eq!(t.album, "Negoro Angin", "album dari flex ketiga");
     assert_eq!(t.duration_sec, 0.0, "durasi Home memang tidak dikirim server");
 }
+
+#[test]
+fn parse_library_cards_dan_nama_akun() {
+    let data = serde_json::json!({"contents": {"gridRenderer": {"items": [
+        {"musicTwoRowItemRenderer": {
+            "navigationEndpoint": {"browseEndpoint": {"browseId": "VLPLabc"}},
+            "title": {"runs": [{"text": "Playlist Saya"}]},
+            "subtitle": {"runs": [{"text": "12 lagu"}]},
+            "thumbnailRenderer": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": "https://x=w544-h544"}]}}}
+        }},
+        {"musicTwoRowItemRenderer": {
+            "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_album"}},
+            "title": {"runs": [{"text": "Album dilewati"}]},
+            "subtitle": {"runs": []}
+        }},
+        {"musicResponsiveListItemRenderer": {
+            "navigationEndpoint": {"browseEndpoint": {"browseId": "VLPLdef"}},
+            "flexColumns": [
+                {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Dari List"}]}}},
+                {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "3 lagu"}]}}}
+            ]
+        }}
+    ]}}});
+    let cards = oasis::innertube::parse_library_cards(&data);
+    assert_eq!(cards.len(), 2);
+    assert_eq!(cards[0].title, "Playlist Saya");
+    assert_eq!(cards[1].browse_id, "VLPLdef");
+
+    let menu = serde_json::json!({"actions": [{"openPopupAction": {"popup": {
+        "multiPageMenuRenderer": {"header": {"activeAccountHeaderRenderer": {
+            "accountName": {"runs": [{"text": "Mr Wan"}]},
+            "channelHandle": {"runs": [{"text": "@mrwan"}]}
+        }}}
+    }}}]});
+    assert_eq!(oasis::innertube::parse_account_name(&menu).as_deref(), Some("Mr Wan"));
+    assert_eq!(oasis::innertube::parse_account_name(&serde_json::json!({})), None);
+}

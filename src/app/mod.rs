@@ -121,6 +121,12 @@ pub enum Action {
     Volume,
     LyricsToggle,
     Mute,
+    AuthOpen,
+    AuthClose,
+    AuthIdBox,
+    AuthSecretBox,
+    AuthStart,
+    AuthLogout,
 }
 
 pub struct Hit {
@@ -130,7 +136,10 @@ pub struct Hit {
 }
 
 pub enum Msg {
-    HomeDone(Result<Vec<HomeSection>, String>),
+    HomeDone(Result<Vec<HomeSection>, String>, Option<String>),
+    AuthCode { user_code: String, url: String },
+    AuthDone(Result<oasis::auth::Session, String>),
+    AuthSession(Option<oasis::auth::Session>),
     PlaylistTracksDone { title: String, result: Result<Vec<Track>, String> },
     SearchDone(Result<(Vec<Track>, Option<String>), String>),
     StreamReady { key: String, result: Result<oasis::innertube::StreamInfo, String> },
@@ -204,6 +213,14 @@ pub struct App {
     pub status: String,
     pub loading: bool,
     pub visitor: Option<String>,
+    /// Sesi login YouTube opsional (None = mode tamu, tetap full).
+    pub auth: Option<oasis::auth::Session>,
+    pub auth_panel: bool,
+    pub auth_focus: u8, // 0 tidak, 1 client id, 2 client secret
+    pub auth_id_text: String,
+    pub auth_secret_text: String,
+    pub auth_code: Option<String>,
+    pub auth_busy: bool,
     pub lyrics_open: bool,
     pub lyrics: Option<Lyrics>,
     pub lyrics_key: String,
@@ -415,9 +432,16 @@ pub fn run() {
             playing: false,
             started: false,
             pos_sec: 0.0,
-            status: "Rekomendasi umum YouTube Music. Personal butuh login Google.".into(),
+            status: "Memuat Home…".into(),
             loading: false,
             visitor: None,
+            auth: oasis::auth::load_session(),
+            auth_panel: false,
+            auth_focus: 0,
+            auth_id_text: String::new(),
+            auth_secret_text: String::new(),
+            auth_code: None,
+            auth_busy: false,
             lyrics_open: false,
             lyrics: None,
             lyrics_key: String::new(),
@@ -457,6 +481,46 @@ unsafe fn app_from(hwnd: HWND) -> Option<&'static mut App> {
         None
     } else {
         Some(&mut *ptr)
+    }
+}
+
+
+/// Baca teks clipboard (Ctrl+V di kotak login/search). Client ID/
+/// secret panjang, mengetik manual tidak manusiawi.
+pub fn paste_text() -> Option<String> {
+    use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+    use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+    unsafe {
+        OpenClipboard(None).ok()?;
+        let handle = GetClipboardData(13).ok()?; // CF_UNICODETEXT
+        let ptr = GlobalLock(windows::Win32::Foundation::HGLOBAL(handle.0 as *mut core::ffi::c_void)) as *const u16;
+        if ptr.is_null() {
+            let _ = CloseClipboard();
+            return None;
+        }
+        let mut len = 0usize;
+        while *ptr.add(len) != 0 && len < 4096 {
+            len += 1;
+        }
+        let text = String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len));
+        let _ = GlobalUnlock(windows::Win32::Foundation::HGLOBAL(handle.0 as *mut core::ffi::c_void));
+        let _ = CloseClipboard();
+        Some(text)
+    }
+}
+
+/// Buka URL di browser sistem (halaman resmi Google buat login).
+pub fn open_browser(url: &str) {
+    let wide: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let _ = windows::Win32::UI::Shell::ShellExecuteW(
+            None,
+            windows::core::w!("open"),
+            windows::core::PCWSTR(wide.as_ptr()),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        );
     }
 }
 
@@ -566,7 +630,23 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_CHAR => {
             let ch = char::from_u32(wparam.0 as u32).unwrap_or('\0');
-            if app.search_focus && app.tab == Tab::YouTube {
+            if app.auth_panel && app.auth_focus > 0 {
+                let target = if app.auth_focus == 1 {
+                    &mut app.auth_id_text
+                } else {
+                    &mut app.auth_secret_text
+                };
+                if ch == '\u{8}' {
+                    target.pop();
+                } else if ch == '\u{16}' {
+                    if let Some(t) = paste_text() {
+                        target.push_str(t.trim());
+                    }
+                } else if ch >= ' ' && ch != '\u{7f}' && target.chars().count() < 200 {
+                    target.push(ch);
+                }
+                let _ = InvalidateRect(hwnd, None, false);
+            } else if app.search_focus && app.tab == Tab::YouTube {
                 if ch == '\u{8}' {
                     app.search_text.pop();
                 } else if ch >= ' ' && ch != '\u{7f}' {
@@ -601,6 +681,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 app.search_focus = false;
                 app.pl_focus = false;
                 app.add_menu = None;
+                app.auth_panel = false;
+                app.auth_focus = 0;
             }
             let _ = InvalidateRect(hwnd, None, false);
             LRESULT(0)

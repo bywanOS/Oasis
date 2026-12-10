@@ -135,6 +135,7 @@ impl App {
         }
         self.draw_nowbar(w, h);
         self.draw_add_menu(w, h);
+        self.draw_auth_panel(w, h);
         self.draw_tooltip();
         self.draw_splash(w, h);
         unsafe {
@@ -184,6 +185,30 @@ impl App {
             self.text(label, &self.f13b.clone(), rect(r.left + 44.0, r.top, r.right - 8.0, r.bottom), &self.brush(c));
             self.hit(r, *action, None);
         }
+        // Akun: mode tamu / login, tombol berlabel (bukan ikon
+        // universal, wajib label terlihat).
+        let ay = h - NOWBAR_H - 148.0;
+        let (acct, btn, act) = match &self.auth {
+            Some(s) => (
+                if s.account_name.is_empty() {
+                    "Login: akun YouTube".to_string()
+                } else {
+                    format!("Login: {}", s.account_name)
+                },
+                "Logout",
+                Action::AuthLogout,
+            ),
+            None => ("Mode tamu".to_string(), "Login YouTube", Action::AuthOpen),
+        };
+        self.icon("headphones", PAD + 10.0, ay + 10.0, 18.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
+        self.text(&acct, &self.f12.clone(), rect(PAD + 28.0, ay, SIDEBAR_W - PAD, ay + 20.0), &self.ink(0.95));
+        let btn_r = rect(12.0, ay + 24.0, SIDEBAR_W - 12.0, ay + 24.0 + 32.0);
+        self.rr(btn_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        if self.hov(btn_r) {
+            self.rr(btn_r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)));
+        }
+        self.text(btn, &self.f13b.clone(), rect(btn_r.left + 12.0, btn_r.top, btn_r.right - 12.0, btn_r.bottom), &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+        self.hit(btn_r, act, None);
         // Info antrean + status di bawah sidebar.
         let qy = h - NOWBAR_H - 92.0;
         let qlabel = format!("Antrean: {} lagu", self.queue.len());
@@ -306,7 +331,11 @@ impl App {
         }
         self.text("Home", &self.f20b.clone(), rect(x + PAD, 14.0, x + w - PAD, 44.0), &self.ink(1.0));
         self.text(
-            "Rekomendasi umum YouTube Music, bukan personal. Yang personal butuh login Google.",
+            if self.auth.is_some() {
+                "Dari akun YouTube kamu: Home personal, playlist, lagu disukai, riwayat."
+            } else {
+                "Rekomendasi umum YouTube Music, bukan personal. Yang personal butuh login Google."
+            },
             &self.f12.clone(),
             rect(x + PAD, 42.0, x + w - PAD, 62.0),
             &self.dim(1.0),
@@ -558,6 +587,70 @@ impl App {
         self.hit(r, Action::AddToNew, None);
     }
 
+
+    /// Panel login opsional: isi Client ID/secret OAuth TV milik
+    /// sendiri sekali, klik Mulai login, browser resmi Google
+    /// kebuka, masukkan kode yang tampil. Password tidak lewat sini.
+    fn draw_auth_panel(&mut self, w: f32, h: f32) {
+        if !self.auth_panel {
+            return;
+        }
+        self.fill(rect(0.0, 0.0, w, h), &self.brush(color(BG.0, BG.1, BG.2, 0.78)));
+        self.hit(rect(0.0, 0.0, w, h), Action::AuthClose, None);
+        let pw = 520.0f32.min(w - 32.0);
+        let ph = 430.0f32.min(h - 32.0);
+        let px = (w - pw) / 2.0;
+        let py = ((h - ph) / 2.0).max(16.0);
+        let panel = rect(px, py, px + pw, py + ph);
+        self.rr(panel, 14.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+        self.hit(panel, Action::AuthClose, None);
+        self.text("Login YouTube (opsional)", &self.f15b.clone(), rect(px + PAD, py + 14.0, px + pw - PAD, py + 42.0), &self.ink(1.0));
+        let info = "Mode tamu tetap full tanpa login. Login membuka Home personal, playlist YouTube Music, lagu disukai, dan riwayat.\n\nSekali buat di Google Cloud Console: aktifkan YouTube Data API v3, buat OAuth client ID tipe \u{201c}TVs and Limited Input devices\u{201d}, lalu tempel Client ID + secret-nya di sini (Ctrl+V). Sesudah itu browser resmi Google kebuka; password kamu isi sendiri di sana, Oasis tidak pernah melihatnya.";
+        self.text(info, &self.f11wrap.clone(), rect(px + PAD, py + 44.0, px + pw - PAD, py + 150.0), &self.dim(1.0));
+        let mut y = py + 156.0;
+        for (label, focus, value, masked, act) in [
+            ("Client ID", 1u8, self.auth_id_text.clone(), false, Action::AuthIdBox),
+            ("Client secret", 2u8, self.auth_secret_text.clone(), true, Action::AuthSecretBox),
+        ] {
+            self.text(label, &self.f12.clone(), rect(px + PAD, y, px + pw - PAD, y + 18.0), &self.dim(1.0));
+            let box_r = rect(px + PAD, y + 20.0, px + pw - PAD, y + 60.0);
+            self.rr(box_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+            if self.auth_focus == focus {
+                unsafe {
+                    let _ = self.target.DrawRoundedRectangle(
+                        &D2D1_ROUNDED_RECT { rect: box_r, radiusX: RADIUS, radiusY: RADIUS },
+                        &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.9)),
+                        1.4,
+                        None,
+                    );
+                }
+            }
+            let shown = if value.is_empty() {
+                "Klik lalu Ctrl+V".to_string()
+            } else if masked {
+                "\u{2022}".repeat(value.chars().count().min(40))
+            } else {
+                value.clone()
+            };
+            let brush = if value.is_empty() { self.dim(0.8) } else { self.ink(1.0) };
+            self.text(&shown, &self.f12.clone(), rect(box_r.left + 12.0, box_r.top, box_r.right - 12.0, box_r.bottom), &brush);
+            self.hit(box_r, act, None);
+            y += 72.0;
+        }
+        if let Some(code) = self.auth_code.clone() {
+            self.text(&format!("Kode buat halaman Google: {code}"), &self.f15b.clone(), rect(px + PAD, y + 2.0, px + pw - PAD, y + 32.0), &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
+        } else if self.auth_busy {
+            self.text("Menunggu persetujuan di browser…", &self.f12.clone(), rect(px + PAD, y + 2.0, px + pw - PAD, y + 28.0), &self.dim(1.0));
+        }
+        let start_r = rect(px + PAD, py + ph - 60.0, px + pw - PAD - 116.0, py + ph - 16.0);
+        self.rr(start_r, RADIUS, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
+        self.text(if self.auth_busy { "Menunggu…" } else { "Mulai login" }, &self.f13b.clone(), rect(start_r.left + 16.0, start_r.top, start_r.right - 8.0, start_r.bottom), &self.brush(color(BG.0, BG.1, BG.2, 1.0)));
+        self.hit(start_r, Action::AuthStart, None);
+        let close_r = rect(start_r.right + 12.0, py + ph - 60.0, px + pw - PAD, py + ph - 16.0);
+        self.rr(close_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        self.text("Nanti saja", &self.f13b.clone(), rect(close_r.left + 16.0, close_r.top, close_r.right - 8.0, close_r.bottom), &self.ink(1.0));
+        self.hit(close_r, Action::AuthClose, None);
+    }
 
     fn draw_search_local(&mut self, x: f32, w: f32, h: f32) {
         let top = PAD;

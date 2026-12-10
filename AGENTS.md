@@ -37,9 +37,11 @@
   vonis di oasis::playback::track_end, jangan auto-next diam-diam.
 - Home = rekomendasi umum tanpa login, jangan pura-pura personal.
   Dimuat lazy sesudah window tampil, thumb tetap cache berbatas.
-- Antrean: login YouTube OPSIONAL (guest tetap full-featured,
-  password diisi Mr Wan sendiri, sesi di laptopnya) sebelum APK;
-  lalu APK Oasis Android + in-app update dari versi pertama (cek
+- Login YouTube OPSIONAL batch 6 (VM, belum install): OAuth device
+  flow resmi, client ID/secret TV milik Mr Wan sendiri, password
+  tidak pernah lewat Oasis, sesi DPAPI auth.bin, logout hapus sesi,
+  guest tetap full, token ditolak = jatuh ke Home umum + status
+  jujur. JANGAN cookie SAPISID/WebView login. Antrean: APK Oasis Android + in-app update dari versi pertama (cek
   versi, popup, unduh, verifikasi hash, installer). Inti
   innertube/lirik/playlist jangan diikat Windows.
 - TLS Windows = Schannel (native-tls), jangan nyalakan lagi default

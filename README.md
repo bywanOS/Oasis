@@ -18,7 +18,7 @@ pasir, hijau palem — bukan merah-hitam branding Bywan
 turquoise pilihan final Mr Wan (ring gelombang = O Oasis);
 asetnya `assets/logo-oasis.png` + `assets/oasis.ico`,
 satu file masing-masing, gampang diganti. Windows dulu; antrean
-berikutnya login YouTube opsional (guest tetap full) lalu APK
+berikutnya APK
 Android, dan APK-nya wajib
 in-app update dari versi pertama (cek versi saat dibuka, popup
 update, unduh APK, verifikasi hash, buka installer Android — pola
@@ -49,8 +49,20 @@ cargo run --bin probe-innertube -- "Raissa Anggiani Losing Us"
 
 - **Home** rekomendasi YouTube Music tanpa login (seksi umum kayak
   "Mix lagu" + playlist "Throwbacks", klik playlist buat lihat isi +
-  putar semua). Ini rekomendasi umum, BUKAN personal; yang personal
-  butuh login Google. Home dimuat lazy sesudah window tampil.
+  putar semua). Ini rekomendasi umum, BUKAN personal. Home dimuat
+  lazy sesudah window tampil.
+- **Login YouTube opsional** (batch 6, belum terpasang di laptop):
+  OAuth 2.0 device flow resmi Google. Mode tamu tetap full. Login
+  membuka Home personal + playlist library + lagu disukai + riwayat
+  bila token diterima YouTube Music. Sekali buat OAuth client ID
+  tipe "TVs and Limited Input devices" di Google Cloud Console
+  (YouTube Data API v3 aktif), tempel Client ID/secret di panel
+  Login, klik Mulai login, masukkan kode di halaman resmi Google
+  yang kebuka — password diisi sendiri di sana, Oasis tidak pernah
+  melihatnya. Sesi disimpan DPAPI di `%APPDATA%\Oasis\auth.bin`,
+  logout menghapusnya. Jujur: innertube privat dan token OAuth
+  dilaporkan mulai ditolak YTM sejak Sep 2025; kalau ditolak, app
+  jatuh kembali ke Home umum dan bilang apa adanya.
 - **Playlist lokal**: buat playlist, tambah lagu dari Home/Cari/
   detail playlist/File Lokal pakai tombol +, hapus lagu, hapus
   playlist, putar playlist jadi antrean. Tersimpan di settings.
@@ -95,7 +107,8 @@ cargo run --bin probe-innertube -- "Raissa Anggiani Losing Us"
   Risiko yang sama kayak Resona dan semua client tidak resmi.
 - Tanpa login: lagu yang butuh akun/umur/premium bisa ditolak YouTube,
   dan rekomendasi Home cuma yang umum, bukan personal.
-- Library akun, like, dan radio belum ada.
+- Login belum terbukti di akun asli sampai dicoba sendiri; radio
+  belum ada.
 - Belum ada installer/updater; exe portable saja dulu.
 
 ## Kredit
