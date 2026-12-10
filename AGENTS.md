@@ -258,3 +258,14 @@
   dropdown (segmented/toggle inline), tooltip bukan panel.
   Build WAJIB gnullvm llvm-mingw + crt-static (batch 29:
   build gnu toolchain-mingw crash c0000005 di laptop).
+- Batch 30 (Mr Wan 2026-12-11 00:12 WIB): SINGLE-INSTANCE
+  mutex Local\OasisSingleInstance; launch kedua kirim pesan
+  terdaftar OasisShowExisting ke window lama (fokus/restore
+  tray/minimize) lalu keluar, tidak proses/window baru.
+  Settings Audio ada picker Output suara: default sistem +
+  device WASAPI nyata (cpal output_devices, id persisten
+  settings audio_output), panel floating auto-hide. Player
+  lagu nempel mixer sendiri persisten (SharedSource), ganti
+  output cuma ganti sink device di ujung, lagu tidak
+  restart; device pilihan hilang = fallback default +
+  status jujur, pilihan tidak dihapus diam-diam.

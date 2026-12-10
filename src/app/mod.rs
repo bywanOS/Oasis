@@ -200,6 +200,11 @@ pub enum Action {
     FullscreenToggle,
     /// 0 semua 1 playlist 2 album 3 artis.
     LibFilter(u8),
+    /// Picker output audio Settings (speaker/TWS/headset):
+    /// buka/tutup panel, pilih -1 = default sistem,
+    /// >=0 = indeks output_devices.
+    OutputMenu,
+    OutputPick(i32),
     LibAlbum(usize),
     LibArtist(usize),
     /// Klik di dalam panel melayang (bukan baris/tombol):
@@ -384,6 +389,12 @@ pub struct App {
     pub queue_open: bool,
     pub sleep_menu: bool,
     pub more_menu: bool,
+    /// Output audio pilihan (None = default sistem) +
+    /// daftar device nyata terakhir dienumerasi + panel picker.
+    pub audio_output: Option<String>,
+    pub output_devices: Vec<engine::OutputDevice>,
+    pub output_menu: bool,
+    pub last_output_seq: u64,
     pub sleep_until: Option<std::time::Instant>,
     pub mini: bool,
     pub pre_mini: Option<oasis::settings::WindowPlacement>,
@@ -514,6 +525,43 @@ fn make_format(
 
 const WM_ASYNC: u32 = WM_APP + 2;
 const TIMER_TICK: usize = 1;
+/// Pesan terdaftar buat launch kedua: instance yang sudah
+/// jalan yang menerima, window-nya difokus/restore dari tray.
+static WM_SHOW_EXISTING: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Single-instance (Mr Wan 2026-12-11 00:12 WIB: Oasis bisa
+/// dibuka banyak-banyak jadi bentrok). Mutex bernama: yang
+/// kalah balapan tidak bikin window/proses baru, dia kirim
+/// pesan ke window lama (fokus, restore dari tray/minimize)
+/// lalu keluar. True = proses ini yang utama, lanjut buka.
+fn claim_single_instance() -> bool {
+    use windows::Win32::Foundation::GetLastError;
+    use windows::Win32::System::Threading::CreateMutexW;
+    unsafe {
+        let show_msg = RegisterWindowMessageW(w!("OasisShowExisting"));
+        WM_SHOW_EXISTING.store(show_msg, std::sync::atomic::Ordering::Relaxed);
+        let _mutex = CreateMutexW(None, false, w!("Local\\OasisSingleInstance"));
+        if GetLastError().0 != 183 {
+            // ERROR_ALREADY_EXISTS bukan: kita instance pertama.
+            // Handle mutex sengaja tidak ditutup (hidup selama
+            // proses, OS yang beresin pas keluar).
+            return true;
+        }
+        // Instance lama sudah jalan: bangunkan window-nya.
+        // Window bisa belum kebuat kalau launch barengan persis,
+        // jadi coba beberapa kali sebelum menyerah diam.
+        let _ = AllowSetForegroundWindow(u32::MAX);
+        for _ in 0..30 {
+            let hwnd = FindWindowW(w!("OasisWindow"), None);
+            if hwnd.0 != 0 {
+                let _ = PostMessageW(hwnd, show_msg, WPARAM(0), LPARAM(0));
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        false
+    }
+}
 
 /// Work area semua monitor yang ada sekarang + fallback
 /// (monitor di bawah cursor, kalau gagal monitor utama).
@@ -566,6 +614,9 @@ fn monitor_work_areas() -> (Vec<(i32, i32, i32, i32)>, (i32, i32, i32, i32)) {
 }
 
 pub fn run() {
+    if !claim_single_instance() {
+        return;
+    }
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -654,6 +705,7 @@ pub fn run() {
         let (smtc_tx, smtc_rx) = channel::<SmtcEvent>();
         let engine = Engine::spawn();
         engine.send(Cmd::Volume(settings.volume));
+        engine.send(Cmd::SetOutput(settings.audio_output.clone()));
         let mut queue = Queue::new();
         queue.shuffle = settings.shuffle;
         queue.repeat = settings.repeat;
@@ -779,6 +831,10 @@ pub fn run() {
             queue_open: false,
             sleep_menu: false,
             more_menu: false,
+            audio_output: settings.audio_output.clone(),
+            output_devices: Vec::new(),
+            output_menu: false,
+            last_output_seq: 0,
             sleep_until: None,
             mini: false,
             pre_mini: None,
@@ -943,6 +999,15 @@ pub fn show_window(hwnd: HWND) {
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if msg != 0
+        && msg == WM_SHOW_EXISTING.load(std::sync::atomic::Ordering::Relaxed)
+    {
+        // Launch kedua: fokus window ini, restore dari tray/
+        // minimize, jangan bikin proses/window baru.
+        show_window(hwnd);
+        let _ = InvalidateRect(hwnd, None, false);
+        return LRESULT(0);
+    }
     let Some(app) = app_from(hwnd) else {
         return DefWindowProcW(hwnd, msg, wparam, lparam);
     };
@@ -1292,7 +1357,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 // dropdown/popout/panel melayang sekali tekan;
                 // fullscreen keluar hanya kalau tidak ada yang
                 // melayang kebuka.
-                let floating = app.queue_open || app.sleep_menu || app.more_menu
+                let floating = app.queue_open || app.sleep_menu || app.more_menu || app.output_menu
                     || app.add_menu.is_some() || app.auth_panel;
                 app.close_floating();
                 if !floating && app.fullscreen {

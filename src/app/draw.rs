@@ -396,6 +396,9 @@ impl App {
         if self.more_menu {
             self.draw_more_menu(w, ch);
         }
+        if self.output_menu {
+            self.draw_output_menu(w, ch);
+        }
         if self.fullscreen {
             self.draw_fullscreen(w, ch);
         }
@@ -848,7 +851,7 @@ impl App {
         self.text("Pengaturan", &self.f20b.clone(), rect(x + PAD, 16.0, x + w - PAD, 46.0), &self.ink(1.0));
         let top = 58.0;
         let bottom = h - NOWBAR_H - 16.0;
-        let total_h = 1480.0;
+        let total_h = 1540.0;
         self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
             // Tampilan / rounded
             let mut ry = app.set_section(x, w, y, "Tampilan", 3.0);
@@ -893,7 +896,30 @@ impl App {
                          color(INK.0, INK.1, INK.2, 1.0), Action::LayoutReset);
             y += 44.0 + 2.0 * 60.0 + 24.0;
             // Audio
-            let mut ry = app.set_section(x, w, y, "Audio", 3.0);
+            let mut ry = app.set_section(x, w, y, "Audio", 4.0);
+            // Output suara (Mr Wan 2026-12-11: speaker/TWS/
+            // headset): nama pilihan sekarang + tombol buka
+            // picker device nyata. Pilihan hilang dari daftar
+            // ditampilkan apa adanya, bukan pura-pura default.
+            app.text("Output suara", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 300.0, ry + 30.0), &app.ink(1.0));
+            let out_name = match &app.audio_output {
+                None => "Default sistem".to_string(),
+                Some(id) => app.output_devices.iter().find(|d| &d.id == id)
+                    .map(|d| d.name.clone())
+                    .unwrap_or_else(|| "Perangkat pilihan (tidak terhubung)".into()),
+            };
+            app.text(&out_name, &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 300.0, ry + 50.0), &app.dim(1.0));
+            let br = rect(x + w - PAD - 280.0, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
+            app.rr(br, RADIUS, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+            if app.hov(br) {
+                app.rr(br, RADIUS, &app.brush(color(INK.0, INK.1, INK.2, 0.12)));
+            }
+            app.icon("speaker-high", br.left + 24.0, (br.top + br.bottom) / 2.0, 18.0,
+                     color(TURQ.0, TURQ.1, TURQ.2, 1.0));
+            app.text(&out_name, &app.f12.clone(),
+                     rect(br.left + 44.0, br.top, br.right - 12.0, br.bottom), &app.ink(0.95));
+            app.hit(br, Action::OutputMenu, Some("Pilih output suara"));
+            ry += 60.0;
             app.text("Volume", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.ink(1.0));
             let vol = rect(x + PAD + 20.0, ry + 36.0, x + w - PAD - 80.0, ry + 48.0);
             app.rr(vol, 6.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
@@ -918,7 +944,7 @@ impl App {
             let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
             app.pill_btn(br, None, "Ganti", color(CARD.0, CARD.1, CARD.2, 1.0),
                          color(INK.0, INK.1, INK.2, 1.0), Action::Repeat);
-            y += 44.0 + 3.0 * 60.0 + 24.0;
+            y += 44.0 + 4.0 * 60.0 + 24.0;
             // Lirik
             let mut ry = app.set_section(x, w, y, "Lirik", 3.0);
             app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Lirik ikut lagu (auto-scroll)",
@@ -2257,6 +2283,63 @@ impl App {
                       rect(row.left + 48.0, row.top, row.right - 12.0, row.bottom),
                       &self.brush(c));
             self.hit(row, *action, None);
+        }
+    }
+
+    /// Picker output audio: default sistem + device Windows
+    /// nyata (speaker/TWS/headset), centang pilihan aktif.
+    /// Floating auto-hide klik luar/Esc pola yang sama.
+    fn draw_output_menu(&mut self, w: f32, ch: f32) {
+        let devices = self.output_devices.clone();
+        let rows = devices.len() + 1;
+        let mw = 380.0f32.min(w - 32.0);
+        let mh = 52.0 + rows as f32 * 44.0 + 8.0;
+        let top = (ch - NOWBAR_H - 16.0 - mh).max(8.0);
+        let r = rect(w - mw - 16.0, top, w - 16.0, top + mh);
+        self.floating(w, ch, r, Action::OutputMenu);
+        self.rr(r, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 0.98)));
+        unsafe { let _ = self.target.DrawRoundedRectangle(
+            &D2D1_ROUNDED_RECT { rect: r, radiusX: RADIUS_LG * self.radius_factor, radiusY: RADIUS_LG * self.radius_factor },
+            &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.35)), 1.2, None); }
+        self.icon("speaker-high", r.left + 28.0, r.top + 26.0, 18.0, color(SAND.0, SAND.1, SAND.2, 1.0));
+        self.text("Output suara", &self.f13b.clone(), rect(r.left + 46.0, r.top + 10.0, r.right - 12.0, r.top + 42.0), &self.ink(1.0));
+        // Baris 0: default sistem. Berikutnya device nyata.
+        for i in 0..rows {
+            let row = rect(r.left + 8.0, r.top + 52.0 + i as f32 * 44.0,
+                           r.right - 8.0, r.top + 52.0 + (i as f32 + 1.0) * 44.0);
+            let (label, sub, active, pick) = if i == 0 {
+                ("Default sistem".to_string(), "Ikut pengaturan Windows".to_string(),
+                 self.audio_output.is_none(), -1i32)
+            } else {
+                let d = &devices[i - 1];
+                (d.name.clone(),
+                 if d.is_default { "Default Windows sekarang".into() } else { String::new() },
+                 self.audio_output.as_deref() == Some(d.id.as_str()),
+                 (i - 1) as i32)
+            };
+            if self.hov(row) || active {
+                self.rr(row, RADIUS_SM, &self.brush(color(TURQ.0, TURQ.1, TURQ.2,
+                    if active { 0.16 } else { 0.10 })));
+            }
+            if active {
+                self.icon("check", row.left + 22.0, (row.top + row.bottom) / 2.0, 16.0,
+                          color(SAND.0, SAND.1, SAND.2, 1.0));
+            }
+            self.text(&label, &self.f13.clone(),
+                      rect(row.left + 44.0, row.top + 4.0, row.right - 12.0, row.top + 26.0),
+                      &self.ink(0.95));
+            if !sub.is_empty() {
+                self.text(&sub, &self.f12.clone(),
+                          rect(row.left + 44.0, row.top + 24.0, row.right - 12.0, row.bottom - 2.0),
+                          &self.dim(1.0));
+            }
+            self.hit(row, Action::OutputPick(pick), None);
+        }
+        if devices.is_empty() {
+            self.text("Tidak ada perangkat output terdeteksi.",
+                      &self.f12.clone(),
+                      rect(r.left + 16.0, r.bottom - 30.0, r.right - 12.0, r.bottom - 6.0),
+                      &self.dim(1.0));
         }
     }
 

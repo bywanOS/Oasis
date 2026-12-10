@@ -105,6 +105,7 @@ impl App {
             hero_auto: self.hero_auto,
             lyrics_auto: self.lyrics_auto,
             lyrics_highlight: self.lyrics_highlight,
+            audio_output: self.audio_output.clone(),
             window: self.win_normal.map(|mut p| {
                 p.maximized = self.maximized;
                 p
@@ -340,6 +341,7 @@ impl App {
         self.queue_open = false;
         self.sleep_menu = false;
         self.more_menu = false;
+        self.output_menu = false;
         self.add_menu = None;
         self.auth_panel = false;
         self.auth_focus = false;
@@ -793,6 +795,32 @@ impl App {
             Action::TabSettings => {
                 self.tab = Tab::Settings;
                 self.list_scroll = 0.0;
+                // Daftar output nyata dienumerasi pas Settings
+                // dibuka (TWS baru nyambung langsung kelihatan),
+                // bukan di-cache dari launch.
+                self.output_devices = crate::app::engine::list_outputs();
+            }
+            Action::OutputMenu => {
+                self.output_menu = !self.output_menu;
+                if self.output_menu {
+                    self.output_devices = crate::app::engine::list_outputs();
+                    self.queue_open = false;
+                    self.sleep_menu = false;
+                    self.more_menu = false;
+                }
+            }
+            Action::OutputPick(i) => {
+                self.output_menu = false;
+                self.audio_output = if i < 0 {
+                    None
+                } else {
+                    self.output_devices.get(i as usize).map(|d| d.id.clone())
+                };
+                self.engine.send(Cmd::SetOutput(self.audio_output.clone()));
+                self.save_settings();
+                // Kabar sukses/fallback datang dari engine
+                // (output_seq di tick), bukan diklaim di sini.
+                self.status = "Pindah output audio…".into();
             }
             Action::SetRadius(i) => {
                 self.radius_factor = [0.7, 1.0, 1.3][(i as usize).min(2)];
@@ -1170,6 +1198,12 @@ impl App {
             }
         }
         let snap = self.engine.snapshot();
+        if snap.output_seq != self.last_output_seq {
+            self.last_output_seq = snap.output_seq;
+            if let Some(msg) = &snap.output_msg {
+                self.status = msg.clone();
+            }
+        }
         if snap.ended_seq != self.last_ended_seq {
             self.last_ended_seq = snap.ended_seq;
             // Lagu lama habis pas user sudah replay/ganti lagu

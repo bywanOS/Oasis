@@ -44,6 +44,13 @@ pub struct Settings {
     /// 0 stabilo pill, 1 huruf kontras tanpa blok, 2 mati.
     #[serde(default)]
     pub lyrics_highlight: u8,
+    /// Output audio pilihan user (Mr Wan 2026-12-11 00:12 WIB:
+    /// speaker/TWS/headset). None = default sistem Windows.
+    /// Isi = DeviceId cpal format "host:id", stabil antar
+    /// restart; device hilang -> fallback default + status
+    /// jujur, pilihan tidak dihapus diam-diam.
+    #[serde(default)]
+    pub audio_output: Option<String>,
 }
 
 /// Rect window normal (bukan maximized/minimized) dalam piksel
@@ -152,6 +159,7 @@ impl Default for Settings {
             lyrics_auto: true,
             window: None,
             lyrics_highlight: 0,
+            audio_output: None,
         }
     }
 }

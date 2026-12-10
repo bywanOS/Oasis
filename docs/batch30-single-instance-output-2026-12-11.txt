@@ -1,0 +1,40 @@
+Oasis batch 30, 2026-12-11 00:12-00:25 WIB
+Mr Wan: Oasis bisa dibuka banyak instance jadi bentrok;
+minta setting output suara speaker/TWS/dsb.
+- Single-instance: mutex Local\OasisSingleInstance, launch
+  kedua PostMessage OasisShowExisting ke window lama
+  (show_window fokus/restore tray) lalu keluar.
+- Settings Audio baris Output suara + picker floating
+  auto-hide: Default sistem + device WASAPI nyata dari
+  cpal output_devices, centang aktif, tag default Windows.
+  Pilihan persisten settings.json audio_output (DeviceId
+  cpal), enumerasi ulang tiap Settings/picker dibuka.
+- Engine: player lagu -> mixer sendiri persisten ->
+  SharedSource -> sink device. Pindah output pas lagu
+  jalan ganti sink saja, decoder/posisi tidak restart.
+  Device hilang/gagal: fallback default + status jujur
+  (output_seq), pilihan tidak dihapus diam-diam. Sink
+  tetap lazy (belum play = pilihan cuma disimpan).
+Bukti laptop (helper pythonw sesi 1, log shots30):
+- Sebelum: 2 proses Oasis (29520, 19624), 2 window.
+- Install hash e508efe2...f78 cocok VM, backup
+  Oasis.exe.bak-batch29, login/settings tidak disentuh.
+- Launch1: 1 proses 31192. Launch2: tetap [31192] 1 window.
+  Close ke tray: proses hidup window hidden. Launch lagi:
+  window visible lagi, tetap [31192]. Screenshot
+  docs/batch30/home.png + settings.png (baris Output suara
+  Default sistem kelihatan, lagu jalan engine baru).
+- Endpoint render aktif Windows saat tes (registry):
+  Voicemeeter In 1/2/3/4/5, Voicemeeter Input/AUX/VAIO3,
+  BenQ G615HDPL, Speakers. TWS tidak sedang terhubung.
+- RAM WS 96,3 / Private 115,0 MB. Target <80 belum.
+- Tes lib 12 + core 20 lulus, build gnullvm llvm-mingw
+  crt-static bersih. Helper/task tes dibersihkan.
+Jujur belum teruji: screenshot panel picker terbuka tidak
+tertangkap (Mr Wan lagi aktif pakai app, klik tes berhenti
+biar tidak ganggu; baris Settings-nya terbukti), pindah
+output beneran antar device pas lagu jalan belum diklik
+tes (tidak mau mengubah output beliau), fallback device
+hilang belum disimulasikan. Satu conhost transien muncul
+di daftar proses selama tes (sudah hilang, asal tidak
+terverifikasi, kemungkinan sesi SSH).
