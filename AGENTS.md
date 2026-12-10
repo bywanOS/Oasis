@@ -175,8 +175,9 @@
 - Hero carousel smooth (19:29 WIB): slide 450ms easeInOutCubic
   + crossfade alpha (teks lama/baru tidak overlap full), timer
   tick 16ms selama animasi lalu balik 250ms. Label
-  PILIHAN MATA AIR DIHAPUS. Cover hero FULL-BLEED + fade
-  diagonal (19:30 WIB), aspect-fill crop tengah lewat
-  cover_fill, DILARANG stretch bitmap kotak ke rect gepeng;
-  semua cover (baris/grid/kartu/Now Playing/nowbar) lewat
-  cover_fill juga.
+  PILIHAN MATA AIR DIHAPUS. Cover hero KOTAK UTUH setinggi
+  penuh hero di sisi kanan, full atas-bawah bukan melebar
+  (koreksi 19:55 WIB: full-bleed selebar hero ke-crop, salah),
+  sisi kiri cover fade gradasi diagonal ke panel. DILARANG
+  stretch bitmap kotak ke rect gepeng; semua cover
+  (baris/grid/kartu/Now Playing/nowbar) lewat cover_fill.

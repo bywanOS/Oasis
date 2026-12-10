@@ -1016,33 +1016,42 @@ impl App {
                     if items.is_empty() {
                         items.push((idx, 0.0, 1.0));
                     }
-                    // Cover FULL-BLEED mengisi hero + fade (Mr Wan
-                    // 19:30 WIB): aspect-fill crop tengah, rasio
-                    // utuh tidak gepeng; teks di atas fade
-                    // diagonal gelap kiri-bawah -> jernih
-                    // kanan-atas. Label PILIHAN MATA AIR dihapus
+                    // Cover KOTAK UTUH setinggi penuh hero di
+                    // sisi kanan, full ke atas-bawah bukan
+                    // melebar (koreksi Mr Wan 19:55 WIB:
+                    // full-bleed selebar hero malah ke-crop).
+                    // Sisi KIRI cover fade gradasi diagonal ke
+                    // panel. Label PILIHAN MATA AIR dihapus
                     // (19:29 WIB).
+                    let cov_side = r.bottom - r.top;
+                    let cov = rect(r.right - cov_side, r.top, r.right, r.bottom);
                     let clipped = app.push_rounded_clip(r, RADIUS_LG);
                     for (i, dx, alpha) in &items {
                         let t = &first.songs[*i];
-                        let dst = rect(r.left + dx, r.top, r.right + dx, r.bottom);
+                        let dst = rect(cov.left + dx, cov.top, cov.right + dx, cov.bottom);
                         match app.thumbs_big.get(&t.key()).flatten().or_else(|| app.thumbs.get(&t.key()).flatten()) {
                             Some(bmp) => app.cover_fill(&bmp, dst, *alpha),
-                            None => app.icon("music-notes", (r.left + r.right) / 2.0 + dx,
-                                             (r.top + r.bottom) / 2.0, 40.0,
+                            None => app.icon("music-notes", (cov.left + cov.right) / 2.0 + dx,
+                                             (cov.top + cov.bottom) / 2.0, 40.0,
                                              color(TURQ.0, TURQ.1, TURQ.2, *alpha)),
                         }
                     }
-                    app.grad_diag(r, RADIUS_LG, (r.left, r.bottom), (r.right, r.top),
-                        &[(0.0, BG, 0.94), (0.45, BG, 0.58), (0.75, BG, 0.16), (1.0, BG, 0.0)]);
-                    app.glow_corner(r, RADIUS_LG, r.right, r.top, 260.0, TURQ, 0.12);
+                    // Fade kiri cover: panel pekat di kiri
+                    // memudar diagonal masuk ke cover, plus
+                    // gelap tipis kiri-bawah buat teks.
+                    app.grad_diag(rect(cov.left - 140.0, r.top, cov.left + 110.0, r.bottom), 0.0,
+                        (cov.left - 140.0, r.bottom), (cov.left + 110.0, r.top),
+                        &[(0.0, PANEL, 1.0), (0.55, PANEL, 0.72), (1.0, PANEL, 0.0)]);
+                    app.grad_diag(r, RADIUS_LG, (r.left, r.bottom), (cov.left, r.top),
+                        &[(0.0, BG, 0.45), (0.6, BG, 0.10), (1.0, BG, 0.0)]);
+                    app.glow_corner(r, RADIUS_LG, r.right, r.top, 220.0, TURQ, 0.10);
                     for (i, dx, alpha) in &items {
                         let t = &first.songs[*i];
                         app.text(&t.title, &app.f20b.clone(),
-                                 rect(r.left + 20.0 + dx, r.top + 24.0, r.right - 120.0 + dx, r.top + 58.0),
+                                 rect(r.left + 20.0 + dx, r.top + 24.0, cov.left - 24.0 + dx, r.top + 58.0),
                                  &app.brush(color(INK.0, INK.1, INK.2, *alpha)));
                         app.text(&t.artist, &app.f13.clone(),
-                                 rect(r.left + 20.0 + dx, r.top + 60.0, r.right - 120.0 + dx, r.top + 84.0),
+                                 rect(r.left + 20.0 + dx, r.top + 60.0, cov.left - 24.0 + dx, r.top + 84.0),
                                  &app.brush(color(DIM.0, DIM.1, DIM.2, *alpha)));
                     }
                     if clipped {
