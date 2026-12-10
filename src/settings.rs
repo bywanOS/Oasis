@@ -40,6 +40,10 @@ pub struct Settings {
     /// pertama kali center di monitor cursor/utama.
     #[serde(default)]
     pub window: Option<WindowPlacement>,
+    /// Gaya highlight baris aktif lirik (Mr Wan 20:11 WIB):
+    /// 0 stabilo pill, 1 huruf kontras tanpa blok, 2 mati.
+    #[serde(default)]
+    pub lyrics_highlight: u8,
 }
 
 /// Rect window normal (bukan maximized/minimized) dalam piksel
@@ -147,6 +151,7 @@ impl Default for Settings {
             hero_auto: true,
             lyrics_auto: true,
             window: None,
+            lyrics_highlight: 0,
         }
     }
 }

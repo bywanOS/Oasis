@@ -53,6 +53,7 @@ impl App {
             close_to_tray: self.close_to_tray,
             hero_auto: self.hero_auto,
             lyrics_auto: self.lyrics_auto,
+            lyrics_highlight: self.lyrics_highlight,
             window: self.win_normal.map(|mut p| {
                 p.maximized = self.maximized;
                 p
@@ -642,6 +643,10 @@ impl App {
                     2 => self.lyrics_auto = !self.lyrics_auto,
                     _ => self.layout_collapsed = !self.layout_collapsed,
                 }
+                self.save_settings();
+            }
+            Action::SetLyricsHighlight(i) => {
+                self.lyrics_highlight = i.min(2);
                 self.save_settings();
             }
             Action::LayoutReset => {

@@ -491,9 +491,6 @@ impl App {
                 self.icon(icon, x + rw / 2.0, y + 22.0, 20.0, c);
                 self.hit(r, *action, Some(label));
             } else {
-                if active {
-                    self.circle(r.left + 8.0, y + 22.0, 2.5, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
-                }
                 self.icon(icon, r.left + 28.0, y + 22.0, 20.0, c);
                 self.text(label, &self.f13b.clone(), rect(r.left + 46.0, y, r.right - 12.0, y + 44.0), &self.brush(c));
                 self.hit(r, *action, None);
@@ -563,9 +560,6 @@ impl App {
             self.icon("gear", x + rw / 2.0, group_top + 22.0, 20.0, set_c);
             self.hit(set_r, Action::TabSettings, Some("Pengaturan"));
         } else {
-            if set_active {
-                self.circle(set_r.left + 8.0, group_top + 22.0, 2.5, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
-            }
             self.icon("gear", set_r.left + 28.0, group_top + 22.0, 20.0, set_c);
             self.text("Pengaturan", &self.f13b.clone(),
                       rect(set_r.left + 46.0, group_top, set_r.right - 12.0, group_top + 44.0),
@@ -851,9 +845,30 @@ impl App {
                          color(INK.0, INK.1, INK.2, 1.0), Action::Repeat);
             y += 44.0 + 3.0 * 60.0 + 24.0;
             // Lirik
-            let mut ry = app.set_section(x, w, y, "Lirik", 2.0);
+            let mut ry = app.set_section(x, w, y, "Lirik", 3.0);
             app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Lirik ikut lagu (auto-scroll)",
                            "Baris aktif dijaga di tengah panel lirik.", app.lyrics_auto, Action::SetToggle(2));
+            ry += 60.0;
+            app.text("Highlight baris aktif", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.ink(1.0));
+            let hl_labels = ["Stabilo", "Huruf kontras", "Mati"];
+            let mut hx = x + PAD + 20.0;
+            for (i, label) in hl_labels.iter().enumerate() {
+                let bw = app.text_w(label, &app.f12.clone()) + 32.0;
+                let r = rect(hx, ry + 32.0, hx + bw, ry + 56.0);
+                let active = app.lyrics_highlight == i as u8;
+                app.rr(r, 12.0, &app.brush(if active {
+                    color(SAND.0, SAND.1, SAND.2, 1.0)
+                } else {
+                    color(CARD.0, CARD.1, CARD.2, 1.0)
+                }));
+                app.text(label, &app.f12c.clone(), r, &app.brush(if active {
+                    color(BG.0, BG.1, BG.2, 1.0)
+                } else {
+                    color(INK.0, INK.1, INK.2, 0.9)
+                }));
+                app.hit(r, Action::SetLyricsHighlight(i as u8), None);
+                hx += bw + 8.0;
+            }
             ry += 60.0;
             app.text("Panel lirik", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
             app.text("Lirik sinkron dari LRCLIB, kosong kalau tidak ketemu.", &app.f12.clone(),
@@ -863,7 +878,7 @@ impl App {
             app.pill_btn(br, None, if app.lyrics_open { "Tutup lirik" } else { "Buka lirik" },
                          color(CARD.0, CARD.1, CARD.2, 1.0), color(INK.0, INK.1, INK.2, 1.0),
                          Action::LyricsToggle);
-            y += 44.0 + 2.0 * 60.0 + 24.0;
+            y += 44.0 + 3.0 * 60.0 + 24.0;
             // Akun + tray
             let mut ry = app.set_section(x, w, y, "Akun & tray", 2.0);
             let (acc_label, acc_desc, acc_btn, acc_act) = match &app.auth {
@@ -1691,21 +1706,31 @@ impl App {
             let is_active = active == Some(i);
             let is_match = matches.contains(&i);
             let is_cur_match = cur_match_line == Some(i);
-            // Highlight: aktif pill pasir; hasil search pill
-            // turquoise; hasil yang dituju lebih pekat + tepi.
+            // Highlight RATA TENGAH (Mr Wan 20:11 WIB): pill
+            // memeluk teks, padding kiri=kanan 16, pusat pill
+            // = pusat panel = pusat teks. Dulu pill lebar
+            // penuh, teks pendek di tengah kelihatan tidak rata.
+            let hl_text = if line_text.is_empty() { "♪" } else { &line_text };
+            let hl_fmt = if is_active { self.f16bcwrap.clone() } else { self.f14cwrap.clone() };
+            let hl_w = (self.text_w(hl_text, &hl_fmt) + 32.0).min(w - PAD * 2.0);
+            let hl_cx = x + w / 2.0;
+            let hl_r = rect(hl_cx - hl_w / 2.0, y + 1.0, hl_cx + hl_w / 2.0, y + line_h - 1.0);
             if is_match {
-                self.rr(rect(x + PAD, y + 1.0, x + w - PAD, y + line_h - 1.0), RADIUS_SM,
+                self.rr(hl_r, RADIUS_SM,
                         &self.brush(color(TURQ.0, TURQ.1, TURQ.2, if is_cur_match { 0.30 } else { 0.15 })));
             }
-            if is_active {
-                self.rr(rect(x + PAD, y + 1.0, x + w - PAD, y + line_h - 1.0), RADIUS_SM,
+            // Gaya highlight dari Settings: 0 stabilo pill
+            // pasir, 1 huruf kontras tanpa blok, 2 mati
+            // (baris aktif sama kayak baris lain).
+            if is_active && self.lyrics_highlight == 0 {
+                self.rr(hl_r, RADIUS_SM,
                         &self.brush(color(SAND.0, SAND.1, SAND.2, 0.14)));
             }
             if is_cur_match {
                 unsafe {
                     let _ = self.target.DrawRoundedRectangle(
                         &D2D1_ROUNDED_RECT {
-                            rect: rect(x + PAD, y + 1.0, x + w - PAD, y + line_h - 1.0),
+                            rect: hl_r,
                             radiusX: RADIUS_SM * self.radius_factor,
                             radiusY: RADIUS_SM * self.radius_factor,
                         },
@@ -1713,7 +1738,7 @@ impl App {
                 }
             }
             // Teks RATA TENGAH horizontal (17:58 WIB).
-            let (fmt, brush) = if is_active {
+            let (fmt, brush) = if is_active && self.lyrics_highlight != 2 {
                 (self.f16bcwrap.clone(), self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)))
             } else if is_match {
                 (self.f14cwrap.clone(), self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)))

@@ -185,6 +185,8 @@ pub enum Action {
     SetRadius(u8),
     /// 0=close tray 1=hero auto 2=lirik auto 3=rail ciut.
     SetToggle(u8),
+    /// 0 stabilo 1 huruf kontras 2 mati.
+    SetLyricsHighlight(u8),
     LayoutReset,
 }
 
@@ -346,6 +348,7 @@ pub struct App {
     pub close_to_tray: bool,
     pub hero_auto: bool,
     pub lyrics_auto: bool,
+    pub lyrics_highlight: u8,
     pub f13bc: IDWriteTextFormat,
 }
 
@@ -675,6 +678,7 @@ pub fn run() {
             close_to_tray: settings.close_to_tray,
             hero_auto: settings.hero_auto,
             lyrics_auto: settings.lyrics_auto,
+            lyrics_highlight: settings.lyrics_highlight.min(2),
         });
         let ptr = Box::into_raw(app);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
