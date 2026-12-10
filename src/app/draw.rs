@@ -27,10 +27,23 @@ impl App {
             );
         }
     }
+    /// Hover di koordinat konten (di bawah titlebar custom).
     fn hov(&self, r: D2D_RECT_F) -> bool {
+        let y = self.mouse.1 - TITLEBAR_H;
+        self.mouse.0 >= r.left && self.mouse.0 <= r.right && y >= r.top && y <= r.bottom
+    }
+    fn hov_raw(&self, r: D2D_RECT_F) -> bool {
         self.mouse.0 >= r.left && self.mouse.0 <= r.right && self.mouse.1 >= r.top && self.mouse.1 <= r.bottom
     }
+    /// Hit konten: disimpan dalam koordinat window (geser titlebar).
     fn hit(&mut self, r: D2D_RECT_F, action: Action, tip: Option<&'static str>) {
+        self.hits.push(Hit {
+            r: rect(r.left, r.top + TITLEBAR_H, r.right, r.bottom + TITLEBAR_H),
+            action,
+            tip,
+        });
+    }
+    fn hit_raw(&mut self, r: D2D_RECT_F, action: Action, tip: Option<&'static str>) {
         self.hits.push(Hit { r, action, tip });
     }
 
@@ -125,21 +138,119 @@ impl App {
             self.target.BeginDraw();
             self.target.Clear(Some(&color(BG.0, BG.1, BG.2, 1.0)));
         }
-        self.draw_sidebar(h);
+        self.draw_titlebar(w);
+        // Konten digeser ke bawah titlebar custom.
+        let ch = h - TITLEBAR_H;
+        unsafe {
+            self.target.SetTransform(&windows::Foundation::Numerics::Matrix3x2 {
+                M11: 1.0,
+                M12: 0.0,
+                M21: 0.0,
+                M22: 1.0,
+                M31: 0.0,
+                M32: TITLEBAR_H,
+            });
+        }
+        self.draw_sidebar(ch);
         let main_x = SIDEBAR_W;
         let lyrics_w = if self.lyrics_open { 340.0 } else { 0.0 };
         let list_w = (w - main_x - lyrics_w).max(280.0);
-        self.draw_main(main_x, list_w, h);
+        self.draw_main(main_x, list_w, ch);
         if self.lyrics_open {
-            self.draw_lyrics(w - lyrics_w, lyrics_w, h);
+            self.draw_lyrics(w - lyrics_w, lyrics_w, ch);
         }
-        self.draw_nowbar(w, h);
-        self.draw_add_menu(w, h);
-        self.draw_auth_panel(w, h);
+        self.draw_nowbar(w, ch);
+        self.draw_add_menu(w, ch);
+        self.draw_auth_panel(w, ch);
         self.draw_tooltip();
+        unsafe {
+            self.target.SetTransform(&windows::Foundation::Numerics::Matrix3x2::identity());
+        }
         self.draw_splash(w, h);
         unsafe {
             let _ = self.target.EndDraw(None, None);
+        }
+    }
+
+    /// Titlebar custom frameless: logo gelombang + Oasis di kiri,
+    /// minimize/maximize/close sendiri di kanan (ikon universal
+    /// tanpa label, tooltip ada, hover jelas). Drag + resize
+    /// diurus WM_NCHITTEST di mod.rs.
+    fn draw_titlebar(&mut self, w: f32) {
+        self.fill(rect(0.0, 0.0, w, TITLEBAR_H), &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+        if self.logo_bmp.is_none() {
+            self.logo_bmp = cover::decode_to(include_bytes!("../../assets/logo-oasis.png"), 96)
+                .and_then(|c| self.bitmap_from_cover(&c));
+        }
+        let logo_r = rect(12.0, 8.0, 36.0, 32.0);
+        match &self.logo_bmp {
+            Some(bmp) => unsafe {
+                self.target.DrawBitmap(bmp, Some(&logo_r), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
+            },
+            None => self.icon("music-notes", 24.0, 20.0, 18.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0)),
+        }
+        self.text("Oasis", &self.f13b.clone(), rect(44.0, 0.0, 160.0, TITLEBAR_H), &self.ink(0.95));
+        let btns = [
+            (Action::WinMin, "Minimize"),
+            (Action::WinMax, if self.maximized { "Restore" } else { "Maximize" }),
+            (Action::WinClose, "Close"),
+        ];
+        for (i, (act, tip)) in btns.iter().enumerate() {
+            let r = rect(w - 46.0 * (3 - i) as f32, 0.0, w - 46.0 * (2 - i) as f32, TITLEBAR_H);
+            let hover = self.hov_raw(r);
+            if hover {
+                let bg = if *act == Action::WinClose {
+                    color(SAND.0, SAND.1, SAND.2, 1.0)
+                } else {
+                    color(TURQ.0, TURQ.1, TURQ.2, 0.16)
+                };
+                self.fill(r, &self.brush(bg));
+            }
+            let fg = if hover && *act == Action::WinClose {
+                color(BG.0, BG.1, BG.2, 1.0)
+            } else {
+                color(INK.0, INK.1, INK.2, 0.9)
+            };
+            let (cx, cy) = ((r.left + r.right) / 2.0, TITLEBAR_H / 2.0);
+            let brush = self.brush(fg);
+            unsafe {
+                match act {
+                    Action::WinMin => {
+                        self.target.DrawLine(
+                            windows::Win32::Graphics::Direct2D::Common::D2D_POINT_2F { x: cx - 5.0, y: cy },
+                            windows::Win32::Graphics::Direct2D::Common::D2D_POINT_2F { x: cx + 5.0, y: cy },
+                            &brush,
+                            1.2,
+                            None,
+                        );
+                    }
+                    Action::WinMax => {
+                        if self.maximized {
+                            self.target.DrawRectangle(&rect(cx - 3.0, cy - 5.0, cx + 5.0, cy + 3.0), &brush, 1.2, None);
+                            self.target.DrawRectangle(&rect(cx - 5.0, cy - 3.0, cx + 3.0, cy + 5.0), &brush, 1.2, None);
+                        } else {
+                            self.target.DrawRectangle(&rect(cx - 5.0, cy - 5.0, cx + 5.0, cy + 5.0), &brush, 1.2, None);
+                        }
+                    }
+                    _ => {
+                        self.target.DrawLine(
+                            windows::Win32::Graphics::Direct2D::Common::D2D_POINT_2F { x: cx - 5.0, y: cy - 5.0 },
+                            windows::Win32::Graphics::Direct2D::Common::D2D_POINT_2F { x: cx + 5.0, y: cy + 5.0 },
+                            &brush,
+                            1.2,
+                            None,
+                        );
+                        self.target.DrawLine(
+                            windows::Win32::Graphics::Direct2D::Common::D2D_POINT_2F { x: cx + 5.0, y: cy - 5.0 },
+                            windows::Win32::Graphics::Direct2D::Common::D2D_POINT_2F { x: cx - 5.0, y: cy + 5.0 },
+                            &brush,
+                            1.2,
+                            None,
+                        );
+                    }
+                }
+            }
+            self.hit_raw(r, *act, Some(tip));
         }
     }
 
@@ -588,9 +699,10 @@ impl App {
     }
 
 
-    /// Panel login opsional: isi Client ID/secret OAuth TV milik
-    /// sendiri sekali, klik Mulai login, browser resmi Google
-    /// kebuka, masukkan kode yang tampil. Password tidak lewat sini.
+    /// Panel CADANGAN login (muncul kalau jendela Google ditutup
+    /// sebelum login / WebView2 tidak ada): login di browser biasa
+    /// lalu tempel cookie sesi. Login utama tetap jendela Google
+    /// langsung dari tombol sidebar, tanpa Client ID.
     fn draw_auth_panel(&mut self, w: f32, h: f32) {
         if !self.auth_panel {
             return;
@@ -598,55 +710,50 @@ impl App {
         self.fill(rect(0.0, 0.0, w, h), &self.brush(color(BG.0, BG.1, BG.2, 0.78)));
         self.hit(rect(0.0, 0.0, w, h), Action::AuthClose, None);
         let pw = 520.0f32.min(w - 32.0);
-        let ph = 430.0f32.min(h - 32.0);
+        let ph = 380.0f32.min(h - 32.0);
         let px = (w - pw) / 2.0;
         let py = ((h - ph) / 2.0).max(16.0);
         let panel = rect(px, py, px + pw, py + ph);
         self.rr(panel, 14.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
         self.hit(panel, Action::AuthClose, None);
         self.text("Login YouTube (opsional)", &self.f15b.clone(), rect(px + PAD, py + 14.0, px + pw - PAD, py + 42.0), &self.ink(1.0));
-        let info = "Mode tamu tetap full tanpa login. Login membuka Home personal, playlist YouTube Music, lagu disukai, dan riwayat.\n\nSekali buat di Google Cloud Console: aktifkan YouTube Data API v3, buat OAuth client ID tipe \u{201c}TVs and Limited Input devices\u{201d}, lalu tempel Client ID + secret-nya di sini (Ctrl+V). Sesudah itu browser resmi Google kebuka; password kamu isi sendiri di sana, Oasis tidak pernah melihatnya.";
-        self.text(info, &self.f11wrap.clone(), rect(px + PAD, py + 44.0, px + pw - PAD, py + 150.0), &self.dim(1.0));
-        let mut y = py + 156.0;
-        for (label, focus, value, masked, act) in [
-            ("Client ID", 1u8, self.auth_id_text.clone(), false, Action::AuthIdBox),
-            ("Client secret", 2u8, self.auth_secret_text.clone(), true, Action::AuthSecretBox),
-        ] {
-            self.text(label, &self.f12.clone(), rect(px + PAD, y, px + pw - PAD, y + 18.0), &self.dim(1.0));
-            let box_r = rect(px + PAD, y + 20.0, px + pw - PAD, y + 60.0);
-            self.rr(box_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-            if self.auth_focus == focus {
-                unsafe {
-                    let _ = self.target.DrawRoundedRectangle(
-                        &D2D1_ROUNDED_RECT { rect: box_r, radiusX: RADIUS, radiusY: RADIUS },
-                        &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.9)),
-                        1.4,
-                        None,
-                    );
-                }
+        let info = "Mode tamu tetap full tanpa login. Login membuka Home personal, playlist YouTube Music, lagu disukai, dan riwayat.\n\nCara simpel: klik \u{201c}Login dengan Google\u{201d}, jendela Google kebuka, login kayak biasa, beres.\n\nKalau Google nolak jendela itu: buka music.youtube.com di browser biasa, login, salin cookie sesinya (yang ada SAPISID-nya), tempel di kotak bawah.";
+        self.text(info, &self.f11wrap.clone(), rect(px + PAD, py + 44.0, px + pw - PAD, py + 170.0), &self.dim(1.0));
+        let google_r = rect(px + PAD, py + 178.0, px + pw - PAD, py + 222.0);
+        self.rr(google_r, RADIUS, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
+        self.text(if self.auth_busy { "Jendela login kebuka…" } else { "Login dengan Google" }, &self.f13b.clone(), rect(google_r.left + 16.0, google_r.top, google_r.right - 8.0, google_r.bottom), &self.brush(color(BG.0, BG.1, BG.2, 1.0)));
+        self.hit(google_r, Action::AuthOpen, None);
+        let y = py + 238.0;
+        self.text("Cookie sesi (cadangan)", &self.f12.clone(), rect(px + PAD, y, px + pw - PAD, y + 18.0), &self.dim(1.0));
+        let box_r = rect(px + PAD, y + 20.0, px + pw - PAD, y + 60.0);
+        self.rr(box_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        if self.auth_focus {
+            unsafe {
+                let _ = self.target.DrawRoundedRectangle(
+                    &D2D1_ROUNDED_RECT { rect: box_r, radiusX: RADIUS, radiusY: RADIUS },
+                    &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.9)),
+                    1.4,
+                    None,
+                );
             }
-            let shown = if value.is_empty() {
-                "Klik lalu Ctrl+V".to_string()
-            } else if masked {
-                "\u{2022}".repeat(value.chars().count().min(40))
-            } else {
-                value.clone()
-            };
-            let brush = if value.is_empty() { self.dim(0.8) } else { self.ink(1.0) };
-            self.text(&shown, &self.f12.clone(), rect(box_r.left + 12.0, box_r.top, box_r.right - 12.0, box_r.bottom), &brush);
-            self.hit(box_r, act, None);
-            y += 72.0;
         }
-        if let Some(code) = self.auth_code.clone() {
-            self.text(&format!("Kode buat halaman Google: {code}"), &self.f15b.clone(), rect(px + PAD, y + 2.0, px + pw - PAD, y + 32.0), &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
-        } else if self.auth_busy {
-            self.text("Menunggu persetujuan di browser…", &self.f12.clone(), rect(px + PAD, y + 2.0, px + pw - PAD, y + 28.0), &self.dim(1.0));
-        }
-        let start_r = rect(px + PAD, py + ph - 60.0, px + pw - PAD - 116.0, py + ph - 16.0);
-        self.rr(start_r, RADIUS, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
-        self.text(if self.auth_busy { "Menunggu…" } else { "Mulai login" }, &self.f13b.clone(), rect(start_r.left + 16.0, start_r.top, start_r.right - 8.0, start_r.bottom), &self.brush(color(BG.0, BG.1, BG.2, 1.0)));
-        self.hit(start_r, Action::AuthStart, None);
-        let close_r = rect(start_r.right + 12.0, py + ph - 60.0, px + pw - PAD, py + ph - 16.0);
+        let shown = if self.auth_cookie_text.is_empty() {
+            "Klik lalu Ctrl+V cookie-nya".to_string()
+        } else {
+            format!("{} karakter tertempel", self.auth_cookie_text.chars().count())
+        };
+        let brush = if self.auth_cookie_text.is_empty() { self.dim(0.8) } else { self.ink(1.0) };
+        self.text(&shown, &self.f12.clone(), rect(box_r.left + 12.0, box_r.top, box_r.right - 12.0, box_r.bottom), &brush);
+        self.hit(box_r, Action::AuthCookieBox, None);
+        let save_r = rect(px + PAD, py + ph - 60.0, px + 176.0, py + ph - 16.0);
+        self.rr(save_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        self.text("Simpan cookie", &self.f13b.clone(), rect(save_r.left + 16.0, save_r.top, save_r.right - 8.0, save_r.bottom), &self.ink(1.0));
+        self.hit(save_r, Action::AuthCookieSave, None);
+        let browser_r = rect(save_r.right + 12.0, py + ph - 60.0, px + pw - PAD - 116.0, py + ph - 16.0);
+        self.rr(browser_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        self.text("Buka di browser", &self.f13b.clone(), rect(browser_r.left + 16.0, browser_r.top, browser_r.right - 8.0, browser_r.bottom), &self.ink(1.0));
+        self.hit(browser_r, Action::AuthBrowser, None);
+        let close_r = rect(browser_r.right + 12.0, py + ph - 60.0, px + pw - PAD, py + ph - 16.0);
         self.rr(close_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         self.text("Nanti saja", &self.f13b.clone(), rect(close_r.left + 16.0, close_r.top, close_r.right - 8.0, close_r.bottom), &self.ink(1.0));
         self.hit(close_r, Action::AuthClose, None);
@@ -875,13 +982,13 @@ impl App {
     }
 
     fn draw_tooltip(&mut self) {
-        let Some(hit) = self.hits.iter().rev().find(|h| h.tip.is_some() && self.hov(h.r)) else {
+        let Some(hit) = self.hits.iter().rev().find(|h| h.tip.is_some() && self.hov_raw(h.r)) else {
             return;
         };
         let tip = hit.tip.unwrap();
         let tw = self.text_w(tip, &self.f11.clone()) + 16.0;
         let x = (self.mouse.0 - tw / 2.0).clamp(4.0, (self.w - tw - 4.0).max(4.0));
-        let y = (hit.r.top - 32.0).max(4.0);
+        let y = (hit.r.top - TITLEBAR_H - 32.0).max(4.0);
         let r = rect(x, y, x + tw, y + 24.0);
         self.rr(r, 6.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.97)));
         self.text(tip, &self.f12c.clone(), r, &self.ink(1.0));

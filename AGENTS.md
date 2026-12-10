@@ -2,7 +2,9 @@
 
 - Receipts, Please mode KAWAL: bukti dulu, klaim belakangan.
   RAM/SMTC/GUI belum terverifikasi sampai diukur/dicoba di laptop Mr Wan.
-- Stack dikunci: Rust + Win32/Direct2D. Bukan Slint/egui/Tauri/WebView.
+- Stack dikunci: Rust + Win32/Direct2D. Bukan Slint/egui/Tauri.
+  WebView2 hanya jendela login sesaat (gas Mr Wan 15:07 WIB),
+  tidak pernah nyala menetap.
 - Target RAM < 80 MB pas muter lagu, diukur di laptop Mr Wan.
 - Ikon Phosphor asli (assets/icons), ikon universal tanpa label terlihat,
   tooltip tetap ada. Satu makna satu ikon.
@@ -37,11 +39,22 @@
   vonis di oasis::playback::track_end, jangan auto-next diam-diam.
 - Home = rekomendasi umum tanpa login, jangan pura-pura personal.
   Dimuat lazy sesudah window tampil, thumb tetap cache berbatas.
-- Login YouTube OPSIONAL batch 6 (terpasang laptop 2026-12-10 14:55 WIB, mode tamu + panel login tertes; login asli menunggu Client ID Mr Wan): OAuth device
-  flow resmi, client ID/secret TV milik Mr Wan sendiri, password
-  tidak pernah lewat Oasis, sesi DPAPI auth.bin, logout hapus sesi,
-  guest tetap full, token ditolak = jatuh ke Home umum + status
-  jujur. JANGAN cookie SAPISID/WebView login. Antrean: APK Oasis Android + in-app update dari versi pertama (cek
+- Login YouTube OPSIONAL SIMPEL kayak Resona (gas Mr Wan
+  2026-12-10 15:07 WIB, menggantikan OAuth Client ID batch 6
+  yang dinilai ribet): klik Login YouTube -> jendela login
+  Google (WebView2 HANYA selama jendela login, tutup = mati,
+  WebView2Loader.dll dibundel di samping exe) -> cookie sesi
+  DPAPI auth.bin, logout hapus sesi + profil webview-login.
+  TANPA Client ID/Google Cloud Console. Cadangan kalau Google
+  nolak tertanam: browser biasa + tempel cookie. Guest tetap
+  full, sesi ditolak = Home umum + status jujur.
+- Frameless + dark (revisi Mr Wan 15:09 WIB): window tanpa
+  frame putih Windows, titlebar custom menyatu UI (logo
+  gelombang + Oasis, min/max/close sendiri ikon universal
+  tanpa label, drag/resize jalan), palet teal lebih dark,
+  ikon logo gelombang wajib tampil sidebar/titlebar/taskbar/exe
+  (class icon + WM_SETICON dari resource ID 1). Antrean: APK
+  Oasis Android + in-app update dari versi pertama (cek
   versi, popup, unduh, verifikasi hash, installer). Inti
   innertube/lirik/playlist jangan diikat Windows.
 - TLS Windows = Schannel (native-tls), jangan nyalakan lagi default

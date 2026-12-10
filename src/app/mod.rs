@@ -1,5 +1,6 @@
 #![allow(clippy::too_many_arguments)]
 pub mod cover;
+pub mod login;
 pub mod engine;
 pub mod smtc;
 
@@ -30,7 +31,7 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_WORD_WRAPPING_WRAP,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, ScreenToClient, PAINTSTRUCT};
+use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromWindow, ScreenToClient, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT};
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
@@ -45,6 +46,9 @@ pub const PAD: f32 = 16.0;
 pub const GAP: f32 = 12.0;
 pub const SIDEBAR_W: f32 = 208.0;
 pub const NOWBAR_H: f32 = 96.0;
+/// Titlebar custom frameless (revisi Mr Wan 15:09 WIB): window
+/// tanpa frame putih Windows, titlebar menyatu warna UI.
+pub const TITLEBAR_H: f32 = 40.0;
 pub const ROW_H: f32 = 56.0;
 pub const RADIUS: f32 = 10.0;
 
@@ -58,9 +62,10 @@ pub fn rect(l: f32, t: f32, r: f32, b: f32) -> D2D_RECT_F {
 // jangan apa-apa merah hitam branding Bywan). Teal malam = dasar,
 // turquoise = aksen aktif, pasir = play + highlight, hijau palem
 // secukupnya. Satu token per makna, dipakai konsisten di semua tab.
-pub const BG: (f32, f32, f32) = (0.024, 0.133, 0.169); // #06222B teal malam
-pub const PANEL: (f32, f32, f32) = (0.039, 0.180, 0.227); // #0A2E3A
-pub const CARD: (f32, f32, f32) = (0.059, 0.227, 0.282); // #0F3A48
+// Lebih dark atas revisi Mr Wan 2026-12-10 15:09 WIB.
+pub const BG: (f32, f32, f32) = (0.008, 0.067, 0.086); // #021116 teal malam pekat
+pub const PANEL: (f32, f32, f32) = (0.016, 0.110, 0.141); // #041C24
+pub const CARD: (f32, f32, f32) = (0.031, 0.165, 0.212); // #082A36
 pub const TURQ: (f32, f32, f32) = (0.243, 0.839, 0.773); // #3ED6C5 aksen aktif
 pub const SAND: (f32, f32, f32) = (0.949, 0.753, 0.471); // #F2C078 play/highlight
 pub const PALM: (f32, f32, f32) = (0.435, 0.659, 0.310); // #6FA84F palem
@@ -123,10 +128,13 @@ pub enum Action {
     Mute,
     AuthOpen,
     AuthClose,
-    AuthIdBox,
-    AuthSecretBox,
-    AuthStart,
+    AuthCookieBox,
+    AuthCookieSave,
+    AuthBrowser,
     AuthLogout,
+    WinMin,
+    WinMax,
+    WinClose,
 }
 
 pub struct Hit {
@@ -137,9 +145,8 @@ pub struct Hit {
 
 pub enum Msg {
     HomeDone(Result<Vec<HomeSection>, String>, Option<String>),
-    AuthCode { user_code: String, url: String },
     AuthDone(Result<oasis::auth::Session, String>),
-    AuthSession(Option<oasis::auth::Session>),
+    AuthWindowClosed,
     PlaylistTracksDone { title: String, result: Result<Vec<Track>, String> },
     SearchDone(Result<(Vec<Track>, Option<String>), String>),
     StreamReady { key: String, result: Result<oasis::innertube::StreamInfo, String> },
@@ -215,11 +222,11 @@ pub struct App {
     pub visitor: Option<String>,
     /// Sesi login YouTube opsional (None = mode tamu, tetap full).
     pub auth: Option<oasis::auth::Session>,
+    /// Panel cadangan tempel cookie (kalau Google nolak jendela
+    /// login tertanam). Login utama = jendela Google langsung.
     pub auth_panel: bool,
-    pub auth_focus: u8, // 0 tidak, 1 client id, 2 client secret
-    pub auth_id_text: String,
-    pub auth_secret_text: String,
-    pub auth_code: Option<String>,
+    pub auth_focus: bool,
+    pub auth_cookie_text: String,
     pub auth_busy: bool,
     pub lyrics_open: bool,
     pub lyrics: Option<Lyrics>,
@@ -239,6 +246,7 @@ pub struct App {
     pub last_ended_seq: u64,
     pub drag: Option<Action>,
     pub tick_count: u64,
+    pub maximized: bool,
 }
 
 pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
@@ -315,11 +323,17 @@ pub fn run() {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let hinst = GetModuleHandleW(None).expect("module");
         let class_name = w!("OasisWindow");
+        // Ikon logo gelombang dari resource exe (ID 1 di oasis.rc):
+        // class icon + WM_SETICON biar taskbar/titlebar beneran
+        // pakai ikon Oasis, bukan ikon default Windows.
+        let app_icon = LoadIconW(hinst, windows::core::PCWSTR(1 as *const u16))
+            .unwrap_or_default();
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
             hInstance: hinst.into(),
             lpszClassName: class_name,
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
+            hIcon: app_icon,
             hbrBackground: windows::Win32::Graphics::Gdi::HBRUSH(0),
             ..Default::default()
         };
@@ -330,7 +344,10 @@ pub fn run() {
             WINDOW_EX_STYLE(0),
             class_name,
             w!("Oasis — Open Audio Streaming & Internal Songs"),
-            WS_OVERLAPPEDWINDOW,
+            // Frameless: tanpa caption putih Windows; resize tepi +
+            // minimize/maximize tetap dari WS_THICKFRAME dkk,
+            // titlebar digambar sendiri (draw_titlebar).
+            WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             1180,
@@ -341,6 +358,10 @@ pub fn run() {
             None,
         );
         DragAcceptFiles(hwnd, true);
+        let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(1), LPARAM(app_icon.0 as isize));
+        let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(0), LPARAM(app_icon.0 as isize));
+        // DWM gelap buat sisa frame (bayangan/border) menyatu UI.
+        set_dark_frame(hwnd);
         let dpi = GetDpiForWindow(hwnd).max(96) as f32;
         let scale = dpi / 96.0;
         let factory: ID2D1Factory =
@@ -437,10 +458,8 @@ pub fn run() {
             visitor: None,
             auth: oasis::auth::load_session(),
             auth_panel: false,
-            auth_focus: 0,
-            auth_id_text: String::new(),
-            auth_secret_text: String::new(),
-            auth_code: None,
+            auth_focus: false,
+            auth_cookie_text: String::new(),
             auth_busy: false,
             lyrics_open: false,
             lyrics: None,
@@ -458,6 +477,7 @@ pub fn run() {
             last_ended_seq: 0,
             drag: None,
             tick_count: 0,
+            maximized: false,
         });
         let ptr = Box::into_raw(app);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
@@ -485,8 +505,7 @@ unsafe fn app_from(hwnd: HWND) -> Option<&'static mut App> {
 }
 
 
-/// Baca teks clipboard (Ctrl+V di kotak login/search). Client ID/
-/// secret panjang, mengetik manual tidak manusiawi.
+/// Baca teks clipboard (Ctrl+V di kotak cookie cadangan/search).
 pub fn paste_text() -> Option<String> {
     use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
     use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
@@ -499,7 +518,7 @@ pub fn paste_text() -> Option<String> {
             return None;
         }
         let mut len = 0usize;
-        while *ptr.add(len) != 0 && len < 4096 {
+        while *ptr.add(len) != 0 && len < 16384 {
             len += 1;
         }
         let text = String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len));
@@ -524,11 +543,96 @@ pub fn open_browser(url: &str) {
     }
 }
 
+/// Paksa frame DWM gelap (kalau Windows mendukung): immersive
+/// dark mode + warna caption/border teal pekat, bukan putih.
+pub fn set_dark_frame(hwnd: HWND) {
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: HWND,
+            attr: u32,
+            value: *const core::ffi::c_void,
+            size: u32,
+        ) -> i32;
+    }
+    unsafe {
+        let dark: i32 = 1;
+        let _ = DwmSetWindowAttribute(hwnd, 20, &dark as *const i32 as *const _, 4);
+        // COLORREF 0x00BBGGRR buat #041C24.
+        let caption: u32 = 0x00241C04;
+        let _ = DwmSetWindowAttribute(hwnd, 35, &caption as *const u32 as *const _, 4);
+        let _ = DwmSetWindowAttribute(hwnd, 34, &caption as *const u32 as *const _, 4);
+    }
+}
+
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let Some(app) = app_from(hwnd) else {
         return DefWindowProcW(hwnd, msg, wparam, lparam);
     };
     match msg {
+        WM_NCCALCSIZE => {
+            // Client = seluruh window (frameless). Saat maximized,
+            // WM_GETMINMAXINFO membatasi ke work area biar taskbar
+            // tidak ketutup.
+            LRESULT(0)
+        }
+        WM_GETMINMAXINFO => {
+            let info = &mut *(lparam.0 as *mut MINMAXINFO);
+            info.ptMinTrackSize.x = 900;
+            info.ptMinTrackSize.y = 560;
+            {
+                let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                let mut mi = MONITORINFO {
+                    cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                    ..Default::default()
+                };
+                if GetMonitorInfoW(monitor, &mut mi).as_bool() {
+                    let work = mi.rcWork;
+                    let mon = mi.rcMonitor;
+                    info.ptMaxPosition.x = work.left - mon.left;
+                    info.ptMaxPosition.y = work.top - mon.top;
+                    info.ptMaxSize.x = work.right - work.left;
+                    info.ptMaxSize.y = work.bottom - work.top;
+                }
+            }
+            LRESULT(0)
+        }
+        WM_NCHITTEST => {
+            let mut pt = windows::Win32::Foundation::POINT {
+                x: (lparam.0 & 0xffff) as i16 as i32,
+                y: ((lparam.0 >> 16) & 0xffff) as i16 as i32,
+            };
+            let _ = ScreenToClient(hwnd, &mut pt);
+            let (x, y) = (pt.x as f32 / app.scale, pt.y as f32 / app.scale);
+            let (w, h) = (app.w, app.h);
+            let b = 6.0;
+            if !app.maximized {
+                let hit = match (x < b, x > w - b, y < b, y > h - b) {
+                    (true, _, true, _) => HTTOPLEFT,
+                    (_, true, true, _) => HTTOPRIGHT,
+                    (true, _, _, true) => HTBOTTOMLEFT,
+                    (_, true, _, true) => HTBOTTOMRIGHT,
+                    (true, _, _, _) => HTLEFT,
+                    (_, true, _, _) => HTRIGHT,
+                    (_, _, true, _) => HTTOP,
+                    (_, _, _, true) => HTBOTTOM,
+                    _ => HTCLIENT,
+                };
+                if hit != HTCLIENT {
+                    return LRESULT(hit as isize);
+                }
+            }
+            if y < TITLEBAR_H {
+                // Tombol window di kanan = client (klik jalan),
+                // sisa titlebar = caption (drag + double-click
+                // maximize dari sistem).
+                if x > w - 46.0 * 3.0 {
+                    return LRESULT(HTCLIENT as isize);
+                }
+                return LRESULT(HTCAPTION as isize);
+            }
+            LRESULT(HTCLIENT as isize)
+        }
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
             let _ = BeginPaint(hwnd, &mut ps);
@@ -552,6 +656,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 }
                 return LRESULT(0);
             }
+            app.maximized = wparam.0 == 2; // SIZE_MAXIMIZED
             let w_px = (lparam.0 & 0xffff) as u32;
             let h_px = ((lparam.0 >> 16) & 0xffff) as u32;
             if w_px > 0 && h_px > 0 {
@@ -630,20 +735,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_CHAR => {
             let ch = char::from_u32(wparam.0 as u32).unwrap_or('\0');
-            if app.auth_panel && app.auth_focus > 0 {
-                let target = if app.auth_focus == 1 {
-                    &mut app.auth_id_text
-                } else {
-                    &mut app.auth_secret_text
-                };
+            if app.auth_panel && app.auth_focus {
                 if ch == '\u{8}' {
-                    target.pop();
+                    app.auth_cookie_text.pop();
                 } else if ch == '\u{16}' {
                     if let Some(t) = paste_text() {
-                        target.push_str(t.trim());
+                        app.auth_cookie_text.push_str(t.trim());
                     }
-                } else if ch >= ' ' && ch != '\u{7f}' && target.chars().count() < 200 {
-                    target.push(ch);
+                } else if ch >= ' ' && ch != '\u{7f}' && app.auth_cookie_text.chars().count() < 4000 {
+                    app.auth_cookie_text.push(ch);
                 }
                 let _ = InvalidateRect(hwnd, None, false);
             } else if app.search_focus && app.tab == Tab::YouTube {
@@ -682,7 +782,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 app.pl_focus = false;
                 app.add_menu = None;
                 app.auth_panel = false;
-                app.auth_focus = 0;
+                app.auth_focus = false;
             }
             let _ = InvalidateRect(hwnd, None, false);
             LRESULT(0)

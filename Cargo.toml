@@ -39,6 +39,15 @@ default-features = false
 features = ["json", "gzip", "rustls", "platform-verifier"]
 
 [target.'cfg(windows)'.dependencies]
+# Login simpel kayak Resona (gas Mr Wan 2026-12-10 15:07 WIB):
+# jendela WebView2 HANYA selama login, tutup = mati. webview2-com
+# butuh windows 0.62, app utama tetap windows 0.57 (dua versi hidup
+# berdampingan, login.rs pakai alias windows62).
+webview2-com = "0.39"
+windows62 = { package = "windows", version = "0.62", features = [
+  "Win32_Foundation", "Win32_System_Com", "Win32_System_LibraryLoader",
+  "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi",
+] }
 # Codec seperlunya: AAC/m4a (stream YTM), mp3, flac, vorbis/ogg, wav/pcm
 # (lokal). symphonia-all ikut membawa alac/adpcm/aiff/caf/mkv/mp1/mp2
 # yang tidak pernah dipakai. Opus memang tidak ada di symphonia.

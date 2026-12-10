@@ -1,0 +1,88 @@
+Music Player Bywan — pasang batch 2 + ukur ulang di laptop Mr Wan, 2026-12-10 WIB
+ACC Mr Wan 04:37 WIB: "Gas ganti exe + restart, ukur ulang"
+
+1. GANTI EXE
+- App lama TIDAK jalan saat dicek 04:37:54 (sudah ditutup, kemungkinan oleh
+  Mr Wan sendiri), jadi tidak ada lagu yang kepotong dan tidak perlu
+  CloseMainWindow/paksa.
+- Backup exe terpasang (build m4a 04:00) jadi
+  MusicPlayerBywan.exe.bak-0400 (4.441.600 byte). Backup .bak-0312 tetap ada.
+- Exe batch 2 dist-next2 dicopy, hash laptop = VM:
+  58b74327aa7a1d8a0dd5e0b05ed7d8c4d657d2731ef3194f28e16037dc01d43e
+  (4.442.112 byte). Tidak install, tidak autostart.
+
+2. LAUNCH + SCREENSHOT AWAL
+- Launch schtasks sesi interaktif 1 04:38:59, PID 23164, jendela 1180x760
+  di monitor utama, lalu Mr Wan memindahkannya ke monitor kedua.
+- Screenshot pertama ketutup Windows Terminal dia; sesudah app dibawa ke
+  depan (04:40:17, laptop-2026-12-10-batch2-empty-highlight.png): paint
+  NORMAL, antrean restore 20 lagu, dan Mr Wan sudah memutar sendiri
+  "Lose U — Toby Romeo" posisi 0:43.
+- EMPTY-STATE CENTER TERBUKTI di screenshot itu: ikon nada + teks
+  "Belum ada hasil. Cari lagu dulu di atas." satu grup center di area
+  konten (sebelumnya teks rata kiri).
+- HIGHLIGHT LIRIK TERBUKTI di screenshot yang sama: baris aktif
+  "To love (love)" pill latar merah muda + teks merah bold, baris lewat
+  diredupkan.
+
+3. RAM IDLE
+- 04:39:08 (~9 dtk sesudah launch): WS 70,2 / Private 81,7 / CPU 0,2 dtk.
+  Banding build lama idle 2 dtk: WS 72,8 / Private 82,1. Turun tipis.
+- 04:39:49: WS 86,3 / Private 92,2 / CPU 0,9 — tapi saat itu Mr Wan sudah
+  mulai memakai/memutar, jadi ini BUKAN idle murni.
+- Idle stabil beberapa menit TIDAK terukur murni kali ini karena dia
+  langsung memakai app-nya; tidak dilawan. Angka lama idle stabil
+  86,1/90,5 belum punya pembanding bersih di batch ini.
+
+4. SEARCH + PUTAR
+- Search otomatisasi "Raissa Anggiani Losing Us" 04:41:45: 20 hasil +
+  cover + durasi. Klik baris pertama 04:42:40: Losing Us bunyi, screenshot
+  04:42:54 posisi 0:14 (laptop-2026-12-10-batch2-playing.png), panel lirik
+  tampil. Di screenshot 0:14 itu highlight baris aktif tidak kelihatan
+  (baris awal/intro); highlight terbukti di screenshot Lose U di atas.
+- Bukti posisi maju: SMTC Losing Us pos 23,8 dtk 04:43:05.
+- Play pertama dengan sink lazy mulus (Mr Wan sendiri sudah memutar
+  beberapa lagu sebelum search tes: Lose U, Save me, Losing On).
+- Lagu berganti selama tes dari interaksi Mr Wan (Losing Us -> Lose U ->
+  Losing On), ditandai apa adanya, tidak dilawan.
+
+5. RAM PAS STREAMING
+- 04:41:13 (Save me, streaming): WS 85,0 / Private 90,7 / CPU 1,7.
+- 04:43:17 (Losing Us): WS 78,2 / Private 91,8 / CPU 4,4.
+- 04:44:37 (~1-2 mnt streaming + search): WS 78,6 / Private 91,8 / CPU 6,2.
+- 04:46:16: WS 78,2 / Private 92,4 / CPU 7,6. Akhir tes 04:46:46:
+  WS 76,2 / Private 92,4 / CPU 8,1.
+- VONIS JUJUR: Private streaming 90,7-92,4 MB, turun ~2-4 MB dari
+  94,0-96,1 build lama, tapi target <80 MB BELUM TERCAPAI dan prediksi
+  "akhir 80-an" juga belum kena. WS 76-79 di bawah 80. Baseline idle
+  Private 81,7 saja sudah di atas target; PR berikutnya profil baseline
+  (DLL/Direct2D/DirectWrite/TLS), bukan thumbnail lagi.
+
+6. SMTC — STATUS PAUSED SEKARANG JUJUR
+- 04:41:01: 1 sesi MusicPlayerBywan.exe, Playing rate=1, Save me pos 20,2.
+- TryPause eksternal 04:44:44 result=True (Lose U pos 57).
+  04:45:04: status=Paused rate=0 pos 57,8. 04:45:26: tetap Paused
+  rate=0 pos 57,8 (membeku). Kemarin status tetap Playing; sekarang beres.
+- TryPlay 04:45:43 result=True. 04:46:04: status=Playing rate=1,
+  tapi lagu sudah Losing On pos 13,6 (Mr Wan ikut ganti lagu), jadi
+  TryPlay tidak terisolasi bersih; status Playing + posisi maju terbukti.
+- Pause terakhir TIDAK dipaksakan karena Mr Wan lagi aktif memakai;
+  app ditinggal kebuka sesi 1 PID 23164 dalam keadaan playing dari
+  interaksinya sendiri.
+
+7. NOMAD
+- Pill monitor utama 04:44:14 (laptop-2026-12-10-batch2-pill.png):
+  jam 04.44.14 + wave + 25°C + baris lirik "It was breaking me slowly"
+  (Lose U yang sedang bunyi). Sinkron terbukti, Nomad tidak disentuh.
+
+8. FILE LOKAL
+- Belum dites di laptop (tidak memutar file pribadi Mr Wan tanpa izin).
+
+BERSIH-BERSIH
+- Scheduled task MPBBatch2 + folder helper C:\Users\Pongo\mpbtest dihapus.
+- Tersisa di laptop: MusicPlayerBywan.exe (batch 2) + .bak-0400 + .bak-0312.
+
+PR TERSISA
+- RAM Private streaming ~91-92 MB > target 80 MB (baseline idle 81,7).
+- Idle stabil murni belum terukur ulang (dia langsung memakai app).
+- File lokal belum terverifikasi di laptop.

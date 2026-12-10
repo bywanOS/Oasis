@@ -531,12 +531,12 @@ pub fn playlist_tracks(browse_id: &str) -> Result<Vec<Track>, String> {
     Ok(tracks)
 }
 
-/// Browse dengan token OAuth (Bearer). Pola ytmusicapi: client
-/// WEB_REMIX yang sama + header Authorization. Jujur: innertube
-/// privat, token OAuth dilaporkan mulai ditolak YTM sejak Sep 2025,
-/// jadi kegagalan di sini ditampilkan apa adanya dan UI jatuh
-/// kembali ke Home umum — guest tidak ikut rusak.
-fn browse_auth(browse_id: &str, access_token: &str) -> Result<Value, String> {
+/// Browse dengan cookie sesi login simpel (pola ytmusicapi
+/// browser-auth): client WEB_REMIX + Cookie + Authorization
+/// SAPISIDHASH. Jujur: innertube privat, sesi bisa kedaluwarsa/
+/// ditolak sewaktu-waktu, kegagalan ditampilkan apa adanya dan
+/// UI jatuh kembali ke Home umum — guest tidak ikut rusak.
+fn browse_auth(browse_id: &str, cookie: &str) -> Result<Value, String> {
     let body = json!({
         "context": {"client": {
             "clientName": "WEB_REMIX", "clientVersion": WEB_REMIX_VER,
@@ -547,7 +547,8 @@ fn browse_auth(browse_id: &str, access_token: &str) -> Result<Value, String> {
     let url = format!(
         "https://music.youtube.com/youtubei/v1/browse?key={WEB_REMIX_KEY}&prettyPrint=false"
     );
-    let auth = format!("Bearer {access_token}");
+    let auth = crate::auth::authorization_header(cookie)
+        .ok_or("Sesi login tidak punya SAPISID, login lagi.")?;
     post_json(
         &url,
         &body,
@@ -558,6 +559,7 @@ fn browse_auth(browse_id: &str, access_token: &str) -> Result<Value, String> {
             ("X-YouTube-Client-Name", "67"),
             ("X-YouTube-Client-Version", WEB_REMIX_VER),
             ("Authorization", &auth),
+            ("Cookie", cookie),
             ("X-Goog-AuthUser", "0"),
         ],
     )
@@ -665,7 +667,7 @@ pub fn parse_account_name(data: &Value) -> Option<String> {
     None
 }
 
-pub fn account_name(access_token: &str) -> Option<String> {
+pub fn account_name(cookie: &str) -> Option<String> {
     let body = json!({
         "context": {"client": {
             "clientName": "WEB_REMIX", "clientVersion": WEB_REMIX_VER,
@@ -675,7 +677,7 @@ pub fn account_name(access_token: &str) -> Option<String> {
     let url = format!(
         "https://music.youtube.com/youtubei/v1/account/account_menu?key={WEB_REMIX_KEY}&prettyPrint=false"
     );
-    let auth = format!("Bearer {access_token}");
+    let auth = crate::auth::authorization_header(cookie)?;
     let data = post_json(
         &url,
         &body,
@@ -683,6 +685,7 @@ pub fn account_name(access_token: &str) -> Option<String> {
             ("User-Agent", UA_WEB),
             ("Origin", "https://music.youtube.com"),
             ("Authorization", &auth),
+            ("Cookie", cookie),
             ("X-Goog-AuthUser", "0"),
         ],
     )
@@ -695,10 +698,10 @@ pub fn account_name(access_token: &str) -> Option<String> {
 /// (FEmusic_liked_playlists), lagu disukai (VLLM), riwayat
 /// (FEmusic_history). Bagian yang gagal/kosong dilewati jujur;
 /// error hanya kalau semuanya gagal (token ditolak dsb).
-pub fn home_personal(access_token: &str) -> Result<Vec<HomeSection>, String> {
+pub fn home_personal(cookie: &str) -> Result<Vec<HomeSection>, String> {
     let mut out: Vec<HomeSection> = Vec::new();
     let mut last_err = String::from("tidak ada data personal");
-    match browse_auth("FEmusic_home", access_token) {
+    match browse_auth("FEmusic_home", cookie) {
         Ok(data) => {
             if let Some(e) = auth_error(&data) {
                 last_err = e;
@@ -708,7 +711,7 @@ pub fn home_personal(access_token: &str) -> Result<Vec<HomeSection>, String> {
         }
         Err(e) => last_err = e,
     }
-    if let Ok(data) = browse_auth("FEmusic_liked_playlists", access_token) {
+    if let Ok(data) = browse_auth("FEmusic_liked_playlists", cookie) {
         let cards = parse_library_cards(&data);
         if !cards.is_empty() {
             out.push(HomeSection {
@@ -721,7 +724,7 @@ pub fn home_personal(access_token: &str) -> Result<Vec<HomeSection>, String> {
         }
     }
     for (browse_id, title) in [("VLLM", "Lagu disukai"), ("FEmusic_history", "Riwayat putar")] {
-        if let Ok(data) = browse_auth(browse_id, access_token) {
+        if let Ok(data) = browse_auth(browse_id, cookie) {
             let mut tracks = parse_search(&data);
             tracks.truncate(50);
             if !tracks.is_empty() {
@@ -737,7 +740,7 @@ pub fn home_personal(access_token: &str) -> Result<Vec<HomeSection>, String> {
     }
     if out.is_empty() {
         return Err(format!(
-            "Login kebaca tapi YouTube Music menolak data personal: {last_err}"
+            "Sesi login kebaca tapi YouTube Music menolak data personal: {last_err}"
         ));
     }
     Ok(out)
@@ -745,8 +748,8 @@ pub fn home_personal(access_token: &str) -> Result<Vec<HomeSection>, String> {
 
 /// Isi playlist library sesudah login (playlist privat butuh token;
 /// playlist publik tetap bisa jalur guest playlist_tracks).
-pub fn playlist_tracks_auth(browse_id: &str, access_token: &str) -> Result<Vec<Track>, String> {
-    let data = browse_auth(browse_id, access_token)?;
+pub fn playlist_tracks_auth(browse_id: &str, cookie: &str) -> Result<Vec<Track>, String> {
+    let data = browse_auth(browse_id, cookie)?;
     let mut tracks = parse_search(&data);
     tracks.truncate(50);
     if tracks.is_empty() {

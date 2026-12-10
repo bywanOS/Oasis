@@ -1,0 +1,43 @@
+Oasis batch 7 — login simpel kayak Resona + frameless/dark/ikon, VM, 2026-12-10 WIB
+Gas Mr Wan 15:07 WIB "Gas login simpel kayak Resona" + revisi 15:09 WIB
+(UI lebih dark, frameless titlebar custom, ikon logo beneran kepake).
+
+LOGIN SIMPEL
+- Panel Client ID batch 6 DIBUANG. Klik Login YouTube -> jendela
+  login Google (WebView2 thread sendiri, profil khusus
+  %APPDATA%\Oasis\webview-login) -> login kayak biasa ->
+  mendarat music.youtube.com -> cookie sesi diambil (wajib
+  SAPISID/__Secure-3PAPISID) -> DPAPI auth.bin -> jendela tutup,
+  controller.Close, thread+proses WebView mati.
+- WebView2Loader.dll (160.880 byte, dari webview2-com-sys)
+  dibundel di samping exe; tanpa itu exe tidak start.
+- Innertube personal: Cookie + Authorization SAPISIDHASH/
+  1PHASH/3PHASH (SHA-1 mandiri, vektor tes standar).
+- Cadangan: jendela ditutup sebelum login / WebView2 tidak ada
+  -> panel tempel cookie dari browser biasa + tombol buka
+  browser. Tetap tanpa Client ID.
+- Logout: hapus auth.bin + profil webview-login. Guest full.
+
+FRAMELESS + DARK + IKON
+- Palet lebih dark: BG #021116, PANEL #041C24, CARD #082A36
+  (turquoise/pasir tetap).
+- Window WS_POPUP+THICKFRAME, WM_NCCALCSIZE client penuh,
+  WM_NCHITTEST resize tepi 6px + drag titlebar + tombol kanan
+  client, WM_GETMINMAXINFO min 900x560 + maximized = work area.
+  Titlebar custom 40px: logo gelombang + Oasis, min/max/close
+  ikon universal tanpa label + tooltip, hover jelas (close
+  hover pasir). DWM dark caption/border.
+- Ikon: .rsrc exe memang sudah ada (114 KB, ico 16-256) tapi
+  class window tidak memasang hIcon; sekarang LoadIconW
+  resource ID 1 -> class icon + WM_SETICON (taskbar/titlebar),
+  sidebar + titlebar custom gambar logo-oasis.png, jendela
+  login juga ikon + frame gelap.
+
+BUKTI VM
+- cargo test 21 passed (3 auth baru: SHA-1 vektor, normalisasi
+  cookie+SAPISIDHASH, roundtrip sesi; 18 lama).
+- Probe guest live: search 20, stream VISIONOS itag 140 + seek,
+  Home Mix 20 + Throwbacks 10, isi playlist 50, LRCLIB 48 synced.
+- Build windows-gnu OK. dist-next7/Oasis.exe 3.248.640 byte
+  SHA256 100a3bd04410dba332a05c92af5b78788886408c3f34115faaef1da1561f5713
+  + WebView2Loader.dll SHA256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5

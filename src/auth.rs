@@ -1,68 +1,96 @@
-//! Login YouTube OPSIONAL lewat OAuth 2.0 device flow resmi Google
-//! (jalur TV/limited-input yang sama dipakai ytmusicapi).
+//! Login YouTube OPSIONAL simpel kayak Resona (gas Mr Wan
+//! 2026-12-10 15:07 WIB, menggantikan OAuth Client ID batch 6 yang
+//! dinilai ribet): klik Login YouTube -> jendela login Google
+//! kebuka (WebView2 hanya hidup selama jendela login, lihat
+//! app/login.rs) -> dia login kayak biasa -> cookie sesi diambil,
+//! jendela ditutup, WebView mati. TANPA Client ID, TANPA Google
+//! Cloud Console. Password hanya di halaman Google, Oasis tidak
+//! pernah melihatnya.
 //!
-//! Kenapa jalur ini, bukan cookie SAPISID / WebView:
-//! - Password diisi Mr Wan sendiri di halaman resmi Google
-//!   (verification_url), Oasis tidak pernah melihat password.
-//! - Tidak ada WebView nyala terus; browser sistem dibuka sekali.
-//! - Cookie browser = kunci sesi penuh yang gampang bocor dan
-//!   kedaluwarsa; token OAuth bisa dicabut dari akun Google.
-//!
-//! Harga jujurnya: sejak Nov 2024 Google menghapus client OAuth
-//! bersama ytmusicapi, jadi login butuh OAuth client ID/secret
-//! "TVs and Limited Input devices" milik Mr Wan sendiri dari Google
-//! Cloud Console (sekali buat). Dan innertube tetap antarmuka privat:
-//! token bisa ditolak YouTube Music sewaktu-waktu (laporan Sep 2025
-//! OAuth mulai kehilangan akses YTM) — guest mode tetap jalan penuh,
-//! login gagal tidak merusak apa pun. Sesi disimpan DPAPI di Windows
-//! (%APPDATA%\Oasis\auth.bin), tidak pernah masuk log/settings.
+//! Harga jujurnya: cookie sesi = kunci akun, jadi disimpan
+//! terenkripsi DPAPI di laptop (%APPDATA%\Oasis\auth.bin), tidak
+//! masuk log/settings, logout menghapus sesi + profil WebView
+//! login. Google bisa menolak login tertanam sewaktu-waktu;
+//! cadangan di UI: login di browser biasa + tempel cookie manual.
+//! Guest mode tetap full; sesi kedaluwarsa/ditolak = jatuh ke
+//! Home umum + status jujur, tidak merusak apa pun.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::path::PathBuf;
-
-pub const SCOPE: &str = "https://www.googleapis.com/auth/youtube";
-const DEVICE_URL: &str = "https://oauth2.googleapis.com/device/code";
-const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Session {
-    pub client_id: String,
-    pub client_secret: String,
-    pub access_token: String,
-    pub refresh_token: String,
-    /// Unix epoch detik saat access_token kedaluwarsa.
-    pub expires_at: u64,
+    /// Header Cookie lengkap buat music.youtube.com (SAPISID dkk).
+    pub cookie: String,
     #[serde(default)]
     pub account_name: String,
 }
 
-// Debug manual: token/secret tidak boleh bocor ke log/panic.
+// Debug manual: cookie tidak boleh bocor ke log/panic.
 impl std::fmt::Debug for Session {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session")
             .field("account_name", &self.account_name)
-            .field("expires_at", &self.expires_at)
             .finish_non_exhaustive()
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct DeviceCode {
-    pub device_code: String,
-    pub user_code: String,
-    pub verification_url: String,
-    pub interval_sec: u64,
-    pub expires_in_sec: u64,
+/// Ambil nilai satu cookie dari header "a=1; b=2".
+pub fn cookie_value(header: &str, name: &str) -> Option<String> {
+    for part in header.split(';') {
+        let part = part.trim();
+        if let Some((k, v)) = part.split_once('=') {
+            if k.trim() == name && !v.trim().is_empty() {
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    None
 }
 
-#[derive(Debug, PartialEq)]
-pub enum Poll {
-    Pending,
-    SlowDown,
-    Denied,
-    Expired,
+/// Normalisasi + validasi header cookie tempelan manual / hasil
+/// jendela login. Wajib ada SAPISID atau __Secure-3PAPISID (itu
+/// yang membuktikan sesi login Google); pasangan rusak dibuang,
+/// CR/LF dibuang biar tidak bisa menyuntik header lain.
+pub fn normalize_cookie(raw: &str) -> Option<String> {
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    // Tempelan bisa multi-baris header: ambil baris Cookie-nya saja
+    // kalau ada, baris header lain dibuang.
+    let raw = raw
+        .lines()
+        .find(|l| l.trim_start().to_ascii_lowercase().starts_with("cookie:"))
+        .map(|l| l.trim_start()[7..].to_string())
+        .unwrap_or_else(|| raw.lines().next().unwrap_or("").to_string());
+    for part in raw.split(';') {
+        let part = part.trim().trim_start_matches("Cookie:").trim();
+        if let Some((k, v)) = part.split_once('=') {
+            let (k, v) = (k.trim(), v.trim());
+            if k.is_empty()
+                || v.is_empty()
+                || k.contains(char::is_whitespace)
+                || v.contains(char::is_whitespace)
+            {
+                continue;
+            }
+            if let Some(slot) = pairs.iter_mut().find(|(name, _)| name == k) {
+                slot.1 = v.to_string();
+            } else {
+                pairs.push((k.to_string(), v.to_string()));
+            }
+        }
+    }
+    let header = pairs
+        .iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join("; ");
+    if cookie_value(&header, "SAPISID").is_some()
+        || cookie_value(&header, "__Secure-3PAPISID").is_some()
+    {
+        Some(header)
+    } else {
+        None
+    }
 }
 
 fn now_sec() -> u64 {
@@ -72,162 +100,92 @@ fn now_sec() -> u64 {
         .unwrap_or(0)
 }
 
-fn post_form(url: &str, fields: &[(&str, &str)]) -> Result<Value, String> {
-    // Agent khusus login: status 4xx BUKAN error transport di sini,
-    // body-nya yang bilang authorization_pending/slow_down/dst.
-    let mut tls = ureq::tls::TlsConfig::builder()
-        .root_certs(ureq::tls::RootCerts::PlatformVerifier);
-    #[cfg(windows)]
-    {
-        tls = tls.provider(ureq::tls::TlsProvider::NativeTls);
-    }
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_connect(Some(std::time::Duration::from_secs(8)))
-        .timeout_per_read(Some(std::time::Duration::from_secs(20)))
-        .tls_config(tls.build())
-        .build()
-        .into();
-    let mut resp = agent
-        .post(url)
-        .send_form(fields.iter().copied())
-        .map_err(|e| format!("jaringan login: {e}"))?;
-    resp.body_mut()
-        .read_json::<Value>()
-        .map_err(|e| format!("respons login tidak terbaca: {e}"))
+/// Header Authorization innertube dari cookie sesi, pola
+/// ytmusicapi: SAPISIDHASH/SAPISID1PHASH/SAPISID3PHASH =
+/// sha1("{ts} {sapisid} {origin}").
+pub fn authorization_header(cookie: &str) -> Option<String> {
+    authorization_header_at(cookie, now_sec())
 }
 
-pub fn parse_device_code(data: &Value) -> Result<DeviceCode, String> {
-    if let Some(err) = data.get("error").and_then(|v| v.as_str()) {
-        return Err(format!("Google menolak permintaan kode: {err}"));
-    }
-    let get = |k: &str| data.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let dc = DeviceCode {
-        device_code: get("device_code"),
-        user_code: get("user_code"),
-        verification_url: {
-            let u = get("verification_url");
-            if u.is_empty() { get("verification_uri") } else { u }
-        },
-        interval_sec: data.get("interval").and_then(|v| v.as_u64()).unwrap_or(5).max(1),
-        expires_in_sec: data.get("expires_in").and_then(|v| v.as_u64()).unwrap_or(1800),
-    };
-    if dc.device_code.is_empty() || dc.user_code.is_empty() || dc.verification_url.is_empty() {
-        return Err("Google tidak memberi kode login lengkap".into());
-    }
-    Ok(dc)
-}
-
-pub fn request_device_code(client_id: &str) -> Result<DeviceCode, String> {
-    let data = post_form(DEVICE_URL, &[("client_id", client_id), ("scope", SCOPE)])?;
-    parse_device_code(&data)
-}
-
-/// Vonis satu respons polling token. Ok(session-fields) kalau token
-/// sudah keluar; Err(Poll) kalau masih harus nunggu/berhenti.
-pub fn parse_poll(
-    data: &Value,
-    client_id: &str,
-    client_secret: &str,
-) -> Result<Session, Poll> {
-    if let Some(tok) = data.get("access_token").and_then(|v| v.as_str()) {
-        return Ok(Session {
-            client_id: client_id.into(),
-            client_secret: client_secret.into(),
-            access_token: tok.into(),
-            refresh_token: data
-                .get("refresh_token")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .into(),
-            expires_at: now_sec()
-                + data.get("expires_in").and_then(|v| v.as_u64()).unwrap_or(3600),
-            account_name: String::new(),
-        });
-    }
-    match data.get("error").and_then(|v| v.as_str()).unwrap_or("") {
-        "authorization_pending" => Err(Poll::Pending),
-        "slow_down" => Err(Poll::SlowDown),
-        "access_denied" => Err(Poll::Denied),
-        _ => Err(Poll::Expired),
-    }
-}
-
-/// Poll sampai Mr Wan menyetujui di browser, menolak, atau kode
-/// kedaluwarsa. `on_code` dipanggil sekali dengan kode buat
-/// ditampilkan/dibuka browsernya oleh UI.
-pub fn login_blocking<F: FnOnce(&DeviceCode)>(
-    client_id: &str,
-    client_secret: &str,
-    on_code: F,
-) -> Result<Session, String> {
-    let dc = request_device_code(client_id)?;
-    on_code(&dc);
-    let deadline = now_sec() + dc.expires_in_sec;
-    let mut interval = dc.interval_sec;
-    loop {
-        std::thread::sleep(std::time::Duration::from_secs(interval));
-        if now_sec() > deadline {
-            return Err("Kode login kedaluwarsa, coba lagi.".into());
-        }
-        let data = post_form(
-            TOKEN_URL,
-            &[
-                ("client_id", client_id),
-                ("client_secret", client_secret),
-                ("device_code", &dc.device_code),
-                ("grant_type", DEVICE_GRANT),
-            ],
-        )?;
-        match parse_poll(&data, client_id, client_secret) {
-            Ok(s) => return Ok(s),
-            Err(Poll::Pending) => continue,
-            Err(Poll::SlowDown) => interval += 5,
-            Err(Poll::Denied) => return Err("Login ditolak di halaman Google.".into()),
-            Err(Poll::Expired) => {
-                return Err("Kode login tidak berlaku lagi, coba lagi.".into())
-            }
+pub fn authorization_header_at(cookie: &str, ts: u64) -> Option<String> {
+    let origin = "https://music.youtube.com";
+    let mut parts = Vec::new();
+    for (scheme, name) in [
+        ("SAPISIDHASH", "SAPISID"),
+        ("SAPISID1PHASH", "__Secure-1PAPISID"),
+        ("SAPISID3PHASH", "__Secure-3PAPISID"),
+    ] {
+        if let Some(v) = cookie_value(cookie, name) {
+            let digest = sha1_hex(format!("{ts} {v} {origin}").as_bytes());
+            parts.push(format!("{scheme} {ts}_{digest}"));
         }
     }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(" "))
+    }
 }
 
-/// Access token yang masih berlaku; refresh kalau sudah/nyaris
-/// kedaluwarsa. Mengembalikan true kalau sesi berubah (perlu disimpan).
-pub fn ensure_fresh(s: &mut Session) -> Result<bool, String> {
-    if s.expires_at > now_sec() + 60 {
-        return Ok(false);
+/// SHA-1 kecil mandiri (cuma buat SAPISIDHASH; tidak perlu crate).
+pub fn sha1_hex(data: &[u8]) -> String {
+    let mut h: [u32; 5] = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
+    let bit_len = (data.len() as u64) * 8;
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
     }
-    if s.refresh_token.is_empty() {
-        return Err("Sesi login kedaluwarsa, login lagi.".into());
-    }
-    let data = post_form(
-        TOKEN_URL,
-        &[
-            ("client_id", &s.client_id),
-            ("client_secret", &s.client_secret),
-            ("refresh_token", &s.refresh_token),
-            ("grant_type", "refresh_token"),
-        ],
-    )?;
-    let tok = data
-        .get("access_token")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| {
-            let e = data.get("error").and_then(|v| v.as_str()).unwrap_or("?");
-            format!("Refresh sesi ditolak Google ({e}), login lagi.")
-        })?;
-    s.access_token = tok.into();
-    s.expires_at = now_sec() + data.get("expires_in").and_then(|v| v.as_u64()).unwrap_or(3600);
-    if let Some(rt) = data.get("refresh_token").and_then(|v| v.as_str()) {
-        if !rt.is_empty() {
-            s.refresh_token = rt.into();
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+    for chunk in msg.chunks_exact(64) {
+        let mut w = [0u32; 80];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([
+                chunk[i * 4],
+                chunk[i * 4 + 1],
+                chunk[i * 4 + 2],
+                chunk[i * 4 + 3],
+            ]);
         }
+        for i in 16..80 {
+            w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
+        }
+        let (mut a, mut b, mut c, mut d, mut e) = (h[0], h[1], h[2], h[3], h[4]);
+        for (i, &wi) in w.iter().enumerate() {
+            let (f, k) = match i {
+                0..=19 => ((b & c) | ((!b) & d), 0x5A827999u32),
+                20..=39 => (b ^ c ^ d, 0x6ED9EBA1),
+                40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
+                _ => (b ^ c ^ d, 0xCA62C1D6),
+            };
+            let tmp = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(wi);
+            e = d;
+            d = c;
+            c = b.rotate_left(30);
+            b = a;
+            a = tmp;
+        }
+        h[0] = h[0].wrapping_add(a);
+        h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c);
+        h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e);
     }
-    Ok(true)
+    h.iter().map(|x| format!("{x:08x}")).collect()
 }
 
 pub fn auth_path() -> PathBuf {
     crate::settings::settings_path().with_file_name("auth.bin")
+}
+
+/// Profil WebView2 khusus jendela login. Dihapus saat logout.
+pub fn login_profile_dir() -> PathBuf {
+    crate::settings::settings_path().with_file_name("webview-login")
 }
 
 pub fn save_session(s: &Session) -> Result<(), String> {
@@ -235,11 +193,18 @@ pub fn save_session(s: &Session) -> Result<(), String> {
 }
 
 pub fn load_session() -> Option<Session> {
-    load_session_from(&auth_path())
+    let s = load_session_from(&auth_path())?;
+    // Sesi format lama (OAuth batch 6) tidak punya cookie ->
+    // normalize gagal -> mode tamu, bukan error.
+    normalize_cookie(&s.cookie).map(|cookie| Session {
+        cookie,
+        account_name: s.account_name,
+    })
 }
 
 pub fn delete_session() {
     let _ = std::fs::remove_file(auth_path());
+    let _ = std::fs::remove_dir_all(login_profile_dir());
 }
 
 pub fn save_session_to(path: &std::path::Path, s: &Session) -> Result<(), String> {
@@ -329,66 +294,51 @@ fn unprotect(blob: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
-    fn device_code_parse() {
-        let dc = parse_device_code(&json!({
-            "device_code": "dev123", "user_code": "ABCD-EFGH",
-            "verification_url": "https://www.google.com/device",
-            "interval": 5, "expires_in": 1800
-        }))
-        .unwrap();
-        assert_eq!(dc.user_code, "ABCD-EFGH");
-        assert_eq!(dc.interval_sec, 5);
-        assert!(parse_device_code(&json!({"error": "invalid_client"})).is_err());
-        assert!(parse_device_code(&json!({})).is_err());
+    fn sha1_vectors() {
+        assert_eq!(sha1_hex(b""), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+        assert_eq!(sha1_hex(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
+        assert_eq!(
+            sha1_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "84983e441c3bd26ebaae4aa1f95129e5e54670f1"
+        );
     }
 
     #[test]
-    fn poll_verdicts() {
-        assert_eq!(
-            parse_poll(&json!({"error": "authorization_pending"}), "i", "s").unwrap_err(),
-            Poll::Pending
+    fn cookie_normalize_and_hash() {
+        let raw = "Cookie: VISITOR_INFO1_LIVE=x; SAPISID=abc123; __Secure-3PAPISID=def456\r\nJahat: 1";
+        let h = normalize_cookie(raw).unwrap();
+        assert!(h.contains("SAPISID=abc123"));
+        assert!(!h.contains("Jahat"));
+        assert_eq!(cookie_value(&h, "SAPISID").unwrap(), "abc123");
+        let auth = authorization_header_at(&h, 1700000000).unwrap();
+        let expect = format!(
+            "SAPISIDHASH 1700000000_{}",
+            sha1_hex(b"1700000000 abc123 https://music.youtube.com")
         );
-        assert_eq!(
-            parse_poll(&json!({"error": "slow_down"}), "i", "s").unwrap_err(),
-            Poll::SlowDown
-        );
-        assert_eq!(
-            parse_poll(&json!({"error": "access_denied"}), "i", "s").unwrap_err(),
-            Poll::Denied
-        );
-        let s = parse_poll(
-            &json!({"access_token": "at", "refresh_token": "rt", "expires_in": 3600}),
-            "i",
-            "s",
-        )
-        .unwrap();
-        assert_eq!(s.access_token, "at");
-        assert!(s.expires_at > now_sec());
-        // Debug tidak membocorkan token/secret.
-        let dbg = format!("{s:?}");
-        assert!(!dbg.contains("at\"") && !dbg.contains("rt"));
+        assert!(auth.starts_with(&expect), "{auth}");
+        assert!(auth.contains("SAPISID3PHASH 1700000000_"));
+        // Tanpa SAPISID = bukan sesi login.
+        assert!(normalize_cookie("VISITOR_INFO1_LIVE=x; PREF=y").is_none());
+        assert!(authorization_header_at("PREF=y", 1).is_none());
     }
 
     #[test]
     fn session_roundtrip_file() {
-        let dir = std::env::temp_dir().join("oasis-auth-test");
+        let dir = std::env::temp_dir().join("oasis-auth-test7");
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("auth.bin");
         let s = Session {
-            client_id: "id".into(),
-            client_secret: "secret".into(),
-            access_token: "tok".into(),
-            refresh_token: "ref".into(),
-            expires_at: 9999999999,
+            cookie: "SAPISID=rahasia123".into(),
             account_name: "Mr Wan".into(),
         };
         save_session_to(&path, &s).unwrap();
         let back = load_session_from(&path).unwrap();
         assert_eq!(back.account_name, "Mr Wan");
-        assert_eq!(back.refresh_token, "ref");
+        assert_eq!(back.cookie, "SAPISID=rahasia123");
+        // Debug tidak membocorkan cookie.
+        assert!(!format!("{s:?}").contains("rahasia123"));
         let _ = std::fs::remove_file(&path);
     }
 }

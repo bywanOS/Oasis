@@ -27,7 +27,8 @@ terikat Windows supaya gampang dibagi ke APK nanti.
 
 ## Cara jalanin
 
-Jalankan `Oasis.exe`. Tidak perlu install, tidak ada WebView.
+Jalankan `Oasis.exe` (WebView2Loader.dll di sampingnya buat
+jendela login sesaat). Tidak perlu install.
 
 Build dari source (di VM Linux, cross-compile):
 
@@ -51,22 +52,14 @@ cargo run --bin probe-innertube -- "Raissa Anggiani Losing Us"
   "Mix lagu" + playlist "Throwbacks", klik playlist buat lihat isi +
   putar semua). Ini rekomendasi umum, BUKAN personal. Home dimuat
   lazy sesudah window tampil.
-- **Login YouTube opsional** (batch 6, belum terpasang di laptop):
-  OAuth 2.0 device flow resmi Google. Mode tamu tetap full. Login
-  membuka Home personal + playlist library + lagu disukai + riwayat
-  bila token diterima YouTube Music. Sekali buat OAuth client ID
-  tipe "TVs and Limited Input devices" di Google Cloud Console
-  (YouTube Data API v3 aktif), tempel Client ID/secret di panel
-  Login, klik Mulai login, masukkan kode di halaman resmi Google
-  yang kebuka — password diisi sendiri di sana, Oasis tidak pernah
-  melihatnya. Sesi disimpan DPAPI di `%APPDATA%\Oasis\auth.bin`,
-  logout menghapusnya. Jujur: innertube privat dan token OAuth
-  dilaporkan mulai ditolak YTM sejak Sep 2025; kalau ditolak, app
-  jatuh kembali ke Home umum dan bilang apa adanya.
-- **Playlist lokal**: buat playlist, tambah lagu dari Home/Cari/
-  detail playlist/File Lokal pakai tombol +, hapus lagu, hapus
-  playlist, putar playlist jadi antrean. Tersimpan di settings.
-- **YouTube Music** tanpa WebView: search lewat innertube (WEB_REMIX),
+- **Login YouTube opsional simpel kayak Resona**: klik Login
+  YouTube, jendela Google kebuka, login kayak biasa, beres —
+  tanpa Client ID. Home personal, playlist YouTube Music, lagu
+  disukai, riwayat. Mode tamu tetap full. Sesi cookie disimpan
+  terenkripsi DPAPI di laptop, logout menghapusnya. Kalau
+  Google nolak jendela tertanam, ada cadangan tempel cookie
+  dari browser biasa.
+- **YouTube Music** tanpa WebView menetap: search lewat innertube (WEB_REMIX),
   stream audio langsung dengan visitorData, diputar streaming per
   chunk Range 256 KiB (tidak unduh utuh, seek jalan). Client stream
   VISIONOS duluan: URL ANDROID_VR/IOS terbukti cuma bisa diambil
