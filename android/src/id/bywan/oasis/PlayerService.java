@@ -228,7 +228,7 @@ public class PlayerService extends Service {
         if(mp!=null){ try{ mp.release(); }catch(Exception ignored){} mp=null; }
         notifyUi(); updateNotification();
         // Lirik + cover paralel, tidak antre di belakang fetch stream.
-        new Thread(()->{ Lyrics l=Lyrics.fetch(t);
+        new Thread(()->{ Lyrics l=Lyrics.fetch(t,store!=null?store.lyricMapping(t):0);
             if(g==gen){ lyrics=l; main(this::notifyUi); } }).start();
         if(!t.cover.isEmpty()) new Thread(()->{
             try{ HttpURLConnection c=(HttpURLConnection)new URL(t.cover).openConnection();

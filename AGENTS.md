@@ -606,3 +606,24 @@
   playlist lokal disimpan ke map playlists/downloads. List server/
   search/artist tanpa gagang (tidak bisa diurut ulang persisten,
   jangan kasih handle palsu).
+- APK v28 (Mr Wan 2026-12-11 06:48 WIB, terjemahan lirik belum bisa
+  aktif + search kalau lirik tidak tersedia): terjemahan BENERAN
+  Translate.java layanan gratis tanpa key — utama endpoint publik
+  Google Translate client=gtx (probe VM 2026-12-11 multiline utuh +
+  deteksi bahasa sumber), cadangan MyMemory per baris (probe kena
+  429 kuota, hanya fallback). Antarmuka tidak resmi, gagal = toast
+  jujur, DILARANG fake. Chunk 30 baris/1400 char, jumlah baris hasil
+  wajib sama (beda = ulang per baris) biar sinkron waktu tidak geser.
+  Toggle pill bahasa di header lirik Now Playing (Mati/Indonesia/
+  English/Melayu/Arab/Jepang/Korea/Spanyol/Prancis/Jerman) +
+  Settings Lirik (toggle lyric_translate + select bahasa + hapus
+  cache); baris terjemahan turquoise di bawah asli, tinggi baris
+  56->80 ikut lyricRowH (spacer/center menyesuaikan), cache per
+  lagu+bahasa+hash isi maks 24 di Store. Lirik kosong: panel kosong
+  ada tombol Cari lirik manual + ikon search header selalu ada;
+  dialog judul/artis prefill, kandidat LRCLIB (judul/artis/album/
+  durasi/Sinkron-Polos/preview), ketuk = mapping id kesimpan per lagu
+  (Store.lyricMapping, fetch berikutnya /api/get/{id}), bisa dihapus
+  balik otomatis. Romanization audit: NFD diakritik saja tidak
+  mengubah aksara non-Latin, sekarang ICU Any-Latin; Latin-ASCII
+  API 29+ fallback NFD, ikon type terpisah dari languages.

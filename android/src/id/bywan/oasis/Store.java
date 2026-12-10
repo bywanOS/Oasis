@@ -161,4 +161,39 @@ public class Store {
         Collections.sort(out); return out; }
     public void clearHidden(){
         sp.edit().remove("hidden_tracks").remove("hidden_artists").apply(); }
+
+    // --- v28: mapping lirik manual + cache terjemahan ---
+    // User memilih kandidat LRCLIB sendiri (lirik kosong/salah);
+    // id-nya disimpan per lagu dan dipakai fetch berikutnya.
+    public long lyricMapping(Track t){
+        return hiddenMap("lyric_map").optLong(t.key(),0); }
+    public void setLyricMapping(Track t,long id){
+        JSONObject o=hiddenMap("lyric_map");
+        try{ if(id>0) o.put(t.key(),id); else o.remove(t.key()); }
+        catch(Exception ignored){}
+        saveHiddenMap("lyric_map",o); }
+    // Cache terjemahan per lagu+bahasa+isi lirik (hash), maks 24 lagu
+    // biar SharedPreferences tidak membengkak. Kunci ikut hash teks
+    // supaya ganti kandidat lirik tidak memakai terjemahan lama.
+    String transKey(Track t,String lang,String hash){
+        return t.key()+"|"+lang+"|"+hash; }
+    public List<String> cachedTranslation(Track t,String lang,String hash){
+        JSONArray a=hiddenMap("lyric_trans").optJSONArray(transKey(t,lang,hash));
+        if(a==null) return null;
+        List<String> out=new ArrayList<>();
+        for(int i=0;i<a.length();i++) out.add(a.optString(i));
+        return out; }
+    public void cacheTranslation(Track t,String lang,String hash,
+            List<String> lines){
+        JSONObject o=hiddenMap("lyric_trans");
+        try{ JSONArray a=new JSONArray();
+            for(String l:lines) a.put(l);
+            o.put(transKey(t,lang,hash),a);
+            while(o.length()>24){
+                Iterator<String> it=o.keys();
+                if(!it.hasNext()) break; o.remove(it.next()); }
+        }catch(Exception ignored){}
+        saveHiddenMap("lyric_trans",o); }
+    public void clearTranslationCache(){
+        sp.edit().remove("lyric_trans").apply(); }
 }

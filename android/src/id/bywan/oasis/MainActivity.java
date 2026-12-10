@@ -35,7 +35,13 @@ public class MainActivity extends Activity {
     // lyricList.getAdapter() adalah HeaderViewListAdapter pembungkus,
     // BUKAN ArrayAdapter (cast ke sana = ClassCastException crash v18).
     BaseAdapter lyricAdapter=null;
-    View lyricSpacerTop=null, lyricSpacerBot=null; TextView lyricEmpty=null;
+    View lyricSpacerTop=null, lyricSpacerBot=null;
+    LinearLayout lyricEmpty=null; TextView lyricHeadStatus=null;
+    LinearLayout lyricTransPill=null;
+    // Terjemahan lirik v28: baris terjemahan sejajar shownLyrics,
+    // kunci = lagu|bahasa|hash isi, biar hasil basi tidak nempel.
+    List<String> shownTranslation=null; String translationKey="";
+    String translationErrorKey=""; boolean translationLoading=false;
     VinylView vinyl=null; EditText searchBox;
 
     int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density); }
@@ -2731,19 +2737,239 @@ public class MainActivity extends Activity {
         dialog().setTitle("Details").setMessage(msg)
             .setPositiveButton("Tutup",null).show();
     }
+    // Romanization audit v28: kemarin cuma buang diakritik (NFD),
+    // aksara non-Latin (Hangul/Kana/Hanzi/Kiril/Arab) tidak berubah
+    // sama sekali padahal labelnya menjanjikan Latin. Sekarang ICU
+    // Any-Latin (Android 10+/API 29), di bawah itu fallback diakritik.
+    android.icu.text.Transliterator romanizer=null;
     String romanize(String s){
-        if(!store.pref("romanization",false)) return s;
+        if(s==null||!store.pref("romanization",false)) return s;
+        try{
+            if(android.os.Build.VERSION.SDK_INT>=29){
+                if(romanizer==null) romanizer=
+                    android.icu.text.Transliterator.getInstance(
+                        "Any-Latin; Latin-ASCII");
+                return romanizer.transliterate(s); }
+        }catch(Exception ignored){}
         return Normalizer.normalize(s,Normalizer.Form.NFD)
             .replaceAll("\\p{M}","");
     }
+    int lyricRowH(){
+        return store.pref("lyric_translate",false)
+            &&shownTranslation!=null?80:56; }
+    String lyricsHash(){
+        StringBuilder sb=new StringBuilder();
+        if(shownLyrics!=null) for(Lyrics.Line l:shownLyrics)
+            sb.append(l.text).append('\n');
+        return Integer.toHexString(sb.toString().hashCode()); }
+    void refreshLyricHead(){
+        if(lyricTransPill!=null){
+            TextView lab=(TextView)lyricTransPill.getChildAt(2);
+            lab.setText(store.pref("lyric_translate",false)
+                ?store.prefS("lyric_translate_lang","Indonesia"):"Mati"); }
+        if(lyricHeadStatus!=null){
+            String st="";
+            if(translationLoading) st="Menerjemahkan\u2026";
+            else if(store.pref("lyric_translate",false)
+                    &&shownTranslation!=null) st="Terjemahan aktif";
+            lyricHeadStatus.setText(st); }
+    }
+    void maybeLoadTranslation(){
+        if(svc==null||svc.current()==null||shownLyrics==null
+                ||shownLyrics.isEmpty()) return;
+        if(!store.pref("lyric_translate",false)){
+            if(shownTranslation!=null){ shownTranslation=null;
+                translationKey="";
+                if(lyricAdapter!=null) lyricAdapter.notifyDataSetChanged(); }
+            refreshLyricHead(); return; }
+        final Track t=svc.current();
+        final String langLabel=store.prefS("lyric_translate_lang","Indonesia");
+        final String lang=Translate.codeFor(langLabel);
+        final String hash=lyricsHash();
+        final String key=t.key()+"|"+lang+"|"+hash;
+        if(key.equals(translationKey)&&shownTranslation!=null){
+            refreshLyricHead(); return; }
+        List<String> cached=store.cachedTranslation(t,lang,hash);
+        if(cached!=null&&cached.size()==shownLyrics.size()){
+            shownTranslation=cached; translationKey=key;
+            if(lyricAdapter!=null) lyricAdapter.notifyDataSetChanged();
+            refreshLyricHead(); return; }
+        if(translationLoading&&key.equals(translationKey)) return;
+        translationKey=key; translationLoading=true; refreshLyricHead();
+        final List<Lyrics.Line> linesRef=shownLyrics;
+        List<String> texts=new ArrayList<>();
+        for(Lyrics.Line l:linesRef) texts.add(l.text);
+        new Thread(()->{
+            try{
+                Translate.Result r=Translate.translate(texts,lang);
+                store.cacheTranslation(t,lang,hash,r.lines);
+                runOnUiThread(()->{
+                    translationLoading=false;
+                    if(!key.equals(translationKey)||shownLyrics!=linesRef){
+                        refreshLyricHead(); return; }
+                    shownTranslation=r.lines;
+                    if(lyricAdapter!=null)
+                        lyricAdapter.notifyDataSetChanged();
+                    if(activeLyric>=0) centerLyric(activeLyric,false);
+                    refreshLyricHead();
+                    if(r.sameLanguage) toast(
+                        "Lirik sudah berbahasa "+langLabel); });
+            }catch(Exception e){
+                runOnUiThread(()->{
+                    translationLoading=false; refreshLyricHead();
+                    if(!key.equals(translationErrorKey)){
+                        translationErrorKey=key;
+                        toast("Terjemahan gagal: layanan tidak "
+                            +"terjangkau, coba lagi nanti"); } });
+            }
+        }).start();
+    }
+    void showTranslatePicker(){
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final OasisDialog[] ref=new OasisDialog[1];
+        boolean on=store.pref("lyric_translate",false);
+        String cur=store.prefS("lyric_translate_lang","Indonesia");
+        List<String> opts=new ArrayList<>(); opts.add("Mati");
+        for(String[] l:Translate.LANGS) opts.add(l[0]);
+        for(String opt:opts){
+            boolean active=opt.equals("Mati")?!on:(on&&opt.equals(cur));
+            LinearLayout row=choiceRow(active);
+            row.addView(choiceHead(opt,
+                opt.equals("Mati")?"Lirik asli saja"
+                    :"Terjemahkan lirik ke "+opt,active));
+            row.setOnClickListener(v->{
+                if(opt.equals("Mati")) store.setPref("lyric_translate",false);
+                else{ store.setPref("lyric_translate",true);
+                    store.setPrefS("lyric_translate_lang",opt); }
+                shownTranslation=null; translationKey="";
+                if(lyricAdapter!=null) lyricAdapter.notifyDataSetChanged();
+                refreshLyricHead(); maybeLoadTranslation();
+                if(ref[0]!=null) ref[0].dismiss(); });
+            box.addView(row); }
+        ref[0]=dialog().setTitle("Terjemahan lirik").setView(box);
+        ref[0].show();
+    }
+    // Cari lirik manual v28: lirik kosong/salah -> panel judul/artis,
+    // kandidat LRCLIB, pilih = mapping kesimpan per lagu.
+    void showLyricSearch(final Track t){
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        EditText inTitle=lyricInput("Judul lagu",Lyrics.clean(t.title));
+        EditText inArtist=lyricInput("Artis",
+            t.artist.split(",")[0].trim());
+        box.addView(inTitle);
+        LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(-1,-2);
+        alp.topMargin=dp(8); box.addView(inArtist,alp);
+        LinearLayout btnRow=new LinearLayout(this);
+        btnRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams brlp=new LinearLayout.LayoutParams(-1,-2);
+        brlp.topMargin=dp(12); box.addView(btnRow,brlp);
+        LinearLayout cari=pill("search","Cari di LRCLIB",SAND,0xFF1A1206,false);
+        btnRow.addView(cari);
+        TextView st=tv("",13,MUTED,false);
+        LinearLayout.LayoutParams stlp=new LinearLayout.LayoutParams(0,-2,1);
+        stlp.leftMargin=dp(12); btnRow.addView(st,stlp);
+        ScrollView scroll=new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout results=new LinearLayout(this);
+        results.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(results);
+        LinearLayout.LayoutParams sclp=new LinearLayout.LayoutParams(-1,dp(300));
+        sclp.topMargin=dp(12); box.addView(scroll,sclp);
+        final OasisDialog[] ref=new OasisDialog[1];
+        if(store.lyricMapping(t)>0){
+            LinearLayout hapus=pill(null,"Hapus pilihan manual",PANEL,MUTED,true);
+            LinearLayout.LayoutParams hlp=new LinearLayout.LayoutParams(-2,-2);
+            hlp.topMargin=dp(10); box.addView(hapus,hlp);
+            hapus.setOnClickListener(v->{
+                store.setLyricMapping(t,0);
+                shownTranslation=null; translationKey="";
+                if(svc!=null&&svc.current()!=null
+                        &&svc.current().key().equals(t.key())){
+                    svc.lyrics=null; shownLyrics=null;
+                    new Thread(()->{ Lyrics l=Lyrics.fetch(t);
+                        runOnUiThread(()->{ svc.lyrics=l;
+                            refreshNowPlaying(); }); }).start(); }
+                toast("Pilihan manual dihapus, balik otomatis");
+                if(ref[0]!=null) ref[0].dismiss(); }); }
+        Runnable doSearch=()->{
+            String qt=inTitle.getText().toString().trim();
+            String qa=inArtist.getText().toString().trim();
+            if(qt.isEmpty()){ st.setText("Isi judul dulu"); return; }
+            st.setText("Mencari\u2026"); results.removeAllViews();
+            new Thread(()->{
+                try{
+                    List<Lyrics.Candidate> cands=
+                        Lyrics.searchCandidates(qt,qa);
+                    runOnUiThread(()->{
+                        if(cands.isEmpty()){
+                            st.setText("Tidak ketemu di LRCLIB. "
+                                +"Coba judul/artis lain."); return; }
+                        st.setText(cands.size()+" kandidat, ketuk buat pakai");
+                        for(Lyrics.Candidate c:cands){
+                            LinearLayout row=new LinearLayout(this);
+                            row.setOrientation(LinearLayout.VERTICAL);
+                            row.setBackground(rounded(CARD,14));
+                            row.setPadding(dp(14),dp(10),dp(14),dp(10));
+                            LinearLayout.LayoutParams rlp=
+                                new LinearLayout.LayoutParams(-1,-2);
+                            rlp.bottomMargin=dp(8);
+                            TextView h=tv(c.track+" \u2014 "+c.artist,
+                                15,TEXT,true);
+                            h.setMaxLines(1);
+                            h.setEllipsize(TextUtils.TruncateAt.END);
+                            row.addView(h);
+                            String meta=(c.album.isEmpty()?"":c.album+" \u00b7 ")
+                                +(c.duration>0?fmt(c.duration)+" \u00b7 ":"")
+                                +(c.synced?"Sinkron":"Polos");
+                            row.addView(tv(meta,12,TURQ,false));
+                            TextView pv=tv(c.preview,12,MUTED,false);
+                            pv.setMaxLines(2);
+                            pv.setEllipsize(TextUtils.TruncateAt.END);
+                            row.addView(pv);
+                            row.setOnClickListener(v->{
+                                store.setLyricMapping(t,c.id);
+                                shownTranslation=null; translationKey="";
+                                if(svc!=null&&svc.current()!=null
+                                        &&svc.current().key().equals(t.key())){
+                                    svc.lyrics=c.lyrics; shownLyrics=null;
+                                    refreshNowPlaying(); }
+                                toast("Lirik dipakai: "+c.track);
+                                if(ref[0]!=null) ref[0].dismiss(); });
+                            results.addView(row,rlp); }
+                    });
+                }catch(Exception e){
+                    runOnUiThread(()->st.setText(
+                        "Cari gagal: LRCLIB tidak terjangkau")); }
+            }).start(); };
+        cari.setOnClickListener(v->doSearch.run());
+        inArtist.setOnEditorActionListener((v,a,e)->{
+            doSearch.run(); return true; });
+        ref[0]=dialog().setTitle("Cari lirik manual").setView(box)
+            .setNegativeButton("Tutup",null);
+        ref[0].show();
+        doSearch.run();
+    }
+    EditText lyricInput(String hint,String value){
+        EditText e=new EditText(this);
+        e.setHint(hint); e.setText(value);
+        e.setHintTextColor(MUTED); e.setTextColor(TEXT);
+        e.setBackground(rounded(CARD,12)); e.setTextSize(14);
+        e.setPadding(dp(14),dp(10),dp(14),dp(10)); e.setSingleLine(true);
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        return e;
+    }
     void lyricPreview(Track t){
         setStatus("Memuat lirik "+t.title+"...");
-        new Thread(()->{ Lyrics l=Lyrics.fetch(t);
+        new Thread(()->{ Lyrics l=Lyrics.fetch(t,store.lyricMapping(t));
             runOnUiThread(()->{ status.setText("");
                 if(l==null||l.lines.isEmpty()){
                     dialog().setTitle(t.title)
-                        .setMessage("Lirik tidak ketemu di LRCLIB.")
-                        .setPositiveButton("Tutup",null).show(); return; }
+                        .setMessage("Lirik tidak ketemu otomatis di LRCLIB.")
+                        .setPositiveButton("Cari manual",
+                            (d,w)->showLyricSearch(t))
+                        .setNegativeButton("Tutup",null).show(); return; }
                 StringBuilder sb=new StringBuilder();
                 for(int i=0;i<Math.min(12,l.lines.size());i++)
                     sb.append(romanize(l.lines.get(i).text)).append("\n");
@@ -3102,7 +3328,25 @@ public class MainActivity extends Activity {
             ?new LinearLayout.LayoutParams(0,-1,1)
             :new LinearLayout.LayoutParams(-1,0,1);
         if(wide) rlp.leftMargin=dp(20); else rlp.topMargin=dp(16);
-        right.addView(tv("Lirik",17,TEXT,true));
+        LinearLayout lyricHead=new LinearLayout(this);
+        lyricHead.setGravity(Gravity.CENTER_VERTICAL);
+        lyricHead.addView(tv("Lirik",17,TEXT,true));
+        lyricHeadStatus=tv("",12,MUTED,false);
+        LinearLayout.LayoutParams hslp=new LinearLayout.LayoutParams(0,-2,1);
+        hslp.leftMargin=dp(10); lyricHead.addView(lyricHeadStatus,hslp);
+        lyricTransPill=pill("languages",
+            store.pref("lyric_translate",false)
+                ?store.prefS("lyric_translate_lang","Indonesia"):"Mati",
+            CARD,TURQ,true);
+        lyricTransPill.setPadding(dp(12),dp(6),dp(12),dp(6));
+        lyricTransPill.setContentDescription("Terjemahan lirik");
+        lyricTransPill.setOnClickListener(v->showTranslatePicker());
+        lyricHead.addView(lyricTransPill);
+        LinearLayout lyricSearchBtn=iconBtn("search",MUTED,"Cari lirik manual");
+        lyricSearchBtn.setOnClickListener(v->{
+            if(svc.current()!=null) showLyricSearch(svc.current()); });
+        lyricHead.addView(lyricSearchBtn);
+        right.addView(lyricHead);
         FrameLayout lyricWrap=new FrameLayout(this);
         lyricList=new ListView(this); lyricList.setDivider(null);
         lyricList.setBackgroundColor(Color.TRANSPARENT);
@@ -3115,7 +3359,7 @@ public class MainActivity extends Activity {
         lyricList.addHeaderView(lyricSpacerTop,null,false);
         lyricList.addFooterView(lyricSpacerBot,null,false);
         lyricList.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,h)->{
-            int spH=Math.max(0,(lyricList.getHeight()-dp(56))/2);
+            int spH=Math.max(0,(lyricList.getHeight()-dp(lyricRowH()))/2);
             if(lyricSpacerTop.getLayoutParams()==null
                     ||lyricSpacerTop.getLayoutParams().height!=spH){
                 lyricSpacerTop.setLayoutParams(
@@ -3125,8 +3369,21 @@ public class MainActivity extends Activity {
                 if(activeLyric>=0) centerLyric(activeLyric,false);
             } });
         lyricWrap.addView(lyricList,new FrameLayout.LayoutParams(-1,-1));
-        lyricEmpty=tv("Lirik belum ada buat lagu ini",15,MUTED,false);
+        lyricEmpty=new LinearLayout(this);
+        lyricEmpty.setOrientation(LinearLayout.VERTICAL);
         lyricEmpty.setGravity(Gravity.CENTER);
+        TextView leText=tv("Lirik belum ada buat lagu ini",15,MUTED,false);
+        leText.setGravity(Gravity.CENTER); lyricEmpty.addView(leText);
+        TextView leSub=tv("Cari manual di LRCLIB pakai judul/artis lain",
+            13,MUTED,false);
+        leSub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams leslp=new LinearLayout.LayoutParams(-2,-2);
+        leslp.topMargin=dp(6); lyricEmpty.addView(leSub,leslp);
+        LinearLayout leBtn=pill("search","Cari lirik manual",SAND,0xFF1A1206,false);
+        LinearLayout.LayoutParams leblp=new LinearLayout.LayoutParams(-2,-2);
+        leblp.topMargin=dp(16); lyricEmpty.addView(leBtn,leblp);
+        leBtn.setOnClickListener(v->{
+            if(svc.current()!=null) showLyricSearch(svc.current()); });
         lyricWrap.addView(lyricEmpty,new FrameLayout.LayoutParams(-1,-1));
         right.addView(lyricWrap,new LinearLayout.LayoutParams(-1,0,1));
         nowPlaying.addView(right,rlp);
@@ -3137,7 +3394,9 @@ public class MainActivity extends Activity {
     void hideNowPlaying(){ if(nowPlaying!=null){ root.removeView(nowPlaying);
         nowPlaying=null; lyricList=null; shownLyrics=null; lyricAdapter=null;
         vinyl=null; npSeek=null;
-        npPos=null; npDur=null; lyricEmpty=null; } }
+        npPos=null; npDur=null; lyricEmpty=null;
+        lyricHeadStatus=null; lyricTransPill=null;
+        shownTranslation=null; translationKey=""; } }
     public void onBackPressed(){
         if(queuePanel!=null) hideQueue();
         else if(nowPlaying!=null) hideNowPlaying();
@@ -3156,19 +3415,44 @@ public class MainActivity extends Activity {
             shownLyrics=svc.lyrics.lines; activeLyric=-1;
             ArrayAdapter<Lyrics.Line> adapter=new ArrayAdapter<Lyrics.Line>(this,0,shownLyrics){
                 public View getView(int pos,View convert,ViewGroup parent){
-                    TextView tv=convert!=null?(TextView)convert:new TextView(MainActivity.this);
+                    LinearLayout row;
+                    TextView tv,tr;
+                    if(convert!=null){ row=(LinearLayout)convert;
+                        tv=(TextView)row.getChildAt(0);
+                        tr=(TextView)row.getChildAt(1); }
+                    else{ row=new LinearLayout(MainActivity.this);
+                        row.setOrientation(LinearLayout.VERTICAL);
+                        row.setGravity(Gravity.CENTER);
+                        row.setPadding(dp(16),0,dp(16),0);
+                        tv=new TextView(MainActivity.this);
+                        tv.setGravity(Gravity.CENTER);
+                        tv.setMaxLines(2);
+                        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                        row.addView(tv);
+                        tr=new TextView(MainActivity.this);
+                        tr.setGravity(Gravity.CENTER);
+                        tr.setMaxLines(2);
+                        tr.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                        row.addView(tr); }
                     tv.setText(romanize(getItem(pos).text));
-                    tv.setGravity(Gravity.CENTER);
-                    tv.setMaxLines(2);
-                    tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                    tv.setPadding(dp(16),0,dp(16),0);
-                    tv.setLayoutParams(new AbsListView.LayoutParams(-1,dp(56)));
                     boolean active=pos==activeLyric;
                     tv.setTextSize(active?20:16);
                     tv.setTextColor(active?SAND:MUTED);
                     tv.setTypeface(null,active?Typeface.BOLD:Typeface.NORMAL);
-                    tv.setBackground(active?rounded(CARD,14):null);
-                    return tv; } };
+                    String trans=shownTranslation!=null
+                        &&pos<shownTranslation.size()
+                        ?shownTranslation.get(pos):"";
+                    boolean showTr=store.pref("lyric_translate",false)
+                        &&trans!=null&&!trans.isEmpty()
+                        &&!trans.equalsIgnoreCase(getItem(pos).text.trim());
+                    tr.setVisibility(showTr?View.VISIBLE:View.GONE);
+                    if(showTr){ tr.setText(trans);
+                        tr.setTextSize(active?15:13);
+                        tr.setTextColor(active?TURQ:0xFF5E7E85); }
+                    row.setLayoutParams(new AbsListView.LayoutParams(
+                        -1,dp(lyricRowH())));
+                    row.setBackground(active?rounded(CARD,14):null);
+                    return row; } };
             lyricAdapter=adapter;
             lyricList.setAdapter(adapter);
             lyricList.setOnItemClickListener((p,v,pos,id)->{
@@ -3178,10 +3462,11 @@ public class MainActivity extends Activity {
         }
         if(lyricEmpty!=null) lyricEmpty.setVisibility(
             shownLyrics==null||shownLyrics.isEmpty()?View.VISIBLE:View.GONE);
+        refreshLyricHead(); maybeLoadTranslation();
     }
     void centerLyric(int idx,boolean smooth){
         if(lyricList==null) return;
-        int offset=Math.max(0,(lyricList.getHeight()-dp(56))/2);
+        int offset=Math.max(0,(lyricList.getHeight()-dp(lyricRowH()))/2);
         if(smooth) lyricList.smoothScrollToPositionFromTop(idx+1,offset,350);
         else lyricList.setSelectionFromTop(idx+1,offset);
     }
@@ -3207,8 +3492,9 @@ public class MainActivity extends Activity {
         if(t.contains("theme")) return "palette";
         if(t.contains("timeline")) return "waveform";
         if(t.contains("screen")) return "monitor";
-        if(t.contains("roman")) return "languages";
-        if(t.contains("translator")) return "sparkles";
+        if(t.contains("roman")) return "type";
+        if(t.contains("cache terjemahan")) return "database";
+        if(t.contains("terjemahan")||t.contains("translator")) return "languages";
         if(t.contains("crossfade")) return "waveform";
         if(t.contains("normalize")) return "gauge";
         if(t.contains("mono")) return "volume_1";
@@ -3431,10 +3717,17 @@ public class MainActivity extends Activity {
         selectRow("Timeline seek","timeline_style",
             new String[]{"Garis","Gelombang","Garis-garis","Gelombang mengalir"},"Gelombang mengalir");
         settingHeader("Lirik");
-        toggleRow("Romanization","Tanda diakritik lirik disederhanakan ke Latin polos",
+        toggleRow("Romanization","Aksara non-Latin lirik jadi Latin (ICU), diakritik disederhanakan",
             "romanization",false);
-        actionRow("AI translator","Belum bisa: belum ada layanan terjemahan yang tersambung",
-            v->toast("AI translator belum tersedia di Oasis"));
+        toggleRow("Terjemahan lirik","Baris terjemahan di bawah lirik asli, gratis tanpa key",
+            "lyric_translate",false);
+        selectRow("Bahasa terjemahan","lyric_translate_lang",
+            new String[]{"Indonesia","English","Melayu","Arab","Jepang",
+                "Korea","Spanyol","Prancis","Jerman"},"Indonesia");
+        actionRow("Hapus cache terjemahan","Terjemahan tersimpan per lagu",
+            v->{ store.clearTranslationCache();
+                shownTranslation=null; translationKey="";
+                toast("Cache terjemahan dihapus"); });
         settingHeader("Rekomendasi");
         actionRow("Lagu & artis disembunyikan",
             "Rekomendasi Home dari YouTube Music (personal kalau login, "
@@ -3495,15 +3788,16 @@ public class MainActivity extends Activity {
         toggleRow("Cek update otomatis","Pas Oasis dibuka","auto_update",true);
         actionRow("Check for updates","In-app update Oasis",v->Updater.check(this,true));
         settingHeader("About");
-        content.addView(tv("Oasis 21.0\nOpen Audio Streaming & Internal Songs\n"
+        content.addView(tv("Oasis 28.0\nOpen Audio Streaming & Internal Songs\n"
             +"YouTube Music + file lokal. Lirik LRCLIB.\n"
             +"Oasis tidak berafiliasi dengan YouTube/Google. "
             +"Playback memakai antarmuka privat YouTube Music dan bisa berubah "
             +"kalau YouTube mengubahnya.",14,MUTED,false));
         actionRow("About & licenses","Lisensi komponen",v->
             dialog().setTitle("About & licenses")
-                .setMessage("Oasis 21.0 — Open Audio Streaming & Internal Songs\n\n"
+                .setMessage("Oasis 28.0 — Open Audio Streaming & Internal Songs\n\n"
                     +"• Lirik: LRCLIB (lrclib.net)\n"
+                    +"• Terjemahan lirik: Google Translate (gratis, tanpa key), cadangan MyMemory\n"
                     +"• Streaming: antarmuka privat YouTube Music (innertube)\n"
                     +"• Ikon: Lucide (ISC), stroke rounded\n"
                     +"• Ikon launcher: gelombang resonansi Oasis\n"

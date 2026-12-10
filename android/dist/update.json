@@ -1,8 +1,8 @@
 {
-  "versionCode": 27,
-  "versionName": "27.0",
-  "notes": "Oasis 27.0: gagang drag 6 titik antrean + playlist lokal beneran jalan, celah indikator posisi, urutan kesimpan persisten.",
+  "versionCode": 28,
+  "versionName": "28.0",
+  "notes": "Oasis 28.0: terjemahan lirik beneran (gratis tanpa key, toggle bahasa, cache per lagu), cari lirik manual LRCLIB kalau kosong/salah dengan mapping kesimpan, romanization ICU Any-Latin.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "07293079446931832d6aaec59039c053d553210ea77f7444446cf8af6f8241fc",
-  "size": 379293
+  "sha256": "d8d24242d2320d749c1080798bdd0e7dfb55371818c7b58afdd5c645307ca1bb",
+  "size": 387555
 }

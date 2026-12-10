@@ -75,17 +75,18 @@ public final class R {
     public static final int ic_target=0x7f01003f;
     public static final int ic_timer=0x7f010040;
     public static final int ic_trash=0x7f010041;
-    public static final int ic_user=0x7f010042;
-    public static final int ic_video_off=0x7f010043;
-    public static final int ic_volume=0x7f010044;
-    public static final int ic_volume_1=0x7f010045;
-    public static final int ic_volume_x=0x7f010046;
-    public static final int ic_waveform=0x7f010047;
-    public static final int ic_x=0x7f010048;
-    public static final int ic_zap=0x7f010049;
-    public static final int logo_wave=0x7f01004a;
-    public static final int notif_card9=0x7f01004b;
-    public static final int notif_progress=0x7f01004c;
+    public static final int ic_type=0x7f010042;
+    public static final int ic_user=0x7f010043;
+    public static final int ic_video_off=0x7f010044;
+    public static final int ic_volume=0x7f010045;
+    public static final int ic_volume_1=0x7f010046;
+    public static final int ic_volume_x=0x7f010047;
+    public static final int ic_waveform=0x7f010048;
+    public static final int ic_x=0x7f010049;
+    public static final int ic_zap=0x7f01004a;
+    public static final int logo_wave=0x7f01004b;
+    public static final int notif_card9=0x7f01004c;
+    public static final int notif_progress=0x7f01004d;
   }
   public static final class id {
     public static final int btn_heart=0x7f020000;
