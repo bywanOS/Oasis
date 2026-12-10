@@ -1,7 +1,7 @@
 {
-  "versionCode": 16,
-  "versionName": "16.0",
-  "notes": "Oasis 16.0: timeline Gelombang mengalir pita berlapis transparan di Settings.",
+  "versionCode": 17,
+  "versionName": "17.0",
+  "notes": "Oasis 17.0: panel hero menyesuaikan warna cover kayak notifikasi, fade tanpa seam.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "85db7ae8903ebf36fd7fd0f206577f306032924ce35f5d75574add27285cb245"
+  "sha256": "1f0b0bc4ba192c8ab2d9bb5fc1aade91cfcdd3b721ea283d80c77d82ec441efc"
 }

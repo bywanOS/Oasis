@@ -105,24 +105,81 @@ public class MainActivity extends Activity {
     // seam vertikal di tepi fade (screenshot hero Mr Wan) karena warna
     // solid fade beda dari gradasi diagonal layer di bawahnya.
     static class SmoothFade extends View{
-        final int color; final boolean horiz;
+        int color; final boolean horiz;
         final float fromA,toA,start,end;
+        // gradasi panel di belakang (v17): warna fade di tiap titik =
+        // warna gradasi panel di posisi global yang sama, jadi daerah
+        // alpha 1 menyatu persis dengan panel = tanpa seam, walau
+        // panelnya gradasi warna cover bukan solid.
+        int gradFrom=0,gradTo=0; boolean useGrad=false;
         SmoothFade(android.content.Context c,int color,boolean horiz,
                 float fromA,float toA,float start,float end){
             super(c); this.color=color; this.horiz=horiz;
             this.fromA=fromA; this.toA=toA; this.start=start; this.end=end; }
+        void setGrad(int from,int to){ gradFrom=from; gradTo=to; useGrad=true;
+            color=to; invalidate(); }
         protected void onDraw(Canvas cv){
             int w=getWidth(),h=getHeight(); if(w==0||h==0) return;
-            int n=17; int[] cols=new int[n]; float[] pos=new float[n];
+            View parent=(View)getParent();
+            int pw=parent!=null?parent.getWidth():w;
+            int ph=parent!=null?parent.getHeight():h;
+            int n=33; int[] cols=new int[n]; float[] pos=new float[n];
             for(int i=0;i<n;i++){ float t=i/(n-1f); pos[i]=t;
                 float u=Math.max(0f,Math.min(1f,(t-start)/(end-start)));
                 float sm=u*u*(3f-2f*u);
                 float a=fromA+(toA-fromA)*sm;
-                cols[i]=((int)(a*255f)<<24)|(color&0x00FFFFFF); }
+                int c=color;
+                if(useGrad){ float g=horiz
+                        ?(getLeft()+t*w)/Math.max(1f,(float)pw)
+                        :(getTop()+t*h)/Math.max(1f,(float)ph);
+                    c=CoverColor.lerp(gradFrom,gradTo,g); }
+                cols[i]=((int)(a*255f)<<24)|(c&0x00FFFFFF); }
             Paint paint=new Paint();
             paint.setShader(new LinearGradient(0,0,horiz?w:0,horiz?0:h,
                 cols,pos,Shader.TileMode.CLAMP));
             cv.drawRect(0,0,w,h,paint); }
+    }
+    // Warna cover per URL di-cache: lapisan hero dibangun ulang tiap
+    // slide, warna langsung ada (transisi antar slide lewat nyingkap
+    // lapisan berwarna masing-masing), tidak flash panel polos.
+    Map<String,Integer> coverColorCache=new HashMap<>();
+    // Terapkan warna cover ke panel gradasi + fade-nya, animasi halus
+    // dari warna sekarang ke warna cover pas bitmap baru sampai.
+    // mode: 0 hero lebar (gelap kiri->cover kanan), 1 vertikal
+    // (cover atas->gelap bawah), 2 panel (gelap cover atas->BG bawah)
+    void applyCoverColor(String url,final GradientDrawable bg,
+            final SmoothFade fade,final int mode,
+            final TextView[] tintTexts,final View[] tintOutlines){
+        if(url==null||url.isEmpty()) return;
+        Integer cached=coverColorCache.get(url);
+        if(cached!=null){ paintCoverColor(cached,bg,fade,mode,tintTexts,tintOutlines);
+            return; }
+        loadCoverBitmap(url,b->{
+            final int target=CoverColor.fromBitmap(b);
+            coverColorCache.put(url,target);
+            final int from=CoverColor.FALLBACK;
+            android.animation.ValueAnimator va=
+                android.animation.ValueAnimator.ofObject(
+                    new android.animation.ArgbEvaluator(),from,target);
+            va.setDuration(450);
+            va.addUpdateListener(a->paintCoverColor(
+                (Integer)a.getAnimatedValue(),bg,fade,mode,
+                tintTexts,tintOutlines));
+            va.start(); });
+    }
+    void paintCoverColor(int base,GradientDrawable bg,SmoothFade fade,
+            int mode,TextView[] tintTexts,View[] tintOutlines){
+        int dark=CoverColor.dark(base);
+        int from=mode==0?dark:mode==1?base:dark;
+        int to=mode==0?base:mode==1?dark:BG;
+        bg.setColors(new int[]{from,to});
+        if(fade!=null) fade.setGrad(from,to);
+        if(tintTexts!=null) for(TextView t:tintTexts)
+            if(t!=null) t.setTextColor(CoverColor.light(base));
+        if(tintOutlines!=null) for(View v:tintOutlines){
+            if(v!=null&&v.getBackground() instanceof GradientDrawable)
+                ((GradientDrawable)v.getBackground())
+                    .setStroke(dp(1),CoverColor.light(base)); }
     }
     // cover KOTAK 1:1 utuh rasio asli (FIT_CENTER, kepala tidak kepotong),
     // clip rounded mengikuti wadah, placeholder nada. DILARANG 4:3/landscape.
@@ -1359,21 +1416,34 @@ public class MainActivity extends Activity {
     FrameLayout heroLayer(Track f,int idx,boolean interactive){
         final int H=narrow()?372:248;
         FrameLayout layer=new FrameLayout(this);
-        layer.setBackground(rounded(PANEL,20)); // solid: fade kiri larut ke warna persis ini, tanpa seam
+        // Panel hero menyesuaikan warna cover kayak notifikasi (Mr Wan
+        // 02:25 WIB): gradasi gelap sisi teks -> warna cover sisi cover.
+        // Fade selebar cover PERSIS, alpha 1 di tepi cover larut
+        // smoothstep ke warna gradasi panel di posisi sama = tanpa
+        // seam. (Lama: panel PANEL tetap + fade lebih lebar dari cover,
+        // alpha ~0,5 di tepi cover = garis seam vertikal.)
+        GradientDrawable bg=new GradientDrawable(
+            narrow()?GradientDrawable.Orientation.TOP_BOTTOM
+                    :GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{CoverColor.dark(CoverColor.FALLBACK),
+                      CoverColor.FALLBACK});
+        bg.setCornerRadius(dp(20));
+        layer.setBackground(bg);
         clipRounded(layer,20);
         FrameLayout cover=new FrameLayout(this);
         ImageView iv=new ImageView(this); iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
         cover.addView(iv,new FrameLayout.LayoutParams(-1,-1));
         loadCover(f.cover,iv);
-        View fade=new View(this);
+        SmoothFade fade;
         LinearLayout texts=new LinearLayout(this); texts.setOrientation(LinearLayout.VERTICAL);
+        TextView artist; LinearLayout actions=null;
         if(narrow()){
             // sempit: cover KOTAK 1:1 di atas tengah (bukan landscape
             // selebar kartu), teks di bawahnya, judul 2 baris utuh
             FrameLayout.LayoutParams scp=new FrameLayout.LayoutParams(
                 dp(196),dp(196),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
             scp.topMargin=dp(16); layer.addView(cover,scp);
-            fade=new SmoothFade(this,PANEL,false,0f,1f,0.45f,1f);
+            fade=new SmoothFade(this,CoverColor.FALLBACK,false,0f,1f,0.45f,1f);
             FrameLayout.LayoutParams sfp=new FrameLayout.LayoutParams(
                 dp(196),dp(196),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
             sfp.topMargin=dp(16); layer.addView(fade,sfp);
@@ -1381,11 +1451,11 @@ public class MainActivity extends Activity {
             TextView title=tv(f.title,22,TEXT,true);
             title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(title);
-            TextView artist=tv(f.artist,14,MUTED,false);
+            artist=tv(f.artist,14,MUTED,false);
             artist.setSingleLine(true); artist.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);
             ap.topMargin=dp(4); ap.bottomMargin=dp(14); texts.addView(artist,ap);
-            if(interactive) texts.addView(heroActions(idx));
+            if(interactive){ actions=heroActions(idx); texts.addView(actions); }
             FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-1,-2,
                 Gravity.BOTTOM|Gravity.START);
             tp.rightMargin=dp(64); // ruang dots kanan bawah
@@ -1394,25 +1464,29 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(dp(H),dp(H),
                 Gravity.END|Gravity.CENTER_VERTICAL);
             layer.addView(cover,cp);
-            fade=new SmoothFade(this,PANEL,true,1f,0f,0f,0.72f);
-            layer.addView(fade,new FrameLayout.LayoutParams(dp(H+140),-1,Gravity.END));
+            fade=new SmoothFade(this,CoverColor.FALLBACK,true,1f,0f,0f,0.72f);
+            layer.addView(fade,new FrameLayout.LayoutParams(dp(H),dp(H),
+                Gravity.END|Gravity.CENTER_VERTICAL));
             texts.setGravity(Gravity.CENTER_VERTICAL);
             texts.setPadding(dp(28),dp(24),dp(28),dp(24));
             TextView title=tv(f.title,30,TEXT,true);
             title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(title);
-            TextView artist=tv(f.artist,16,MUTED,false);
+            artist=tv(f.artist,16,MUTED,false);
             artist.setSingleLine(true); artist.setEllipsize(TextUtils.TruncateAt.END);
             if(interactive&&f.artistId!=null&&!f.artistId.isEmpty())
                 artist.setOnClickListener(v->openArtist(f.artistId,f.artist,f.cover));
             LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);
             ap.topMargin=dp(6); ap.bottomMargin=dp(20); texts.addView(artist,ap);
-            if(interactive) texts.addView(heroActions(idx));
+            if(interactive){ actions=heroActions(idx); texts.addView(actions); }
             int heroWdp=widthDp()-40-(sidebarMode==0?236:sidebarMode==1?76:0);
             FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(
                 dp(Math.max(320,heroWdp-(H-70))),-1,Gravity.START);
             layer.addView(texts,tp);
         }
+        applyCoverColor(f.cover,bg,fade,narrow()?1:0,
+            new TextView[]{artist},
+            actions!=null?new View[]{actions.getChildAt(1)}:null);
         layer.setTag(new View[]{cover,texts,fade});
         return layer;
     }
@@ -2708,15 +2782,31 @@ public class MainActivity extends Activity {
         // Hero foto/cover raksasa + nama tipografi besar di bawah
         FrameLayout hero=new FrameLayout(this);
         clipRounded(hero,22);
-        hero.setBackground(rounded(CARD,22));
+        // Satu sistem warna cover bareng hero Home + notifikasi:
+        // bg gradasi warna cover -> gelap, fade bawah larut ke warna
+        // gradasi yang sama di posisinya (tanpa seam), wash warna cover.
+        GradientDrawable heroBg=new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{CoverColor.FALLBACK,
+                      CoverColor.dark(CoverColor.FALLBACK)});
+        heroBg.setCornerRadius(dp(22));
+        hero.setBackground(heroBg);
         ImageView heroImg=new ImageView(this);
         heroImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
         hero.addView(heroImg,new FrameLayout.LayoutParams(-1,-1));
         loadCover(ap.cover,heroImg);
-        View heroFade=new SmoothFade(this,BG,false,0.12f,0.92f,0.35f,1f);
+        SmoothFade heroFade=new SmoothFade(this,CoverColor.FALLBACK,
+            false,0.12f,0.92f,0.35f,1f);
         hero.addView(heroFade,new FrameLayout.LayoutParams(-1,-1));
-        View tealWash=new SmoothFade(this,0xFF092F3A,true,0.4f,0f,0f,0.75f);
+        SmoothFade tealWash=new SmoothFade(this,CoverColor.FALLBACK,
+            true,0.4f,0f,0f,0.75f);
         hero.addView(tealWash,new FrameLayout.LayoutParams(-1,-1));
+        applyCoverColor(ap.cover,heroBg,heroFade,1,null,null);
+        // wash ikut warna cover juga (tanpa gradasi panel)
+        loadCoverBitmap(ap.cover,b->{
+            int c=CoverColor.fromBitmap(b);
+            coverColorCache.put(ap.cover,c); tealWash.color=c;
+            tealWash.invalidate(); });
         LinearLayout heroTexts=new LinearLayout(this);
         heroTexts.setOrientation(LinearLayout.VERTICAL);
         heroTexts.setPadding(dp(26),dp(20),dp(26),dp(22));
@@ -2748,7 +2838,12 @@ public class MainActivity extends Activity {
         // Panel kanan: search + profil + About + Top Songs
         LinearLayout panel=new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(grad(PANEL,CARD,GradientDrawable.Orientation.TL_BR));
+        GradientDrawable panelBg=new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{CoverColor.dark(CoverColor.FALLBACK),BG});
+        panelBg.setCornerRadius(dp(18));
+        panel.setBackground(panelBg);
+        applyCoverColor(ap.cover,panelBg,null,2,null,null);
         panel.setPadding(dp(22),dp(18),dp(22),dp(18));
         if(wide){
             FrameLayout searchWrap=new FrameLayout(this);

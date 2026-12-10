@@ -446,22 +446,8 @@ public class PlayerService extends Service {
         return PendingIntent.getService(this,act.hashCode(),i,
             PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
-    // Warna kartu dari cover: rata-rata sampel, digelapkan biar teks
-    // putih kebaca; tanpa cover pakai biru teal Oasis.
-    int coverColor(){
-        if(coverBmp==null) return 0xFF0B5563;
-        try{ Bitmap small=Bitmap.createScaledBitmap(coverBmp,24,24,true);
-            long r=0,g=0,b=0; int n=0;
-            for(int y=0;y<24;y++) for(int x=0;x<24;x++){
-                int c=small.getPixel(x,y);
-                r+=Color.red(c); g+=Color.green(c); b+=Color.blue(c); n++; }
-            float[] hsv=new float[3];
-            Color.RGBToHSV((int)(r/n),(int)(g/n),(int)(b/n),hsv);
-            hsv[1]=Math.min(0.85f,Math.max(0.45f,hsv[1]));
-            hsv[2]=Math.min(0.55f,Math.max(0.30f,hsv[2]));
-            return Color.HSVToColor(hsv);
-        }catch(Exception e){ return 0xFF0B5563; }
-    }
+    // Warna kartu dari cover: satu sistem CoverColor bareng hero/artis.
+    int coverColor(){ return CoverColor.fromBitmap(coverBmp); }
     // Bitmap notifikasi TANPA rounded sendiri: root layout
     // (notif_card radius 24dp + clipToOutline) yang nge-clip semua
     // sudut. Bitmap rounded di-stretch fitXY ke lebar notifikasi

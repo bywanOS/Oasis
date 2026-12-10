@@ -449,3 +449,13 @@
   energi, terlewat terang sisa redup, drag preview seek sekali
   pas lepas. Player bar + fullscreen SeekView animasi 66ms pas
   playing, notifikasi bitmap fase dari posisi (ticker 1 dtk).
+- APK v17 (Mr Wan 2026-12-11 02:25 WIB, hero Teh Hijau): panel hero
+  WAJIB menyesuaikan warna cover kayak notifikasi — satu sistem
+  CoverColor (rata-rata sampel, sat/value dijepit) buat hero Home,
+  halaman artis, notifikasi. Panel gradasi gelap sisi teks -> warna
+  cover sisi cover; fade selebar cover PERSIS alpha 1 di tepi cover
+  larut smoothstep ke warna gradasi panel di posisi global yang
+  sama (SmoothFade.setGrad) = tanpa seam. DILARANG panel PANEL tetap
+  + fade lebih lebar dari cover (alpha ~0,5 di tepi = garis seam).
+  Warna per URL di-cache, bitmap baru datang = animasi warna 450ms,
+  transisi antar slide lewat lapisan nyingkap berwarna masing-masing.
