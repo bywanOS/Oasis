@@ -391,3 +391,18 @@
   Logo gelombang direnggangin: cincin selang-seling 13->7 +
   titik pasir tetap, regenerasi ico/tray/logo-oasis/launcher
   mipmap/logo_wave sidebar+notif dari scripts/make-icon.py.
+- APK v12 (Mr Wan 2026-12-11 01:55 WIB, v11 keep stopping +
+  popout abu-abu raksasa): akar crash layout notifikasi expanded
+  v11 memakai <Space> yang DILARANG RemoteViews (kelas di luar
+  whitelist Frame/Linear/Relative/Grid/Text/Image/Button/
+  ProgressBar/Chronometer) -> inflate notifikasi gagal di
+  SystemUI, foreground notification tidak sah, proses dibunuh
+  berulang. Layout notifikasi HANYA kelas whitelist, spacer =
+  LinearLayout weight. Semua popout/dialog/menu APK lewat SATU
+  OasisDialog: panel blue-teal rounded 24 stroke turquoise,
+  lebar pas isi maks 420dp, header menu lagu cover kotak 56 +
+  judul/artis, row pitch 48 padding 16 gap ikon 14 hover/pressed
+  turquoise, tombol pill pasir/outline, klik luar + Back/Esc
+  nutup. DILARANG AlertDialog tema abu-abu bawaan Android di
+  mana pun (termasuk Updater). Antrean popout melayang backdrop
+  redup klik luar nutup, panel rounded 24 inset 24.

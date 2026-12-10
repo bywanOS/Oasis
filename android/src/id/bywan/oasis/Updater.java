@@ -18,11 +18,14 @@ public class Updater {
                 String name=m.optString("versionName",String.valueOf(code));
                 String notes=m.optString("notes","");
                 String apk=m.getString("apkUrl"); String sha=m.optString("sha256","");
-                act.runOnUiThread(()->new AlertDialog.Builder(act)
-                    .setTitle("Update Oasis "+name)
-                    .setMessage(notes.isEmpty()?"Versi baru tersedia.":notes)
-                    .setPositiveButton("Update", (d,w)->download(act,apk,sha))
-                    .setNegativeButton("Nanti",null).show());
+                act.runOnUiThread(()->{
+                    if(act instanceof MainActivity)
+                        ((MainActivity)act).dialog()
+                            .setTitle("Update Oasis "+name)
+                            .setMessage(notes.isEmpty()?"Versi baru tersedia.":notes)
+                            .setPositiveButton("Update",(d,w)->download(act,apk,sha))
+                            .setNegativeButton("Nanti",null).show();
+                });
             }catch(Exception e){
                 if(manual) toast(act,"Cek update gagal: "+e.getMessage());
             }

@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
     ExecutorService imgPool=Executors.newFixedThreadPool(4);
     Map<String,Bitmap> imgCache=new LinkedHashMap<String,Bitmap>(32,0.75f,true){
         protected boolean removeEldestEntry(Map.Entry<String,Bitmap> e){ return size()>64; } };
-    FrameLayout root; LinearLayout nowPlaying=null, queuePanel=null;
+    FrameLayout root, queueBackdrop=null; LinearLayout nowPlaying=null, queuePanel=null;
     LinearLayout sidebarPlaylists=null; ImageView barShuffle, barRepeat;
     LinearLayout railView=null; FrameLayout edgeHandle=null; int sidebarMode=0;
     ListView lyricList=null; List<Lyrics.Line> shownLyrics=null; int activeLyric=-1;
@@ -119,8 +119,139 @@ public class MainActivity extends Activity {
         loadCover(url,iv);
         f.setLayoutParams(new LinearLayout.LayoutParams(dp(w),dp(h)));
         return f; }
-    AlertDialog.Builder dialog(){ return new AlertDialog.Builder(this,
-        android.R.style.Theme_Material_Dialog_Alert); }
+    // Popout/dialog Oasis sendiri (Mr Wan: kotak abu-abu raksasa square
+    // bawaan Android ditolak). SATU panel buat semua menu/dialog:
+    // blue-teal rounded 24, lebar pas isi maks 420dp, header judul
+    // (menu lagu: cover kotak + judul/artis), row pitch 48 gap rata
+    // hover/pressed turquoise, tombol pill pasir/outline, klik luar
+    // + Back/Esc nutup (auto-hide).
+    OasisDialog dialog(){ return new OasisDialog(); }
+    class OasisDialog{
+        String title=null,message=null,posLabel=null,negLabel=null;
+        View custom=null; Track headerTrack=null;
+        String[] items=null; ListAdapter adapter=null;
+        DialogInterface.OnClickListener itemClick=null,posClick=null,negClick=null;
+        Dialog dlg=null;
+        OasisDialog setTitle(String t){ title=t; return this; }
+        OasisDialog setMessage(String m){ message=m; return this; }
+        OasisDialog setView(View v){ custom=v; return this; }
+        OasisDialog setTrackHeader(Track t){ headerTrack=t; return this; }
+        OasisDialog setItems(String[] it,DialogInterface.OnClickListener c){
+            items=it; itemClick=c; return this; }
+        OasisDialog setAdapter(ListAdapter a,DialogInterface.OnClickListener c){
+            adapter=a; itemClick=c; return this; }
+        OasisDialog setPositiveButton(String l,DialogInterface.OnClickListener c){
+            posLabel=l; posClick=c; return this; }
+        OasisDialog setNegativeButton(String l,DialogInterface.OnClickListener c){
+            negLabel=l; negClick=c; return this; }
+        OasisDialog create(){ build(); return this; }
+        void dismiss(){ if(dlg!=null) dlg.dismiss(); }
+        void build(){
+            dlg=new Dialog(MainActivity.this);
+            dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            dlg.setCanceledOnTouchOutside(true);
+            LinearLayout panel=new LinearLayout(MainActivity.this);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable bg=grad(PANEL,BG,GradientDrawable.Orientation.TL_BR);
+            bg.setCornerRadius(dp(24)); bg.setStroke(dp(1),0x553ED6C5);
+            panel.setBackground(bg);
+            panel.setPadding(dp(20),dp(18),dp(20),dp(16));
+            if(headerTrack!=null){
+                LinearLayout head=new LinearLayout(MainActivity.this);
+                head.setGravity(Gravity.CENTER_VERTICAL);
+                head.addView(coverBox(headerTrack.cover,56,14));
+                LinearLayout texts=new LinearLayout(MainActivity.this);
+                texts.setOrientation(LinearLayout.VERTICAL);
+                texts.setPadding(dp(14),0,0,0);
+                TextView tt=tv(headerTrack.title,17,TEXT,true);
+                tt.setMaxLines(1); tt.setEllipsize(TextUtils.TruncateAt.END);
+                texts.addView(tt);
+                TextView ta=tv(headerTrack.artist,13,MUTED,false);
+                ta.setMaxLines(1); ta.setEllipsize(TextUtils.TruncateAt.END);
+                texts.addView(ta);
+                head.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
+                panel.addView(head);
+            } else if(title!=null){
+                TextView tt=tv(title,17,TEXT,true);
+                tt.setMaxLines(2); tt.setEllipsize(TextUtils.TruncateAt.END);
+                panel.addView(tt);
+            }
+            if(message!=null){
+                TextView m=tv(message,14,MUTED,false);
+                LinearLayout.LayoutParams mlp=new LinearLayout.LayoutParams(-1,-2);
+                mlp.topMargin=dp(10); panel.addView(m,mlp);
+            }
+            if(custom!=null){
+                LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-1,-2);
+                clp.topMargin=dp(12); panel.addView(custom,clp);
+            }
+            int count=adapter!=null?adapter.getCount()
+                :items!=null?items.length:0;
+            if(count>0){
+                ScrollView scroll=new ScrollView(MainActivity.this);
+                scroll.setVerticalScrollBarEnabled(false);
+                LinearLayout list=new LinearLayout(MainActivity.this);
+                list.setOrientation(LinearLayout.VERTICAL);
+                for(int i=0;i<count;i++){
+                    final int idx=i; View row;
+                    if(adapter!=null) row=adapter.getView(i,null,list);
+                    else{
+                        LinearLayout r=new LinearLayout(MainActivity.this);
+                        r.setGravity(Gravity.CENTER_VERTICAL);
+                        r.setPadding(dp(16),0,dp(16),0);
+                        r.addView(tv(items[i],15,TEXT,false),
+                            new LinearLayout.LayoutParams(0,-2,1));
+                        row=r;
+                    }
+                    row.setMinimumHeight(dp(48));
+                    StateListDrawable sel=new StateListDrawable();
+                    sel.addState(new int[]{android.R.attr.state_pressed},
+                        rounded(0x333ED6C5,14));
+                    sel.addState(new int[]{android.R.attr.state_hovered},
+                        rounded(0x1A3ED6C5,14));
+                    sel.addState(new int[]{},rounded(0x00000000,14));
+                    row.setBackground(sel);
+                    row.setOnClickListener(v->{ dismiss();
+                        if(itemClick!=null) itemClick.onClick(dlg,idx); });
+                    list.addView(row,new LinearLayout.LayoutParams(-1,dp(48)));
+                }
+                scroll.addView(list);
+                int maxH=(int)(getResources().getDisplayMetrics().heightPixels*0.62f);
+                LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,
+                    Math.min(dp(48*count),maxH));
+                slp.topMargin=dp(10); panel.addView(scroll,slp);
+            }
+            if(posLabel!=null||negLabel!=null){
+                LinearLayout btns=new LinearLayout(MainActivity.this);
+                btns.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+                LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-1,-2);
+                blp.topMargin=dp(14); panel.addView(btns,blp);
+                if(negLabel!=null){
+                    LinearLayout b=pill(null,negLabel,PANEL,MUTED,true);
+                    b.setOnClickListener(v->{ dismiss();
+                        if(negClick!=null) negClick.onClick(dlg,-2); });
+                    btns.addView(b);
+                }
+                if(posLabel!=null){
+                    LinearLayout b=pill(null,posLabel,SAND,0xFF1A1206,false);
+                    LinearLayout.LayoutParams plp=new LinearLayout.LayoutParams(-2,-2);
+                    plp.leftMargin=dp(10); b.setLayoutParams(plp);
+                    b.setOnClickListener(v->{ dismiss();
+                        if(posClick!=null) posClick.onClick(dlg,-1); });
+                    btns.addView(b);
+                }
+            }
+            dlg.setContentView(panel);
+            Window w=dlg.getWindow();
+            if(w!=null){
+                w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                int width=Math.min(dp(420),
+                    getResources().getDisplayMetrics().widthPixels-dp(48));
+                w.setLayout(width,WindowManager.LayoutParams.WRAP_CONTENT);
+            }
+        }
+        void show(){ if(dlg==null) build(); dlg.show(); }
+    }
     void toast(String s){ Toast.makeText(this,s,Toast.LENGTH_LONG).show(); }
     void setStatus(String s){ runOnUiThread(()->status.setText(s)); }
     String fmt(long sec){ return (sec/60)+":"+String.format("%02d",sec%60); }
@@ -1518,7 +1649,7 @@ public class MainActivity extends Activity {
             public View getView(int pos,View convert,ViewGroup parent){
                 LinearLayout row=new LinearLayout(MainActivity.this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(20),dp(13),dp(20),dp(13));
+                row.setPadding(dp(16),0,dp(16),0);
                 ImageView iv=icon(menuIcon(items[pos]),
                     pos==selected?SAND:TURQ,22);
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(22),dp(22));
@@ -1540,7 +1671,7 @@ public class MainActivity extends Activity {
         items.add(store.isPinned(t)?"Lepas dari speed dial":"Pin ke speed dial");
         items.add("Details");
         String[] arr=items.toArray(new String[0]);
-        dialog().setTitle(t.title+" — "+t.artist)
+        dialog().setTrackHeader(t)
             .setAdapter(iconAdapter(arr,-1),(d,w)->{
                 String a=arr[w];
                 if(a.equals("Putar")) play(Arrays.asList(t),0);
@@ -1688,7 +1819,7 @@ public class MainActivity extends Activity {
     // ---------- queue drag reorder ----------
     void showQueue(){
         if(svc==null||svc.queue.isEmpty()){ toast("Antrean kosong"); return; }
-        if(queuePanel!=null){ root.removeView(queuePanel); queuePanel=null; return; }
+        if(queuePanel!=null){ hideQueue(); return; }
         queuePanel=new LinearLayout(this); queuePanel.setOrientation(LinearLayout.VERTICAL);
         queuePanel.setBackground(grad(PANEL,BG,GradientDrawable.Orientation.TL_BR));
         queuePanel.setPadding(dp(24),dp(20),dp(24),dp(20));
@@ -1699,7 +1830,7 @@ public class MainActivity extends Activity {
         clear.setOnClickListener(v->{ svc.clearQueueUpcoming(); rebuildQueue(); });
         head.addView(clear);
         LinearLayout close=iconBtn("x",TEXT,"Tutup antrean");
-        close.setOnClickListener(v->{ root.removeView(queuePanel); queuePanel=null; });
+        close.setOnClickListener(v->hideQueue());
         LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(dp(44),dp(44));
         clp.leftMargin=dp(8); head.addView(close,clp);
         queuePanel.addView(head);
@@ -1709,9 +1840,24 @@ public class MainActivity extends Activity {
         LinearLayout list=new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
         list.setTag("queuelist"); scroll.addView(list);
         queuePanel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        root.addView(queuePanel,new FrameLayout.LayoutParams(-1,-1));
+        // Popout melayang: backdrop redup klik luar = nutup, panel
+        // rounded 24 inset rata, bukan layar penuh kotak.
+        queueBackdrop=new FrameLayout(this);
+        queueBackdrop.setBackgroundColor(0x99000000);
+        queueBackdrop.setOnClickListener(v->hideQueue());
+        queuePanel.setOnClickListener(v->{});
+        GradientDrawable qbg=grad(PANEL,BG,GradientDrawable.Orientation.TL_BR);
+        qbg.setCornerRadius(dp(24)); qbg.setStroke(dp(1),0x553ED6C5);
+        queuePanel.setBackground(qbg);
+        FrameLayout.LayoutParams qlp=new FrameLayout.LayoutParams(
+            Math.min(dp(560),getResources().getDisplayMetrics().widthPixels-dp(48)),-1);
+        qlp.gravity=Gravity.END; qlp.setMargins(dp(24),dp(24),dp(24),dp(24));
+        queueBackdrop.addView(queuePanel,qlp);
+        root.addView(queueBackdrop,new FrameLayout.LayoutParams(-1,-1));
         rebuildQueue();
     }
+    void hideQueue(){ if(queueBackdrop!=null) root.removeView(queueBackdrop);
+        queueBackdrop=null; queuePanel=null; }
     void rebuildQueue(){
         if(queuePanel==null||svc==null) return;
         LinearLayout list=(LinearLayout)queuePanel.findViewWithTag("queuelist");
@@ -1978,7 +2124,7 @@ public class MainActivity extends Activity {
         nowPlaying=null; lyricList=null; shownLyrics=null; vinyl=null; npSeek=null;
         npPos=null; npDur=null; lyricEmpty=null; } }
     public void onBackPressed(){
-        if(queuePanel!=null){ root.removeView(queuePanel); queuePanel=null; }
+        if(queuePanel!=null) hideQueue();
         else if(nowPlaying!=null) hideNowPlaying();
         else super.onBackPressed(); }
     void refreshNowPlaying(){
@@ -2475,7 +2621,7 @@ public class MainActivity extends Activity {
         web.getSettings().setDomStorageEnabled(true);
         android.webkit.CookieManager.getInstance().setAcceptCookie(true);
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web,true);
-        AlertDialog dialog=dialog()
+        OasisDialog dialog=dialog()
             .setTitle("Login YouTube").setView(web)
             .setNegativeButton("Nanti saja",null).create();
         web.setWebViewClient(new WebViewClient(){
