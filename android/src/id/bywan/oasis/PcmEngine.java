@@ -47,6 +47,7 @@ public class PcmEngine {
         }
     }
     AudioTrack track=null; Thread thread=null; Cb cb=null;
+    volatile boolean preparedFired=false;
     public int audioSessionId(){ return track!=null?track.getAudioSessionId():0; }
     public long positionMs(){ return positionUs/1000; }
     public long durationMs(){ return durationUs/1000; }
@@ -62,7 +63,7 @@ public class PcmEngine {
         catch(Exception ignored){} track=null; }
     // source: URL http(s) atau path file lokal. headers buat http.
     public void start(final String source,final Map<String,String> headers,Cb callback){
-        cb=callback; running=true; paused=false; released=false;
+        cb=callback; running=true; paused=false; released=false; preparedFired=false;
         positionUs=0; durationUs=0; seekToUs=-1;
         energy=0f; bpm=0f; prevRms=0f; fluxAvg=0f; lastOnsetUs=-1; onsets.clear();
         thread=new Thread(()->decode(source,headers),"oasis-pcm");
@@ -98,13 +99,14 @@ public class PcmEngine {
                 .setAudioFormat(new AudioFormat.Builder()
                     .setSampleRate(sampleRate).setChannelMask(chMask)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                .setBufferSizeInBytes(Math.max(minBuf*2,65536))
+                .setBufferSizeInBytes(Math.max(minBuf,32768)) // buffer kecil = bunyi pertama lebih cepat
                 .setTransferMode(AudioTrack.MODE_STREAM).build();
             track.setVolume(volume);
             codec=MediaCodec.createDecoderByType(mime);
             codec.configure(fmt,null,null,0); codec.start();
             track.play();
-            if(cb!=null) cb.onPrepared();
+            // onPrepared ditunda sampai PCM pertama benar-benar ditulis
+            // (v13): loading jujur, bukan playing sebelum bunyi.
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
             boolean inputDone=false, outputDone=false;
             while(running&&!released&&!outputDone){
@@ -138,6 +140,8 @@ public class PcmEngine {
                         analyzePcm(pcm,info.presentationTimeUs);
                         // Tulis sambil hormati pause/seek/release.
                         int off=0;
+                        if(!preparedFired){ preparedFired=true;
+                            if(cb!=null) cb.onPrepared(); }
                         while(off<pcm.length&&running&&!released&&seekToUs<0){
                             if(paused){ Thread.sleep(60); continue; }
                             int w=track.write(pcm,off,pcm.length-off);

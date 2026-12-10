@@ -1,7 +1,7 @@
 {
-  "versionCode": 12,
-  "versionName": "12.0",
-  "notes": "Oasis 12.0: fix force close notifikasi, popout menu panel Oasis rounded.",
+  "versionCode": 13,
+  "versionName": "13.0",
+  "notes": "Oasis 13.0: hero fade mulus tanpa seam, notifikasi rounded seragam, play lebih responsif.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "4f1004fba3445878abca2d724f585407c6252d8dc84380b29155ff59bcb34625"
+  "sha256": "0693b3fecd09e1ec5edd526597a49dd7bd054f5f811af7342d4c453408095baf"
 }

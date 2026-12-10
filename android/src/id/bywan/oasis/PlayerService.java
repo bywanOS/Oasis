@@ -25,6 +25,9 @@ public class PlayerService extends Service {
         });
     }
     Bitmap coverBmp=null; int gen=0;
+    int notifCacheColor=0; Bitmap notifCacheCover=null;
+    Bitmap fadeExp=null,fadeCol=null,coverExp=null,coverCol=null;
+    boolean foregroundStarted=false;
     public boolean shuffle=false; public int repeat=0; // 0 mati 1 semua 2 satu
     public long sleepAtMs=0; public boolean sleepEndOfSong=false;
     Handler sleepHandler=new Handler(Looper.getMainLooper());
@@ -93,7 +96,8 @@ public class PlayerService extends Service {
         goForeground();
     }
     void goForeground(){
-        try{ if(Build.VERSION.SDK_INT>=29)
+        try{ foregroundStarted=true;
+            if(Build.VERSION.SDK_INT>=29)
                 startForeground(1,buildNotification(),
                     android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             else startForeground(1,buildNotification());
@@ -135,9 +139,24 @@ public class PlayerService extends Service {
         if(store.pref("hide_explicit",false)
             &&(t.title.toLowerCase().contains("explicit")||t.title.contains("[E]"))
             &&index+1<queue.size()){ index++; playCurrent(); return; }
-        final int g=++gen; loading=true; error=null; lyrics=null; coverBmp=null;
+        final int g=++gen; loading=true; playing=false; error=null;
+        lyrics=null; coverBmp=null;
         candidates=null; candIdx=0; triedCache=false; playingTrack=t;
+        // Responsif (v13): audio lama berhenti SEKETIKA pas klik, bukan
+        // sesudah stream baru siap; loading langsung kelihatan di bar.
+        if(pcm!=null){ pcm.release(); pcm=null; }
+        if(mp!=null){ try{ mp.release(); }catch(Exception ignored){} mp=null; }
         notifyUi(); updateNotification();
+        // Lirik + cover paralel, tidak antre di belakang fetch stream.
+        new Thread(()->{ Lyrics l=Lyrics.fetch(t);
+            if(g==gen){ lyrics=l; main(this::notifyUi); } }).start();
+        if(!t.cover.isEmpty()) new Thread(()->{
+            try{ HttpURLConnection c=(HttpURLConnection)new URL(t.cover).openConnection();
+                c.setConnectTimeout(6000); c.setReadTimeout(8000);
+                Bitmap b=BitmapFactory.decodeStream(c.getInputStream());
+                if(g==gen&&b!=null){ coverBmp=b;
+                    main(()->{ updateNotification(); notifyUi(); }); }
+            }catch(Exception ignored){} }).start();
         new Thread(()->{
             try{ String source; Map<String,String> headers=new HashMap<>();
                 if(!t.localUri.isEmpty()) source=t.localUri;
@@ -147,14 +166,6 @@ public class PlayerService extends Service {
                     if(s.durationSec>0) t.durationSec=s.durationSec; }
                 if(g!=gen) return;
                 main(()->startPlayer(source,headers,g));
-                Lyrics l=Lyrics.fetch(t);
-                if(g==gen){ lyrics=l; main(this::notifyUi); }
-                if(!t.cover.isEmpty()){
-                    try{ HttpURLConnection c=(HttpURLConnection)new URL(t.cover).openConnection();
-                        Bitmap b=BitmapFactory.decodeStream(c.getInputStream());
-                        if(g==gen){ coverBmp=b; main(()->{ updateNotification(); notifyUi(); }); }
-                    }catch(Exception ignored){}
-                }
             }catch(Exception e){
                 if(g==gen) main(()->{ loading=false; playing=false;
                     error="Stream tidak bisa diputar: "+e.getMessage();
@@ -221,7 +232,7 @@ public class PlayerService extends Service {
                 loading=false; playing=true; error=null; applyEffects();
                 if(store!=null&&store.pref("crossfade",false)&&pcm!=null){
                     pcm.setVolume(0f); fadeInPcm(); }
-                notifyUi(); updateNotification(); startProgressTicker(); }); }
+                notifyUi(); updateNotification(); startProgressTicker(); prefetchNext(); }); }
             public void onCompletion(){ main(()->{ if(g!=gen) return;
                 playing=false;
                 if(sleepEndOfSong){ sleepEndOfSong=false; notifyUi(); updateNotification(); return; }
@@ -238,6 +249,14 @@ public class PlayerService extends Service {
                 notifyUi(); updateNotification(); }); }
         });
     }
+    // Prefetch kandidat lagu berikutnya ke cache: klik next bunyi
+    // tanpa nunggu POST player lagi.
+    void prefetchNext(){
+        if(index+1>=queue.size()) return;
+        final Track nx=queue.get(index+1);
+        if(nx==null||!nx.localUri.isEmpty()||nx.videoId.isEmpty()) return;
+        new Thread(()->{ try{ Innertube.streamCandidates(nx.videoId); }
+            catch(Exception ignored){} }).start(); }
     void fadeInPcm(){ final float[] v={0f};
         Handler h=new Handler(Looper.getMainLooper());
         Runnable r=new Runnable(){ public void run(){ v[0]+=0.1f;
@@ -409,40 +428,37 @@ public class PlayerService extends Service {
     // (notif_card radius 24dp + clipToOutline) yang nge-clip semua
     // sudut. Bitmap rounded di-stretch fitXY ke lebar notifikasi
     // yang berubah = sudut ellipse + kiri tidak pas (v10).
-    Bitmap cardBg(int color,int w,int h){
-        Bitmap bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-        Canvas cv=new Canvas(bmp);
-        // Solid warna cover: fade di atas cover mulai dari warna
-        // yang persis sama, jadi tidak ada garis seam vertikal.
-        cv.drawColor(color);
-        // Kedalaman halus dari bawah, tetap di dalam clip root.
-        Paint p=new Paint();
-        p.setShader(new LinearGradient(0,0,0,h,
-            new int[]{0x00000000,0x33000000},new float[]{0.55f,1f},
-            Shader.TileMode.CLAMP));
-        cv.drawRect(0,0,w,h,p);
-        return bmp;
-    }
+    // Fade notifikasi smoothstep multi-stop (v13): linear 2-stop
+    // ninggalin garis seam di ujung fade + bg gradasi vertikal beda
+    // warna dari fade solid di tepi kirinya. Sekarang bg solid
+    // nine-patch (sudut tetap, tidak stretch ellipse, clipToOutline
+    // RemoteViews diabaikan host = rigid) dan fade larut smoothstep
+    // dari warna yang persis sama.
     Bitmap cardFade(int color,int w,int h){
-        // Selebar cover persis: solid warna kartu di tepi kiri cover
-        // larut ke transparan, cover terungkap tanpa garis.
         Bitmap bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
         Canvas cv=new Canvas(bmp);
+        int n=17; int[] cols=new int[n]; float[] pos=new float[n];
+        for(int i=0;i<n;i++){ float t=i/(n-1f); pos[i]=t;
+            float u=Math.max(0f,Math.min(1f,t/0.72f));
+            float sm=u*u*(3f-2f*u);
+            cols[i]=((int)((1f-sm)*255f)<<24)|(color&0x00FFFFFF); }
         Paint p=new Paint();
-        int solid=(color&0x00FFFFFF)|0xFF000000;
-        int clear=color&0x00FFFFFF;
-        p.setShader(new LinearGradient(0,0,w,0,
-            new int[]{solid,clear},new float[]{0f,0.62f},
-            Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0,0,w,0,cols,pos,Shader.TileMode.CLAMP));
         cv.drawRect(0,0,w,h,p);
         return bmp;
     }
-    Bitmap squareCover(Bitmap src,int size){
-        // Kotak utuh fit-center, tanpa crop dan tanpa rounded
-        // sendiri; sudut kanan ikut clip root 24dp, tepi kiri lurus
-        // ketemu fade. Cover sumber memang kotak.
+    Bitmap squareCover(Bitmap src,int size,float radiusPx){
+        // Kotak utuh fit-center tanpa crop; sudut KANAN rounded
+        // radius token di bitmap ukuran persis (tidak di-stretch,
+        // tidak ellipse), tepi kiri lurus ketemu fade. Sudut kiri
+        // kartu dari nine-patch bg.
         Bitmap out=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
         Canvas cv=new Canvas(out);
+        Path clip=new Path();
+        clip.addRoundRect(new RectF(0,0,size,size),
+            new float[]{0,0,radiusPx,radiusPx,radiusPx,radiusPx,0,0},
+            Path.Direction.CW);
+        cv.clipPath(clip);
         float scale=Math.min((float)size/src.getWidth(),
             (float)size/src.getHeight());
         int dw=Math.round(src.getWidth()*scale);
@@ -456,12 +472,18 @@ public class PlayerService extends Service {
         return (sec/60)+":"+String.format("%02d",sec%60); }
     RemoteViews cardView(int layout,Track t,int color,boolean expanded){
         RemoteViews rv=new RemoteViews(getPackageName(),layout);
-        rv.setImageViewBitmap(R.id.notif_bg,
-            cardBg(color,1080,expanded?504:216));
-        rv.setImageViewBitmap(R.id.notif_fade,
-            cardFade(color,expanded?504:216,expanded?504:216));
+        rv.setInt(R.id.notif_bg,"setColorFilter",color);
+        int sz=expanded?504:216;
+        // Cache bitmap fade/cover: ticker 1 dtk tidak membangun ulang
+        // bitmap di main thread (blok UI = play terasa tidak responsif).
+        if(notifCacheColor!=color||notifCacheCover!=coverBmp){
+            notifCacheColor=color; notifCacheCover=coverBmp;
+            fadeExp=cardFade(color,504,504); fadeCol=cardFade(color,216,216);
+            coverExp=coverBmp!=null?squareCover(coverBmp,504,72f):null;
+            coverCol=coverBmp!=null?squareCover(coverBmp,216,72f):null; }
+        rv.setImageViewBitmap(R.id.notif_fade,expanded?fadeExp:fadeCol);
         if(coverBmp!=null) rv.setImageViewBitmap(R.id.notif_cover,
-            squareCover(coverBmp,expanded?504:216));
+            expanded?coverExp:coverCol);
         else rv.setImageViewResource(R.id.notif_cover,R.drawable.logo_wave);
         rv.setTextViewText(R.id.notif_title,t!=null?t.title:"Oasis");
         rv.setTextViewText(R.id.notif_artist,t!=null?t.artist
@@ -530,7 +552,10 @@ public class PlayerService extends Service {
                 progressHandler.postDelayed(this,1000);
             } else tickerOn=false;
         }},1000); }
-    void updateNotification(){ updateSession(); goForeground(); }
+    void updateNotification(){ updateSession();
+        if(!foregroundStarted){ goForeground(); return; }
+        try{ ((NotificationManager)getSystemService(NOTIFICATION_SERVICE))
+            .notify(1,buildNotification()); }catch(Exception ignored){} }
     public void onDestroy(){ try{ stopForeground(true); }catch(Exception ignored){}
         if(mp!=null) mp.release(); if(pcm!=null) pcm.release();
         if(session!=null) session.release(); instance=null; super.onDestroy(); }

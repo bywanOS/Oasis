@@ -22,6 +22,16 @@ public class Innertube {
         String s=readAll(is);
         return new JSONObject(s);
     }
+    static JSONObject postFast(String url, JSONObject body, Map<String,String> headers) throws Exception {
+        HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
+        c.setRequestMethod("POST"); c.setDoOutput(true);
+        c.setConnectTimeout(6000); c.setReadTimeout(8000);
+        c.setRequestProperty("Content-Type","application/json");
+        for(Map.Entry<String,String> e:headers.entrySet()) c.setRequestProperty(e.getKey(),e.getValue());
+        OutputStream os=c.getOutputStream(); os.write(body.toString().getBytes("UTF-8")); os.close();
+        InputStream is=c.getResponseCode()<400?c.getInputStream():c.getErrorStream();
+        return new JSONObject(readAll(is));
+    }
     static String readAll(InputStream is) throws Exception {
         ByteArrayOutputStream b=new ByteArrayOutputStream(); byte[] buf=new byte[8192]; int n;
         while((n=is.read(buf))>0) b.write(buf,0,n); is.close();
@@ -287,9 +297,20 @@ public class Innertube {
         }
         throw new Exception(lastErr);
     }
-    // Semua kandidat format/client buat fallback MediaPlayer Android.
+    // Cache kandidat per videoId (30 mnt): replay/balik lagu instan,
+    // prefetch lagu berikutnya ngisi cache sebelum diklik.
+    static final Map<String,Object[]> candCache=
+        Collections.synchronizedMap(new LinkedHashMap<String,Object[]>());
+    // Semua kandidat format/client buat fallback decoder.
+    // Jalur cepat v13 (play tidak responsif): VISIONOS duluan TANPA
+    // validasi Range ekstra (client ini terbukti lewat 1 MiB, validasi
+    // cuma nambah 1 RTT serial sebelum bunyi) dan tanpa search
+    // pemanasan visitor (1 POST ekstra). Client cadangan hanya kalau
+    // VISIONOS gagal, di sana validasi Range tetap jalan.
     public static List<Stream> streamCandidates(String videoId) throws Exception {
-        if(visitor==null){ try{ search("music"); }catch(Exception ignored){} }
+        Object[] hit=candCache.get(videoId);
+        if(hit!=null&&System.currentTimeMillis()-(Long)hit[0]<30*60000L)
+            return (List<Stream>)hit[1];
         String[][] clients={
             {"VISIONOS",UA},
             {"IOS","com.google.ios.youtube/21.02.3 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)"},
@@ -300,15 +321,15 @@ public class Innertube {
             try{ lastCandidates=null; Stream first=tryPlayer(pc[0],pc[1],videoId);
                 List<Stream> cands=lastCandidates!=null?lastCandidates:
                     new ArrayList<>(Collections.singletonList(first));
-                // Client yang URL-nya 403 sesudah 1 MiB (IOS/ANDROID_VR,
-                // terbukti probe) cuma cadangan terakhir, bukan utama.
+                if(pc[0].equals("VISIONOS")){ out.addAll(cands); break; }
                 boolean past=first.contentLength<=1024*1024||reachesPast1MiB(first.url);
                 if(past) out.addAll(0,cands); else { out.addAll(cands);
                     lastErr=pc[0]+": URL stream ditolak sesudah 1 MiB"; }
-                if(past&&pc[0].equals("VISIONOS")) break;
             }catch(Exception e){ lastErr=pc[0]+": "+e.getMessage(); }
         }
         if(out.isEmpty()) throw new Exception(lastErr);
+        candCache.put(videoId,new Object[]{System.currentTimeMillis(),out});
+        if(candCache.size()>40) candCache.remove(candCache.keySet().iterator().next());
         return out;
     }
     static boolean reachesPast1MiB(String url){
@@ -338,7 +359,7 @@ public class Innertube {
             .put("playbackContext",new JSONObject().put("contentPlaybackContext",
                 new JSONObject().put("html5Preference","HTML5_PREF_WANTS")))
             .put("racyCheckOk",true).put("contentCheckOk",true);
-        JSONObject data=post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false",body,h);
+        JSONObject data=postFast("https://www.youtube.com/youtubei/v1/player?prettyPrint=false",body,h);
         String status=data.optJSONObject("playabilityStatus")!=null?
             data.getJSONObject("playabilityStatus").optString("status","?"):"?";
         if(!status.equals("OK")){

@@ -84,7 +84,7 @@ public final class R {
     public static final int ic_x=0x7f010048;
     public static final int ic_zap=0x7f010049;
     public static final int logo_wave=0x7f01004a;
-    public static final int notif_card=0x7f01004b;
+    public static final int notif_card9=0x7f01004b;
     public static final int notif_progress=0x7f01004c;
   }
   public static final class id {

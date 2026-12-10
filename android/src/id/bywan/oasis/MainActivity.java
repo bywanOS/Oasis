@@ -16,6 +16,7 @@ public class MainActivity extends Activity {
     Store store; PlayerService svc;
     LinearLayout content, playerBar; TextView status, barTitle, barArtist, barTime, barDur;
     ImageView barCover, playBtn, heartBtn, npPlay; SeekBar seek, npSeek; TextView npPos, npDur;
+    ProgressBar playSpinner;
     Map<String,LinearLayout> navItems=new HashMap<>();
     TextView loginLabel; int heroIndex=0; List<Track> heroSongs=null;
     Runnable heroTick; FrameLayout heroBox;
@@ -99,6 +100,30 @@ public class MainActivity extends Activity {
         v.setOutlineProvider(new ViewOutlineProvider(){
             public void getOutline(View view,Outline o){
                 o.setRoundRect(0,0,view.getWidth(),view.getHeight(),dp(radius)); } }); }
+    // Fade mulus anti-seam (v13): alpha smoothstep multi-stop, turunan
+    // nol di kedua ujung. GradientDrawable 2-4 stop linear bikin garis
+    // seam vertikal di tepi fade (screenshot hero Mr Wan) karena warna
+    // solid fade beda dari gradasi diagonal layer di bawahnya.
+    static class SmoothFade extends View{
+        final int color; final boolean horiz;
+        final float fromA,toA,start,end;
+        SmoothFade(android.content.Context c,int color,boolean horiz,
+                float fromA,float toA,float start,float end){
+            super(c); this.color=color; this.horiz=horiz;
+            this.fromA=fromA; this.toA=toA; this.start=start; this.end=end; }
+        protected void onDraw(Canvas cv){
+            int w=getWidth(),h=getHeight(); if(w==0||h==0) return;
+            int n=17; int[] cols=new int[n]; float[] pos=new float[n];
+            for(int i=0;i<n;i++){ float t=i/(n-1f); pos[i]=t;
+                float u=Math.max(0f,Math.min(1f,(t-start)/(end-start)));
+                float sm=u*u*(3f-2f*u);
+                float a=fromA+(toA-fromA)*sm;
+                cols[i]=((int)(a*255f)<<24)|(color&0x00FFFFFF); }
+            Paint paint=new Paint();
+            paint.setShader(new LinearGradient(0,0,horiz?w:0,horiz?0:h,
+                cols,pos,Shader.TileMode.CLAMP));
+            cv.drawRect(0,0,w,h,paint); }
+    }
     // cover KOTAK 1:1 utuh rasio asli (FIT_CENTER, kepala tidak kepotong),
     // clip rounded mengikuti wadah, placeholder nada. DILARANG 4:3/landscape.
     FrameLayout coverBox(String url,int size,int radius){
@@ -762,6 +787,9 @@ public class MainActivity extends Activity {
         playWrap.setBackground(circ); playWrap.setContentDescription("Putar / jeda");
         playBtn=icon("play",0xFF1A1206,22);
         playWrap.addView(playBtn,new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));
+        playSpinner=new ProgressBar(this); playSpinner.setVisibility(View.GONE);
+        playSpinner.getIndeterminateDrawable().setTint(0xFF1A1206);
+        playWrap.addView(playSpinner,new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));
         LinearLayout.LayoutParams pwp=new LinearLayout.LayoutParams(dp(46),dp(46));
         pwp.leftMargin=dp(6); pwp.rightMargin=dp(6);
         center.addView(playWrap,pwp);
@@ -840,6 +868,10 @@ public class MainActivity extends Activity {
             loadCover(t.cover,barCover);
         }
         playBtn.setImageResource(resId(svc.playing?"ic_pause":"ic_play"));
+        // Loading jujur + langsung kelihatan pas klik (v13): spinner
+        // ganti ikon play selama stream disiapkan, bukan diam membisu.
+        if(playSpinner!=null){ playSpinner.setVisibility(svc.loading?View.VISIBLE:View.GONE);
+            playBtn.setVisibility(svc.loading?View.INVISIBLE:View.VISIBLE); }
         if(barShuffle!=null) barShuffle.setColorFilter(svc.shuffle?TURQ:MUTED);
         if(barRepeat!=null) barRepeat.setColorFilter(svc.repeat>0?TURQ:MUTED);
         if(npPlay!=null) npPlay.setImageResource(resId(svc.playing?"ic_pause":"ic_play"));
@@ -1126,14 +1158,13 @@ public class MainActivity extends Activity {
     FrameLayout heroLayer(Track f,int idx,boolean interactive){
         final int H=narrow()?372:248;
         FrameLayout layer=new FrameLayout(this);
-        layer.setBackground(grad(PANEL,CARD,GradientDrawable.Orientation.TL_BR));
+        layer.setBackground(rounded(PANEL,20)); // solid: fade kiri larut ke warna persis ini, tanpa seam
         clipRounded(layer,20);
         FrameLayout cover=new FrameLayout(this);
         ImageView iv=new ImageView(this); iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
         cover.addView(iv,new FrameLayout.LayoutParams(-1,-1));
         loadCover(f.cover,iv);
         View fade=new View(this);
-        int panelA=(PANEL&0x00FFFFFF)|0xF7000000;
         LinearLayout texts=new LinearLayout(this); texts.setOrientation(LinearLayout.VERTICAL);
         if(narrow()){
             // sempit: cover KOTAK 1:1 di atas tengah (bukan landscape
@@ -1141,10 +1172,7 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams scp=new FrameLayout.LayoutParams(
                 dp(196),dp(196),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
             scp.topMargin=dp(16); layer.addView(cover,scp);
-            GradientDrawable fg=new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x00000000,0x00000000,PANEL});
-            fade.setBackground(fg);
+            fade=new SmoothFade(this,PANEL,false,0f,1f,0.45f,1f);
             FrameLayout.LayoutParams sfp=new FrameLayout.LayoutParams(
                 dp(196),dp(196),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
             sfp.topMargin=dp(16); layer.addView(fade,sfp);
@@ -1165,11 +1193,8 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(dp(H),dp(H),
                 Gravity.END|Gravity.CENTER_VERTICAL);
             layer.addView(cover,cp);
-            GradientDrawable fg=new GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{PANEL,PANEL,panelA,0x00000000});
-            fade.setBackground(fg);
-            layer.addView(fade,new FrameLayout.LayoutParams(dp(H+90),-1,Gravity.END));
+            fade=new SmoothFade(this,PANEL,true,1f,0f,0f,0.72f);
+            layer.addView(fade,new FrameLayout.LayoutParams(dp(H+140),-1,Gravity.END));
             texts.setGravity(Gravity.CENTER_VERTICAL);
             texts.setPadding(dp(28),dp(24),dp(28),dp(24));
             TextView title=tv(f.title,30,TEXT,true);
@@ -1334,11 +1359,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(dp(size),-2);
         clp.rightMargin=dp(12); cell.setLayoutParams(clp);
         FrameLayout cover=coverBox(coverUrl,size,size,16);
-        View fade=new View(this);
-        GradientDrawable fg=new GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{0x00000000,0x00000000,0xB301090C});
-        fg.setCornerRadius(dp(16)); fade.setBackground(fg);
+        View fade=new SmoothFade(this,BG,false,0f,0.78f,0.42f,1f);
         cover.addView(fade,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout texts=new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -2465,17 +2486,9 @@ public class MainActivity extends Activity {
         heroImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
         hero.addView(heroImg,new FrameLayout.LayoutParams(-1,-1));
         loadCover(ap.cover,heroImg);
-        View heroFade=new View(this);
-        GradientDrawable hfg=new GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{0x3301090C,0x00000000,0x00000000,0xE601090C});
-        heroFade.setBackground(hfg);
+        View heroFade=new SmoothFade(this,BG,false,0.12f,0.92f,0.35f,1f);
         hero.addView(heroFade,new FrameLayout.LayoutParams(-1,-1));
-        View tealWash=new View(this);
-        GradientDrawable twg=new GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            new int[]{0x66092F3A,0x00000000});
-        tealWash.setBackground(twg);
+        View tealWash=new SmoothFade(this,0xFF092F3A,true,0.4f,0f,0f,0.75f);
         hero.addView(tealWash,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout heroTexts=new LinearLayout(this);
         heroTexts.setOrientation(LinearLayout.VERTICAL);

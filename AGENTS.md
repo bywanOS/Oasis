@@ -406,3 +406,16 @@
   nutup. DILARANG AlertDialog tema abu-abu bawaan Android di
   mana pun (termasuk Updater). Antrean popout melayang backdrop
   redup klik luar nutup, panel rounded 24 inset 24.
+- APK v13 (Mr Wan 2026-12-11 02:04 WIB): fade WAJIB smoothstep
+  multi-stop (SmoothFade) di atas warna solid yang persis sama —
+  GradientDrawable linear di atas gradasi diagonal = garis seam
+  vertikal di tepi fade (hero/card/artis/notif diaudit semua).
+  Notifikasi rounded dari nine-patch bg (sudut tetap px, tengah
+  stretch) + cover rounded kanan di bitmap ukuran persis; root
+  RemoteViews TANPA clipToOutline/background shape (diabaikan host
+  HarmonyOS = rigid semua sisi, v12). Play responsif: VISIONOS
+  tanpa validasi Range/search pemanasan serial, cache kandidat
+  30 mnt + prefetch lagu berikutnya, audio lama stop seketika pas
+  klik, spinner loading di tombol play, lirik/cover paralel,
+  bitmap notifikasi di-cache (ticker tidak blok main thread),
+  onPrepared PCM pas bunyi pertama.
