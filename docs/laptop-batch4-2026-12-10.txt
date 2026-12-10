@@ -1,0 +1,68 @@
+Oasis batch 4 — pasang + tes di laptop Mr Wan, 2026-12-10 WIB
+ACC 14:01 WIB: "Gas ganti exe + restart, tes full lagu + Home"
+Nomad/Caravan/Bywan Agent/ClipCut tidak disentuh.
+
+1. PASANG
+- App lama tidak jalan saat dicek 14:01:43, tidak ada lagu kepotong.
+- Backup batch 3 jadi .bak-1259; exe batch 4 (2.952.192 byte) terpasang
+  14:02:45, hash laptop = VM
+  1008f13d65b6da6dbdb3025e86a99b8d7aa9f64f645f1ba644163b9f7a04dbb3.
+- Launch sesi 1 14:03:11 PID 29000 jendela 1180x760, Home langsung tampil.
+
+2. HOME
+- Tab Home/Cari/Playlist/File Lokal jelas, layout rapi, catatan jujur
+  "Rekomendasi umum YouTube Music, bukan personal. Yang personal butuh
+  login Google." (laptop-2026-12-10-batch4-home.png)
+- Di laptop Home dapat Mix lagu 32 lagu + 0 playlist rekomendasi
+  (status sidebar "Home: 32 lagu + 0 playlist"), beda dari probe VM
+  (20 + Throwbacks 10). Scroll sampai bawah tidak ada seksi playlist,
+  jadi klik kartu playlist rekomendasi + Putar semua TIDAK teruji di
+  laptop kali ini. Durasi baris Home tampil 0:00 (diketahui, terisi
+  di player bar sesudah stream diambil).
+
+3. FULL LAGU + AUTO-NEXT — TERBUKTI
+- Negoro Angin — Denny Caknan, durasi 5:13, klik dari Home 14:04:54.
+- 14:05:19 posisi 0:22; 14:07:04 posisi 2:05 (lewat batas 1 MiB/~65 dtk
+  lama, batch4-pos205.png). Seek ke 5:11 pada 14:07:31.
+- 14:08:18 sudah auto-next ke Teh Hijau — Tulus posisi 0:35
+  (batch4-autonext.png). Lagu berikutnya Dirantai Digelangi Rindu juga
+  auto-next sendiri. SMTC 14:17:01 Playing pos=88,2 end=313,0.
+
+4. PLAYLIST LOKAL
+- Tab Playlist empty-state rapi. Ketik nama sintetis tidak masuk ke
+  input (SendKeys/keybd_event dari helper), jadi buat playlist lewat
+  jalur tombol + di baris Home: popup "Tambah ke playlist" tampil
+  (batch4-add-popup.png), klik Playlist baru -> "Negoro Angin masuk
+  ke Playlist 1". Tab Playlist: Playlist 1, 1 lagu, ikon play+trash
+  (batch4-playlist.png). Klik play: Negoro Angin bunyi dari awal.
+  Klik trash: "Playlist Playlist 1 dihapus", kembali empty-state
+  (batch4-playlist-deleted.png). Playlist tes bersih, tidak mengotori.
+- Catatan: Start menu + terminal dia sempat ketutup/buka di tengah tes
+  (14:11), kemungkinan aktivitas Mr Wan sendiri; satu baris error
+  helper fullshot juga sempat tampil di terminal Administrator yang
+  sudah kebuka. Tidak ada app lain diubah.
+
+5. RAM
+- Idle awal 14:03:16 WS 79,2 / Private 86,0 (Home sudah load).
+- Idle stabil 14:04:20 WS 78,8 / Private 85,8.
+- Streaming awal 14:05:26 WS 85,2 / Private 89,1.
+- Streaming ~60 dtk 14:06:48 WS 75,3 / Private 86,9.
+- Akhir tes 14:18:13 WS 43,5 / Private 88,5.
+- VONIS: streaming Private 86,9-89,1, turun ~2-4 MB dari batch 3
+  (89,6-91,4), sesuai prediksi 2-5. Target <80 BELUM tercapai;
+  idle+Home saja Private 85,8 (batch 3 idle tanpa Home 81,3 — Home
+  nambah baseline, jujur dicatat).
+
+6. SMTC + NOMAD
+- 14:17:17 TryPause True pos=104,2; 14:17:29 Paused rate=0 pos=104,7;
+  14:17:40 tetap Paused pos membeku 104,7. TryPlay True; 14:17:52
+  Playing rate=1 pos=114,9. Jujur, beres.
+- Screenshot pill Nomad tidak tertangkap kali ini (pill tidak terlihat
+  di crop atas layar utama); sinkron terbukti dari SMTC timeline +
+  pill batch sebelumnya. Nomad tidak disentuh.
+
+BERSIH-BERSIH
+- Task MPB4 + folder mpbtest4 dihapus. App ditinggal kebuka sesi 1
+  PID 29000 playing buat Mr Wan.
+- Belum teruji: file lokal di laptop, kartu playlist rekomendasi
+  (0 playlist di Home laptop), ketik nama playlist manual.
