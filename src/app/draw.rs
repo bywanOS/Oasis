@@ -364,15 +364,15 @@ impl App {
         // (Mr Wan 20:01 WIB).
         let pill_w = search_pill_w(w);
         let pill = rect((w - pill_w) / 2.0, 4.0, (w + pill_w) / 2.0, TITLEBAR_H - 4.0);
-        self.rr(pill, 16.0, &self.brush(color(0.055, 0.180, 0.227, 1.0)));
+        self.rr(pill, 12.0, &self.brush(color(0.055, 0.180, 0.227, 1.0)));
         unsafe {
             let _ = self.target.DrawRoundedRectangle(
-                &D2D1_ROUNDED_RECT { rect: pill, radiusX: 16.0, radiusY: 16.0 },
+                &D2D1_ROUNDED_RECT { rect: pill, radiusX: 12.0, radiusY: 12.0 },
                 &self.brush(color(TURQ.0, TURQ.1, TURQ.2, if self.hov_raw(pill) { 0.75 } else { 0.38 })),
                 1.2, None);
         }
         if self.hov_raw(pill) {
-            self.rr(pill, 16.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.10)));
+            self.rr(pill, 12.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.10)));
         }
         self.icon("magnifying-glass", pill.left + 20.0, TITLEBAR_H / 2.0, 18.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
         self.text("Cari lagu, artis, playlist", &self.f13.clone(), rect(pill.left + 38.0, 0.0, pill.right - 60.0, TITLEBAR_H), &self.ink(0.85));
@@ -694,7 +694,7 @@ impl App {
             y += 16.0;
             let bw = (self.text_w(label, &self.f13b.clone()) + 48.0).max(160.0);
             let btn = rect(cx - bw / 2.0, y, cx + bw / 2.0, y + 40.0);
-            self.rr(btn, 20.0, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
+            self.rr(btn, RADIUS, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
             if self.hov(btn) {
                 self.rr(btn, 20.0, &self.brush(color(INK.0, INK.1, INK.2, 0.14)));
             }
@@ -1741,7 +1741,7 @@ impl App {
             &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)), 1.0, None); }
         let track = self.current_track();
         // Cover + judul kiri.
-        let cov = rect(PAD, y + 14.0, PAD + 56.0, y + 70.0);
+        let cov = rect(24.0, y + 16.0, 76.0, y + 68.0);
         self.rr(cov, 8.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         match &self.cover_bmp {
             Some(bmp) => self.cover_fill(bmp, cov, 1.0),
@@ -1787,23 +1787,28 @@ impl App {
         self.hit(seek, Action::Seek, None);
         self.text(&oasis::fmt_dur(self.pos_sec), &self.f11.clone(), rect(seek.left - 52.0, seek.top - 4.0, seek.left - 8.0, seek.bottom + 4.0), &self.dim(1.0));
         self.text(&oasis::fmt_dur(dur), &self.f11.clone(), rect(seek.right + 8.0, seek.top - 4.0, seek.right + 52.0, seek.bottom + 4.0), &self.dim(1.0));
-        // Kanan: SATU grup terukur (Mr Wan 18:01-18:02 WIB,
-        // layout grup kanan nggak pas). Tepi kanan = PAD sama
-        // dengan cover kiri; box ikon 36, gap antar elemen 8
-        // satu token, slider 96; semua tengah vertikal di cy
-        // yang sama dengan kontrol tengah. Ikon quotes
-        // DIPERTAHANKAN (ACC Mr Wan) tapi ukuran optik 23:
-        // glyph quotes 80x59/96 lebih pendek dari speaker
-        // 87x78/96, di 20px kelihatan kecil sebelah volume.
-        let group_right = w - PAD;
+        // Kanan: SATU grup terukur, gap VISUAL satu token 16
+        // (Mr Wan 20:03 WIB: gap quotes-volume-slider-tepi
+        // tidak rata). Dulu gap dihitung dari box hit 36 yang
+        // tidak kelihatan: visual quotes->speaker 25,4,
+        // speaker->slider 17, slider->tepi bar 8. Sekarang
+        // dihitung dari glyph yang kelihatan (quotes 23px
+        // glyph 19,2 lebar, speaker 20px glyph 18,1):
+        // quotes |16| speaker |16| slider 96 |16| tepi bar.
+        // Cover kiri juga pad 16 dari tepi bar. Ikon quotes
+        // DIPERTAHANKAN (ACC Mr Wan), ukuran optik 23.
+        let bar_right = w - 8.0;
         let slider_w = 96.0;
-        let vol_cx = group_right - slider_w - 8.0 - 18.0;
-        let lyrics_cx = vol_cx - 18.0 - 8.0 - 18.0;
+        let slider_right = bar_right - 16.0;
+        let slider_left = slider_right - slider_w;
+        let vol_cx = slider_left - 16.0 - 9.0;
+        let lyrics_cx = vol_cx - 9.0 - 16.0 - 9.6;
+        let group_right = slider_right;
         let lyrics_c = if self.lyrics_open { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(DIM.0, DIM.1, DIM.2, 1.0) };
         self.icon_btn(lyrics_cx, cy, 36.0, "quotes", 23.0, lyrics_c, Action::LyricsToggle, "Lirik");
         let vol_icon = if self.volume <= 0.01 { "speaker-slash" } else { "speaker-high" };
         self.icon_btn(vol_cx, cy, 36.0, vol_icon, 20.0, color(INK.0, INK.1, INK.2, 1.0), Action::Mute, "Volume");
-        let vol = rect(group_right - slider_w, cy - 6.0, group_right, cy + 6.0);
+        let vol = rect(slider_left + 6.0, cy - 6.0, group_right - 6.0, cy + 6.0);
         self.rr(rect(vol.left, vol.top + 4.0, vol.right, vol.top + 8.0), 2.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
         self.rr(rect(vol.left, vol.top + 4.0, vol.left + (vol.right - vol.left) * self.volume, vol.top + 8.0), 2.0, &self.ink(0.95));
         self.circle(vol.left + (vol.right - vol.left) * self.volume, vol.top + 6.0, 6.0, &self.ink(1.0));

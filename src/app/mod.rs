@@ -57,12 +57,12 @@ pub fn search_pill_w(w: f32) -> f32 {
     640.0f32.min(w - 380.0).max(240.0)
 }
 pub const ROW_H: f32 = 56.0;
-/// Skala radius satu token (Mr Wan 17:51 WIB: radius lama
-/// terlalu kecil): kecil 12, kartu/baris/tombol 20,
-/// panel/hero/player bar/modal 28.
-pub const RADIUS_SM: f32 = 12.0;
-pub const RADIUS: f32 = 20.0;
-pub const RADIUS_LG: f32 = 28.0;
+/// Skala radius satu token: kecil 8, kartu/baris/tombol 14,
+/// panel/hero/player bar/modal 18 (Mr Wan 20:02 WIB: skala
+/// 12/20/28 kelebihan bulat; tetap kelihatan rounded).
+pub const RADIUS_SM: f32 = 8.0;
+pub const RADIUS: f32 = 14.0;
+pub const RADIUS_LG: f32 = 18.0;
 
 pub fn color(r: f32, g: f32, b: f32, a: f32) -> D2D1_COLOR_F {
     D2D1_COLOR_F { r, g, b, a }
