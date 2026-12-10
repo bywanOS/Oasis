@@ -268,7 +268,7 @@ public class Innertube {
         }catch(Exception e){ return null; }
     }
     static String jsonText(Object o){ return o==null?"":o.toString(); }
-    public static class Stream{ public String url,mime,client; public long durationSec,contentLength; }
+    public static class Stream{ public String url,mime,client,ua; public int itag; public long durationSec,contentLength; }
     public static Stream streamUrl(String videoId) throws Exception {
         if(visitor==null){ try{ search("music"); }catch(Exception ignored){} }
         String[][] clients={
@@ -287,6 +287,30 @@ public class Innertube {
         }
         throw new Exception(lastErr);
     }
+    // Semua kandidat format/client buat fallback MediaPlayer Android.
+    public static List<Stream> streamCandidates(String videoId) throws Exception {
+        if(visitor==null){ try{ search("music"); }catch(Exception ignored){} }
+        String[][] clients={
+            {"VISIONOS",UA},
+            {"IOS","com.google.ios.youtube/21.02.3 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)"},
+            {"ANDROID_VR","com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"}
+        };
+        List<Stream> out=new ArrayList<>(); String lastErr="stream tidak didapat";
+        for(String[] pc:clients){
+            try{ lastCandidates=null; Stream first=tryPlayer(pc[0],pc[1],videoId);
+                List<Stream> cands=lastCandidates!=null?lastCandidates:
+                    new ArrayList<>(Collections.singletonList(first));
+                // Client yang URL-nya 403 sesudah 1 MiB (IOS/ANDROID_VR,
+                // terbukti probe) cuma cadangan terakhir, bukan utama.
+                boolean past=first.contentLength<=1024*1024||reachesPast1MiB(first.url);
+                if(past) out.addAll(0,cands); else { out.addAll(cands);
+                    lastErr=pc[0]+": URL stream ditolak sesudah 1 MiB"; }
+                if(past&&pc[0].equals("VISIONOS")) break;
+            }catch(Exception e){ lastErr=pc[0]+": "+e.getMessage(); }
+        }
+        if(out.isEmpty()) throw new Exception(lastErr);
+        return out;
+    }
     static boolean reachesPast1MiB(String url){
         try{ HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
             c.setRequestProperty("Range","bytes=1048576-1048576");
@@ -295,6 +319,7 @@ public class Innertube {
             return code==206||code==200;
         }catch(Exception e){ return false; }
     }
+    static List<Stream> lastCandidates=null;
     static Stream tryPlayer(String name,String ua,String videoId) throws Exception {
         JSONObject client=new JSONObject().put("hl","en").put("gl","ID").put("utcOffsetMinutes",420);
         if(name.equals("VISIONOS")) client.put("clientName","VISIONOS").put("clientVersion","1.02")
@@ -321,22 +346,26 @@ public class Innertube {
             throw new Exception(status+" ("+reason+")");
         }
         JSONArray formats=data.getJSONObject("streamingData").getJSONArray("adaptiveFormats");
-        JSONObject best=null; long bestScore=Long.MIN_VALUE;
-        for(int i=0;i<formats.length();i++){ JSONObject f=formats.getJSONObject(i);
-            String mime=f.optString("mimeType");
-            if(!mime.startsWith("audio/")||!f.has("url")) continue;
-            long family=mime.startsWith("audio/mp4")?2000000:
-                (mime.startsWith("audio/mpeg")||mime.startsWith("audio/ogg"))?1000000:0;
-            long br=f.optLong("averageBitrate");
-            long score=family+(maxBitrate>0&&br>maxBitrate? -1000000+(maxBitrate-br)/1000 : br);
-            if(score>bestScore){ bestScore=score; best=f; }
-        }
-        if(best==null) throw new Exception("tidak ada format audio ber-URL langsung");
-        Stream s=new Stream(); s.url=best.optString("url"); s.mime=best.optString("mimeType");
-        s.client=name; s.contentLength=best.optLong("contentLength");
-        try{ s.durationSec=Long.parseLong(data.getJSONObject("videoDetails").optString("lengthSeconds","0"));
+        long dur=0;
+        try{ dur=Long.parseLong(data.getJSONObject("videoDetails").optString("lengthSeconds","0"));
         }catch(Exception ignored){}
-        return s;
+        // Urutan kandidat Android: m4a 140, opus webm 251 (MediaPlayer
+        // Android modern bisa opus; m4a YouTube itu fragmented DASH yang
+        // kadang ditolak MediaPlayer), m4a 139, opus 250/249.
+        int[] pref={140,251,139,250,249};
+        List<Stream> out=new ArrayList<>();
+        for(int want:pref) for(int i=0;i<formats.length();i++){
+            JSONObject f=formats.getJSONObject(i);
+            if(f.optInt("itag")!=want||!f.has("url")) continue;
+            if(maxBitrate>0&&f.optLong("averageBitrate")>maxBitrate&&want==140) continue;
+            Stream st=new Stream(); st.url=f.optString("url");
+            st.mime=f.optString("mimeType"); st.client=name; st.ua=ua;
+            st.itag=want; st.contentLength=f.optLong("contentLength");
+            st.durationSec=dur; out.add(st);
+        }
+        if(out.isEmpty()) throw new Exception("tidak ada format audio ber-URL langsung");
+        lastCandidates=out;
+        return out.get(0);
     }
 
     // --- v2: kategori mood/genre, radio, browse generik, podcast ---

@@ -10,6 +10,20 @@ public class PlayerService extends Service {
     public int index=-1; public boolean playing=false, loading=false;
     public String error=null; public Lyrics lyrics=null;
     MediaPlayer mp=null; MediaSession session=null; Listener listener=null;
+    List<Innertube.Stream> candidates=null; int candIdx=0; boolean triedCache=false;
+    Track playingTrack=null; AudioManager audioMgr=null;
+    public static void installCrashHandler(final Context ctx){
+        final Thread.UncaughtExceptionHandler prev=
+            Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((th,e)->{
+            try{ File f=new File(ctx.getFilesDir(),"crash.log");
+                FileWriter w=new FileWriter(f);
+                w.write(new java.util.Date()+"\n"+th.getName()+"\n");
+                e.printStackTrace(new PrintWriter(w)); w.close();
+            }catch(Exception ignored){}
+            if(prev!=null) prev.uncaughtException(th,e);
+        });
+    }
     Bitmap coverBmp=null; int gen=0;
     public boolean shuffle=false; public int repeat=0; // 0 mati 1 semua 2 satu
     public long sleepAtMs=0; public boolean sleepEndOfSong=false;
@@ -56,6 +70,8 @@ public class PlayerService extends Service {
     public Equalizer equalizer(){ if(eq==null) applyEffects(); return eq; }
     public IBinder onBind(Intent i){ return null; }
     public void onCreate(){ super.onCreate(); instance=this;
+        installCrashHandler(this);
+        audioMgr=(AudioManager)getSystemService(AUDIO_SERVICE);
         NotificationChannel ch=new NotificationChannel("oasis-play","Oasis",
             NotificationManager.IMPORTANCE_LOW);
         ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(ch);
@@ -69,8 +85,22 @@ public class PlayerService extends Service {
             public void onStop(){ pause(); }
         });
         session.setActive(true);
+        // WAJIB: startForegroundService() dari Activity mengharuskan
+        // startForeground() dalam ~5 detik, kalau tidak Android
+        // membunuh proses (ForegroundServiceDidNotStartInTimeException)
+        // = force close + lagu tidak sempat diputar. Dulu ini baru
+        // dipanggil pas lagu jalan, akar crash v1-v3.
+        goForeground();
+    }
+    void goForeground(){
+        try{ if(Build.VERSION.SDK_INT>=29)
+                startForeground(1,buildNotification(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            else startForeground(1,buildNotification());
+        }catch(Exception e){ error="Notifikasi player gagal: "+e.getMessage(); }
     }
     public int onStartCommand(Intent intent,int flags,int startId){
+        goForeground();
         if(intent!=null && intent.getAction()!=null){
             switch(intent.getAction()){
                 case "play": resume(); break;
@@ -95,12 +125,15 @@ public class PlayerService extends Service {
         if(store.pref("hide_explicit",false)
             &&(t.title.toLowerCase().contains("explicit")||t.title.contains("[E]"))
             &&index+1<queue.size()){ index++; playCurrent(); return; }
-        final int g=++gen; loading=true; error=null; lyrics=null; coverBmp=null; notifyUi(); updateNotification();
+        final int g=++gen; loading=true; error=null; lyrics=null; coverBmp=null;
+        candidates=null; candIdx=0; triedCache=false; playingTrack=t;
+        notifyUi(); updateNotification();
         new Thread(()->{
             try{ String source; Map<String,String> headers=new HashMap<>();
                 if(!t.localUri.isEmpty()) source=t.localUri;
-                else { Innertube.Stream s=Innertube.streamUrl(t.videoId);
-                    source=s.url; headers.put("User-Agent",Innertube.UA);
+                else { candidates=Innertube.streamCandidates(t.videoId);
+                    Innertube.Stream s=candidates.get(0);
+                    source=s.url; headers.put("User-Agent",s.ua!=null?s.ua:Innertube.UA);
                     if(s.durationSec>0) t.durationSec=s.durationSec; }
                 if(g!=gen) return;
                 main(()->startPlayer(source,headers,g));
@@ -139,18 +172,88 @@ public class PlayerService extends Service {
                 if(sleepEndOfSong){ sleepEndOfSong=false; notifyUi(); updateNotification(); return; }
                 if(repeat==2){ seek(0); resume(); return; }
                 next(); });
-            mp.setOnErrorListener((p,what,extra)->{ loading=false; playing=false;
-                error="Stream tidak bisa diputar (error "+what+"/"+extra+")";
+            mp.setOnErrorListener((p,what,extra)->{
+                // Jangan telan: coba kandidat format/client berikutnya,
+                // lalu unduh ke cache + putar lokal, baru error jujur.
+                if(g==gen&&tryNextCandidate(g,what,extra)) return true;
+                loading=false; playing=false;
+                error="Stream tidak bisa diputar (error "+what+"/"+extra
+                    +"). Coba lagu lain / cek koneksi.";
                 notifyUi(); updateNotification(); return true; });
+            mp.setOnInfoListener((p,what,extra)->{
+                if(what==MediaPlayer.MEDIA_INFO_BUFFERING_START) loading=true;
+                if(what==MediaPlayer.MEDIA_INFO_BUFFERING_END) loading=false;
+                notifyUi(); return true; });
+            mp.setWakeMode(getApplicationContext(),
+                PowerManager.PARTIAL_WAKE_LOCK);
+            requestAudioFocus();
             mp.prepareAsync();
-            startForeground(1,buildNotification());
+            goForeground();
         }catch(Exception e){ loading=false; playing=false;
             error="Stream tidak bisa diputar: "+e.getMessage(); notifyUi(); }
     }
-    public void resume(){ if(mp!=null&&!playing){ mp.start(); playing=true; }
-        else if(current()!=null&&mp==null) playCurrent();
+    boolean tryNextCandidate(int g,int what,int extra){
+        if(candidates!=null&&candIdx+1<candidates.size()){
+            candIdx++; Innertube.Stream s=candidates.get(candIdx);
+            loading=true; error="Format "+candidates.get(candIdx-1).itag
+                +" ditolak player ("+what+"/"+extra+"), coba itag "+s.itag+"...";
+            notifyUi();
+            Map<String,String> h=new HashMap<>();
+            h.put("User-Agent",s.ua!=null?s.ua:Innertube.UA);
+            main(()->startPlayer(s.url,h,g));
+            return true;
+        }
+        if(!triedCache&&candidates!=null&&!candidates.isEmpty()
+                &&playingTrack!=null&&playingTrack.localUri.isEmpty()){
+            triedCache=true; loading=true;
+            error="Streaming langsung gagal, mengunduh lagu ke cache...";
+            notifyUi();
+            final Innertube.Stream s=candidates.get(0);
+            new Thread(()->{ try{
+                File out=new File(getCacheDir(),"oasis-stream-"+s.itag+".bin");
+                HttpURLConnection c=(HttpURLConnection)new URL(s.url).openConnection();
+                c.setRequestProperty("User-Agent",s.ua!=null?s.ua:Innertube.UA);
+                c.setConnectTimeout(15000); c.setReadTimeout(60000);
+                if(c.getResponseCode()>=400)
+                    throw new Exception("HTTP "+c.getResponseCode());
+                InputStream is=c.getInputStream();
+                FileOutputStream fos=new FileOutputStream(out);
+                byte[] buf=new byte[65536]; int n;
+                while((n=is.read(buf))>0) fos.write(buf,0,n);
+                fos.close(); is.close();
+                if(g==gen) main(()->startPlayer(out.getAbsolutePath(),
+                    new HashMap<>(),g));
+            }catch(Exception e){ if(g==gen) main(()->{
+                loading=false; playing=false;
+                error="Stream tidak bisa diputar: "+e.getMessage();
+                notifyUi(); updateNotification(); }); } }).start();
+            return true;
+        }
+        return false;
+    }
+    void requestAudioFocus(){
+        try{ if(audioMgr==null) return;
+            if(Build.VERSION.SDK_INT>=26){
+                AudioFocusRequest req=new AudioFocusRequest.Builder(
+                    AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                    .setOnAudioFocusChangeListener(fc->{
+                        if(fc==AudioManager.AUDIOFOCUS_LOSS) pause(); }).build();
+                audioMgr.requestAudioFocus(req);
+            } else audioMgr.requestAudioFocus(null,
+                AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN);
+        }catch(Exception ignored){}
+    }
+    public void resume(){ try{
+            if(mp!=null&&!playing){ mp.start(); playing=true; error=null; }
+            else if(current()!=null&&mp==null) playCurrent();
+        }catch(Exception e){ // mp di error state: mulai ulang jujur
+            if(current()!=null) playCurrent(); else error="Player: "+e.getMessage(); }
         notifyUi(); updateNotification(); }
-    public void pause(){ if(mp!=null&&playing){ mp.pause(); playing=false; }
+    public void pause(){ try{ if(mp!=null&&playing){ mp.pause(); playing=false; }
+        }catch(Exception ignored){ playing=false; }
         notifyUi(); updateNotification(); }
     public void toggle(){ if(playing) pause(); else resume(); }
     void fadeIn(final MediaPlayer p){ final float[] v={0f};
@@ -178,7 +281,8 @@ public class PlayerService extends Service {
         else { playing=false; notifyUi(); updateNotification(); } }
     public void prev(){ if(position()>3000){ seek(0); return; }
         if(index>0){ index--; playCurrent(); } }
-    public void seek(long ms){ if(mp!=null) mp.seekTo((int)ms); notifyUi(); }
+    public void seek(long ms){ try{ if(mp!=null) mp.seekTo((int)ms);
+        }catch(Exception ignored){} notifyUi(); }
     void notifyUi(){ updateSession(); if(listener!=null) listener.onState(); }
     void updateSession(){
         Track t=current(); if(t==null) return;
@@ -224,8 +328,8 @@ public class PlayerService extends Service {
         if(coverBmp!=null) b.setLargeIcon(coverBmp);
         return b.build();
     }
-    void updateNotification(){ updateSession();
-        if(current()!=null) startForeground(1,buildNotification()); }
-    public void onDestroy(){ if(mp!=null) mp.release();
+    void updateNotification(){ updateSession(); goForeground(); }
+    public void onDestroy(){ try{ stopForeground(true); }catch(Exception ignored){}
+        if(mp!=null) mp.release();
         if(session!=null) session.release(); instance=null; super.onDestroy(); }
 }

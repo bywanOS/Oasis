@@ -286,3 +286,18 @@
   player bar floating kontrol tengah grup rapat kanan
   heart/lirik/menu/volume. DILARANG nav tombol teks raksasa,
   tombol pasir selebar panel, panel datar semua sama.
+- APK v4 (2026-12-11 00:46-00:48 WIB, force close + belum bisa
+  setel musik + slide nyingkap): akar crash startForegroundService
+  tanpa startForeground() dalam ~5 dtk (baru pas lagu jalan) =
+  Android bunuh proses; sekarang goForeground() langsung di
+  onCreate/onStartCommand tipe mediaPlayback, izin notifikasi
+  diminta, crash handler nulis crash.log + dialog pas buka lagi.
+  Playback: kandidat format/client berurutan (VISIONOS 140 m4a
+  fragmented DASH kadang ditolak MediaPlayer -> opus 251 -> 139
+  -> client lain), gagal semua = unduh cache + putar lokal, error
+  jujur di status/bar/toast, resume/pause/seek anti-IllegalState.
+  Slide NYINGKAP ala referensi Resona: baris horizontal item fokus
+  membesar 1,06 item samping mengecil 0,86+alpha+turun, cover
+  parallax dalam clip, ikut drag per piksel; hero drag-follow
+  scale/alpha/parallax cover-teks beda laju, lepas/auto/dot =
+  transisi keluar-masuk membesar, bukan geser datar/lompat.
