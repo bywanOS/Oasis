@@ -1,0 +1,31 @@
+Oasis batch 11 laptop, 2026-12-10 WIB
+- Install senyap: scp Oasis-next11.exe, hash laptop = VM
+  dcf192d1...a60c8, backup Oasis.exe.bak-batch10, Oasis
+  lama distop, exe diganti, launch GUI Oasis.exe LANGSUNG
+  via schtasks sesi 1 (tanpa perantara console), task
+  dihapus. Login tidak diganggu (auth.bin belum ada).
+- Helper tes sesi 1 = pythonw.exe (GUI subsystem, tanpa
+  console) via schtasks langsung, BUKAN powershell/cmd.
+  Bukti proses SessionId 1 sebelum vs sesudah helper:
+  cmd 5288 (2026-12-06 20:59), conhost 4548 (idem),
+  cmd 6216 + conhost 15144 (2026-12-07 01:38),
+  conhost 37948 (2026-12-10 12:03), conhost 37436
+  (2026-12-10 15:20) — daftar SAMA persis sebelum dan
+  sesudah, tidak ada conhost/powershell/cmd baru.
+  Oasis sendiri start 16:57:15, conhost termuda tetap
+  15:20 (sebelum install batch 11).
+- Drag divider terbukti: settings layout_rail 176 ->
+  drag pembatas 188->248 -> 236.0 tersimpan, screenshot
+  rail melebar + divider terang + tooltip; double-click
+  divider -> reset 176.0. layout_now 272, collapsed
+  false di akhir (setting Mr Wan balik seperti semula).
+- Cover muncul semua di screenshot before/final: hero,
+  grid lagu, Now Playing, player bar. Sesudah minimize
+  -> restore cover tetap muncul (refetch jalan), lagu
+  Ini Abadi main 0:04/3:52 di screenshot final.
+- Empty state Riwayat: logo gelombang transparan saja
+  di atas judul, tanpa background/kartu splash.
+- RAM akhir WS 48,4 / Private 105,8 MB. Target <80
+  belum tercapai.
+- Helper laptop dibersihkan (install11.ps1, test11.*,
+  shot11-*.bmp), app ditinggal kebuka sesi 1 mode tamu.

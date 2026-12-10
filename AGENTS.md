@@ -90,7 +90,11 @@
 - Tombol/pill: grup ikon+teks tengah matematis lewat
   pill_btn (pad kiri=kanan, gap ikon-teks 8, tinggi sama);
   jangan gambar tombol ikon+teks manual lagi.
-- Kerja laptop SENYAP TOTAL (16:30 WIB, risih cmd): helper
-  hidden, klik tes via PostMessage ke window Oasis +
-  screenshot PrintWindow, jangan rebut foreground/klik buta
-  (kena app lain), verifikasi console tidak muncul baru.
+- Kerja laptop SENYAP TOTAL (16:30 WIB, risih cmd): launch
+  GUI exe LANGSUNG via schtasks sesi 1 tanpa perantara
+  console; helper tes sesi 1 pakai pythonw.exe (GUI
+  subsystem) langsung, BUKAN powershell/cmd wrapper
+  (16:58 WIB masih muncul powershell). Klik tes via
+  PostMessage + screenshot PrintWindow, jangan rebut
+  foreground/klik buta, buktikan daftar proses
+  conhost/powershell/cmd SessionId 1 sebelum=sesudah.
