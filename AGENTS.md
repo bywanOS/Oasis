@@ -509,3 +509,26 @@
   batalkan di Settings > Rekomendasi > Lagu & artis
   disembunyikan (daftar + tampilkan semua lagi). Jangan karang
   filter genre server yang tidak ada datanya.
+- APK v22 (Mr Wan 2026-12-11 03:37 WIB, lagu tiba-tiba stop +
+  play ngulang dari awal): akar dua lapis — (1) satu segmen
+  stream gagal (jaringan/403 URL basi/respons kepotong) sesudah
+  3x retry 300ms membunuh producer fMP4 = EOS prematur/stop,
+  fetchRange tidak memvalidasi panjang; (2) semua jalur pulih
+  (cache fallback, kandidat berikutnya, resume sesudah
+  pcmFailed/mpError) mulai dari 0, posisi tidak pernah disimpan.
+  Fix: fetchRange resume parsial byte yang sudah dapat +
+  validasi panjang persis + retry backoff 0,5/1/2/4/8/8 dtk,
+  seek membatalkan fetch segmen lama; antrean sample 240->480
+  (~11 dtk) + buffer AudioTrack 128KB anti-underrun. Service
+  menyimpan lastPosMs (ticker checkpoint 10 dtk + pause/seek/
+  error/completion ke playback.log, rotasi 256KB); error/EOS
+  prematur (posisi < durasi-4 dtk)/stall posisi beku 20 dtk
+  (3 dtk tampil buffering) = auto-recover maks 3x backoff
+  1/2/4 dtk: kandidat stream SEGAR (URL basi penyebab 403
+  tengah lagu) mulai PERSIS di lastPosMs via PcmEngine.start
+  startMs (producer lompat segmen, bukan putar dari 0 lalu
+  seek). Resume sesudah gagal/thread decoder mati =
+  playCurrentAt(lastPosMs), DILARANG playCurrent() dari awal
+  di jalur pulih; playCurrent() hanya lagu baru. Audio focus
+  LOSS_TRANSIENT pause + GAIN resume posisi sama. Ganti
+  kandidat/cache fallback juga mempertahankan posisi.

@@ -13,14 +13,29 @@ public class PlayerService extends Service {
     // (screenshot 03:26 WIB: "Format 251 ditolak player (1/-31)..."
     // mentah di status). Masuk log file saja buat bedah berikutnya.
     void techLog(String msg){
-        try{ FileWriter w=new FileWriter(
-                new File(getFilesDir(),"playback.log"),true);
+        try{ File f=new File(getFilesDir(),"playback.log");
+            if(f.length()>262144){ FileWriter t=new FileWriter(f); t.close(); }
+            FileWriter w=new FileWriter(f,true);
             w.write(new java.util.Date()+" "+msg+"\n"); w.close();
         }catch(Exception ignored){} }
+    // Posisi terakhir yang BENAR-BENAR terdengar. Stop tak terduga
+    // (segmen gagal, EOS prematur, thread decoder mati, stall)
+    // pulih dari sini, TIDAK dari 0 (keluhan Mr Wan 2026-12-11
+    // 03:37 WIB: tiba-tiba stop, play lagi ngulang dari awal).
+    long lastPosMs=0; long restorePosMs=0; int recoverAttempts=0;
+    boolean focusPaused=false;
+    void capturePos(String why){
+        long pos=position();
+        if(pos>0) lastPosMs=pos;
+        techLog(why+" pos="+lastPosMs+" dur="+duration()
+            +" playing="+playing+" loading="+loading
+            +" track="+(current()!=null?current().title:"-")); }
     static final String ERR_FINAL=
         "Lagu ini belum bisa diputar di tablet ini. Coba lagu lain ya.";
     static final String ERR_TRYING=
         "Format lagu ini susah dibaca, lagi coba cara lain…";
+    static final String ERR_RECOVER=
+        "Koneksi putus sebentar, menyambung lagi dari posisi terakhir…";
     MediaPlayer mp=null; PcmEngine pcm=null; boolean usePcm=false; boolean mpError=false; boolean pcmFailed=false; MediaSession session=null; Listener listener=null;
     List<Innertube.Stream> candidates=null; int candIdx=0; boolean triedCache=false;
     Track playingTrack=null; AudioManager audioMgr=null;
@@ -179,7 +194,13 @@ public class PlayerService extends Service {
     public void playQueue(List<Track> q,int idx){
         queue=new ArrayList<>(q); index=idx; playCurrent();
     }
-    void playCurrent(){
+    void playCurrent(){ // lagu baru dari user/antrean: memang dari 0
+        lastPosMs=0; restorePosMs=0; recoverAttempts=0; focusPaused=false;
+        playCurrentInternal(); }
+    void playCurrentAt(long ms){ // pulih: posisi dipertahankan
+        lastPosMs=Math.max(0,ms); restorePosMs=lastPosMs;
+        playCurrentInternal(); }
+    void playCurrentInternal(){
         Track t=current(); if(t==null) return;
         if(store==null) store=new Store(this);
         if(store.pref("hide_explicit",false)
@@ -215,8 +236,12 @@ public class PlayerService extends Service {
                 if(g!=gen) return;
                 main(()->startPlayer(source,headers,g));
             }catch(Exception e){
-                if(g==gen) main(()->{ loading=false; playing=false;
-                    techLog("stream fetch: "+e.getMessage());
+                if(g==gen) main(()->{
+                    techLog("stream fetch: "+e.getMessage()
+                        +" pos="+lastPosMs);
+                    if(lastPosMs>3000&&recoverAttempts<3){
+                        scheduleRecover(g,"stream fetch gagal"); return; }
+                    loading=false; playing=false;
                     error=ERR_FINAL;
                     notifyUi(); updateNotification(); });
             }
@@ -238,15 +263,23 @@ public class PlayerService extends Service {
             else if(source.startsWith("content://")) mp.setDataSource(this,Uri.parse(source));
             else mp.setDataSource(this,Uri.parse(source),headers);
             mp.setOnPreparedListener(p->{ loading=false; applyEffects();
+                if(restorePosMs>0){ try{ p.seekTo((int)restorePosMs); }catch(Exception ignored){}
+                    techLog("mp pulih di pos="+restorePosMs);
+                    lastPosMs=restorePosMs; restorePosMs=0; }
                 if(store!=null&&store.pref("crossfade",false)){ p.setVolume(0f,0f); p.start();
                     fadeIn(p); } else p.start();
                 playing=true;
                 notifyUi(); updateNotification(); });
-            mp.setOnCompletionListener(p->{ playing=false;
+            mp.setOnCompletionListener(p->{
+                if(unexpectedEnd(g)) return;
+                playing=false;
                 if(sleepEndOfSong){ sleepEndOfSong=false; notifyUi(); updateNotification(); return; }
                 if(repeat==2){ seek(0); resume(); return; }
                 next(); });
             mp.setOnErrorListener((p,what,extra)->{ mpError=true;
+                capturePos("mp error "+what+"/"+extra);
+                if(lastPosMs>3000&&recoverAttempts<3){
+                    scheduleRecover(g,"mp error"); return true; }
                 // Jangan telan: coba kandidat format/client berikutnya,
                 // lalu unduh ke cache + putar lokal, baru error jujur.
                 if(g==gen&&tryNextCandidate(g,what,extra)) return true;
@@ -281,20 +314,30 @@ public class PlayerService extends Service {
         final boolean isHttp=source.startsWith("http");
         Innertube.Stream cur=candidates!=null&&candIdx<candidates.size()
             ?candidates.get(candIdx):null;
+        final long startAt=restorePosMs;
         pcm.start(source,headers,
             isHttp&&cur!=null?cur.mime:(source.endsWith(".m4a")?"audio/mp4":null),
-            isHttp&&cur!=null?cur.contentLength:0,new PcmEngine.Cb(){
+            isHttp&&cur!=null?cur.contentLength:0,startAt,new PcmEngine.Cb(){
             public void onPrepared(){ main(()->{ if(g!=gen) return;
+                if(startAt>0){ techLog("pcm pulih di pos="+startAt);
+                    lastPosMs=startAt; }
+                restorePosMs=0;
                 loading=false; playing=true; error=null; applyEffects();
                 if(store!=null&&store.pref("crossfade",false)&&pcm!=null){
                     pcm.setVolume(0f); fadeInPcm(); }
                 notifyUi(); updateNotification(); startProgressTicker(); prefetchNext(); }); }
             public void onCompletion(){ main(()->{ if(g!=gen) return;
+                if(unexpectedEnd(g)) return;
                 playing=false;
                 if(sleepEndOfSong){ sleepEndOfSong=false; notifyUi(); updateNotification(); return; }
                 if(repeat==2){ seek(0); resume(); return; }
                 next(); }); }
             public void onError(String msg){ main(()->{ if(g!=gen) return;
+                capturePos("pcm error: "+msg);
+                // Sudah bunyi jauh lalu putus = recover posisi, bukan
+                // unduh cache/kandidat berikutnya dari awal.
+                if(lastPosMs>3000&&recoverAttempts<3){
+                    scheduleRecover(g,"pcm error"); return; }
                 if(isHttp&&!triedCache){ downloadThenPlay(g,msg); return; }
                 if(tryNextCandidate(g,1,-31)) return;
                 loading=false; playing=false;
@@ -306,6 +349,55 @@ public class PlayerService extends Service {
                 notifyUi(); updateNotification(); }); }
         });
     }
+    // EOS sebelum durasi habis = stop tak terduga (segmen kepotong/
+    // producer mati), bukan lagu selesai: recover dari posisi
+    // terakhir, jangan next dan jangan ngulang dari awal.
+    boolean unexpectedEnd(int g){
+        long pos=position(), dur=duration();
+        if(pos>0) lastPosMs=pos;
+        techLog("completion pos="+pos+" dur="+dur);
+        if(dur>0&&lastPosMs>3000&&lastPosMs<dur-4000
+                &&recoverAttempts<3){
+            scheduleRecover(g,"eos prematur"); return true; }
+        return false; }
+    void scheduleRecover(int g,String why){
+        recoverAttempts++;
+        long delay=recoverAttempts==1?1000:recoverAttempts==2?2000:4000;
+        loading=true; playing=false; error=ERR_RECOVER;
+        techLog("recover #"+recoverAttempts+" ("+why+") dari pos="
+            +lastPosMs+" jeda="+delay+"ms");
+        notifyUi(); updateNotification();
+        new Handler(Looper.getMainLooper()).postDelayed(()->{
+            if(g!=gen||current()==null) return;
+            recoverStream(g);
+        },delay); }
+    // URL stream basi adalah penyebab segmen 403 di tengah lagu:
+    // ambil kandidat segar lalu mulai PERSIS di posisi terakhir.
+    void recoverStream(int g){
+        Track t=current(); if(t==null) return;
+        if(!t.localUri.isEmpty()){ playCurrentAt(lastPosMs); return; }
+        new Thread(()->{
+            try{ List<Innertube.Stream> fresh=
+                    Innertube.streamCandidates(t.videoId);
+                if(g!=gen) return;
+                main(()->{ if(g!=gen) return;
+                    candidates=fresh; candIdx=0; triedCache=false;
+                    pcmFailed=false; mpError=false;
+                    restorePosMs=lastPosMs;
+                    Innertube.Stream s=fresh.get(0);
+                    Map<String,String> h=new HashMap<>();
+                    h.put("User-Agent",s.ua!=null?s.ua:Innertube.UA);
+                    techLog("recover stream segar itag="+s.itag
+                        +" mulai pos="+restorePosMs);
+                    startPlayer(s.url,h,g); });
+            }catch(Exception e){
+                if(g!=gen) return;
+                main(()->{ if(g!=gen) return;
+                    techLog("recover fetch gagal: "+e.getMessage());
+                    if(recoverAttempts<3) scheduleRecover(g,"fetch segar gagal");
+                    else { loading=false; playing=false; pcmFailed=true;
+                        error=ERR_FINAL; notifyUi(); updateNotification(); } });
+            } }).start(); }
     // Prefetch kandidat lagu berikutnya ke cache: klik next bunyi
     // tanpa nunggu POST player lagi.
     void prefetchNext(){
@@ -362,7 +454,8 @@ public class PlayerService extends Service {
             if(out.length()<1024) throw new Exception("unduhan kosong");
             if(total>0&&out.length()!=total)
                 throw new Exception("unduhan tidak utuh "+out.length()+"/"+total);
-            if(g==gen) main(()->startPcm(out.getAbsolutePath(),new HashMap<>(),g));
+            if(g==gen) main(()->{ restorePosMs=lastPosMs;
+                startPcm(out.getAbsolutePath(),new HashMap<>(),g); });
         }catch(Exception e){ if(g==gen) main(()->{
             techLog("cache download: "+e.getMessage());
             if(tryNextCandidate(g,1,-31)) return;
@@ -380,6 +473,7 @@ public class PlayerService extends Service {
             notifyUi();
             Map<String,String> h=new HashMap<>();
             h.put("User-Agent",s.ua!=null?s.ua:Innertube.UA);
+            restorePosMs=lastPosMs; // ganti kandidat != ngulang dari 0
             main(()->startPlayer(s.url,h,g));
             return true;
         }
@@ -397,23 +491,46 @@ public class PlayerService extends Service {
                         .setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                     .setOnAudioFocusChangeListener(fc->{
-                        if(fc==AudioManager.AUDIOFOCUS_LOSS) pause(); }).build();
+                        if(fc==AudioManager.AUDIOFOCUS_LOSS
+                                ||fc==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){
+                            if(playing){ focusPaused=true;
+                                capturePos("audio focus hilang"); pause(); } }
+                        else if(fc==AudioManager.AUDIOFOCUS_GAIN
+                                &&focusPaused){ focusPaused=false;
+                            techLog("audio focus balik, resume pos="+lastPosMs);
+                            resume(); } }).build();
                 audioMgr.requestAudioFocus(req);
             } else audioMgr.requestAudioFocus(null,
                 AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN);
         }catch(Exception ignored){}
     }
-    public void resume(){ try{
-            if(usePcm&&pcmFailed&&current()!=null) playCurrent();
-            else if(usePcm&&pcm!=null&&!playing){ pcm.resume(); playing=true; error=null; startProgressTicker(); }
-            else if(mp!=null&&mpError&&current()!=null) playCurrent();
-            else if(mp!=null&&!playing){ mp.start(); playing=true; error=null; }
-            else if(current()!=null&&mp==null&&!usePcm) playCurrent();
-        }catch(Exception e){ // mp di error state: mulai ulang jujur
-            techLog("resume: "+e.getMessage());
-            if(current()!=null) playCurrent(); else error=ERR_FINAL; }
+    public void resume(){ focusPaused=false; try{
+            if(current()!=null&&(pcmFailed||mpError)){
+                // Play sesudah stop tak terduga: lanjut posisi
+                // terakhir, BUKAN playCurrent() dari awal.
+                recoverAttempts=0;
+                techLog("resume sesudah gagal dari pos="+lastPosMs);
+                playCurrentAt(lastPosMs); }
+            else if(usePcm&&pcm!=null&&!playing){
+                if(pcm.resume()){ playing=true; error=null;
+                    techLog("resume pcm pos="+position());
+                    startProgressTicker(); }
+                else { recoverAttempts=0;
+                    techLog("resume: thread pcm mati, recover pos="+lastPosMs);
+                    playCurrentAt(lastPosMs); } }
+            else if(usePcm&&pcm==null&&current()!=null){
+                recoverAttempts=0; playCurrentAt(lastPosMs); }
+            else if(mp!=null&&!playing){ mp.start(); playing=true; error=null;
+                techLog("resume mp pos="+position()); }
+            else if(current()!=null&&mp==null&&!usePcm){
+                recoverAttempts=0; playCurrentAt(lastPosMs); }
+        }catch(Exception e){
+            techLog("resume: "+e.getMessage()+" pos="+lastPosMs);
+            if(current()!=null){ recoverAttempts=0;
+                playCurrentAt(lastPosMs); } else error=ERR_FINAL; }
         notifyUi(); updateNotification(); }
-    public void pause(){ saveWave(); try{ if(usePcm&&pcm!=null&&playing){ pcm.pause(); playing=false; }
+    public void pause(){ saveWave(); capturePos("pause"); try{
+            if(usePcm&&pcm!=null&&playing){ pcm.pause(); playing=false; }
             else if(mp!=null&&playing){ mp.pause(); playing=false; }
         }catch(Exception ignored){ playing=false; }
         notifyUi(); updateNotification(); }
@@ -444,7 +561,9 @@ public class PlayerService extends Service {
         else { playing=false; notifyUi(); updateNotification(); } }
     public void prev(){ if(position()>3000){ seek(0); return; }
         if(index>0){ index--; playCurrent(); } }
-    public void seek(long ms){ try{ if(usePcm&&pcm!=null) pcm.seek(ms);
+    public void seek(long ms){ lastPosMs=Math.max(0,ms);
+        techLog("seek ke pos="+ms);
+        try{ if(usePcm&&pcm!=null) pcm.seek(ms);
             else if(mp!=null&&!mpError) mp.seekTo((int)ms);
         }catch(Exception ignored){} notifyUi(); updateNotification(); }
     void notifyUi(){ updateSession(); if(listener!=null) listener.onState(); }
@@ -676,15 +795,34 @@ public class PlayerService extends Service {
     }
 
     Handler progressHandler=new Handler(Looper.getMainLooper());
-    boolean tickerOn=false;
+    boolean tickerOn=false; long tickPos=-1; int stallSecs=0,tickCount=0;
     void startProgressTicker(){ if(tickerOn) return; tickerOn=true;
         progressHandler.postDelayed(new Runnable(){ public void run(){
             if(playing&&current()!=null){
+                long pos=position(), dur=duration();
+                if(pos>0) lastPosMs=pos;
+                tickCount++;
+                if(tickCount%10==0) techLog("checkpoint pos="+pos
+                    +" dur="+dur+" stall="+stallSecs);
+                // Stall: UI playing tapi posisi beku (underrun segmen/
+                // thread macet). 3 dtk = tampil buffering jujur,
+                // 20 dtk = recover stream segar dari posisi terakhir.
+                if(tickPos>=0&&Math.abs(pos-tickPos)<200
+                        &&(dur<=0||pos<dur-2000)){
+                    stallSecs++;
+                    if(stallSecs==3){ loading=true; notifyUi(); }
+                    if(stallSecs>=20&&recoverAttempts<3){
+                        stallSecs=0; tickPos=-1;
+                        scheduleRecover(gen,"stall 20dtk");
+                        tickerOn=false; return; }
+                } else { if(stallSecs>=3&&loading){ loading=false;
+                        notifyUi(); } stallSecs=0; }
+                tickPos=pos;
                 try{ ((NotificationManager)getSystemService(NOTIFICATION_SERVICE))
                     .notify(1,buildNotification()); }catch(Exception ignored){}
                 updateSession();
                 progressHandler.postDelayed(this,1000);
-            } else tickerOn=false;
+            } else { tickerOn=false; tickPos=-1; stallSecs=0; }
         }},1000); }
     void updateNotification(){ updateSession();
         if(!foregroundStarted){ goForeground(); return; }

@@ -67,8 +67,14 @@ public class PcmEngine {
         try{ if(track!=null) track.setVolume(v); }catch(Exception ignored){} }
     public void pause(){ paused=true;
         try{ if(track!=null) track.pause(); }catch(Exception ignored){} }
-    public void resume(){ paused=false;
-        try{ if(track!=null) track.play(); }catch(Exception ignored){} }
+    public boolean isRunning(){ return running&&!released; }
+    public boolean isPaused(){ return paused; }
+    // false = thread decoder sudah mati (stop tak terduga): service
+    // wajib recover dari posisi terakhir, bukan pura-pura playing.
+    public boolean resume(){ if(!running||released) return false;
+        paused=false;
+        try{ if(track!=null) track.play(); }catch(Exception ignored){}
+        return true; }
     public void seek(long ms){ seekToUs=ms*1000; positionUs=ms*1000; }
     public void release(){ released=true; running=false; paused=false;
         try{ if(track!=null){ track.pause(); track.flush(); track.stop(); track.release(); } }
@@ -79,9 +85,16 @@ public class PcmEngine {
         start(source,headers,null,0,callback); }
     public void start(final String source,final Map<String,String> headers,
             String mime,long contentLength,Cb callback){
+        start(source,headers,mime,contentLength,0,callback); }
+    // startMs: posisi pulih sesudah stop tak terduga / ganti kandidat.
+    // Producer langsung lompat segmen berisi posisi itu (seekToUs
+    // awal), TIDAK memutar dari 0 lalu seek belakangan.
+    public void start(final String source,final Map<String,String> headers,
+            String mime,long contentLength,long startMs,Cb callback){
         cb=callback; mimeHint=mime; contentLengthHint=contentLength;
         running=true; paused=false; released=false; preparedFired=false;
-        positionUs=0; durationUs=0; seekToUs=-1;
+        positionUs=Math.max(0,startMs)*1000; durationUs=0;
+        seekToUs=startMs>0?startMs*1000:-1;
         energy=0f; bpm=0f; prevRms=0f; fluxAvg=0f; lastOnsetUs=-1; onsets.clear();
         java.util.Arrays.fill(peaks,-1f);
         thread=new Thread(()->decode(source,headers),"oasis-pcm");
@@ -139,7 +152,7 @@ public class PcmEngine {
                 .setAudioFormat(new AudioFormat.Builder()
                     .setSampleRate(sampleRate).setChannelMask(chMask)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                .setBufferSizeInBytes(Math.max(minBuf,32768)) // buffer kecil = bunyi pertama lebih cepat
+                .setBufferSizeInBytes(Math.max(minBuf,131072)) // ~0,74 dtk: tahan underrun segmen
                 .setTransferMode(AudioTrack.MODE_STREAM).build();
             track.setVolume(volume);
             codec=MediaCodec.createDecoderByType(mime);
@@ -447,15 +460,46 @@ public class PcmEngine {
             if(q.offer(s,100,java.util.concurrent.TimeUnit.MILLISECONDS))
                 return true; }
         return false; }
+    // Unduh Range dengan resume parsial + validasi panjang + retry
+    // backoff. Akar stop tiba-tiba v21: satu segmen gagal (jaringan
+    // putus sebentar / 403 URL basi / respons kepotong) sesudah 3x
+    // retry 300ms langsung membunuh producer -> EOS prematur ->
+    // lagu stop, dan jalur pulih lama mulai lagi dari 0. Sekarang
+    // byte yang sudah dapat dipertahankan, sisa range diminta ulang
+    // dengan jeda 0,5/1/2/4/8/8 dtk. abortOnSeek: seek user
+    // membatalkan fetch segmen lama seketika, bukan menunggu timeout.
     byte[] fetchRange(String url,Map<String,String> headers,long a,long b)
             throws Exception {
+        return fetchRange(url,headers,a,b,false); }
+    byte[] fetchRange(String url,Map<String,String> headers,long a,long b,
+            boolean abortOnSeek) throws Exception {
+        long want=b-a+1;
+        ByteArrayOutputStream acc=new ByteArrayOutputStream();
         Exception last=null;
-        for(int attempt=0;attempt<3;attempt++){
-            try{ return fetchRangeOnce(url,headers,a,b); }
-            catch(Exception e){ last=e; Thread.sleep(300*(attempt+1)); } }
+        long[] delays={500,1000,2000,4000,8000,8000};
+        for(int attempt=0;attempt<=delays.length;attempt++){
+            if(released||!running) throw new Exception("fetch dibatalkan");
+            if(abortOnSeek&&seekToUs>=0) throw new Exception("fetch seek");
+            try{
+                byte[] part=fetchRangeOnce(url,headers,
+                    a+acc.size(),b,want-acc.size());
+                acc.write(part);
+                if(acc.size()>=want) return acc.toByteArray();
+                throw new Exception("range kepotong "+acc.size()+"/"+want);
+            }catch(Exception e){
+                last=e;
+                if(released||!running) throw e;
+                if(abortOnSeek&&seekToUs>=0) throw e;
+                if(attempt<delays.length){
+                    long until=System.currentTimeMillis()+delays[attempt];
+                    while(System.currentTimeMillis()<until){
+                        if(released||!running) throw e;
+                        if(abortOnSeek&&seekToUs>=0) throw e;
+                        Thread.sleep(100); } }
+            } }
         throw last; }
-    byte[] fetchRangeOnce(String url,Map<String,String> headers,long a,long b)
-            throws Exception {
+    byte[] fetchRangeOnce(String url,Map<String,String> headers,long a,long b,
+            long cap) throws Exception {
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
         c.setConnectTimeout(10000); c.setReadTimeout(20000);
         if(headers!=null) for(Map.Entry<String,String> e:headers.entrySet())
@@ -469,7 +513,11 @@ public class PcmEngine {
         InputStream is=c.getInputStream();
         ByteArrayOutputStream out=new ByteArrayOutputStream();
         byte[] buf=new byte[65536]; int n;
-        while((n=is.read(buf))>0) out.write(buf,0,n);
+        // cap: server yang mengabaikan Range (200) tidak boleh
+        // mengunduh seluruh file buat permintaan head/segmen.
+        while(out.size()<cap&&(n=is.read(buf,0,
+                (int)Math.min(buf.length,cap-out.size())))>0)
+            out.write(buf,0,n);
         is.close(); c.disconnect();
         return out.toByteArray(); }
     void decodeFmp4Http(final String url,final Map<String,String> headers)
@@ -509,10 +557,14 @@ public class PcmEngine {
                     skipBefore=sk; continue; }
                 long off=inF.segOff[idx], size=inF.segSize[idx];
                 byte[] seg;
-                if(off+size<=headF.length){
-                    seg=new byte[(int)size];
-                    System.arraycopy(headF,(int)off,seg,0,(int)size);
-                } else seg=fetchRange(url,headers,off,off+size-1);
+                try{
+                    if(off+size<=headF.length){
+                        seg=new byte[(int)size];
+                        System.arraycopy(headF,(int)off,seg,0,(int)size);
+                    } else seg=fetchRange(url,headers,off,off+size-1,true);
+                }catch(Exception e){
+                    if(seekToUs>=0&&running&&!released) continue;
+                    throw e; }
                 boolean ok=enqueueSegment(seg,off,inF,q,playGen,skipBefore);
                 skipBefore=0;
                 if(!ok) continue; // seek/release di tengah segmen
@@ -553,7 +605,7 @@ public class PcmEngine {
     interface Producer{ void run() throws Exception; }
     java.util.concurrent.ArrayBlockingQueue<Sample> sampleQueue=null;
     void runFmp4(Fmp4Init in,Producer producer) throws Exception {
-        sampleQueue=new java.util.concurrent.ArrayBlockingQueue<>(240);
+        sampleQueue=new java.util.concurrent.ArrayBlockingQueue<>(480); // ~11 dtk AAC: fetch segmen berikutnya punya waktu
         playGen=0;
         final Exception[] prodErr={null};
         Thread prod=new Thread(()->{
@@ -577,7 +629,7 @@ public class PcmEngine {
                 .setAudioFormat(new AudioFormat.Builder()
                     .setSampleRate(in.sampleRate).setChannelMask(chMask)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                .setBufferSizeInBytes(Math.max(minBuf,32768))
+                .setBufferSizeInBytes(Math.max(minBuf,131072))
                 .setTransferMode(AudioTrack.MODE_STREAM).build();
             track.setVolume(volume);
             MediaFormat fmt=MediaFormat.createAudioFormat(
@@ -599,11 +651,11 @@ public class PcmEngine {
                             track.pause(); track.flush();
                             if(!paused) track.play(); }catch(Exception ignored){}
                         positionUs=s.ptsUs; continue; }
-                    if(s.eos){ eosSent=true; }
+                    if(s.eos){ if(s.gen==playGen&&seekToUs<0) eosSent=true; }
                     else if(s.gen==playGen){
                         // umpan satu sample, drain output sambil menunggu
                         boolean fed=false;
-                        while(!fed&&running&&!released&&s.gen==playGen){
+                        while(!fed&&running&&!released&&s.gen==playGen&&seekToUs<0){
                             if(paused){ Thread.sleep(60); continue; }
                             int inIdx=codec.dequeueInputBuffer(10000);
                             if(inIdx>=0){
@@ -645,7 +697,7 @@ public class PcmEngine {
                 if(!preparedFired){ preparedFired=true;
                     if(cb!=null) cb.onPrepared(); }
                 int off=0; int genAtStart=playGen;
-                while(off<pcm.length&&running&&!released&&playGen==genAtStart){
+                while(off<pcm.length&&running&&!released&&playGen==genAtStart&&seekToUs<0){
                     if(paused){ Thread.sleep(60); continue; }
                     if(track==null) break;
                     int w=track.write(pcm,off,pcm.length-off);

@@ -1,7 +1,7 @@
 {
-  "versionCode": 21,
-  "versionName": "21.0",
-  "notes": "Oasis 21.0: cover hero full atas-bawah (crop tengah, tanpa band), tombol Tidak tertarik + Jangan tampilkan artis ini buat menyembunyikan rekomendasi dari Home.",
+  "versionCode": 22,
+  "versionName": "22.0",
+  "notes": "Oasis 22.0: lagu tidak tiba-tiba stop lagi — segmen stream di-retry backoff dengan resume parsial, putus di tengah otomatis menyambung dari posisi terakhir (bukan ngulang dari awal), play sesudah gagal lanjut posisi terakhir.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "2aa09fa53f05693e1d1c7a95e3be926959a9baee72685ab47ab37889168cb3e2"
+  "sha256": "bed74dcdefed2727eeb3608c404c868c886f01714c5d35beff4b4d87639edbfd"
 }
