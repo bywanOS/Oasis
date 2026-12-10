@@ -1,0 +1,36 @@
+Oasis batch 15 (gabung 12-15) laptop, 2026-12-10 18:46 WIB
+stop install dicabut 18:44 WIB; sesudah ini laptop reboot ClipCut.
+- Senyap total: scp Oasis-next15.exe hash laptop = VM
+  86180949...78dd, backup Oasis.exe.bak-batch11 (batch 11
+  yang terpasang sebelumnya), exe+WebView2Loader.dll diganti,
+  launch GUI Oasis.exe LANGSUNG via schtasks sesi 1 PID 21992,
+  task dihapus. Helper tes pythonw.exe via schtasks.
+- Bukti console SessionId 1 sebelum = sesudah persis:
+  cmd 5288 (2026-12-06 20:59), cmd 6216 + conhost 15144
+  (2026-12-07 01:38), conhost 4548 (2026-12-06 20:59),
+  conhost 37948 (2026-12-10 12:03). Tidak ada
+  conhost/powershell/cmd baru.
+- Login tidak diganggu: auth.bin belum ada sebelum dan
+  sesudah (Mr Wan belum login), mode tamu.
+- Settings kesimpan: settings.json 6027 byte, LastWrite
+  18:51:27 WIB sesudah tes (volume dibalikin 49%).
+- Screenshot: Home hero carousel Pilihan Mata Air gradasi
+  diagonal + dot (laptop-2026-12-10-batch15-home.png,
+  lagu Mutiara main 0:09 pause icon), Settings Pengaturan
+  Tampilan/Layout/Audio (batch15-settings.png), lirik
+  center+middle + kotak Cari di lirik (batch15-lyrics.png,
+  baris aktif tengah panel).
+- Catatan jujur: dua screenshot awal kena tengah animasi
+  slide carousel, teks dua item overlap sesaat; screenshot
+  final bersih. Volume sempat ketarik 0% pas tes drag
+  pertama (window berubah tinggi 760->880 di tengah tes),
+  dibalikin 49% lewat Settings.
+- Tes play/seek/replay: play Mutiara jalan posisi maju;
+  drag timeline seek ke 0:51 tetap main tidak freeze;
+  klik replay lagu sama dua kali restart bersih 0:08
+  tetap main. Rasa drag mouse fisik Mr Wan belum teruji.
+- RAM jujur akhir streaming: WS 98,2 / Private 133,4 MB
+  (dua kali ukur stabil). Naik jauh dari batch 11
+  48,4/105,8; target <80 tetap belum tercapai.
+- Helper laptop dibersihkan, app ditinggal kebuka sesi 1
+  Home mode tamu, app lain tidak disentuh.
