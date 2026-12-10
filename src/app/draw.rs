@@ -331,6 +331,12 @@ impl App {
         }
         if self.mini {
             self.draw_mini(w, h);
+            // Mini tanpa titlebar: hit digeser balik -40
+            // (hit() menambah TITLEBAR_H buat konten normal).
+            for hit in &mut self.hits {
+                hit.r.top -= TITLEBAR_H;
+                hit.r.bottom -= TITLEBAR_H;
+            }
             unsafe { let _ = self.target.EndDraw(None, None); }
             return;
         }
