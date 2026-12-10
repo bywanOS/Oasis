@@ -7,7 +7,8 @@
   + ikon original Mr Wan. Satu keluarga ikon, tidak digambar ulang.
   Ikon dipakai: play, pause, skip-back, skip-forward, shuffle, repeat,
   speaker-high, speaker-slash, magnifying-glass, folder-open,
-  music-notes, list-bullets, quotes, plus, headphones, x.
+  music-notes, list-bullets, quotes, plus, headphones, x, home,
+  trash, check.
 
 ## Pola kode
 - featherplay (MIT, https://github.com/candygoogy/featherplay):

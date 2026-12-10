@@ -166,6 +166,7 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
         }
         // Deteksi lagu habis: tadinya loaded, sekarang antrean player kosong.
+        let mut drop_sink = false;
         let loaded_now = sink.as_ref().map(|(_, p)| !p.empty()).unwrap_or(false);
         if loaded_now {
             if let Some((_, player)) = &sink {
@@ -191,6 +192,7 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                 s.playing = false;
                 s.loaded = false;
                 s.pos_sec = 0.0;
+                drop_sink = true;
             } else if loaded_now {
                 if let Some((_, player)) = &sink {
                     s.loaded = true;
@@ -200,6 +202,13 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
             }
         }
         was_loaded = loaded_now;
+        if drop_sink {
+            // Lagu habis/gagal: lepas device sink WASAPI/cpal sampai
+            // play berikutnya (ensure_player membuka lagi). Buffer
+            // audio tidak perlu ditahan selama tidak ada lagu.
+            sink = None;
+            cur_stats = None;
+        }
     }
 }
 

@@ -424,7 +424,7 @@ impl App {
                 let bytes = if let Some(p) = local_path {
                     mpb::local::embedded_cover(std::path::Path::new(&p))
                 } else if let Some(url) = cover_url {
-                    fetch_bytes(&url, 768 * 1024)
+                    fetch_bytes(&url, 256 * 1024)
                 } else {
                     None
                 };
@@ -649,7 +649,7 @@ impl App {
                         self.cover_bmp = self
                             .cover_bytes
                             .as_deref()
-                            .and_then(|b| cover::decode_to(b, 160))
+                            .and_then(|b| cover::decode_to(b, 112))
                             .and_then(|c| self.bitmap_from_cover(&c));
                         if let (Some(smtc), Some(t)) = (&self.smtc, self.current_track()) {
                             smtc.update_track(
@@ -659,12 +659,14 @@ impl App {
                                 self.cover_bytes.as_deref(),
                             );
                         }
+                        // cover_bytes ditahan (cap fetch 256 KB) buat
+                        // bangun ulang bitmap sesudah minimize/restore.
                     }
                 }
                 Msg::Thumb { key, bytes } => {
                     let bmp = bytes
                         .as_deref()
-                        .and_then(|b| cover::decode_to(b, 80))
+                        .and_then(|b| cover::decode_to(b, 64))
                         .and_then(|c| self.bitmap_from_cover(&c));
                     self.thumbs.insert(key, bmp);
                 }

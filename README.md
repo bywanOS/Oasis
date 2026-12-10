@@ -7,9 +7,15 @@ Target RAM di bawah 80 MB pas muter lagu — target, bukan klaim;
 angka aslinya diukur di laptop Mr Wan.
 
 Nama publiknya **Oasis** (dipilih Mr Wan 2026-12-10, trio
-Nomad–Caravan–Oasis). Rename judul window/nama exe/folder settings
-belum dilakukan, itu batch terpisah; exe masih MusicPlayerBywan.exe.
-Windows dulu.
+Nomad–Caravan–Oasis), kepanjangannya dari kata-katanya sendiri:
+**Open Audio Streaming & Internal Songs**. Rename judul window/nama
+exe/folder settings belum dilakukan, itu batch terpisah; exe masih
+MusicPlayerBywan.exe. Windows dulu; APK Android antre sesudah batch
+lagu-full/Home-playlist/RAM terpasang dan terukur, dan APK-nya wajib
+in-app update dari versi pertama (cek versi saat dibuka, popup
+update, unduh APK, verifikasi hash, buka installer Android — pola
+Bywan Agent/Caravan). Inti innertube/lirik/playlist dijaga tidak
+terikat Windows supaya gampang dibagi ke APK nanti.
 
 ## Cara jalanin
 
@@ -32,11 +38,22 @@ cargo run --bin probe-innertube -- "Raissa Anggiani Losing Us"
 
 ## Fitur
 
+- **Home** rekomendasi YouTube Music tanpa login (seksi umum kayak
+  "Mix lagu" + playlist "Throwbacks", klik playlist buat lihat isi +
+  putar semua). Ini rekomendasi umum, BUKAN personal; yang personal
+  butuh login Google. Home dimuat lazy sesudah window tampil.
+- **Playlist lokal**: buat playlist, tambah lagu dari Home/Cari/
+  detail playlist/File Lokal pakai tombol +, hapus lagu, hapus
+  playlist, putar playlist jadi antrean. Tersimpan di settings.
 - **YouTube Music** tanpa WebView: search lewat innertube (WEB_REMIX),
-  stream audio langsung lewat client ANDROID_VR/IOS/VISIONOS dengan
-  visitorData, diputar streaming per chunk Range 256 KiB (tidak unduh
-  utuh, seek jalan). Format diutamakan m4a/AAC itag 140 (decoder
-  symphonia tidak bisa opus).
+  stream audio langsung dengan visitorData, diputar streaming per
+  chunk Range 256 KiB (tidak unduh utuh, seek jalan). Client stream
+  VISIONOS duluan: URL ANDROID_VR/IOS terbukti cuma bisa diambil
+  1 MiB pertama lalu 403 (lagu kepotong di tengah, probe 2026-12-10
+  3 lagu); URL divalidasi bisa lewat 1 MiB sebelum diterima, reader
+  retry + refresh URL segar kalau server menolak di tengah lagu, dan
+  stream putus tidak lagi dianggap lagu habis. Format diutamakan
+  m4a/AAC itag 140 (decoder symphonia tidak bisa opus).
 - **File lokal**: buka folder/file (dialog Windows), drag-drop,
   scan rekursif mp3/flac/ogg/wav/m4a/aac, metadata + cover tertanam.
   Opus tidak didukung (decoder symphonia tidak punya codec opus),
@@ -48,25 +65,28 @@ cargo run --bin probe-innertube -- "Raissa Anggiani Losing Us"
 - Lirik LRCLIB sinkron per baris (baris aktif merah + pill), auto-scroll,
   fallback lirik polos.
 - RAM dijaga: thumbnail diminta ukuran tampil (120/240), decode thumb
-  80px/cover 160px, cache thumb LRU berbatas 36, satu HTTP agent
-  bersama (pool idle dibatasi), sink audio lazy, redraw cuma saat ada
-  perubahan, TLS Schannel bawaan Windows (bukan rustls+aws-lc),
-  codec symphonia seperlunya. Angka terakhir di laptop (2026-12-10,
+  64px/cover 112px, cache thumb LRU berbatas 36, satu HTTP agent
+  bersama (pool idle dibatasi), sink audio lazy dan dilepas sesudah
+  lagu habis, redraw cuma saat ada perubahan, brush di-cache per
+  warna (dulu dibuat ulang puluhan kali per frame), minimize melepas
+  backbuffer render target + bitmap thumb/ikon, TLS Schannel bawaan
+  Windows (bukan rustls+aws-lc), codec symphonia seperlunya. Angka terakhir di laptop (2026-12-10,
   batch 3 baseline, exe 2,89 MB): idle stabil WS 71,3 / Private
   81,3 MB, streaming Private 89,6–91,4 MB — target <80 MB BELUM
   tercapai dan prediksi 85–89 meleset; Schannel terbukti jalan di
   Windows (search 20 + stream). Akar sisa baseline audio/D2D/heap,
   bukan TLS. Detail: docs/laptop-batch3-2026-12-10.txt.
 - Setting ringan di `%APPDATA%\MusicPlayerBywan\settings.json`:
-  folder terakhir, volume, shuffle/repeat, antrean terakhir.
+  folder terakhir, volume, shuffle/repeat, antrean terakhir, playlist.
 
 ## Batasan jujur
 
 - Innertube itu antarmuka privat YouTube Music, bukan API resmi.
   Bisa berubah sewaktu-waktu dan playback bisa putus sampai app diperbarui.
   Risiko yang sama kayak Resona dan semua client tidak resmi.
-- Tanpa login: lagu yang butuh akun/umur/premium bisa ditolak YouTube.
-- Playlist, library, like, dan radio belum ada. Ini MVP dua sumber.
+- Tanpa login: lagu yang butuh akun/umur/premium bisa ditolak YouTube,
+  dan rekomendasi Home cuma yang umum, bukan personal.
+- Library akun, like, dan radio belum ada.
 - Belum ada installer/updater; exe portable saja dulu.
 
 ## Kredit

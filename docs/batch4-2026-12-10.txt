@@ -1,0 +1,102 @@
+Oasis batch 4 (VM saja, laptop TIDAK disentuh), 2026-12-10
+Tiga permintaan Mr Wan 13:16 WIB: lagu kepotong, Home/playlist,
+bedah RAM audio/D2D/heap. Nama: Oasis = Open Audio Streaming &
+Internal Songs (kata-katanya sendiri). Antrean sesudah batch ini:
+APK Android + in-app update dari versi pertama.
+
+1) LAGU KEPOTONG — AKAR PASTI + FIX
+- Gejala: "belum habis udh keganti duluan".
+- Probe full-download 3 lagu lewat HttpRangeReader lama: ketiganya
+  READ ERROR http 403 persis di byte 1048576 (1 MiB). Losing Us
+  clen 3836898, Evaluasi 3184040, Monokrom 3475115. Di 128 kbps,
+  1 MiB = ~65 detik, cocok gejala kepotong lalu auto-next.
+- Client per client (chunk @1MiB/@2MiB/terakhir): ANDROID_VR 403,
+  IOS 403, VISIONOS lolos semua. ANDROID_MUSIC LOGIN_REQUIRED,
+  WEB_REMIX/TVHTML5 UNPLAYABLE tanpa potoken. Range query param,
+  chunk 64 KiB, satu range besar, GET polos: semua tetap 403.
+- Fix: urutan client VISIONOS -> IOS -> ANDROID_VR; URL divalidasi
+  1 byte di offset 1 MiB sebelum diterima (client berikutnya dicoba
+  kalau ditolak); reader retry 4x backoff buat jaringan sesaat
+  (buffering, bukan skip) + refresh URL segar saat 403/410 di tengah
+  lagu, lanjut byte yang sama; vonis akhir lagu mpb::playback::
+  track_end membedakan EOF beneran vs putus di tengah — putus =
+  error jujur, tidak auto-next diam-diam.
+- Bukti sesudah fix: 3 lagu terunduh UTUH lewat reader baru
+  (3836898/3836898, 3184040/3184040, 3475115/3475115, eof=true,
+  err=None), ffprobe durasi 236,9/196,6/215,0 dtk vs metadata
+  237/197/215. Tes unit track_end baru.
+- Belum terbukti: muter full di laptop + auto-next sesudah habis
+  beneran (butuh ACC pasang).
+
+2) HOME + REKOMENDASI + PLAYLIST
+- Probe tanpa login: FEmusic_home kebuka, seksi "Mix lagu" 20 lagu
+  + "Throwbacks" 10 playlist; browse playlist VL isinya 87 lagu
+  (dibatasi 50). Rekomendasi UMUM, bukan personal; personal butuh
+  login Google dan UI menulis itu apa adanya.
+- Tab: Home / Cari / Playlist / File Lokal. Home tampilan awal,
+  dimuat lazy tick pertama sesudah window tampil. Klik lagu Home =
+  putar (antrean = seksi itu). Klik kartu playlist = detail isi +
+  tombol Putar semua + Kembali berlabel.
+- Playlist lokal: buat (nama bebas, Enter/tombol Buat), tambah lagu
+  tombol + di baris Home/Cari/detail/File Lokal -> popup pilih
+  playlist / Playlist baru, duplikat ditolak jujur, hapus lagu (x),
+  hapus playlist (trash), putar playlist jadi antrean, tersimpan di
+  settings.json (field playlists, settings lama tetap kebaca).
+- Ikon Phosphor asli dari Nomad: home, trash, check ditambah.
+  Ikon universal tanpa label + tooltip; Kembali/Putar semua/Buat
+  berlabel karena tidak universal.
+- Probe live sesudah implementasi: home Mix lagu 20 + Throwbacks 10,
+  isi playlist pertama 50 lagu (Billie Jean), stream VISIONOS
+  itag 140 ftypdash, LRCLIB 48 baris. Tes parse_home fixture +
+  playlist simpan/muat. Screenshot UI tidak bisa dari VM, tidak
+  dikarang; bukti visual sesudah ACC pasang.
+- Catatan: lagu Home durasinya 0 dari server (tidak ada fixedColumn),
+  terisi sesudah stream diambil.
+
+3) BEDAH RAM AUDIO/D2D/HEAP
+Angka laptop batch 3: idle stabil WS 71,3/Private 81,3; streaming
+Private 89,6-91,4. Target <80 streaming belum kena.
+Audit komponen (dari kode, bukan nebak):
+- Brush D2D dibuat ulang puluhan kali per frame (CreateSolidColorBrush
+  tiap panggilan brush/ink/dim) = COM churn + heap tiap redraw.
+- Backbuffer render target 1180x760 BGRA = 3,6 MB/buffer ditahan
+  walau minimize; bitmap thumb 80px x36 (~0,9 MB) + ikon + cover
+  160px ditahan terus.
+- Cover fetch cap 768 KB, bytes mentah ditahan.
+- Sink WASAPI/cpal hidup terus sesudah lagu pertama, walau antrean
+  habis dan app idle.
+- Heap naik ~9 MB sesudah search/stream: thumb bitmap, JSON parse
+  peak, buffer decoder/TLS. Mimalloc TIDAK ditambah: belum ada bukti
+  allocator penyebab utama, dan nambah dependensi tanpa bukti
+  melanggar KAWAL.
+Perbaikan:
+- Brush di-cache per warna (maks 32).
+- Minimize: render target Resize 1x1 + buang bitmap thumb/ikon/
+  cover (cover dibangun ulang dari bytes <=256 KB saat restore) +
+  EmptyWorkingSet. Thumb refetch saat tab dibuka lagi.
+- Decode thumb 80->64, cover 160->112, cap fetch cover 768->256 KB.
+- Sink audio dilepas sesudah lagu habis/gagal; play berikutnya
+  membuka lagi (ensure_player).
+- Home lazy + thumb Home/detail tetap cache LRU 36 yang sama,
+  fetch dibatasi 24 sekali jalan.
+Prediksi jujur: streaming Private turun kisaran 2-5 MB (brush churn
++ bitmap lebih kecil), idle sesudah minimize turun lebih terasa
+(backbuffer + bitmap lepas). Target <80 pas streaming BELUM tentu
+kena; lantai Win32/D2D/DirectWrite + WASAPI aktif + heap retention
+JSON/decoder masih ada. Angka beneran cuma dari ukur laptop.
+
+BUKTI
+- cargo test 15 passed (12 lama + track_end + parse_home +
+  playlist simpan/muat).
+- Probe live: search 20, stream VISIONOS itag 140, home 20+10,
+  isi playlist 50, LRCLIB 48 synced.
+- Build windows-gnu OK. Exe dist-next4/MusicPlayerBywan.exe
+  2.952.192 byte (batch 3: 2.885.120; naik karena Home/playlist),
+  SHA256 1008f13d65b6da6dbdb3025e86a99b8d7aa9f64f645f1ba644163b9f7a04dbb3.
+- Commit lokal per bagian, tidak push/publish, laptop tidak disentuh.
+
+BELUM TERBUKTI SAMPAI LAPTOP (butuh ACC ganti exe + restart)
+- Lagu muter full sampai habis lalu auto-next beneran.
+- Tampilan Home/Playlist/popup + klik-kliknya (screenshot).
+- Angka RAM baru idle/streaming/minimize.
+- File lokal tetap belum dites di laptop.

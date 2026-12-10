@@ -156,6 +156,10 @@ pub struct App {
     pub hits: Vec<Hit>,
     pub mouse: (f32, f32),
     pub icon_cache: Vec<(String, ID2D1Bitmap)>,
+    /// Cache brush per warna: dulu CreateSolidColorBrush dipanggil
+    /// puluhan kali per frame (COM churn + heap). Warna yang dipakai
+    /// cuma belasan, jadi di-cache permanen.
+    pub brush_cache: std::cell::RefCell<Vec<((u32, u32, u32, u32), ID2D1SolidColorBrush)>>,
     pub tab: Tab,
     pub search_text: String,
     pub search_focus: bool,
@@ -363,6 +367,7 @@ pub fn run() {
             hits: Vec::new(),
             mouse: (-1.0, -1.0),
             icon_cache: Vec::new(),
+            brush_cache: std::cell::RefCell::new(Vec::new()),
             tab: Tab::Home,
             search_text: String::new(),
             search_focus: false,
@@ -444,13 +449,19 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_SIZE => {
             if wparam.0 == 1 {
-                // SIZE_MINIMIZED: kembalikan working set ke OS (pola
-                // Nomad). Jujur: ini nurunin WS, bukan Private.
+                // SIZE_MINIMIZED: lepas backbuffer + bitmap (Private
+                // turun), lalu kembalikan working set ke OS (pola
+                // Nomad). Thumb/cover dibangun ulang sesudah restore:
+                // cover dari bytes yang dibuang tidak bisa, jadi
+                // tandai cover_key kosong biar play berikutnya fetch;
+                // thumb refetch lewat tab yang dibuka lagi.
+                app.release_graphics();
                 unsafe {
                     let _ = windows::Win32::System::ProcessStatus::EmptyWorkingSet(
                         windows::Win32::System::Threading::GetCurrentProcess(),
                     );
                 }
+                return LRESULT(0);
             }
             let w_px = (lparam.0 & 0xffff) as u32;
             let h_px = ((lparam.0 >> 16) & 0xffff) as u32;
@@ -458,6 +469,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 let _ = app.target.Resize(&D2D_SIZE_U { width: w_px, height: h_px });
                 app.w = w_px as f32 / app.scale;
                 app.h = h_px as f32 / app.scale;
+                app.restore_cover();
             }
             let _ = InvalidateRect(hwnd, None, false);
             LRESULT(0)
@@ -626,7 +638,40 @@ impl App {
             });
     }
     pub fn brush(&self, c: D2D1_COLOR_F) -> ID2D1SolidColorBrush {
-        unsafe { self.target.CreateSolidColorBrush(&c, None).expect("brush") }
+        let key = (c.r.to_bits(), c.g.to_bits(), c.b.to_bits(), c.a.to_bits());
+        if let Some((_, b)) = self.brush_cache.borrow().iter().find(|(k, _)| *k == key) {
+            return b.clone();
+        }
+        let b = unsafe { self.target.CreateSolidColorBrush(&c, None).expect("brush") };
+        let mut cache = self.brush_cache.borrow_mut();
+        if cache.len() < 32 {
+            cache.push((key, b.clone()));
+        }
+        b
+    }
+
+    /// Lepas resource gambar saat minimize: backbuffer render target
+    /// dikecilkan ke 1x1 (1180x760 BGRA = 3,6 MB/buffer), bitmap
+    /// thumb/ikon/cover dibuang dan dibangun ulang saat restore.
+    /// Ini nurunin Private beneran, bukan cuma working set.
+    pub fn release_graphics(&mut self) {
+        let _ = unsafe { self.target.Resize(&D2D_SIZE_U { width: 1, height: 1 }) };
+        self.icon_cache.clear();
+        self.brush_cache.borrow_mut().clear();
+        self.thumbs = mpb::cache::LruCache::new(36);
+        self.cover_bmp = None;
+        // cover_bytes (maks 256 KB) ditahan supaya cover nowbar bisa
+        // dibangun ulang sesudah restore tanpa fetch ulang.
+    }
+
+    pub fn restore_cover(&mut self) {
+        if self.cover_bmp.is_none() {
+            self.cover_bmp = self
+                .cover_bytes
+                .as_deref()
+                .and_then(|b| cover::decode_to(b, 112))
+                .and_then(|c| self.bitmap_from_cover(&c));
+        }
     }
     pub fn ink(&self, a: f32) -> ID2D1SolidColorBrush {
         self.brush(color(0.96, 0.96, 0.97, a))
