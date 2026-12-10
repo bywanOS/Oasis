@@ -200,3 +200,20 @@
   Now Playing RADIUS, player bar RADIUS_SM; hero flush
   di-clip radius hero). Placeholder + gradasi cover radius
   sama persis dengan clip-nya.
+- Fitur adaptasi Resona gaya Oasis (Mr Wan 20:28 WIB, layout
+  JANGAN plek ketiplek): fullscreen Now Playing overlay
+  sewindow cover vinyl lingkaran + cincin resonansi + lirik
+  gede center-middle + seek/kontrol/volume, Esc keluar;
+  player bar ikon like (playlist lokal "Lagu Disukai"
+  persisten) / tambah playlist / queue panel / sleep timer
+  (pause beneran pas habis) / mini player 460x168 (rect
+  normal dipulihkan, rect mini tidak masuk settings) /
+  fullscreen / lirik / volume; Now Playing Next + Open
+  queue + Credits HANYA data asli track (audience/plays/
+  tanggal tidak ada, jangan karang); Library filter
+  Semua/Playlist/Album/Artis dari kolam lagu asli (playlist
+  lokal + file lokal + disukai akun), kartu Liked hitungan
+  asli, Downloads 0 jujur (download offline BELUM ada,
+  tombol palsu dilarang), artis lingkaran inisial.
+  Search tengah sudah jalan. Tinggi baris lirik variabel
+  (wrap 2-3 baris tinggi dobel, pill tidak motong teks).

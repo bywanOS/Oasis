@@ -188,6 +188,19 @@ pub enum Action {
     /// 0 stabilo 1 huruf kontras 2 mati.
     SetLyricsHighlight(u8),
     LayoutReset,
+    /// Fitur adaptasi Resona gaya Oasis (Mr Wan 20:28 WIB).
+    AddCurrent,
+    QueueToggle,
+    QueueJump(usize),
+    SleepMenu,
+    /// Menit; 0 = matikan sleep timer.
+    SleepSet(u16),
+    MiniToggle,
+    FullscreenToggle,
+    /// 0 semua 1 playlist 2 album 3 artis.
+    LibFilter(u8),
+    LibAlbum(usize),
+    LibArtist(usize),
 }
 
 pub struct Hit {
@@ -350,6 +363,17 @@ pub struct App {
     pub lyrics_auto: bool,
     pub lyrics_highlight: u8,
     pub f13bc: IDWriteTextFormat,
+    pub f28bcwrap: IDWriteTextFormat,
+    pub f18cwrap: IDWriteTextFormat,
+    /// Mode fullscreen Now Playing + lirik gede (overlay
+    /// sewindow, Esc keluar). Bukan copy layout Resona.
+    pub fullscreen: bool,
+    pub queue_open: bool,
+    pub sleep_menu: bool,
+    pub sleep_until: Option<std::time::Instant>,
+    pub mini: bool,
+    pub pre_mini: Option<oasis::settings::WindowPlacement>,
+    pub lib_filter: u8,
 }
 
 pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
@@ -379,6 +403,7 @@ pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
         "download-simple" => include_bytes!("../../assets/icons/icon-download-simple.alpha"),
         "share-network" => include_bytes!("../../assets/icons/icon-share-network.alpha"),
         "compass" => include_bytes!("../../assets/icons/icon-compass.alpha"),
+        "moon" => include_bytes!("../../assets/icons/icon-moon.alpha"),
         _ => return None,
     })
 }
@@ -584,6 +609,8 @@ pub fn run() {
             f13: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, false),
             f13b: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, false),
             f13bc: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, false),
+            f28bcwrap: make_format(&dw, 28.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, true),
+            f18cwrap: make_format(&dw, 18.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER, true),
             f15b: make_format(&dw, 15.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, false),
             f15bc: make_format(&dw, 15.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, false),
             f12cwrap: make_format(&dw, 12.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER, true),
@@ -679,6 +706,13 @@ pub fn run() {
             hero_auto: settings.hero_auto,
             lyrics_auto: settings.lyrics_auto,
             lyrics_highlight: settings.lyrics_highlight.min(2),
+            fullscreen: false,
+            queue_open: false,
+            sleep_menu: false,
+            sleep_until: None,
+            mini: false,
+            pre_mini: None,
+            lib_filter: 0,
         });
         let ptr = Box::into_raw(app);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
@@ -1134,6 +1168,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             } else if vk == VK_LEFT.0 && !app.search_focus && !app.lyrics_search_focus {
                 app.prev_track();
             } else if vk == VK_ESCAPE.0 {
+                if app.fullscreen {
+                    app.fullscreen = false;
+                } else if app.queue_open {
+                    app.queue_open = false;
+                } else if app.sleep_menu {
+                    app.sleep_menu = false;
+                }
                 if app.lyrics_search_focus {
                     app.lyrics_query.clear();
                     app.lyrics_match = 0;
@@ -1254,6 +1295,9 @@ impl App {
     /// Windows, bukan posisi user); maximized rect normal
     /// lama dipertahankan buat restore.
     pub fn capture_window(&mut self) {
+        if self.mini {
+            return; // rect mini jangan menimpa posisi normal
+        }
         unsafe {
             if IsIconic(self.hwnd).as_bool() {
                 return;

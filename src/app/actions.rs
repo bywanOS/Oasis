@@ -5,6 +5,57 @@ impl App {
     pub fn current_track(&self) -> Option<Track> {
         self.queue.current().cloned()
     }
+    /// Lagu ini ada di playlist lokal "Lagu Disukai"?
+    pub fn is_liked(&self, t: &Track) -> bool {
+        self.playlists.iter().any(|p| p.name == "Lagu Disukai"
+            && p.tracks.iter().any(|x| x.key() == t.key()))
+    }
+    /// Kolam lagu buat Library Album/Artis: playlist lokal +
+    /// file lokal + lagu disukai akun (data asli saja).
+    pub fn library_pool(&self) -> Vec<Track> {
+        let mut out: Vec<Track> = Vec::new();
+        let push = |t: &Track, out: &mut Vec<Track>| {
+            if !out.iter().any(|x: &Track| x.key() == t.key()) {
+                out.push(t.clone());
+            }
+        };
+        for p in &self.playlists {
+            for t in &p.tracks { push(t, &mut out); }
+        }
+        for t in &self.local_tracks { push(t, &mut out); }
+        if let Some(sec) = self.home_sections.iter().find(|s| s.title.contains("disukai")) {
+            for t in &sec.songs { push(t, &mut out); }
+        }
+        out
+    }
+    /// Album unik (album, artis, jumlah lagu) dari kolam Library.
+    pub fn library_albums(&self) -> Vec<(String, String, usize)> {
+        let mut out: Vec<(String, String, usize)> = Vec::new();
+        for t in self.library_pool() {
+            if t.album.trim().is_empty() { continue; }
+            if let Some(e) = out.iter_mut().find(|e| e.0 == t.album && e.1 == t.artist) {
+                e.2 += 1;
+            } else {
+                out.push((t.album.clone(), t.artist.clone(), 1));
+            }
+        }
+        out.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+        out
+    }
+    /// Artis unik (nama, jumlah lagu) dari kolam Library.
+    pub fn library_artists(&self) -> Vec<(String, usize)> {
+        let mut out: Vec<(String, usize)> = Vec::new();
+        for t in self.library_pool() {
+            if t.artist.trim().is_empty() { continue; }
+            if let Some(e) = out.iter_mut().find(|e| e.0 == t.artist) {
+                e.1 += 1;
+            } else {
+                out.push((t.artist.clone(), 1));
+            }
+        }
+        out.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+        out
+    }
     pub fn duration(&self) -> f64 {
         self.queue.current().map(|t| t.duration_sec).unwrap_or(0.0)
     }
@@ -260,11 +311,26 @@ impl App {
     /// negatif: baris pertama/terakhir tetap bisa middle
     /// vertikal dengan ruang kosong atas/bawah secukupnya
     /// (Mr Wan 18:00 WIB).
+    /// Tinggi tiap baris lirik: baris panjang yang wrap 2
+    /// baris dapat tinggi dobel (dulu pill 34px motong teks
+    /// wrap, kelihatan di screenshot 20:29 WIB). Estimasi
+    /// lebar karakter f14/f16, bukan layout per baris.
+    pub fn lyric_heights(&self, panel_w: f32) -> Vec<f32> {
+        let Some(l) = &self.lyrics else { return Vec::new() };
+        let text_w = (panel_w - PAD * 2.0 - 16.0).max(80.0);
+        l.lines.iter().map(|line| {
+            let est = line.text.chars().count() as f32 * 7.6;
+            let rows = (est / text_w).ceil().clamp(1.0, 3.0);
+            34.0 * rows
+        }).collect()
+    }
     pub fn lyrics_scroll_to(&mut self, line: usize) {
         let top = 104.0;
         let bottom = self.h - NOWBAR_H - 16.0;
-        let line_h = 34.0;
-        self.lyrics_scroll = line as f32 * line_h - (bottom - top) / 2.0 + line_h / 2.0;
+        let heights = self.lyric_heights(self.layout_now);
+        let offset: f32 = heights.iter().take(line).sum();
+        let lh = heights.get(line).copied().unwrap_or(34.0);
+        self.lyrics_scroll = offset - (bottom - top) / 2.0 + lh / 2.0;
     }
 
     pub fn on_action(&mut self, action: Action, r: D2D_RECT_F, x: f32) {
@@ -592,7 +658,79 @@ impl App {
             }
             Action::LikeCurrent => {
                 if let Some(t) = self.current_track() {
+                    if self.is_liked(&t) {
+                        if let Some(p) = self.playlists.iter_mut().find(|p| p.name == "Lagu Disukai") {
+                            p.tracks.retain(|x| x.key() != t.key());
+                        }
+                        self.status = format!("\u{201c}{}\u{201d} dikeluarkan dari Lagu Disukai.", t.title);
+                    } else {
+                        if !self.playlists.iter().any(|p| p.name == "Lagu Disukai") {
+                            self.playlists.insert(0, Playlist::new("Lagu Disukai".into()));
+                        }
+                        if let Some(p) = self.playlists.iter_mut().find(|p| p.name == "Lagu Disukai") {
+                            p.tracks.push(t.clone());
+                        }
+                        self.status = format!("\u{201c}{}\u{201d} masuk Lagu Disukai.", t.title);
+                    }
+                    self.save_settings();
+                }
+            }
+            Action::AddCurrent => {
+                if let Some(t) = self.current_track() {
                     self.add_menu = Some(t);
+                }
+            }
+            Action::QueueToggle => {
+                self.queue_open = !self.queue_open;
+                self.sleep_menu = false;
+            }
+            Action::QueueJump(i) => {
+                if self.queue.jump_to(i).is_some() {
+                    self.play_current();
+                }
+            }
+            Action::SleepMenu => {
+                self.sleep_menu = !self.sleep_menu;
+                self.queue_open = false;
+            }
+            Action::SleepSet(min) => {
+                self.sleep_menu = false;
+                if min == 0 {
+                    self.sleep_until = None;
+                    self.status = "Sleep timer mati.".into();
+                } else {
+                    self.sleep_until = Some(std::time::Instant::now()
+                        + std::time::Duration::from_secs(min as u64 * 60));
+                    self.status = format!("Sleep timer {min} menit: musik pause sendiri sesudah itu.");
+                }
+            }
+            Action::FullscreenToggle => {
+                self.fullscreen = !self.fullscreen;
+                self.sleep_menu = false;
+            }
+            Action::MiniToggle => {
+                self.toggle_mini();
+            }
+            Action::LibFilter(i) => {
+                self.lib_filter = i.min(3);
+                self.list_scroll = 0.0;
+            }
+            Action::LibAlbum(i) => {
+                if let Some((album, artist, _)) = self.library_albums().get(i).cloned() {
+                    let tracks: Vec<Track> = self.library_pool().into_iter()
+                        .filter(|t| t.album == album && t.artist == artist).collect();
+                    self.detail = Some(Detail { title: album, tracks });
+                    self.tab = Tab::Home;
+                    self.list_scroll = 0.0;
+                }
+            }
+            Action::LibArtist(i) => {
+                if let Some((artist, _)) = self.library_artists().get(i).cloned() {
+                    let tracks: Vec<Track> = self.library_pool().into_iter()
+                        .filter(|t| t.artist == artist).collect();
+                    self.detail = Some(Detail { title: artist, tracks });
+                    self.tab = Tab::Home;
+                    self.list_scroll = 0.0;
                 }
             }
             Action::ShareCurrent => {
@@ -922,8 +1060,44 @@ impl App {
         }
     }
 
+    /// Mini player: window menyusut 460x168, rect normal
+    /// disimpan dan dipulihkan persis pas keluar mini.
+    /// Rect mini tidak pernah masuk settings (capture_window
+    /// melewati mode mini).
+    pub fn toggle_mini(&mut self) {
+        use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOZORDER};
+        if self.mini {
+            self.mini = false;
+            if let Some(p) = self.pre_mini.take() {
+                unsafe {
+                    let _ = SetWindowPos(self.hwnd, None, p.x, p.y, p.w, p.h, SWP_NOZORDER);
+                }
+            }
+        } else {
+            self.capture_window();
+            self.pre_mini = self.win_normal;
+            self.mini = true;
+            self.fullscreen = false;
+            if let Some(p) = self.pre_mini {
+                unsafe {
+                    let _ = SetWindowPos(self.hwnd, None, p.x, p.y, 460, 168, SWP_NOZORDER);
+                }
+            }
+        }
+    }
+
     pub fn tick(&mut self) {
         self.tick_count += 1;
+        // Sleep timer habis: pause beneran + status jujur.
+        if self.sleep_until.map_or(false, |t| std::time::Instant::now() >= t) {
+            self.sleep_until = None;
+            if self.playing {
+                self.engine.send(Cmd::Pause);
+                self.playing = false;
+                self.smtc_push(oasis::playback::PlaybackState::Paused);
+            }
+            self.status = "Sleep timer habis, musik di-pause.".into();
+        }
         // Posisi window berubah (move/resize/maximize): simpan
         // sesudah diam 600ms, bukan tiap event WM_MOVE (tulis
         // settings.json beruntun pas drag). Reboot mendadak

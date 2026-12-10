@@ -252,6 +252,44 @@ impl App {
         self.hit(r, action, Some(tip));
     }
 
+    /// Tombol glyph garis universal (queue/mini/fullscreen):
+    /// pola sama min/max/close titlebar, ikon universal
+    /// tanpa label + tooltip.
+    fn glyph_btn(&mut self, cx: f32, cy: f32, kind: &str, c: D2D1_COLOR_F,
+                 action: Action, tip: &'static str) {
+        let r = rect(cx - 16.0, cy - 16.0, cx + 16.0, cy + 16.0);
+        if self.hov(r) {
+            self.rr(r, 8.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)));
+        }
+        let brush = self.brush(c);
+        unsafe {
+            let pt = |px: f32, py: f32| windows::Win32::Graphics::Direct2D::Common::D2D_POINT_2F { x: px, y: py };
+            let line = |a: (f32, f32), b: (f32, f32)| {
+                self.target.DrawLine(pt(a.0, a.1), pt(b.0, b.1), &brush, 1.7, None);
+            };
+            match kind {
+                "queue" => {
+                    for dy in [-6.0, 0.0, 6.0] {
+                        self.circle(cx - 7.0, cy + dy, 1.7, &brush);
+                        line((cx - 2.0, cy + dy), (cx + 8.0, cy + dy));
+                    }
+                }
+                "mini" => {
+                    self.target.DrawRectangle(&rect(cx - 9.0, cy - 7.0, cx + 9.0, cy + 7.0), &brush, 1.7, None);
+                    self.fill(rect(cx + 1.0, cy + 1.0, cx + 9.0, cy + 7.0), &brush);
+                }
+                _ => {
+                    // fullscreen: empat sudut keluar
+                    for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                        line((cx + sx * 9.0, cy + sy * 4.0), (cx + sx * 9.0, cy + sy * 9.0));
+                        line((cx + sx * 4.0, cy + sy * 9.0), (cx + sx * 9.0, cy + sy * 9.0));
+                    }
+                }
+            }
+        }
+        self.hit(r, action, Some(tip));
+    }
+
     /// Tombol pill ikon+teks: grup tengah matematis, pad
     /// kiri=kanan, gap ikon-teks 8 satu token (audit Mr Wan
     /// 16:26 WIB, Play/Shuffle contoh wajib bener).
@@ -282,10 +320,19 @@ impl App {
 
     pub fn draw(&mut self) {
         self.hits.clear();
-        let (w, h) = (self.w.max(640.0), self.h.max(420.0));
+        let (w, h) = if self.mini {
+            (self.w.max(320.0), self.h.max(120.0))
+        } else {
+            (self.w.max(640.0), self.h.max(420.0))
+        };
         unsafe {
             self.target.BeginDraw();
             self.target.Clear(Some(&color(BG.0, BG.1, BG.2, 1.0)));
+        }
+        if self.mini {
+            self.draw_mini(w, h);
+            unsafe { let _ = self.target.EndDraw(None, None); }
+            return;
         }
         self.draw_titlebar(w);
         // Konten digeser ke bawah titlebar custom.
@@ -335,6 +382,15 @@ impl App {
         }
         self.draw_dividers(w, ch, rail_w, right_w);
         self.draw_nowbar(w, ch);
+        if self.queue_open {
+            self.draw_queue_panel(w, ch);
+        }
+        if self.sleep_menu {
+            self.draw_sleep_menu(w, ch);
+        }
+        if self.fullscreen {
+            self.draw_fullscreen(w, ch);
+        }
         self.draw_add_menu(w, ch);
         self.draw_auth_panel(w, ch);
         self.draw_tooltip();
@@ -1289,9 +1345,57 @@ impl App {
             }
             self.pl_open = None;
         }
-        self.text("Playlist", &self.f20b.clone(), rect(x + PAD, 14.0, x + w - PAD, 44.0), &self.ink(1.0));
+        self.text("Library", &self.f20b.clone(), rect(x + PAD, 14.0, x + w - PAD, 44.0), &self.ink(1.0));
+        // Filter Library adaptasi Resona (20:28 WIB):
+        // Semua / Playlist / Album / Artis, data asli saja.
+        let filters = ["Semua", "Playlist", "Album", "Artis"];
+        let mut fx = x + PAD;
+        for (i, label) in filters.iter().enumerate() {
+            let cw = self.text_w(label, &self.f12.clone()) + 32.0;
+            let r = rect(fx, 48.0, fx + cw, 80.0);
+            let active = self.lib_filter == i as u8;
+            self.rr(r, RADIUS, &self.brush(if active {
+                color(TURQ.0, TURQ.1, TURQ.2, 0.85)
+            } else {
+                color(CARD.0, CARD.1, CARD.2, 1.0)
+            }));
+            self.text(label, &self.f12c.clone(), r, &self.brush(if active {
+                color(BG.0, BG.1, BG.2, 1.0)
+            } else {
+                color(INK.0, INK.1, INK.2, 0.9)
+            }));
+            self.hit(r, Action::LibFilter(i as u8), None);
+            fx += cw + 8.0;
+        }
+        // Kartu Liked + Downloads jujur.
+        let liked_local = self.playlists.iter().find(|p| p.name == "Lagu Disukai")
+            .map_or(0, |p| p.tracks.len());
+        let liked_yt = self.home_sections.iter().find(|s| s.title.contains("disukai"))
+            .map_or(0, |s| s.songs.len());
+        let card_w = (w - PAD * 2.0 - GAP) / 2.0;
+        let liked_r = rect(x + PAD, 92.0, x + PAD + card_w, 156.0);
+        self.rr(liked_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.75)));
+        self.grad_card(rect(liked_r.left + 2.0, liked_r.top + 2.0, liked_r.right - 2.0, liked_r.bottom - 2.0), RADIUS, 0.3);
+        self.circle(liked_r.left + 34.0, liked_r.top + 32.0, 20.0, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
+        self.icon("heart", liked_r.left + 34.0, liked_r.top + 32.0, 20.0, color(BG.0, BG.1, BG.2, 1.0));
+        self.text("Lagu Disukai", &self.f13b.clone(), rect(liked_r.left + 66.0, liked_r.top + 14.0, liked_r.right - 12.0, liked_r.top + 38.0), &self.ink(1.0));
+        self.text(&format!("{liked_local} lokal + {liked_yt} dari akun"), &self.f12.clone(),
+                  rect(liked_r.left + 66.0, liked_r.top + 38.0, liked_r.right - 12.0, liked_r.bottom - 8.0), &self.dim(1.0));
+        self.hit(liked_r, Action::LikedSongs, Some("Buka lagu disukai akun"));
+        let dl_r = rect(x + PAD + card_w + GAP, 92.0, x + w - PAD, 156.0);
+        self.rr(dl_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.75)));
+        self.circle(dl_r.left + 34.0, dl_r.top + 32.0, 20.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        self.icon("download-simple", dl_r.left + 34.0, dl_r.top + 32.0, 20.0, color(DIM.0, DIM.1, DIM.2, 1.0));
+        self.text("Downloads", &self.f13b.clone(), rect(dl_r.left + 66.0, dl_r.top + 14.0, dl_r.right - 12.0, dl_r.top + 38.0), &self.ink(1.0));
+        self.text("0 lagu, download offline belum ada", &self.f12.clone(),
+                  rect(dl_r.left + 66.0, dl_r.top + 38.0, dl_r.right - 12.0, dl_r.bottom - 8.0), &self.dim(1.0));
+        self.hit(dl_r, Action::Downloads, Some("Download offline belum tersedia"));
+        if self.lib_filter >= 2 {
+            self.draw_library_albums_artists(x, w, h);
+            return;
+        }
         // Buat playlist: nama + tombol berlabel.
-        let box_r = rect(x + PAD, 52.0, x + w - PAD - 124.0, 96.0);
+        let box_r = rect(x + PAD, 168.0, x + w - PAD - 124.0, 212.0);
         self.rr(box_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         if self.pl_focus {
             unsafe {
@@ -1316,11 +1420,11 @@ impl App {
             self.fill(rect(cx, box_r.top + 10.0, cx + 1.6, box_r.bottom - 10.0), &self.ink(1.0));
         }
         self.hit(box_r, Action::PlNameBox, None);
-        let create = rect(box_r.right + 8.0, 52.0, x + w - PAD, 96.0);
+        let create = rect(box_r.right + 8.0, 168.0, x + w - PAD, 212.0);
         self.pill_btn(create, Some("plus"), "Buat",
                       color(SAND.0, SAND.1, SAND.2, 1.0),
                       color(BG.0, BG.1, BG.2, 1.0), Action::PlCreate);
-        let top = 108.0;
+        let top = 224.0;
         let bottom = h - NOWBAR_H - 16.0;
         if self.playlists.is_empty() {
             self.empty_msg(x, w, top, bottom, "Belum ada playlist", "Ketik namanya di kotak atas, klik Buat, terus isi lagu favoritmu pakai tombol +.", None);
@@ -1348,6 +1452,71 @@ impl App {
                 y += ROW_H;
             }
         });
+    }
+
+    /// Library Album/Artis dari kolam lagu asli (playlist
+    /// lokal + file lokal + disukai akun). Artis lingkaran
+    /// inisial, album kotak rounded; klik = isi lagunya.
+    fn draw_library_albums_artists(&mut self, x: f32, w: f32, h: f32) {
+        let top = 172.0;
+        let bottom = h - NOWBAR_H - 16.0;
+        if self.lib_filter == 2 {
+            let albums = self.library_albums();
+            if albums.is_empty() {
+                self.empty_msg(x, w, top, bottom, "Belum ada album",
+                    "Album muncul dari lagu di playlist lokal, file lokal, dan lagu disukai akunmu.", None);
+                return;
+            }
+            let total_h = albums.len() as f32 * ROW_H;
+            self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
+                for (i, (album, artist, n)) in albums.iter().enumerate() {
+                    if y + ROW_H > top && y < bottom {
+                        let r = rect(x + PAD, y + 2.0, x + w - PAD, y + ROW_H - 2.0);
+                        if app.hov(r) {
+                            app.rr(r, RADIUS, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
+                        }
+                        let th = rect(r.left + 8.0, r.top + 6.0, r.left + 48.0, r.bottom - 6.0);
+                        app.rr(th, 6.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+                        app.icon("music-notes", (th.left + th.right) / 2.0, (th.top + th.bottom) / 2.0,
+                                 20.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
+                        app.text(album, &app.f13b.clone(), rect(th.right + 12.0, r.top + 4.0, r.right - 16.0, r.top + 28.0), &app.ink(1.0));
+                        app.text(&format!("{artist} \u{b7} {n} lagu"), &app.f12.clone(),
+                                 rect(th.right + 12.0, r.top + 26.0, r.right - 16.0, r.bottom - 2.0), &app.dim(1.0));
+                        app.hit(r, Action::LibAlbum(i), Some("Lihat lagu album ini"));
+                    }
+                    y += ROW_H;
+                }
+            });
+        } else {
+            let artists = self.library_artists();
+            if artists.is_empty() {
+                self.empty_msg(x, w, top, bottom, "Belum ada artis",
+                    "Artis muncul dari lagu di playlist lokal, file lokal, dan lagu disukai akunmu.", None);
+                return;
+            }
+            let total_h = artists.len() as f32 * ROW_H;
+            self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
+                for (i, (artist, n)) in artists.iter().enumerate() {
+                    if y + ROW_H > top && y < bottom {
+                        let r = rect(x + PAD, y + 2.0, x + w - PAD, y + ROW_H - 2.0);
+                        if app.hov(r) {
+                            app.rr(r, RADIUS, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
+                        }
+                        let cx = r.left + 28.0;
+                        let cy = (r.top + r.bottom) / 2.0;
+                        app.circle(cx, cy, 20.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+                        let initial: String = artist.chars().take(1).collect::<String>().to_uppercase();
+                        app.text(&initial, &app.f13bc.clone(), rect(cx - 20.0, cy - 14.0, cx + 20.0, cy + 14.0),
+                                 &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+                        app.text(artist, &app.f13b.clone(), rect(r.left + 60.0, r.top + 4.0, r.right - 16.0, r.top + 28.0), &app.ink(1.0));
+                        app.text(&format!("{n} lagu"), &app.f12.clone(),
+                                 rect(r.left + 60.0, r.top + 26.0, r.right - 16.0, r.bottom - 2.0), &app.dim(1.0));
+                        app.hit(r, Action::LibArtist(i), Some("Lihat lagu artis ini"));
+                    }
+                    y += ROW_H;
+                }
+            });
+        }
     }
 
     fn draw_playlist_detail(&mut self, x: f32, w: f32, h: f32, open: usize) {
@@ -1579,7 +1748,7 @@ impl App {
         };
         let mut y = cov.bottom + 14.0;
         self.text(&title, &self.f15b.clone(), rect(x + PAD, y, x + w - PAD - 84.0, y + 26.0), &self.ink(1.0));
-        self.icon_btn(x + w - PAD - 58.0, y + 13.0, 36.0, "plus", 20.0, color(INK.0, INK.1, INK.2, 0.9), Action::LikeCurrent, "Tambah ke playlist");
+        self.icon_btn(x + w - PAD - 58.0, y + 13.0, 36.0, "plus", 20.0, color(INK.0, INK.1, INK.2, 0.9), Action::AddCurrent, "Tambah ke playlist");
         self.icon_btn(x + w - PAD - 18.0, y + 13.0, 36.0, "share-network", 20.0, color(INK.0, INK.1, INK.2, 0.9), Action::ShareCurrent, "Bagikan link");
         y += 26.0;
         self.text(&artist, &self.f12.clone(), rect(x + PAD, y, x + w - PAD, y + 22.0), &self.dim(1.0));
@@ -1598,7 +1767,36 @@ impl App {
                 self.text("Antrean habis sesudah lagu ini.", &self.f12.clone(), rect(card.left + 14.0, card.top + 40.0, card.right - 14.0, card.bottom - 8.0), &self.dim(1.0));
             }
         }
+        // Open queue: panel antrean penuh (adaptasi Resona).
+        let oq = rect(card.right - 104.0, card.top + 8.0, card.right - 12.0, card.top + 36.0);
+        self.rr(oq, RADIUS_SM, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.16)));
+        self.text("Open queue", &self.f12c.clone(), oq, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+        self.hit(oq, Action::QueueToggle, Some("Lihat antrean penuh"));
         y += 98.0;
+        // Credits: HANYA data asli track (judul/artis/album/
+        // durasi/sumber). Audience/plays/tanggal tidak ada di
+        // innertube Oasis, tidak dikarang.
+        if y + 150.0 < bottom {
+            let card = rect(x + PAD, y, x + w - PAD, y + 132.0);
+            self.rr(card, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.65)));
+            self.text("Credits", &self.f13b.clone(), rect(card.left + 14.0, card.top + 10.0, card.right - 14.0, card.top + 32.0), &self.ink(1.0));
+            let (dur_s, src_s) = match &track {
+                Some(t) => (oasis::fmt_dur(t.duration_sec), match &t.source {
+                    Source::YouTube { .. } => "YouTube Music",
+                    Source::Local { .. } => "File lokal",
+                }),
+                None => ("--:--".into(), "-"),
+            };
+            let rows = [("Judul", title.clone()), ("Artis", artist.clone()),
+                        ("Album", if album.is_empty() { "-".into() } else { album.clone() }),
+                        ("Durasi", dur_s), ("Sumber", src_s.into())];
+            for (i, (k, v)) in rows.iter().enumerate() {
+                let ry = card.top + 36.0 + i as f32 * 19.0;
+                self.text(k, &self.f12.clone(), rect(card.left + 14.0, ry, card.left + 74.0, ry + 19.0), &self.dim(1.0));
+                self.text(v, &self.f12.clone(), rect(card.left + 78.0, ry, card.right - 14.0, ry + 19.0), &self.ink(0.95));
+            }
+            y += 146.0;
+        }
         // About: hanya data yang beneran ada (album), tidak invent.
         if y + 90.0 < bottom {
             let card = rect(x + PAD, y, x + w - PAD, (y + 110.0).min(bottom - 8.0));
@@ -1693,17 +1891,21 @@ impl App {
                       rect(x + PAD, 88.0, x + w - PAD, 104.0), &self.dim(0.9));
         }
         let active = oasis::lrc::active_line(&self.lyrics.as_ref().unwrap().lines, self.pos_sec);
-        let line_h = 34.0;
+        // Tinggi per baris: wrap 2-3 baris dapat tinggi dobel,
+        // pill tidak motong teks (screenshot 20:29 WIB).
+        let heights = self.lyric_heights(w);
+        let offsets: Vec<f32> = heights.iter().scan(0.0, |acc, hh| {
+            let o = *acc; *acc += hh; Some(o)
+        }).collect();
         let view_h = bottom - top;
-        // Batas scroll: baris pertama tengah (negatif) s.d.
-        // baris terakhir tengah.
-        let min_scroll = -view_h / 2.0 + line_h / 2.0;
-        let max_scroll = (line_count.saturating_sub(1)) as f32 * line_h - view_h / 2.0 + line_h / 2.0;
-        // Auto-scroll ke tengah, kecuali lagi nyari (hasil
-        // search yang dijaga tengah, bukan baris aktif).
+        let first_h = heights.first().copied().unwrap_or(34.0);
+        let last_off = offsets.last().copied().unwrap_or(0.0);
+        let last_h = heights.last().copied().unwrap_or(34.0);
+        let min_scroll = -view_h / 2.0 + first_h / 2.0;
+        let max_scroll = last_off - view_h / 2.0 + last_h / 2.0;
         if self.playing && self.lyrics_auto && self.lyrics_query.trim().is_empty() {
             if let Some(a) = active {
-                let target = a as f32 * line_h - view_h / 2.0 + line_h / 2.0;
+                let target = offsets[a] - view_h / 2.0 + heights[a] / 2.0;
                 self.lyrics_scroll += (target - self.lyrics_scroll) * 0.18;
             }
         }
@@ -1716,7 +1918,8 @@ impl App {
             );
         }
         for i in 0..line_count {
-            let y = top + i as f32 * line_h - self.lyrics_scroll;
+            let line_h = heights[i];
+            let y = top + offsets[i] - self.lyrics_scroll;
             if y + line_h < top || y > bottom {
                 continue;
             }
@@ -1853,16 +2056,53 @@ impl App {
         // quotes |16| speaker |16| slider 96 |16| tepi bar.
         // Cover kiri juga pad 16 dari tepi bar. Ikon quotes
         // DIPERTAHANKAN (ACC Mr Wan), ukuran optik 23.
+        // Grup kanan adaptasi Resona gaya Oasis (20:28 WIB):
+        // like, tambah playlist, queue, sleep timer, mini,
+        // fullscreen, lirik, volume. Pitch ikon 32 rata,
+        // slider 72, gap tepi 16. Layar sempit: ikon tengah
+        // disembunyikan, like/queue/fullscreen/lirik tetap.
         let bar_right = w - 8.0;
-        let slider_w = 96.0;
+        let slider_w = 72.0;
         let slider_right = bar_right - 16.0;
         let slider_left = slider_right - slider_w;
         let vol_cx = slider_left - 16.0 - 9.0;
-        let lyrics_cx = vol_cx - 9.0 - 16.0 - 9.6;
         let group_right = slider_right;
         let lyrics_c = if self.lyrics_open { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(DIM.0, DIM.1, DIM.2, 1.0) };
         let cy_r = y + 42.0;
-        self.icon_btn(lyrics_cx, cy_r, 36.0, "quotes", 23.0, lyrics_c, Action::LyricsToggle, "Lirik");
+        let wide = w >= 1120.0;
+        // Urutan dari kanan: speaker, quotes, fullscreen,
+        // mini, sleep, queue, plus, heart.
+        let mut ix = vol_cx - 25.0;
+        let lyrics_cx = ix;
+        self.icon_btn(lyrics_cx, cy_r, 32.0, "quotes", 23.0, lyrics_c, Action::LyricsToggle, "Lirik");
+        ix -= 32.0;
+        self.glyph_btn(ix, cy_r, "fullscreen", color(INK.0, INK.1, INK.2, 0.9),
+                       Action::FullscreenToggle, "Fullscreen Now Playing + lirik (Esc keluar)");
+        if wide {
+            ix -= 32.0;
+            self.glyph_btn(ix, cy_r, "mini", color(INK.0, INK.1, INK.2, 0.9),
+                           Action::MiniToggle, "Mini player");
+            ix -= 32.0;
+            let sleep_c = if self.sleep_until.is_some() {
+                color(SAND.0, SAND.1, SAND.2, 1.0)
+            } else {
+                color(INK.0, INK.1, INK.2, 0.9)
+            };
+            self.icon_btn(ix, cy_r, 32.0, "moon", 19.0, sleep_c, Action::SleepMenu, "Sleep timer");
+        }
+        ix -= 32.0;
+        let queue_c = if self.queue_open { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(INK.0, INK.1, INK.2, 0.9) };
+        self.glyph_btn(ix, cy_r, "queue", queue_c, Action::QueueToggle, "Antrean (queue)");
+        if wide {
+            ix -= 32.0;
+            self.icon_btn(ix, cy_r, 32.0, "plus", 19.0, color(INK.0, INK.1, INK.2, 0.9),
+                          Action::AddCurrent, "Tambah ke playlist");
+        }
+        ix -= 32.0;
+        let liked = track.as_ref().map_or(false, |t| self.is_liked(t));
+        let heart_c = if liked { color(SAND.0, SAND.1, SAND.2, 1.0) } else { color(INK.0, INK.1, INK.2, 0.9) };
+        self.icon_btn(ix, cy_r, 32.0, "heart", 19.0, heart_c, Action::LikeCurrent,
+                      if liked { "Keluarkan dari Lagu Disukai" } else { "Suka lagu ini" });
         let vol_icon = if self.volume <= 0.01 { "speaker-slash" } else { "speaker-high" };
         self.icon_btn(vol_cx, cy_r, 36.0, vol_icon, 20.0, color(INK.0, INK.1, INK.2, 1.0), Action::Mute, "Volume");
         let vol = rect(slider_left + 6.0, cy_r - 6.0, group_right - 6.0, cy_r + 6.0);
@@ -1903,6 +2143,282 @@ impl App {
             }
             self.hit(r, action, Some(tip));
         }
+    }
+
+    /// Panel antrean penuh (queue): lagu sekarang + berikutnya,
+    /// klik = lompat putar. Overlay kanan di atas panel.
+    fn draw_queue_panel(&mut self, w: f32, ch: f32) {
+        let pw = 348.0;
+        let r = rect(w - pw - 8.0, 8.0, w - 8.0, ch - NOWBAR_H - 16.0);
+        self.rr(r, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 0.98)));
+        unsafe { let _ = self.target.DrawRoundedRectangle(
+            &D2D1_ROUNDED_RECT { rect: r, radiusX: RADIUS_LG * self.radius_factor, radiusY: RADIUS_LG * self.radius_factor },
+            &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.35)), 1.2, None); }
+        self.text("Antrean", &self.f15b.clone(), rect(r.left + PAD, r.top + 14.0, r.right - 56.0, r.top + 42.0), &self.ink(1.0));
+        self.icon_btn(r.right - 28.0, r.top + 28.0, 36.0, "x", 18.0,
+                      color(INK.0, INK.1, INK.2, 0.9), Action::QueueToggle, "Tutup antrean");
+        let cur = self.queue.current_index().unwrap_or(0);
+        let total = self.queue.tracks.len();
+        self.text(&format!("{} lagu, sekarang nomor {}", total, if total == 0 { 0 } else { cur + 1 }),
+                  &self.f12.clone(), rect(r.left + PAD, r.top + 42.0, r.right - PAD, r.top + 62.0), &self.dim(1.0));
+        if total == 0 {
+            self.text("Antrean kosong. Putar lagu dari Home dulu.", &self.f12cwrap.clone(),
+                      rect(r.left + PAD, r.top + 90.0, r.right - PAD, r.top + 140.0), &self.dim(1.0));
+            return;
+        }
+        // Tampilkan dari lagu sekarang, maks yang muat.
+        let top = r.top + 70.0;
+        let rows = (((r.bottom - 12.0 - top) / 52.0).floor() as usize).max(1);
+        let start = cur.min(total.saturating_sub(rows));
+        for (n, i) in (start..total.min(start + rows)).enumerate() {
+            let t = self.queue.tracks[i].clone();
+            let row = rect(r.left + 8.0, top + n as f32 * 52.0, r.right - 8.0, top + n as f32 * 52.0 + 48.0);
+            if i == cur {
+                self.rr(row, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.16)));
+            } else if self.hov(row) {
+                self.rr(row, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
+            }
+            let th = rect(row.left + 6.0, row.top + 6.0, row.left + 42.0, row.bottom - 6.0);
+            self.rr(th, RADIUS_SM, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+            match self.thumbs.get(&t.key()).flatten() {
+                Some(bmp) => self.cover_rounded(&bmp, th, 1.0, RADIUS_SM),
+                None => self.icon("music-notes", (th.left + th.right) / 2.0, (th.top + th.bottom) / 2.0,
+                                  16.0, color(DIM.0, DIM.1, DIM.2, 0.8)),
+            }
+            let tc = if i == cur { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(INK.0, INK.1, INK.2, 1.0) };
+            self.text(&t.title, &self.f13b.clone(), rect(th.right + 12.0, row.top + 4.0, row.right - 52.0, row.top + 26.0), &self.brush(tc));
+            self.text(&t.artist, &self.f12.clone(), rect(th.right + 12.0, row.top + 26.0, row.right - 52.0, row.bottom - 4.0), &self.dim(1.0));
+            self.text(&oasis::fmt_dur(t.duration_sec), &self.f12r.clone(),
+                      rect(row.right - 52.0, row.top, row.right - 12.0, row.bottom), &self.dim(1.0));
+            self.hit(row, Action::QueueJump(i), Some("Putar lagu ini"));
+        }
+        if start + rows < total {
+            self.text(&format!("+{} lagu lagi sesudahnya", total - start - rows), &self.f12c.clone(),
+                      rect(r.left + PAD, r.bottom - 30.0, r.right - PAD, r.bottom - 8.0), &self.dim(1.0));
+        }
+    }
+
+    /// Menu sleep timer di atas player bar kanan.
+    fn draw_sleep_menu(&mut self, w: f32, ch: f32) {
+        let opts: [(u16, &str); 5] = [(0, "Mati"), (15, "15 menit"), (30, "30 menit"),
+                                      (45, "45 menit"), (60, "60 menit")];
+        let mw = 200.0;
+        let mh = 44.0 + opts.len() as f32 * 40.0 + 8.0;
+        let r = rect(w - mw - 16.0, ch - NOWBAR_H - 16.0 - mh, w - 16.0, ch - NOWBAR_H - 16.0);
+        self.rr(r, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 0.98)));
+        unsafe { let _ = self.target.DrawRoundedRectangle(
+            &D2D1_ROUNDED_RECT { rect: r, radiusX: RADIUS_LG * self.radius_factor, radiusY: RADIUS_LG * self.radius_factor },
+            &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.35)), 1.2, None); }
+        self.icon("moon", r.left + 28.0, r.top + 24.0, 18.0, color(SAND.0, SAND.1, SAND.2, 1.0));
+        self.text("Sleep timer", &self.f13b.clone(), rect(r.left + 46.0, r.top + 8.0, r.right - 12.0, r.top + 40.0), &self.ink(1.0));
+        if let Some(until) = self.sleep_until {
+            let left = until.saturating_duration_since(std::time::Instant::now()).as_secs();
+            self.text(&format!("sisa {}:{:02}", left / 60, left % 60), &self.f12r.clone(),
+                      rect(r.right - 76.0, r.top + 8.0, r.right - 14.0, r.top + 40.0),
+                      &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
+        }
+        for (i, (min, label)) in opts.iter().enumerate() {
+            let row = rect(r.left + 8.0, r.top + 44.0 + i as f32 * 40.0, r.right - 8.0, r.top + 82.0 + i as f32 * 40.0);
+            if self.hov(row) {
+                self.rr(row, RADIUS_SM, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.12)));
+            }
+            self.text(label, &self.f13.clone(), rect(row.left + 14.0, row.top, row.right - 14.0, row.bottom), &self.ink(0.95));
+            self.hit(row, Action::SleepSet(*min), None);
+        }
+    }
+
+    /// Fullscreen Now Playing + lirik gede center middle,
+    /// cover vinyl lingkaran + cincin resonansi Oasis.
+    /// Layout sendiri, bukan plek ketiplek Resona. Esc keluar.
+    fn draw_fullscreen(&mut self, w: f32, ch: f32) {
+        let full = rect(0.0, -TITLEBAR_H, w, ch);
+        self.fill(full, &self.brush(color(BG.0, BG.1, BG.2, 1.0)));
+        self.grad_diag(full, 0.0, (0.0, ch), (w, -TITLEBAR_H),
+            &[(0.0, PANEL, 0.9), (0.55, BG, 0.0), (1.0, TURQ, 0.10)]);
+        self.glow_corner(full, 0.0, w, -TITLEBAR_H, w * 0.5, TURQ, 0.14);
+        let track = self.current_track();
+        let (title, artist) = match &track {
+            Some(t) => (t.title.clone(), t.artist.clone()),
+            None => ("Belum ada lagu".into(), "Pilih dari Home".into()),
+        };
+        // Kiri: vinyl resonansi.
+        let cx = w * 0.27;
+        let cy = ch * 0.42;
+        let rad = (ch * 0.26).min(w * 0.17).max(90.0);
+        for (i, a) in [0.10, 0.16, 0.24].iter().enumerate() {
+            let rr2 = rad + 18.0 + i as f32 * 16.0;
+            unsafe {
+                self.target.DrawEllipse(
+                    &D2D1_ELLIPSE { point: windows::Win32::Graphics::Direct2D::Common::D2D_POINT_2F { x: cx, y: cy },
+                                    radiusX: rr2, radiusY: rr2 },
+                    &self.brush(color(TURQ.0, TURQ.1, TURQ.2, *a)), 1.6, None);
+            }
+        }
+        self.circle(cx, cy, rad + 6.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        match &self.cover_bmp {
+            Some(bmp) => {
+                // Clip lingkaran vinyl.
+                let clipped = {
+                    use windows::Win32::Graphics::Direct2D::{
+                        D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_LAYER_OPTIONS_NONE, D2D1_LAYER_PARAMETERS,
+                    };
+                    unsafe {
+                        match self.factory.CreateEllipseGeometry(&D2D1_ELLIPSE {
+                            point: windows::Win32::Graphics::Direct2D::Common::D2D_POINT_2F { x: cx, y: cy },
+                            radiusX: rad, radiusY: rad,
+                        }) {
+                            Ok(geom) => match self.target.CreateLayer(None) {
+                                Ok(layer) => {
+                                    let params = D2D1_LAYER_PARAMETERS {
+                                        contentBounds: rect(cx - rad, cy - rad, cx + rad, cy + rad),
+                                        geometricMask: std::mem::ManuallyDrop::new(Some(
+                                            windows::core::Interface::cast(&geom).unwrap())),
+                                        maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                                        maskTransform: windows::Foundation::Numerics::Matrix3x2::identity(),
+                                        opacity: 1.0,
+                                        opacityBrush: std::mem::ManuallyDrop::new(None),
+                                        layerOptions: D2D1_LAYER_OPTIONS_NONE,
+                                    };
+                                    self.target.PushLayer(&params, &layer);
+                                    true
+                                }
+                                Err(_) => false,
+                            },
+                            Err(_) => false,
+                        }
+                    }
+                };
+                self.cover_fill(bmp, rect(cx - rad, cy - rad, cx + rad, cy + rad), 1.0);
+                if clipped {
+                    unsafe { self.target.PopLayer() };
+                }
+            }
+            None => self.icon("music-notes", cx, cy, 64.0, color(TURQ.0, TURQ.1, TURQ.2, 0.8)),
+        }
+        self.circle(cx, cy, 14.0, &self.brush(color(BG.0, BG.1, BG.2, 1.0)));
+        self.circle(cx, cy, 5.0, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
+        self.text(&title, &self.f20b.clone(), rect(cx - rad - 40.0, cy + rad + 34.0, cx + rad + 40.0, cy + rad + 66.0), &self.ink(1.0));
+        self.text(&artist, &self.f13.clone(), rect(cx - rad - 40.0, cy + rad + 66.0, cx + rad + 40.0, cy + rad + 92.0), &self.dim(1.0));
+        // Kanan: lirik gede, baris aktif center + middle.
+        let lx = w * 0.50;
+        let lw = w * 0.46;
+        let mid_y = ch * 0.44;
+        match &self.lyrics {
+            Some(l) if !l.lines.is_empty() => {
+                let active = oasis::lrc::active_line(&l.lines, self.pos_sec).unwrap_or(0);
+                for d in -3i32..=3 {
+                    let i = active as i32 + d;
+                    if i < 0 || i as usize >= l.lines.len() { continue; }
+                    let text = &l.lines[i as usize].text;
+                    let shown = if text.is_empty() { "♪" } else { text.as_str() };
+                    let y = mid_y + d as f32 * 64.0 - 32.0;
+                    if d == 0 {
+                        let hl_w = (self.text_w(shown, &self.f28bcwrap.clone()) + 48.0).min(lw);
+                        let hl = rect(lx + (lw - hl_w) / 2.0, y - 6.0, lx + (lw + hl_w) / 2.0, y + 70.0);
+                        if self.lyrics_highlight == 0 {
+                            self.rr(hl, RADIUS, &self.brush(color(SAND.0, SAND.1, SAND.2, 0.14)));
+                        }
+                        let brush = if self.lyrics_highlight == 2 {
+                            self.dim(0.85)
+                        } else {
+                            self.brush(color(SAND.0, SAND.1, SAND.2, 1.0))
+                        };
+                        self.text(shown, &self.f28bcwrap.clone(), rect(lx, y, lx + lw, y + 64.0), &brush);
+                    } else {
+                        let a = 0.75 - (d.abs() as f32) * 0.18;
+                        self.text(shown, &self.f18cwrap.clone(), rect(lx, y + 12.0, lx + lw, y + 56.0), &self.dim(a.max(0.2)));
+                    }
+                }
+            }
+            _ => {
+                self.text("Liriknya belum ketemu buat lagu ini.", &self.f18cwrap.clone(),
+                          rect(lx, mid_y - 24.0, lx + lw, mid_y + 24.0), &self.dim(0.8));
+            }
+        }
+        // Bawah: seek + kontrol + volume satu grup tengah.
+        let by = ch - 92.0;
+        let dur = self.duration();
+        let seek = rect(w * 0.18, by, w * 0.82, by + 14.0);
+        let ratio = if dur > 0.0 { (self.pos_sec / dur).clamp(0.0, 1.0) as f32 } else { 0.0 };
+        self.rr(rect(seek.left, seek.top + 5.0, seek.right, seek.top + 9.0), 2.0,
+                &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
+        self.rr(rect(seek.left, seek.top + 5.0, seek.left + (seek.right - seek.left) * ratio, seek.top + 9.0), 2.0,
+                &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+        self.circle(seek.left + (seek.right - seek.left) * ratio, seek.top + 7.0, 7.0,
+                    &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+        self.circle(seek.left + (seek.right - seek.left) * ratio, seek.top + 7.0, 3.5,
+                    &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
+        self.hit(seek, Action::Seek, None);
+        self.text(&oasis::fmt_dur(self.pos_sec), &self.f11.clone(),
+                  rect(seek.left - 52.0, seek.top - 2.0, seek.left - 8.0, seek.bottom + 2.0), &self.dim(1.0));
+        self.text(&oasis::fmt_dur(dur), &self.f11.clone(),
+                  rect(seek.right + 8.0, seek.top - 2.0, seek.right + 52.0, seek.bottom + 2.0), &self.dim(1.0));
+        let ccx = w / 2.0;
+        let ccy = by + 44.0;
+        self.icon_btn(ccx - 112.0, ccy, 40.0, "shuffle", 21.0,
+                      if self.queue.shuffle { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(DIM.0, DIM.1, DIM.2, 1.0) },
+                      Action::Shuffle, "Shuffle");
+        self.icon_btn(ccx - 60.0, ccy, 44.0, "skip-back", 26.0, color(INK.0, INK.1, INK.2, 1.0), Action::Prev, "Sebelumnya");
+        self.circle(ccx, ccy, 26.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+        self.icon(if self.playing { "pause" } else { "play" }, ccx, ccy, 27.0, color(BG.0, BG.1, BG.2, 1.0));
+        self.hit(rect(ccx - 28.0, ccy - 28.0, ccx + 28.0, ccy + 28.0), Action::PlayPause,
+                 Some(if self.playing { "Pause" } else { "Play" }));
+        self.icon_btn(ccx + 60.0, ccy, 44.0, "skip-forward", 26.0, color(INK.0, INK.1, INK.2, 1.0), Action::Next, "Berikutnya");
+        self.icon_btn(ccx + 112.0, ccy, 40.0, "repeat", 21.0,
+                      if self.queue.repeat != Repeat::Off { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(DIM.0, DIM.1, DIM.2, 1.0) },
+                      Action::Repeat, "Repeat");
+        // Volume kanan bawah.
+        let vol = rect(w - 190.0, ccy - 6.0, w - 64.0, ccy + 6.0);
+        self.icon_btn(w - 216.0, ccy, 36.0,
+                      if self.volume <= 0.01 { "speaker-slash" } else { "speaker-high" },
+                      20.0, color(INK.0, INK.1, INK.2, 1.0), Action::Mute, "Volume");
+        self.rr(rect(vol.left, vol.top + 4.0, vol.right, vol.top + 8.0), 2.0,
+                &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
+        self.rr(rect(vol.left, vol.top + 4.0, vol.left + (vol.right - vol.left) * self.volume, vol.top + 8.0), 2.0,
+                &self.ink(0.95));
+        self.circle(vol.left + (vol.right - vol.left) * self.volume, vol.top + 6.0, 6.0, &self.ink(1.0));
+        self.hit(vol, Action::Volume, None);
+        self.icon_btn(w - 36.0, 8.0, 40.0, "x", 20.0, color(INK.0, INK.1, INK.2, 0.9),
+                      Action::FullscreenToggle, "Keluar fullscreen (Esc)");
+    }
+
+    /// Mini player 460x168: cover + judul + kontrol ringkas.
+    fn draw_mini(&mut self, w: f32, h: f32) {
+        self.fill(rect(0.0, 0.0, w, h), &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+        let track = self.current_track();
+        let cov = rect(16.0, 16.0, 104.0, 104.0);
+        self.rr(cov, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        match &self.cover_bmp {
+            Some(bmp) => self.cover_rounded(bmp, cov, 1.0, RADIUS),
+            None => self.icon("music-notes", 60.0, 60.0, 36.0, color(TURQ.0, TURQ.1, TURQ.2, 0.8)),
+        }
+        let (title, artist) = match &track {
+            Some(t) => (t.title.clone(), t.artist.clone()),
+            None => ("Belum ada lagu".into(), "Oasis".into()),
+        };
+        self.text(&title, &self.f15b.clone(), rect(120.0, 22.0, w - 56.0, 50.0), &self.ink(1.0));
+        self.text(&artist, &self.f12.clone(), rect(120.0, 50.0, w - 56.0, 74.0), &self.dim(1.0));
+        self.glyph_btn(w - 28.0, 34.0, "fullscreen", color(INK.0, INK.1, INK.2, 0.9),
+                       Action::MiniToggle, "Balik ukuran penuh");
+        // Seek tipis + kontrol.
+        let dur = self.duration();
+        let seek = rect(16.0, 118.0, w - 16.0, 130.0);
+        let ratio = if dur > 0.0 { (self.pos_sec / dur).clamp(0.0, 1.0) as f32 } else { 0.0 };
+        self.rr(rect(seek.left, seek.top + 4.0, seek.right, seek.top + 8.0), 2.0,
+                &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
+        self.rr(rect(seek.left, seek.top + 4.0, seek.left + (seek.right - seek.left) * ratio, seek.top + 8.0), 2.0,
+                &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+        self.hit(seek, Action::Seek, None);
+        let ccx = w / 2.0;
+        let ccy = h - 24.0;
+        self.icon_btn(ccx - 56.0, ccy, 36.0, "skip-back", 22.0, color(INK.0, INK.1, INK.2, 1.0), Action::Prev, "Sebelumnya");
+        self.circle(ccx, ccy, 19.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+        self.icon(if self.playing { "pause" } else { "play" }, ccx, ccy, 21.0, color(BG.0, BG.1, BG.2, 1.0));
+        self.hit(rect(ccx - 21.0, ccy - 21.0, ccx + 21.0, ccy + 21.0), Action::PlayPause,
+                 Some(if self.playing { "Pause" } else { "Play" }));
+        self.icon_btn(ccx + 56.0, ccy, 36.0, "skip-forward", 22.0, color(INK.0, INK.1, INK.2, 1.0), Action::Next, "Berikutnya");
+        self.text(&format!("{} / {}", oasis::fmt_dur(self.pos_sec), oasis::fmt_dur(dur)),
+                  &self.f11.clone(), rect(16.0, ccy - 10.0, 120.0, ccy + 10.0), &self.dim(1.0));
     }
 
     fn draw_tooltip(&mut self) {
