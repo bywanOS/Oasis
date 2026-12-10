@@ -1,0 +1,34 @@
+Oasis batch 8 — cover tajam + layout/karakter Oasis + logo rounded, 2026-12-10 WIB
+Revisi Mr Wan: 15:36 cover burem, 15:37 jangan plek Resona,
+15:38 layout jangan plek Resona + logo sudut kotak,
+15:47 cover kepotong, fade gelap bawah buat teks.
+
+COVER TAJAM (akar: fetch 120 decode 64 ditampilkan kartu ~274px)
+- Bertingkat: baris lagu fetch 160/decode 96 cap 36; kartu
+  playlist+Featured fetch 544/decode 384 cap 15; Now Playing
+  decode 384 (dulu 112). Sumber innertube disimpan 544.
+- Kartu playlist: cover KOTAK UTUH tidak dipotong (center-crop
+  16:9 dibuang), judul/subjudul di atas fade gelap bawah,
+  play lingkaran pasir. Featured cover kotak utuh kanan hero.
+
+LAYOUT + KARAKTER OASIS SENDIRI (bukan susunan Resona)
+- Rail kiri ramping 88px ikon+label bertumpuk (Home/Jelajah/
+  Library/Riwayat, Disukai/Unduh/Lokal), titik pasir penanda aktif.
+- Home: sapaan + "Mata air lagumu hari ini" + divider gelombang
+  resonansi, hero PILIHAN MATA AIR cover kanan Play pasir,
+  chips bahasa Oasis (Segar pagi/Teduh/Cerah/Sendu/Keringat/
+  Perjalanan/Riang), Riak cepat/Putar semua, grid playlist.
+- Motif gelombang: divider sapaan/rail/hero, hover kartu,
+  ring resonansi empty state, seek titik pasir ring turquoise.
+- Panel Now Playing 272px, player bar melayang rounded inset.
+- Logo rounded: mask sudut 22% logo-oasis.png (corner alpha 0
+  terbukti), oasis.ico + oasis-tray.ico regenerasi rounded,
+  wadah logo titlebar rounded.
+
+BUKTI
+- cargo test 21 passed. Probe guest: search/stream VISIONOS
+  itag 140+seek, Home Mix 20 + Throwbacks 10, playlist 50,
+  LRCLIB 48 synced.
+- Exe dist-next8/Oasis.exe 3.333.120 byte SHA256
+  fdef450d2f27c31e8c751af6b78e9ebe1fcecbfe0b82cf8fc15a466a48c75c96
+  + WebView2Loader.dll. Commit lokal, tidak push.

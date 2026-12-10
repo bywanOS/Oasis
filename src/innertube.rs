@@ -183,7 +183,7 @@ fn parse_item(item: &Value) -> Option<Track> {
         .and_then(|u| u.as_str())
         // Thumbnail terbesar dari YTM bisa 544px; yang ditampilkan maks
         // cover nowbar 56px + SMTC. Minta 240 saja (audit RAM 2026-12-10).
-        .map(|s| crate::cover_url_sized(s, 240));
+        .map(|s| crate::cover_url_sized(s, 544));
     Some(Track {
         title: title.trim().to_string(),
         artist,
@@ -506,7 +506,7 @@ fn parse_playlist_card(item: &Value) -> Option<PlaylistCard> {
         .and_then(|arr| arr.last())
         .and_then(|t| t.get("url"))
         .and_then(|u| u.as_str())
-        .map(|s| crate::cover_url_sized(s, 240));
+        .map(|s| crate::cover_url_sized(s, 544));
     Some(PlaylistCard {
         title: title.trim().to_string(),
         subtitle: runs_text("/subtitle/runs").trim().to_string(),
@@ -613,7 +613,7 @@ pub fn parse_library_cards(data: &Value) -> Vec<PlaylistCard> {
                                         .and_then(|a| a.last())
                                         .and_then(|t| t.get("url"))
                                         .and_then(|u| u.as_str())
-                                        .map(|s| crate::cover_url_sized(s, 240)),
+                                        .map(|s| crate::cover_url_sized(s, 544)),
                                 });
                             }
                         }

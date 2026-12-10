@@ -44,7 +44,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 // Token layout: satu skala spacing kelipatan 4.
 pub const PAD: f32 = 16.0;
 pub const GAP: f32 = 12.0;
-pub const SIDEBAR_W: f32 = 208.0;
+pub const SIDEBAR_W: f32 = 88.0; // rail ramping khas Oasis
 pub const NOWBAR_H: f32 = 84.0;
 /// Titlebar custom frameless (revisi Mr Wan 15:09 WIB): window
 /// tanpa frame putih Windows, titlebar menyatu warna UI.
@@ -167,7 +167,7 @@ pub enum Msg {
     LocalScan { folder: String, tracks: Vec<Track> },
     Lyrics { key: String, lyrics: Option<Lyrics> },
     Cover { key: String, bytes: Option<Vec<u8>> },
-    Thumb { key: String, bytes: Option<Vec<u8>> },
+    Thumb { key: String, bytes: Option<Vec<u8>>, big: bool },
     PickedFolder(Option<String>),
     PickedFiles(Vec<String>),
 }
@@ -250,9 +250,14 @@ pub struct App {
     pub cover_bmp: Option<ID2D1Bitmap>,
     pub cover_key: String,
     pub cover_bytes: Option<Vec<u8>>,
-    // Batas keras 36 thumb 80x80 (~25 KB/bitmap): cache lama tanpa
-    // batas bikin Private naik tiap search (audit RAM 2026-12-10).
+    // Thumb bertingkat sesuai ukuran tampil (cover burem Mr Wan
+    // 15:36 WIB: decode 64 ditampilkan di kartu ~274px). Kecil:
+    // baris lagu 40px + grid lagu 56px -> fetch 160 decode 96,
+    // cap 36 (~37 KB/bitmap). Besar: kartu playlist ~274-418px +
+    // Featured 148px -> fetch 544 decode 384, cap 15
+    // (~590 KB/bitmap, ~10 kartu tampil = ~5,9 MB).
     pub thumbs: oasis::cache::LruCache<String, Option<ID2D1Bitmap>>,
+    pub thumbs_big: oasis::cache::LruCache<String, Option<ID2D1Bitmap>>,
     pub smtc: Option<Smtc>,
     pub tx: Sender<Msg>,
     pub rx: Receiver<Msg>,
@@ -496,6 +501,7 @@ pub fn run() {
             cover_key: String::new(),
             cover_bytes: None,
             thumbs: oasis::cache::LruCache::new(36),
+            thumbs_big: oasis::cache::LruCache::new(15),
             smtc: Smtc::register(hwnd, smtc_tx),
             tx,
             rx,
@@ -998,6 +1004,7 @@ impl App {
         self.splash_done = true;
         self.brush_cache.borrow_mut().clear();
         self.thumbs = oasis::cache::LruCache::new(36);
+        self.thumbs_big = oasis::cache::LruCache::new(15);
         self.cover_bmp = None;
         // cover_bytes (maks 256 KB) ditahan supaya cover nowbar bisa
         // dibangun ulang sesudah restore tanpa fetch ulang.
@@ -1008,7 +1015,7 @@ impl App {
             self.cover_bmp = self
                 .cover_bytes
                 .as_deref()
-                .and_then(|b| cover::decode_to(b, 112))
+                .and_then(|b| cover::decode_to(b, 384))
                 .and_then(|c| self.bitmap_from_cover(&c));
         }
     }

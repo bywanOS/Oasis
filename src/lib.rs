@@ -45,8 +45,9 @@ pub fn http_agent() -> ureq::Agent {
 
 /// Kecilkan URL cover googleusercontent ke ukuran tampil.
 /// URL thumbnail YTM bentuknya "...=w544-h544-l90-rj" atau "...=s544";
-/// yang ditampilkan cuma thumb 40px dan cover nowbar 56px, jadi minta
-/// 120/240 saja. URL tanpa pola ukuran dikembalikan apa adanya.
+/// Ukuran diminta sesuai permukaan: baris lagu 160, kartu
+/// playlist/Featured/Now Playing 544. URL tanpa pola ukuran
+/// dikembalikan apa adanya.
 pub fn cover_url_sized(url: &str, size: u32) -> String {
     if let Some(eq) = url.rfind('=') {
         let tail = &url[eq + 1..];

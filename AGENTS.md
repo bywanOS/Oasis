@@ -14,8 +14,11 @@
 - Status SMTC wajib didorong eksplisit tiap event play/pause (tombol app,
   media key, TryPause eksternal) + update berkala juga saat pause.
   Pemetaan state di src/playback.rs, dites unit.
-- Thumbnail/cover: minta ukuran tampil, decode 80/160, cache LRU
-  berbatas. Jangan fetch cover antrean restore sebelum dibutuhkan.
+- Thumbnail/cover bertingkat ukuran tampil (fix burem Mr Wan
+  15:36 WIB): baris lagu fetch 160/decode 96 cap 36, kartu
+  playlist+Featured fetch 544/decode 384 cap 15, Now Playing
+  decode 384. Cache LRU berbatas, ukur RAM tiap naik ukuran.
+  Jangan fetch cover antrean restore sebelum dibutuhkan.
 - Redraw tick cuma saat playing/loading/event/caret/drag; jangan
   invalidate membabi buta (heap churn).
 - Nama publik: Oasis = Open Audio Streaming & Internal Songs

@@ -1,0 +1,18 @@
+Oasis batch 8 laptop, 2026-12-10 WIB
+- Sebelum install dicek: auth.bin belum ada, WebView2 baseline
+  12 proses = jendela login tidak kebuka, tidak ganggu login.
+- Install C:\Users\Pongo\Oasis\Oasis.exe, backup batch7
+  Oasis.exe.bak-batch7, hash laptop = VM fdef450d...c75c96.
+  Launch sesi 1, app ditinggal kebuka mode tamu, lagu bunyi
+  (Shape of My Heart, pause icon, durasi 3:50).
+- Screenshot final: rail ramping, sapaan+gelombang, hero
+  PILIHAN MATA AIR cover kanan tajam utuh, chips Oasis,
+  player bar melayang. Grid: cover kotak utuh kepala tidak
+  kepotong, fade gelap bawah judul/subjudul kebaca, play pasir.
+  Now Playing cover tajam utuh.
+- RAM jujur: idle Home Priv 99,4-101,0; streaming Priv 104,3
+  (WS 85,9). Vs batch7 streaming 93,5: NAIK ~11 MB karena
+  thumb besar 384. Target <80 tetap belum tercapai.
+- Catatan: satu klik tes sempat ketutup terminal Mr Wan yang
+  lagi aktif; klik berikutnya berhasil. Helper schtasks
+  dibersihkan, app lain tidak disentuh.

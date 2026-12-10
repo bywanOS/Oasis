@@ -895,7 +895,7 @@ impl App {
                         self.cover_bmp = self
                             .cover_bytes
                             .as_deref()
-                            .and_then(|b| cover::decode_to(b, 112))
+                            .and_then(|b| cover::decode_to(b, 384))
                             .and_then(|c| self.bitmap_from_cover(&c));
                         if let (Some(smtc), Some(t)) = (&self.smtc, self.current_track()) {
                             smtc.update_track(
@@ -909,12 +909,16 @@ impl App {
                         // bangun ulang bitmap sesudah minimize/restore.
                     }
                 }
-                Msg::Thumb { key, bytes } => {
+                Msg::Thumb { key, bytes, big } => {
                     let bmp = bytes
                         .as_deref()
-                        .and_then(|b| cover::decode_to(b, 64))
+                        .and_then(|b| cover::decode_to(b, if big { 384 } else { 96 }))
                         .and_then(|c| self.bitmap_from_cover(&c));
-                    self.thumbs.insert(key, bmp);
+                    if big {
+                        self.thumbs_big.insert(key, bmp);
+                    } else {
+                        self.thumbs.insert(key, bmp);
+                    }
                 }
                 Msg::AuthDone(Ok(session)) => {
                     if session.account_name.is_empty() && self.auth.is_none() {
@@ -972,12 +976,18 @@ impl App {
             tracks.extend(s.songs.iter().cloned());
             for c in &s.playlists {
                 if let Some(u) = &c.cover_url {
-                    cards.push((c.key(), oasis::cover_url_sized(u, 120)));
+                    cards.push((c.key(), oasis::cover_url_sized(u, 544)));
                 }
             }
         }
         self.fetch_thumbs_for(&tracks);
-        self.fetch_thumb_urls(cards);
+        // Featured (cover 148px) ikut tier besar.
+        if let Some(t) = tracks.first() {
+            if let Some(u) = &t.cover_url {
+                cards.push((t.key(), oasis::cover_url_sized(u, 544)));
+            }
+        }
+        self.fetch_thumb_urls(cards, true);
     }
 
     fn fetch_thumbs_for(&mut self, tracks: &[Track]) {
@@ -986,18 +996,20 @@ impl App {
             .filter_map(|t| {
                 t.cover_url
                     .clone()
-                    .map(|u| (t.key(), oasis::cover_url_sized(&u, 120)))
+                    .map(|u| (t.key(), oasis::cover_url_sized(&u, 160)))
             })
             .filter(|(k, _)| !self.thumbs.contains(k))
             .take(24)
             .collect();
-        self.fetch_thumb_urls(wanted);
+        self.fetch_thumb_urls(wanted, false);
     }
 
-    fn fetch_thumb_urls(&mut self, wanted: Vec<(String, String)>) {
+    fn fetch_thumb_urls(&mut self, wanted: Vec<(String, String)>, big: bool) {
         let wanted: Vec<(String, String)> = wanted
             .into_iter()
-            .filter(|(k, _)| !self.thumbs.contains(k))
+            .filter(|(k, _)| {
+                if big { !self.thumbs_big.contains(k) } else { !self.thumbs.contains(k) }
+            })
             .take(24)
             .collect();
         if wanted.is_empty() {
@@ -1007,7 +1019,7 @@ impl App {
         self.spawn(move || {
             for (key, url) in wanted {
                 let bytes = fetch_bytes(&url, 256 * 1024);
-                if tx.send(Msg::Thumb { key, bytes }).is_err() {
+                if tx.send(Msg::Thumb { key, bytes, big }).is_err() {
                     break;
                 }
             }

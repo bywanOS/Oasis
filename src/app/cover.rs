@@ -1,8 +1,9 @@
 //! Decode cover via WIC jadi persegi PBGRA siap Direct2D.
-//! Sisi hasil mengikuti ukuran tampil: thumb daftar 40px -> decode 80,
-//! cover nowbar 56px -> decode 160. Decode 240 buat semua (lama) =
-//! ~230 KB per bitmap, 20 thumb = ~4,6 MB cuma bitmap (audit RAM
-//! 2026-12-10). Pola sama dengan decode thumbnail Nomad.
+//! Sisi hasil mengikuti ukuran tampil: thumb baris 40-56px ->
+//! decode 96, kartu playlist/Featured/Now Playing -> decode 384.
+//! Decode 64 buat kartu ~274px (lama) = burem (Mr Wan 15:36 WIB);
+//! decode besar buat semua = RAM meledak, jadi bertingkat +
+//! cache LRU berbatas. Pola sama dengan decode thumbnail Nomad.
 pub struct Cover {
     pub side: u32,
     pub bgra: Vec<u8>,
