@@ -69,16 +69,33 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
     let mut cur_stats: Option<oasis::range_reader::SharedStats> = None;
     let mut last_pos = 0.0f64;
     loop {
+        // Kuras antrean perintah sekaligus: drag timeline dulu
+        // mengirim Cmd::Seek tiap mousemove, dan engine memproses
+        // seek BASI satu-satu (tiap seek = fetch Range jaringan di
+        // thread audio), jadi play freeze lalu posisi lompat-lompat
+        // mengikuti drag lama (bug Mr Wan 18:06 WIB). Seek/Volume
+        // yang sudah ditimpa perintah sejenis sebelum Play/Stop
+        // berikutnya dibuang, yang jalan cuma yang terakhir.
+        let mut cmds: Vec<Cmd> = Vec::new();
         match rx.recv_timeout(Duration::from_millis(200)) {
-            Ok(cmd) => match cmd {
+            Ok(cmd) => {
+                cmds.push(cmd);
+                while let Ok(c) = rx.try_recv() {
+                    cmds.push(c);
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+        }
+        for cmd in coalesce(cmds) {
+            match cmd {
                 Cmd::PlayLocal(path) => {
                     cur_duration = 0.0;
                     cur_stats = None;
                     last_pos = 0.0;
-                    let Some(player) = ensure_player(&mut sink, &state, volume) else {
+                    let Some(player) = fresh_player(&mut sink, &state, volume) else {
                         continue;
                     };
-                    player.stop();
                     match std::fs::File::open(&path) {
                         Ok(f) => match rodio::Decoder::try_from(BufReader::with_capacity(32 * 1024, f)) {
                             Ok(src) => {
@@ -93,10 +110,9 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                     }
                 }
                 Cmd::PlayStream { url, content_length, video_id, visitor, duration_sec } => {
-                    let Some(player) = ensure_player(&mut sink, &state, volume) else {
+                    let Some(player) = fresh_player(&mut sink, &state, volume) else {
                         continue;
                     };
-                    player.stop();
                     cur_duration = duration_sec;
                     last_pos = 0.0;
                     match HttpRangeReader::new(url, content_length) {
@@ -148,11 +164,45 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                     if let Some((_, player)) = &sink {
                         player.stop();
                     }
+                    // Stop disengaja (replay/ganti lagu/quit): bukan
+                    // lagu habis, jangan sampai terdeteksi ended.
+                    cur_stats = None;
+                    cur_duration = 0.0;
+                    last_pos = 0.0;
+                    was_loaded = false;
                     set(&state, false, false, None);
                 }
                 Cmd::Seek(sec) => {
                     if let Some((_, player)) = &sink {
-                        let _ = player.try_seek(Duration::from_secs_f64(sec.max(0.0)));
+                        if !player.empty() {
+                            // Jepit menyisakan ekor: seek persis di
+                            // ujung bikin decoder error/player kosong
+                            // dengan last_pos basi (vonis salah).
+                            let target = oasis::playback::clamp_seek(sec, cur_duration);
+                            match player.try_seek(Duration::from_secs_f64(target)) {
+                                Ok(()) => {
+                                    // last_pos wajib ikut target: vonis
+                                    // akhir lagu sesudah seek-ke-ujung
+                                    // tidak boleh pakai posisi lama.
+                                    last_pos = target;
+                                    if let Ok(mut st) = state.lock() {
+                                        st.pos_sec = target;
+                                    }
+                                }
+                                Err(e) => {
+                                    // Dulu error ditelan dan posisi UI
+                                    // bohong. Sekarang dicatat dan
+                                    // snapshot balik ke posisi asli.
+                                    oasis::settings::log_error(&format!(
+                                        "seek ke {target:.1} dtk gagal: {e:?}"
+                                    ));
+                                    last_pos = player.get_pos().as_secs_f64();
+                                    if let Ok(mut st) = state.lock() {
+                                        st.pos_sec = last_pos;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 Cmd::Volume(v) => {
@@ -161,9 +211,7 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                         player.set_volume(volume);
                     }
                 }
-            },
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+            }
         }
         // Deteksi lagu habis: tadinya loaded, sekarang antrean player kosong.
         let mut drop_sink = false;
@@ -212,7 +260,14 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
     }
 }
 
-fn ensure_player<'a>(
+/// Player BARU tiap lagu (replay/ganti lagu). Dulu stop()+append()
+/// di Player yang sama: append rodio menunggu antrean lama flush
+/// (sleep_until_end) di thread engine, jadi replay sesudah seek
+/// beruntun / pas decoder lagi fetch jaringan bikin engine macet
+/// dan perintah berikutnya (pause/seek/play) antre mati. Posisi dan
+/// status pause Player lama juga kebawa. Player baru = bersih;
+/// yang lama di-drop (stopped) dan dibuang mixer sendiri.
+fn fresh_player<'a>(
     sink: &'a mut Option<(rodio::MixerDeviceSink, rodio::Player)>,
     state: &Arc<Mutex<EngineState>>,
     volume: f32,
@@ -235,7 +290,34 @@ fn ensure_player<'a>(
             }
         }
     }
-    sink.as_ref().map(|(_, p)| p)
+    let (handle, player) = sink.as_mut()?;
+    *player = rodio::Player::connect_new(&handle.mixer());
+    player.set_volume(volume);
+    Some(player)
+}
+
+/// Buang Seek/Volume basi: perintah sejenis yang ditimpa perintah
+/// sejenis lain TANPA Play/Stop/Toggle di antaranya tidak perlu
+/// dijalankan. Urutan perintah lain dipertahankan persis.
+fn coalesce(cmds: Vec<Cmd>) -> Vec<Cmd> {
+    let mut out: Vec<Cmd> = Vec::with_capacity(cmds.len());
+    for cmd in cmds {
+        match &cmd {
+            Cmd::Seek(_) => {
+                if matches!(out.last(), Some(Cmd::Seek(_))) {
+                    out.pop();
+                }
+            }
+            Cmd::Volume(_) => {
+                if matches!(out.last(), Some(Cmd::Volume(_))) {
+                    out.pop();
+                }
+            }
+            _ => {}
+        }
+        out.push(cmd);
+    }
+    out
 }
 
 fn set(state: &Arc<Mutex<EngineState>>, playing: bool, loaded: bool, error: Option<String>) {

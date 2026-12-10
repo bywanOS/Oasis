@@ -1,0 +1,64 @@
+Oasis batch 15, 2026-12-10 WIB (VM saja, laptop TIDAK disentuh,
+stop install 17:09 masih berlaku; gabung batch 14)
+
+LAPORAN MR WAN 18:06 WIB
+"kyk ada ngebug play nya gitu kalo di play ulang/diatur-atur
+timelinenya.."
+
+AKAR (reproduksi dari kode + semantik rodio 0.23)
+1. Drag timeline mengirim Cmd::Seek tiap mousemove. Engine
+   memproses seek BASI satu-satu; tiap try_seek memblokir
+   menunggu thread audio, dan seek decoder = fetch Range
+   jaringan. Antrean seek lama menumpuk: play freeze, posisi
+   lompat-lompat mengikuti drag yang sudah lewat.
+2. Replay lagu sama: play_current tidak menghentikan lagu lama
+   dan StreamReady cuma dicek key lagu, jadi klik replay
+   beruntun dua-duanya diterima (restart dua kali). Lagu lama
+   tetap bunyi selama stream diambil, tick menimpa posisi UI,
+   seek pas loading nyasar ke lagu lama, lagu lama yang habis
+   pas loading memicu auto-next menimpa pilihan user. Pause pas
+   loading memanggil play_current lagi (fetch ulang).
+3. Engine stop()+append() di Player yang sama: append rodio
+   menunggu antrean lama flush (sleep_until_end) di thread
+   engine; sesudah seek beruntun/decoder fetch jaringan,
+   engine macet dan perintah berikut antre mati. Posisi/pause
+   Player lama kebawa.
+4. Seek persis di/lewat ujung: decoder error atau player
+   kosong dengan last_pos basi -> vonis "berhenti sebelum
+   habis". Error try_seek ditelan, posisi UI bohong, tick
+   menimpa thumb balik (seek pas pause kelihatan mental).
+5. Range reader: stats eof/error lengket permanen (seek balik
+   dari ujung lalu stream putus = divonis habis, auto-next
+   diam-diam). Respons Range tidak divalidasi: server yang
+   mengabaikan Range (200 dari byte 0) diterima sebagai chunk
+   di posisi seek = audio korup sesudah seek.
+
+FIX
+- Drag timeline = preview posisi saja; seek beneran sekali pas
+  mouse dilepas (seek_commit, cuma kalau geser >0,5 dtk dari
+  klik awal). Engine meng-coalesce Seek/Volume basi.
+- Semua seek (timeline/lirik/SMTC/prev) satu pintu seek_to +
+  clamp_seek (ekor 0,75 dtk; NaN/negatif aman). Posisi UI
+  target tidak ditimpa snapshot lama 700ms.
+- play_gen: tiap play_current generasi naik, StreamReady
+  generasi lama dibuang walau lagu sama. Lagu lama distop
+  langsung. Seek/pause pas loading jadi pending, diterapkan
+  pas lagu siap. Ended pas loading tidak auto-next.
+- Engine Player BARU tiap lagu; last_pos ikut target seek;
+  snapshot posisi diperbarui pas seek; error seek dicatat ke
+  error.log + snapshot balik posisi asli. Stop disengaja
+  membersihkan stats/durasi (bukan ended).
+- Range reader: eof/error reset pas seek balik + fetch pulih;
+  respons wajib 206 Content-Range start persis.
+
+BUKTI VM
+- cargo test: lib 6 passed (3 auth + 3 range reader baru:
+  seek balik reset stats, seek jepit/negatif, respons Range
+  206) + core 20 passed (+1 clamp_seek/vonis seek-ke-ujung).
+- Build windows-gnu release OK tanpa warning
+  (PATH toolchain-mingw).
+- dist-next15/Oasis.exe 3.561.472 byte SHA256
+  8618094974288664dba8f2c0d754917373f2faea281dc56e84bffca277e278dd
+  + WebView2Loader.dll.
+- BELUM: install laptop, rasa drag/replay/seek-pause di tangan
+  Mr Wan, RAM batch 15. Menunggu Mr Wan bilang lanjut.

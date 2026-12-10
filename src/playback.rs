@@ -61,6 +61,28 @@ pub fn empty_state_layout(
     (cx, icon_cy, text)
 }
 
+/// Target seek yang aman dikirim ke decoder. Bug Mr Wan 18:06 WIB:
+/// timeline diatur-atur (drag seek berulang, seek dekat ujung, seek
+/// pas pause) bikin play ngebug. Seek persis di/lewat durasi bikin
+/// symphonia error atau player kosong dengan posisi terakhir basi,
+/// lalu vonisnya "berhenti sebelum habis". Jadi target dijepit
+/// menyisakan ekor 0,75 detik: lagu main sampai habis sendiri dan
+/// auto-next lewat jalur ended yang jujur. Durasi tidak diketahui
+/// (file lokal tanpa metadata): cuma jepit bawah.
+pub fn clamp_seek(sec: f64, duration_sec: f64) -> f64 {
+    if !sec.is_finite() {
+        return 0.0;
+    }
+    let sec = sec.max(0.0);
+    if duration_sec > 1.5 {
+        sec.min(duration_sec - 0.75)
+    } else if duration_sec > 0.0 {
+        sec.min(duration_sec / 2.0)
+    } else {
+        sec
+    }
+}
+
 /// Vonis akhir lagu saat player kosong. Player kosong TIDAK selalu
 /// berarti lagu habis: stream yang putus di tengah (403 sesudah
 /// 1 MiB, jaringan mati) juga mengosongkan player, dan dulu itu

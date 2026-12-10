@@ -193,7 +193,7 @@ pub enum Msg {
     AuthWindowClosed,
     PlaylistTracksDone { title: String, result: Result<Vec<Track>, String> },
     SearchDone(Result<(Vec<Track>, Option<String>), String>),
-    StreamReady { key: String, result: Result<oasis::innertube::StreamInfo, String> },
+    StreamReady { key: String, gen: u64, result: Result<oasis::innertube::StreamInfo, String> },
     LocalScan { folder: String, tracks: Vec<Track> },
     Lyrics { key: String, lyrics: Option<Lyrics> },
     Cover { key: String, bytes: Option<Vec<u8>> },
@@ -300,6 +300,18 @@ pub struct App {
     pub rx: Receiver<Msg>,
     pub smtc_rx: Receiver<SmtcEvent>,
     pub last_ended_seq: u64,
+    /// Generasi play: tiap play_current naik. StreamReady generasi
+    /// lama dibuang walau lagunya sama (replay klik beruntun dulu
+    /// dua-duanya diterima, lagu restart dua kali / engine macet).
+    pub play_gen: u64,
+    /// Seek yang diminta pas stream masih diambil: diterapkan
+    /// sesudah PlayStream, bukan ke lagu lama.
+    pub pending_seek: Option<f64>,
+    pub pending_pause: bool,
+    /// Posisi seek terakhir yang sudah dikirim ke engine pas drag
+    /// mulai; mouse-up cuma kirim lagi kalau gesernya jauh.
+    pub seek_committed: f64,
+    pub seek_at: std::time::Instant,
     pub drag: Option<Action>,
     pub tick_count: u64,
     pub maximized: bool,
@@ -567,6 +579,11 @@ pub fn run() {
             rx,
             smtc_rx,
             last_ended_seq: 0,
+            play_gen: 0,
+            pending_seek: None,
+            pending_pause: false,
+            seek_committed: 0.0,
+            seek_at: std::time::Instant::now(),
             drag: None,
             tick_count: 0,
             maximized: false,
@@ -898,6 +915,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             if app.drag == Some(Action::HeroSwipe) {
                 let x = (lparam.0 & 0xffff) as i16 as f32 / app.scale;
                 app.hero_swipe_end(x);
+            }
+            if app.drag == Some(Action::Seek) {
+                // Drag timeline = preview saja; seek beneran sekali
+                // di sini pas dilepas (dulu tiap mousemove = fetch
+                // Range beruntun, play freeze, bug 18:06 WIB).
+                app.seek_commit();
             }
             if app.drag.take().is_some() {
                 let _ = ReleaseCapture();

@@ -145,3 +145,15 @@
   kontrol tengah. Ikon lirik quotes DIPERTAHANKAN (ACC
   18:02) ukuran optik 23 (glyph 80x59/96 lebih pendek
   dari speaker 87x78/96) biar rata sebelah volume 20.
+- Play/seek anti-ngebug (Mr Wan 18:06 WIB): drag timeline =
+  preview posisi saja, seek beneran SEKALI pas mouse dilepas
+  (seek_commit); engine meng-coalesce Seek/Volume basi. Semua
+  seek lewat seek_to + clamp_seek (ekor 0,75 dtk, jangan seek
+  persis ujung). Replay/ganti lagu: play_gen naik, StreamReady
+  generasi lama dibuang walau lagu sama, lagu lama distop
+  langsung, seek/pause pas loading jadi pending. Engine:
+  Player BARU tiap lagu (stop+append lama bisa macet di
+  sleep_until_end), last_pos ikut target seek, error seek
+  dicatat bukan ditelan. Range reader: stats eof/error reset
+  pas seek balik + fetch pulih, respons wajib 206
+  Content-Range start persis.

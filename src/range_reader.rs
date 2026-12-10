@@ -104,6 +104,11 @@ impl HttpRangeReader {
                     }
                     self.chunk = buf;
                     self.chunk_start = start;
+                    // Fetch berhasil = error lama sudah pulih, jangan
+                    // lengket jadi vonis "putus" di akhir lagu.
+                    if let Ok(mut s) = self.stats.lock() {
+                        s.error = None;
+                    }
                     return Ok(());
                 }
                 Err(e) => {
@@ -138,6 +143,23 @@ impl HttpRangeReader {
             .header("Range", &format!("bytes={start}-{end}"))
             .call()
             .map_err(io_err)?;
+        // Server yang mengabaikan Range membalas 200 + body dari byte
+        // 0; kalau itu diterima sebagai chunk di `start`, audio sesudah
+        // seek jadi byte lagu lain (korup/nge-lompat). Wajib 206 dan
+        // Content-Range mulai persis di start yang diminta.
+        let status = resp.status().as_u16();
+        let cr = resp
+            .headers()
+            .get("content-range")
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        if !range_response_ok(status, &cr, start) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("range ditolak server: status {status} content-range {cr}"),
+            ));
+        }
         // Pakai ulang alokasi chunk lama, jangan alokasi baru tiap chunk
         // (heap churn bikin Private tidak turun lagi).
         let mut buf = std::mem::take(&mut self.chunk);
@@ -200,6 +222,84 @@ impl Seek for HttpRangeReader {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "seek negatif"));
         }
         self.pos = (new as u64).min(self.len);
+        // Seek balik dari ujung (sesudah EOF) / dari error: stats
+        // lama tidak boleh lengket. Dulu eof=true permanen, jadi
+        // stream yang putus sesudah seek-balik divonis "habis" dan
+        // auto-next diam-diam; error lama juga lengket walau sudah
+        // pulih. Chunk yang masih memuat posisi baru tetap dipakai.
+        if self.pos < self.len {
+            if let Ok(mut s) = self.stats.lock() {
+                s.eof = false;
+                s.error = None;
+            }
+        }
         Ok(self.pos)
+    }
+}
+
+/// Respons Range sah hanya 206 dengan Content-Range "bytes
+/// start-end/total" yang start-nya persis yang diminta.
+pub fn range_response_ok(status: u16, content_range: &str, want_start: u64) -> bool {
+    if status != 206 {
+        return false;
+    }
+    let Some(rest) = content_range.trim().strip_prefix("bytes ") else {
+        return false;
+    };
+    let Some((start, _)) = rest.split_once('-') else {
+        return false;
+    };
+    start.trim().parse::<u64>().ok() == Some(want_start)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reader(len: u64) -> HttpRangeReader {
+        HttpRangeReader {
+            url: "https://example.invalid/x".into(),
+            agent: crate::http_agent(),
+            len,
+            pos: 0,
+            chunk_start: u64::MAX,
+            chunk: Vec::new(),
+            chunk_size: CHUNK_SIZE,
+            stats: Arc::new(Mutex::new(ReaderStats::default())),
+            refresh: None,
+        }
+    }
+
+    #[test]
+    fn seek_balik_dari_eof_mereset_stats() {
+        let mut r = reader(1000);
+        r.seek(SeekFrom::Start(1000)).unwrap();
+        let mut buf = [0u8; 4];
+        assert_eq!(r.read(&mut buf).unwrap(), 0);
+        assert!(r.stats.lock().unwrap().eof);
+        // Seek balik: eof/error lama tidak lengket.
+        r.stats.lock().unwrap().error = Some("putus".into());
+        assert_eq!(r.seek(SeekFrom::Start(100)).unwrap(), 100);
+        let s = r.stats.lock().unwrap();
+        assert!(!s.eof, "eof harus reset sesudah seek balik");
+        assert!(s.error.is_none(), "error lama harus reset");
+    }
+
+    #[test]
+    fn seek_dijepit_dan_negatif_ditolak() {
+        let mut r = reader(1000);
+        assert_eq!(r.seek(SeekFrom::Start(999_999)).unwrap(), 1000);
+        assert_eq!(r.seek(SeekFrom::End(-10)).unwrap(), 990);
+        assert_eq!(r.seek(SeekFrom::Current(-40)).unwrap(), 950);
+        assert!(r.seek(SeekFrom::Current(-2000)).is_err());
+    }
+
+    #[test]
+    fn respons_range_harus_206_dan_start_persis() {
+        assert!(range_response_ok(206, "bytes 100-200/1000", 100));
+        assert!(!range_response_ok(200, "", 100), "200 = Range diabaikan");
+        assert!(!range_response_ok(206, "bytes 0-200/1000", 100));
+        assert!(!range_response_ok(206, "bytes abc-def/1000", 100));
+        assert!(!range_response_ok(403, "", 0));
     }
 }

@@ -388,3 +388,27 @@ fn parse_library_cards_dan_nama_akun() {
     assert_eq!(oasis::innertube::parse_account_name(&menu).as_deref(), Some("Mr Wan"));
     assert_eq!(oasis::innertube::parse_account_name(&serde_json::json!({})), None);
 }
+
+#[test]
+fn seek_dijepit_ekor_dan_vonis_akhir_sesudah_seek_ke_ujung() {
+    use oasis::playback::{clamp_seek, track_end, TrackEnd};
+    // Drag timeline sampai mentok kanan: bukan persis durasi.
+    assert_eq!(clamp_seek(237.0, 237.0), 236.25);
+    assert_eq!(clamp_seek(999.0, 237.0), 236.25);
+    assert_eq!(clamp_seek(-5.0, 237.0), 0.0);
+    assert_eq!(clamp_seek(f64::NAN, 237.0), 0.0);
+    // Seek maju-mundur biasa tidak diubah.
+    assert_eq!(clamp_seek(65.0, 237.0), 65.0);
+    assert_eq!(clamp_seek(0.0, 237.0), 0.0, "replay/prev ke awal sah");
+    // Durasi tidak diketahui (lokal): cuma jepit bawah.
+    assert_eq!(clamp_seek(500.0, 0.0), 500.0);
+    // Sesudah seek ke ujung, last_pos = target terjepit, lagu
+    // habis sendiri -> Ended (dulu last_pos basi -> Failed).
+    let last_pos = clamp_seek(237.0, 237.0);
+    assert_eq!(track_end(last_pos, 237.0, false, None), TrackEnd::Ended);
+    // Seek pas pause ke tengah lalu stream putus: tetap Failed jujur.
+    assert!(matches!(
+        track_end(clamp_seek(100.0, 237.0), 237.0, false, Some("putus")),
+        TrackEnd::Failed(_)
+    ));
+}

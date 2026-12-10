@@ -9,6 +9,33 @@ impl App {
         self.queue.current().map(|t| t.duration_sec).unwrap_or(0.0)
     }
 
+    /// Satu pintu semua seek (timeline, lirik, SMTC, prev):
+    /// dijepit clamp_seek, pas stream masih diambil ditunda jadi
+    /// pending (bukan nyasar ke lagu lama), posisi UI langsung
+    /// target dan tick tidak menimpanya balik selama engine
+    /// belum sempat menerapkan (thumb lompat balik = ngebug).
+    pub fn seek_to(&mut self, sec: f64) {
+        let target = oasis::playback::clamp_seek(sec, self.duration());
+        self.pos_sec = target;
+        self.seek_committed = target;
+        self.seek_at = std::time::Instant::now();
+        if self.loading {
+            self.pending_seek = Some(target);
+        } else {
+            self.engine.send(Cmd::Seek(target));
+        }
+        self.smtc_state();
+    }
+
+    /// Mouse dilepas sesudah drag timeline: kirim seek final
+    /// sekali saja kalau gesernya beda dari klik awal.
+    pub fn seek_commit(&mut self) {
+        if (self.pos_sec - self.seek_committed).abs() > 0.5 {
+            let target = self.pos_sec;
+            self.seek_to(target);
+        }
+    }
+
     pub fn save_settings(&self) {
         oasis::settings::save(&oasis::settings::Settings {
             volume: self.volume,
@@ -447,8 +474,14 @@ impl App {
                 let ratio = ((x - r.left) / (r.right - r.left).max(1.0)).clamp(0.0, 1.0);
                 let dur = self.duration();
                 if dur > 0.0 {
-                    self.pos_sec = ratio as f64 * dur;
-                    self.engine.send(Cmd::Seek(self.pos_sec));
+                    let target = ratio as f64 * dur;
+                    if self.drag == Some(Action::Seek) {
+                        // Lagi drag: preview posisi saja, seek
+                        // beneran pas mouse dilepas (seek_commit).
+                        self.pos_sec = oasis::playback::clamp_seek(target, dur);
+                    } else {
+                        self.seek_to(target);
+                    }
                 }
             }
             Action::Volume => {
@@ -680,9 +713,8 @@ impl App {
                 if let Some(l) = &self.lyrics {
                     if l.synced {
                         if let Some(line) = l.lines.get(idx) {
-                            self.pos_sec = line.at;
-                            self.engine.send(Cmd::Seek(line.at));
-                            self.smtc_state();
+                            let at = line.at;
+                            self.seek_to(at);
                         }
                     }
                 }
@@ -699,6 +731,19 @@ impl App {
     }
 
     pub fn toggle_play(&mut self) {
+        if self.loading {
+            // Stream lagi diambil: pause/play dicatat, diterapkan
+            // pas lagu siap. Dulu ini memanggil play_current lagi
+            // (fetch ulang, lagu restart dari nol).
+            self.pending_pause = !self.pending_pause;
+            self.playing = !self.pending_pause;
+            self.smtc_push(if self.playing {
+                oasis::playback::PlaybackState::Playing
+            } else {
+                oasis::playback::PlaybackState::Paused
+            });
+            return;
+        }
         let snap = self.engine.snapshot();
         if !snap.loaded {
             if self.queue.current().is_some() {
@@ -732,8 +777,7 @@ impl App {
 
     pub fn prev_track(&mut self) {
         if self.pos_sec > 3.0 {
-            self.pos_sec = 0.0;
-            self.engine.send(Cmd::Seek(0.0));
+            self.seek_to(0.0);
             return;
         }
         if self.queue.back().is_some() {
@@ -743,6 +787,17 @@ impl App {
 
     pub fn play_current(&mut self) {
         let Some(track) = self.current_track() else { return };
+        // Generasi baru: hasil stream generasi lama (termasuk lagu
+        // yang sama, replay klik beruntun) dibuang. Lagu lama
+        // distop sekarang juga, bukan nunggu stream baru siap
+        // (dulu lagu lama tetap bunyi + posisi UI ditimpa tick,
+        // seek pas loading nyasar ke lagu lama).
+        self.play_gen += 1;
+        let gen = self.play_gen;
+        self.pending_seek = None;
+        self.pending_pause = false;
+        self.last_ended_seq = self.engine.snapshot().ended_seq;
+        self.engine.send(Cmd::Stop);
         self.pos_sec = 0.0;
         self.playing = true;
         self.started = true;
@@ -808,7 +863,7 @@ impl App {
                 let visitor = self.visitor.clone();
                 self.spawn(move || {
                     let result = oasis::innertube::stream_url(&vid, visitor.as_deref());
-                    let _ = tx.send(Msg::StreamReady { key, result });
+                    let _ = tx.send(Msg::StreamReady { key, gen, result });
                 });
             }
         }
@@ -892,18 +947,28 @@ impl App {
                 SmtcEvent::Next => self.next_track(false),
                 SmtcEvent::Previous => self.prev_track(),
                 SmtcEvent::Seek(sec) => {
-                    self.pos_sec = sec;
-                    self.engine.send(Cmd::Seek(sec));
-                    self.smtc_state();
+                    self.seek_to(sec);
                 }
             }
         }
         let snap = self.engine.snapshot();
         if snap.ended_seq != self.last_ended_seq {
             self.last_ended_seq = snap.ended_seq;
-            self.next_track(true);
-        } else if snap.loaded {
-            self.pos_sec = snap.pos_sec;
+            // Lagu lama habis pas user sudah replay/ganti lagu
+            // (stream lagi diambil): jangan auto-next menimpa
+            // pilihan user.
+            if !self.loading {
+                self.next_track(true);
+            }
+        } else if snap.loaded && !self.loading {
+            // Sesudah seek, snapshot engine bisa masih posisi lama
+            // ~1 tick: jangan timpa posisi target (thumb lompat
+            // balik lalu maju lagi).
+            let seek_fresh = self.seek_at.elapsed() < std::time::Duration::from_millis(700)
+                && (snap.pos_sec - self.seek_committed).abs() > 1.5;
+            if !seek_fresh {
+                self.pos_sec = snap.pos_sec;
+            }
             self.playing = snap.playing;
         }
         if let Some(err) = snap.error {
@@ -1004,7 +1069,10 @@ impl App {
                     self.loading = false;
                     self.status = format!("Pencarian gagal: {e}");
                 }
-                Msg::StreamReady { key, result } => {
+                Msg::StreamReady { key, gen, result } => {
+                    if gen != self.play_gen {
+                        continue; // replay/ganti lagu: hasil basi dibuang
+                    }
                     self.loading = false;
                     if self.current_track().map(|t| t.key()) != Some(key.clone()) {
                         continue; // lagu sudah ganti, hasil basi dibuang
@@ -1052,6 +1120,18 @@ impl App {
                             self.playing = true;
                             if let Some(t) = self.current_track() {
                                 self.status = format!("Memutar {} — {}", t.title, t.artist);
+                            }
+                            // Seek yang diminta pas loading baru
+                            // diterapkan ke lagu ini sekarang.
+                            if let Some(sec) = self.pending_seek.take() {
+                                if sec > 0.5 {
+                                    self.seek_to(sec);
+                                }
+                            }
+                            if self.pending_pause {
+                                self.pending_pause = false;
+                                self.engine.send(Cmd::Pause);
+                                self.playing = false;
                             }
                             self.smtc_state();
                         }
