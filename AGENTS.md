@@ -368,3 +368,26 @@
   sudut ellipse, ditolak), radius seragam 54px, cover kotak
   rounded radius sama, timeline progress + posisi/durasi update
   1 dtk selama playing.
+- APK v11 (Mr Wan 2026-12-11 01:47 WIB, audit menyeluruh sekali
+  jalan): notifikasi radius SATU token 24dp di root layout
+  (notif_card + clipToOutline), bitmap bg/fade/cover TANPA rounded
+  sendiri (bitmap rounded di-stretch fitXY = sudut kiri ellipse/
+  tidak pas, ditolak); bg solid warna cover biar fade tidak seam,
+  fade selebar cover, cover kotak fit-center tepi kiri lurus,
+  padding 16 gap 8, kontrol box/pitch 44 glyph 24 (play 28),
+  timeline drawable rounded 4dp + waktu kiri-kanan expanded,
+  collapsed inset 16/16 bawah 8. Fullscreen: lirik aktif tepat
+  center+middle termasuk baris pertama/terakhir via spacer
+  header/footer setengah tinggi list + baris tetap 56dp +
+  smoothScroll offset (h-56)/2; panel kosong ada teks tengah;
+  seek waktu posisi kiri durasi kanan; kontrol box 48 pitch rata
+  play 64; vinyl ukuran dari sisa tinggi nyata; padding 24 rata.
+  Vinyl pacing dari audio nyata PcmEngine: energi RMS + BPM
+  estimasi onset PCM (median inter-onset, fold 60-180, bpm=0 =
+  belum cukup onset jangan karang); rotasi 0,5xBPM derajat/detik
+  clamp 24-96, tanpa BPM dari energi, speed dihaluskan, pause
+  melambat berhenti di sudut; riak ikut pacing. File lokal
+  MediaPlayer tidak ada akses PCM = pacing default energi 0.
+  Logo gelombang direnggangin: cincin selang-seling 13->7 +
+  titik pasir tetap, regenerasi ico/tray/logo-oasis/launcher
+  mipmap/logo_wave sidebar+notif dari scripts/make-icon.py.

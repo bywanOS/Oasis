@@ -13,6 +13,39 @@ public class PcmEngine {
     volatile boolean running=false, paused=false, released=false;
     volatile long positionUs=0, durationUs=0, seekToUs=-1;
     volatile float volume=1f;
+    // Pacing vinyl dari audio nyata: energi RMS + BPM estimasi onset.
+    // bpm=0 artinya belum cukup onset, jangan dikarang.
+    volatile float energy=0f, bpm=0f;
+    float prevRms=0f, fluxAvg=0f; long lastOnsetUs=-1;
+    final java.util.ArrayDeque<Long> onsets=new java.util.ArrayDeque<>();
+    void analyzePcm(byte[] pcm,long ptsUs){
+        int n=pcm.length/2; if(n<256) return;
+        double sum=0; int step=Math.max(1,n/1024);
+        int cnt=0;
+        for(int i=0;i<n;i+=step){
+            int v=(pcm[2*i]&0xFF)|(pcm[2*i+1]<<8);
+            double x=v/32768.0; sum+=x*x; cnt++; }
+        float rms=(float)Math.sqrt(sum/Math.max(1,cnt));
+        energy+=(Math.min(1f,rms/0.35f)-energy)*0.08f;
+        float flux=Math.max(0f,rms-prevRms); prevRms=rms;
+        fluxAvg+=(flux-fluxAvg)*0.05f;
+        if(flux>Math.max(0.02f,fluxAvg*2.2f)
+                &&(lastOnsetUs<0||ptsUs-lastOnsetUs>240000)){
+            lastOnsetUs=ptsUs; onsets.addLast(ptsUs);
+            while(!onsets.isEmpty()&&ptsUs-onsets.peekFirst()>10000000)
+                onsets.pollFirst();
+            if(onsets.size()>=5){
+                Long[] a=onsets.toArray(new Long[0]);
+                long[] ioi=new long[a.length-1];
+                for(int i=1;i<a.length;i++) ioi[i-1]=a[i]-a[i-1];
+                java.util.Arrays.sort(ioi);
+                double med=ioi[ioi.length/2]/1000000.0;
+                if(med>0.2){ double b=60.0/med;
+                    while(b<60) b*=2; while(b>180) b/=2;
+                    bpm+=(float)(b-bpm)*0.25f; if(bpm<40) bpm=(float)b; }
+            }
+        }
+    }
     AudioTrack track=null; Thread thread=null; Cb cb=null;
     public int audioSessionId(){ return track!=null?track.getAudioSessionId():0; }
     public long positionMs(){ return positionUs/1000; }
@@ -31,6 +64,7 @@ public class PcmEngine {
     public void start(final String source,final Map<String,String> headers,Cb callback){
         cb=callback; running=true; paused=false; released=false;
         positionUs=0; durationUs=0; seekToUs=-1;
+        energy=0f; bpm=0f; prevRms=0f; fluxAvg=0f; lastOnsetUs=-1; onsets.clear();
         thread=new Thread(()->decode(source,headers),"oasis-pcm");
         thread.start();
     }
@@ -101,6 +135,7 @@ public class PcmEngine {
                         out.position(info.offset);
                         out.limit(info.offset+info.size);
                         byte[] pcm=new byte[info.size]; out.get(pcm);
+                        analyzePcm(pcm,info.presentationTimeUs);
                         // Tulis sambil hormati pause/seek/release.
                         int off=0;
                         while(off<pcm.length&&running&&!released&&seekToUs<0){

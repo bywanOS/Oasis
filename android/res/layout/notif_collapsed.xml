@@ -1,17 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Token sama dengan expanded: radius 24dp root clip, padding 16dp,
+     gap 8dp, kontrol 44dp pitch 44 glyph 24dp (play 28dp),
+     cover kotak 72dp flush kanan, fade selebar cover,
+     timeline inset 16dp kiri-kanan, 8dp dari bawah. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="64dp">
+    android:id="@+id/notif_root"
+    android:layout_width="match_parent" android:layout_height="72dp"
+    android:background="@drawable/notif_card"
+    android:clipToOutline="true">
     <ImageView android:id="@+id/notif_bg" android:layout_width="match_parent"
         android:layout_height="match_parent" android:scaleType="fitXY"/>
-    <ImageView android:id="@+id/notif_cover" android:layout_width="64dp"
+    <ImageView android:id="@+id/notif_cover" android:layout_width="72dp"
         android:layout_height="match_parent" android:layout_gravity="end"
         android:scaleType="fitCenter"/>
-    <ImageView android:id="@+id/notif_fade" android:layout_width="110dp"
+    <ImageView android:id="@+id/notif_fade" android:layout_width="72dp"
         android:layout_height="match_parent" android:layout_gravity="end"
         android:scaleType="fitXY"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
         android:gravity="center_vertical" android:orientation="horizontal"
-        android:paddingLeft="16dp" android:paddingRight="8dp">
+        android:paddingLeft="16dp" android:paddingRight="80dp"
+        android:paddingTop="8dp" android:paddingBottom="16dp">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="vertical">
             <TextView android:id="@+id/notif_title" android:layout_width="match_parent"
@@ -19,20 +27,23 @@
                 android:text="Oasis" android:textColor="#FFFFFFFF"
                 android:textSize="15sp" android:textStyle="bold"/>
             <TextView android:id="@+id/notif_artist" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
+                android:layout_height="wrap_content" android:layout_marginTop="2dp"
+                android:maxLines="1" android:ellipsize="end"
                 android:text="Open Audio Streaming &amp; Internal Songs"
                 android:textColor="#CCFFFFFF" android:textSize="12sp"/>
         </LinearLayout>
         <ImageView android:id="@+id/btn_prev" android:layout_width="44dp"
             android:layout_height="44dp" android:padding="10dp" android:src="@drawable/ic_skip_back"/>
-        <ImageView android:id="@+id/btn_play" android:layout_width="48dp"
-            android:layout_height="48dp" android:padding="10dp" android:src="@drawable/ic_pause"/>
+        <ImageView android:id="@+id/btn_play" android:layout_width="44dp"
+            android:layout_height="44dp" android:padding="8dp" android:src="@drawable/ic_pause"/>
         <ImageView android:id="@+id/btn_next" android:layout_width="44dp"
             android:layout_height="44dp" android:padding="10dp" android:src="@drawable/ic_skip_forward"/>
     </LinearLayout>
-    <ProgressBar android:id="@+id/notif_progress" style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_gravity="bottom" android:layout_marginLeft="16dp" android:layout_marginRight="16dp"
+    <ProgressBar android:id="@+id/notif_progress"
+        android:layout_width="match_parent" android:layout_height="4dp"
+        android:layout_gravity="bottom"
+        android:layout_marginLeft="16dp" android:layout_marginRight="16dp"
+        android:layout_marginBottom="8dp"
         android:max="1000" android:progress="0"
-        android:progressTint="#FFF2C078" android:progressBackgroundTint="#55FFFFFF"/>
+        android:progressDrawable="@drawable/notif_progress"/>
 </FrameLayout>

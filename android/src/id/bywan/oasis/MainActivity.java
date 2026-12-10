@@ -15,7 +15,7 @@ public class MainActivity extends Activity {
         TURQ=0xFF3ED6C5, SAND=0xFFF2C078, TEXT=0xFFE8F4F2, MUTED=0xFF8FB3B8;
     Store store; PlayerService svc;
     LinearLayout content, playerBar; TextView status, barTitle, barArtist, barTime, barDur;
-    ImageView barCover, playBtn, heartBtn, npPlay; SeekBar seek, npSeek; TextView npTime;
+    ImageView barCover, playBtn, heartBtn, npPlay; SeekBar seek, npSeek; TextView npPos, npDur;
     Map<String,LinearLayout> navItems=new HashMap<>();
     TextView loginLabel; int heroIndex=0; List<Track> heroSongs=null;
     Runnable heroTick; FrameLayout heroBox;
@@ -30,6 +30,7 @@ public class MainActivity extends Activity {
     LinearLayout sidebarPlaylists=null; ImageView barShuffle, barRepeat;
     LinearLayout railView=null; FrameLayout edgeHandle=null; int sidebarMode=0;
     ListView lyricList=null; List<Lyrics.Line> shownLyrics=null; int activeLyric=-1;
+    View lyricSpacerTop=null, lyricSpacerBot=null; TextView lyricEmpty=null;
     VinylView vinyl=null; EditText searchBox;
 
     int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density); }
@@ -563,7 +564,7 @@ public class MainActivity extends Activity {
         if(svc==null) bindService();
         refreshSeek();
         if(vinyl!=null&&svc!=null){ vinyl.playing=svc.playing; vinyl.invalidate(); }
-        handler.postDelayed(this,vinyl!=null&&svc!=null&&svc.playing?50:500); } };
+        handler.postDelayed(this,vinyl!=null&&svc!=null&&(svc.playing||vinyl.speed>0.5f)?50:500); } };
 
     // Player bar tipis transparan ala Musa: satu baris, cover+judul kiri,
     // kontrol+seek tengah, volume/shuffle/repeat/queue kanan.
@@ -727,7 +728,8 @@ public class MainActivity extends Activity {
         barTime.setText(fmt(svc.position()/1000));
         barDur.setText(fmt(svc.duration()/1000));
         if(npSeek!=null){ npSeek.setProgress(p);
-            npTime.setText(fmt(svc.position()/1000)+" / "+fmt(svc.duration()/1000)); }
+            if(npPos!=null) npPos.setText(fmt(svc.position()/1000));
+            if(npDur!=null) npDur.setText(fmt(svc.duration()/1000)); }
         if(nowPlaying!=null&&lyricList!=null) updateActiveLyric();
     }
     void loadCover(String url,ImageView iv){
@@ -1759,19 +1761,36 @@ public class MainActivity extends Activity {
     // ---------- Now Playing fullscreen: cover kiri, lirik kanan ----------
     public class VinylView extends View {
         Bitmap bmp=null; float angle=0; boolean playing=false; long last=0;
+        float speed=0; // derajat/detik, dihaluskan ke target pacing
         VinylView(Context c){ super(c); }
         protected void onDraw(Canvas cv){
             super.onDraw(cv);
             long now=System.currentTimeMillis();
-            if(playing&&last>0) angle=(angle+(now-last)*0.06f)%360f; // 60°/dtk
+            // Pacing lagu: BPM estimasi onset PCM (60->30°/dtk,
+            // 120->60, 180->90); belum ada BPM pakai energi RMS.
+            // Pause: target 0, melambat halus berhenti di sudut akhir.
+            float target=0;
+            if(playing){
+                float bpm=(svc!=null&&svc.pcm!=null)?svc.pcm.bpm:0;
+                float en=(svc!=null&&svc.pcm!=null)?svc.pcm.energy:0;
+                target=bpm>=40?Math.max(24f,Math.min(96f,bpm*0.5f))
+                    :36f+36f*en;
+            }
+            if(last>0){
+                float dt=Math.min(0.1f,(now-last)/1000f);
+                speed+=(target-speed)*Math.min(1f,dt*1.8f);
+                if(!playing&&speed<0.5f) speed=0;
+                angle=(angle+speed*dt)%360f;
+            }
             last=now;
             float cx=getWidth()/2f, cy=getHeight()/2f;
             float r=Math.min(cx,cy)*0.72f;
             Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
             // riak resonansi tidak beraturan organik
             for(int ring=0;ring<3;ring++){
-                float rr=r+dp(10+ring*14)+((now/40+ring*30)%30)/30f*dp(10);
-                float alpha=90-ring*28-((now/40+ring*30)%30);
+                float pace=Math.max(0.25f,speed/60f);
+                float rr=r+dp(10+ring*14)+((now/(40/pace)+ring*30)%30)/30f*dp(10);
+                float alpha=(90-ring*28-((now/(40/pace)+ring*30)%30))*(0.4f+0.6f*Math.min(1f,pace));
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(2));
                 p.setColor(TURQ); p.setAlpha(Math.max(0,(int)alpha));
                 Path path=new Path();
@@ -1818,7 +1837,7 @@ public class MainActivity extends Activity {
         nowPlaying=new LinearLayout(this);
         nowPlaying.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
         nowPlaying.setBackground(grad(PANEL,BG,GradientDrawable.Orientation.TL_BR));
-        nowPlaying.setPadding(dp(24),dp(16),dp(24),dp(24));
+        nowPlaying.setPadding(dp(24),dp(24),dp(24),dp(24));
         LinearLayout left=new LinearLayout(this); left.setOrientation(LinearLayout.VERTICAL);
         left.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout topRow=new LinearLayout(this); topRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -1832,11 +1851,22 @@ public class MainActivity extends Activity {
         topRow.addView(menu);
         left.addView(topRow,new LinearLayout.LayoutParams(-1,-2));
         vinyl=new VinylView(this);
-        int vs=wide?dp(330):dp(260);
-        left.addView(vinyl,new LinearLayout.LayoutParams(vs,vs));
+        // Ukuran vinyl dari ruang nyata: sisa tinggi sesudah topRow,
+        // judul/artis, seek, kontrol, tools + gap token 16/8.
+        int hDp=(int)(getResources().getDisplayMetrics().heightPixels
+            /getResources().getDisplayMetrics().density);
+        int vsDp=wide?Math.max(200,Math.min(340,hDp-372))
+            :Math.max(180,Math.min(260,Math.min(widthDp()-96,hDp/3)));
+        LinearLayout.LayoutParams vlp=new LinearLayout.LayoutParams(dp(vsDp),dp(vsDp));
+        vlp.topMargin=dp(8); left.addView(vinyl,vlp);
         TextView title=tv("",22,TEXT,true); title.setGravity(Gravity.CENTER); title.setTag("nptitle");
+        title.setMaxLines(1); title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         TextView artist=tv("",15,MUTED,false); artist.setGravity(Gravity.CENTER); artist.setTag("npartist");
-        left.addView(title); left.addView(artist);
+        artist.setMaxLines(1); artist.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-1,-2);
+        tlp.topMargin=dp(16); left.addView(title,tlp);
+        LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(-1,-2);
+        alp.topMargin=dp(4); left.addView(artist,alp);
         LinearLayout seekRow=new LinearLayout(this); seekRow.setGravity(Gravity.CENTER_VERTICAL);
         npSeek=new SeekBar(this); npSeek.setMax(1000);
         npSeek.getProgressDrawable().setTint(TURQ); npSeek.getThumb().setTint(SAND);
@@ -1845,11 +1875,16 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar s){}
             public void onStopTrackingTouch(SeekBar s){
                 if(svc!=null) svc.seek(svc.duration()*s.getProgress()/1000); } });
+        npPos=tv("0:00",13,MUTED,false);
+        seekRow.addView(npPos,new LinearLayout.LayoutParams(dp(40),-2));
         seekRow.addView(npSeek,new LinearLayout.LayoutParams(0,-2,1));
-        left.addView(seekRow,new LinearLayout.LayoutParams(-1,-2));
-        npTime=tv("0:00 / 0:00",13,MUTED,false); npTime.setGravity(Gravity.CENTER);
-        left.addView(npTime);
+        npDur=tv("0:00",13,MUTED,false); npDur.setGravity(Gravity.END);
+        seekRow.addView(npDur,new LinearLayout.LayoutParams(dp(40),-2));
+        LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,dp(44));
+        slp.topMargin=dp(16); left.addView(seekRow,slp);
         LinearLayout controls=new LinearLayout(this); controls.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-1,-2);
+        clp.topMargin=dp(8);
         LinearLayout shuffle=iconBtn("shuffle",svc.shuffle?TURQ:MUTED,"Acak");
         shuffle.setOnClickListener(v->{ svc.shuffle=!svc.shuffle;
             store.setPref("shuffle",svc.shuffle);
@@ -1865,7 +1900,7 @@ public class MainActivity extends Activity {
         npPlay=icon(svc.playing?"pause":"play",0xFF1A1206,28);
         playWrap.addView(npPlay,new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER));
         LinearLayout.LayoutParams pwp=new LinearLayout.LayoutParams(dp(64),dp(64));
-        pwp.leftMargin=dp(10); pwp.rightMargin=dp(10);
+        pwp.leftMargin=dp(4); pwp.rightMargin=dp(4);
         controls.addView(playWrap,pwp);
         playWrap.setOnClickListener(v->svc.toggle());
         LinearLayout next=iconBtn("skip_forward",TEXT,"Berikutnya");
@@ -1876,8 +1911,10 @@ public class MainActivity extends Activity {
             setIcon(repeat,"repeat",svc.repeat>0?TURQ:MUTED);
             toast("Repeat "+new String[]{"mati","semua","satu lagu"}[svc.repeat]); });
         controls.addView(repeat);
-        left.addView(controls);
+        left.addView(controls,clp);
         LinearLayout tools=new LinearLayout(this); tools.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tolp=new LinearLayout.LayoutParams(-1,-2);
+        tolp.topMargin=dp(8);
         boolean liked0=store.isLiked(svc.current());
         LinearLayout heart=toolBtn(liked0?"heart_fill":"heart",
             liked0?SAND:MUTED,"Sukai");
@@ -1890,7 +1927,11 @@ public class MainActivity extends Activity {
         sleep.setOnClickListener(v->showSleep()); tools.addView(sleep);
         LinearLayout radio=toolBtn("radio",MUTED,"Radio");
         radio.setOnClickListener(v->startRadio(svc.current())); tools.addView(radio);
-        left.addView(tools);
+        left.addView(tools,tolp);
+        for(int i=0;i<controls.getChildCount();i++){
+            View c=controls.getChildAt(i);
+            if(c!=playWrap) c.setLayoutParams(
+                new LinearLayout.LayoutParams(dp(48),dp(48))); }
         nowPlaying.addView(left,wide
             ?new LinearLayout.LayoutParams(0,-1,1)
             :new LinearLayout.LayoutParams(-1,-2));
@@ -1902,17 +1943,40 @@ public class MainActivity extends Activity {
             :new LinearLayout.LayoutParams(-1,0,1);
         if(wide) rlp.leftMargin=dp(20); else rlp.topMargin=dp(16);
         right.addView(tv("Lirik",17,TEXT,true));
+        FrameLayout lyricWrap=new FrameLayout(this);
         lyricList=new ListView(this); lyricList.setDivider(null);
         lyricList.setBackgroundColor(Color.TRANSPARENT);
         lyricList.setVerticalScrollBarEnabled(false);
-        right.addView(lyricList,new LinearLayout.LayoutParams(-1,0,1));
+        lyricList.setClipToPadding(false);
+        // Spacer atas/bawah setengah tinggi list: baris pertama dan
+        // terakhir pun bisa tepat di tengah vertikal (center+middle),
+        // bukan nempel atas/bawah. Tinggi diatur pas layout.
+        lyricSpacerTop=new View(this); lyricSpacerBot=new View(this);
+        lyricList.addHeaderView(lyricSpacerTop,null,false);
+        lyricList.addFooterView(lyricSpacerBot,null,false);
+        lyricList.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,h)->{
+            int spH=Math.max(0,(lyricList.getHeight()-dp(56))/2);
+            if(lyricSpacerTop.getLayoutParams()==null
+                    ||lyricSpacerTop.getLayoutParams().height!=spH){
+                lyricSpacerTop.setLayoutParams(
+                    new AbsListView.LayoutParams(-1,spH));
+                lyricSpacerBot.setLayoutParams(
+                    new AbsListView.LayoutParams(-1,spH));
+                if(activeLyric>=0) centerLyric(activeLyric,false);
+            } });
+        lyricWrap.addView(lyricList,new FrameLayout.LayoutParams(-1,-1));
+        lyricEmpty=tv("Lirik belum ada buat lagu ini",15,MUTED,false);
+        lyricEmpty.setGravity(Gravity.CENTER);
+        lyricWrap.addView(lyricEmpty,new FrameLayout.LayoutParams(-1,-1));
+        right.addView(lyricWrap,new LinearLayout.LayoutParams(-1,0,1));
         nowPlaying.addView(right,rlp);
         root.addView(nowPlaying,new FrameLayout.LayoutParams(-1,-1));
         shownLyrics=null; activeLyric=-1;
         refreshNowPlaying();
     }
     void hideNowPlaying(){ if(nowPlaying!=null){ root.removeView(nowPlaying);
-        nowPlaying=null; lyricList=null; shownLyrics=null; vinyl=null; npSeek=null; } }
+        nowPlaying=null; lyricList=null; shownLyrics=null; vinyl=null; npSeek=null;
+        npPos=null; npDur=null; lyricEmpty=null; } }
     public void onBackPressed(){
         if(queuePanel!=null){ root.removeView(queuePanel); queuePanel=null; }
         else if(nowPlaying!=null) hideNowPlaying();
@@ -1932,8 +1996,12 @@ public class MainActivity extends Activity {
             ArrayAdapter<Lyrics.Line> adapter=new ArrayAdapter<Lyrics.Line>(this,0,shownLyrics){
                 public View getView(int pos,View convert,ViewGroup parent){
                     TextView tv=convert!=null?(TextView)convert:new TextView(MainActivity.this);
-                    tv.setText(romanize(getItem(pos).text)); tv.setGravity(Gravity.CENTER);
-                    tv.setPadding(dp(16),dp(10),dp(16),dp(10));
+                    tv.setText(romanize(getItem(pos).text));
+                    tv.setGravity(Gravity.CENTER);
+                    tv.setMaxLines(2);
+                    tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    tv.setPadding(dp(16),0,dp(16),0);
+                    tv.setLayoutParams(new AbsListView.LayoutParams(-1,dp(56)));
                     boolean active=pos==activeLyric;
                     tv.setTextSize(active?20:16);
                     tv.setTextColor(active?SAND:MUTED);
@@ -1942,10 +2010,18 @@ public class MainActivity extends Activity {
                     return tv; } };
             lyricList.setAdapter(adapter);
             lyricList.setOnItemClickListener((p,v,pos,id)->{
-                if(svc.lyrics.synced) svc.seek(shownLyrics.get(pos).ms); });
+                if(svc.lyrics.synced&&pos>0&&pos<=shownLyrics.size()) svc.seek(shownLyrics.get(pos-1).ms); });
         } else if(svc.lyrics==null&&shownLyrics!=null){
             shownLyrics=null; lyricList.setAdapter(null);
         }
+        if(lyricEmpty!=null) lyricEmpty.setVisibility(
+            shownLyrics==null||shownLyrics.isEmpty()?View.VISIBLE:View.GONE);
+    }
+    void centerLyric(int idx,boolean smooth){
+        if(lyricList==null) return;
+        int offset=Math.max(0,(lyricList.getHeight()-dp(56))/2);
+        if(smooth) lyricList.smoothScrollToPositionFromTop(idx+1,offset,350);
+        else lyricList.setSelectionFromTop(idx+1,offset);
     }
     void updateActiveLyric(){
         if(shownLyrics==null||shownLyrics.isEmpty()||svc==null) return;
@@ -1954,11 +2030,9 @@ public class MainActivity extends Activity {
         if(idx!=activeLyric){ activeLyric=idx;
             if(lyricList.getAdapter()!=null)
                 ((ArrayAdapter)lyricList.getAdapter()).notifyDataSetChanged();
-            int h=lyricList.getHeight();
-            lyricList.setSelectionFromTop(idx,Math.max(0,h/2-dp(28)));
+            centerLyric(idx,true);
         }
     }
-
     // ---------- Settings ----------
     void settingHeader(String s){ TextView h=tv(s,14,TURQ,true);
         h.setPadding(0,dp(18),0,dp(6)); content.addView(h); }

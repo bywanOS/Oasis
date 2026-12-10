@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WAVE = Image.open(ROOT / "assets/logo-wave.png").convert("RGBA")
 
 
-def simplified(wave: Image.Image, step: int = 2) -> Image.Image:
+def simplified(wave: Image.Image, step: int = 2, thicken: int = 13) -> Image.Image:
     """Cincin selang-seling dari luar + titik pasir, ditebalkan."""
     a = np.array(wave)
     lab, n = ndimage.label(a[:, :, 3] > 76)
@@ -37,10 +37,14 @@ def simplified(wave: Image.Image, step: int = 2) -> Image.Image:
     # dilasi mask 6px buat menampung antialias cincin terpilih
     mask = ndimage.binary_dilation(mask, iterations=6)
     a[:, :, 3] = np.where(mask, a[:, :, 3], 0)
-    a[:, :, 3] = ndimage.maximum_filter(a[:, :, 3], size=13)
+    a[:, :, 3] = ndimage.maximum_filter(a[:, :, 3], size=thicken)
     return Image.fromarray(a)
 
 
+# Mr Wan 2026-12-11: garis lingkar direnggangin, jumlah dikurangi.
+# Logo utama sekarang cincin selang-seling (13 -> 7 cincin) + titik
+# pasir tetap; ukuran kecil disederhanakan sekali lagi dari yang baru.
+WAVE = simplified(WAVE, 2, thicken=9)
 WAVE_SMALL = simplified(WAVE, 2)
 WAVE_TINY = simplified(WAVE, 3)
 

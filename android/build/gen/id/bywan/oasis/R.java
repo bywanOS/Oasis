@@ -84,6 +84,8 @@ public final class R {
     public static final int ic_x=0x7f010048;
     public static final int ic_zap=0x7f010049;
     public static final int logo_wave=0x7f01004a;
+    public static final int notif_card=0x7f01004b;
+    public static final int notif_progress=0x7f01004c;
   }
   public static final class id {
     public static final int btn_heart=0x7f020000;
@@ -99,7 +101,8 @@ public final class R {
     public static final int notif_fade=0x7f02000a;
     public static final int notif_pos=0x7f02000b;
     public static final int notif_progress=0x7f02000c;
-    public static final int notif_title=0x7f02000d;
+    public static final int notif_root=0x7f02000d;
+    public static final int notif_title=0x7f02000e;
   }
   public static final class layout {
     public static final int notif_collapsed=0x7f030000;

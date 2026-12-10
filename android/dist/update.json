@@ -1,7 +1,7 @@
 {
-  "versionCode": 10,
-  "versionName": "10.0",
-  "notes": "Oasis 10.0: card tanpa ikon play, decoder stream sendiri anti error -31/-38, notifikasi rounded seragam + timeline.",
+  "versionCode": 11,
+  "versionName": "11.0",
+  "notes": "Oasis 11.0: notifikasi radius seragam, fullscreen lirik tengah, vinyl ikut pacing lagu, logo gelombang renggang.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "fc349d012ba78e27968fcedf1b0d40c17e5e17628a0432768d87218976e12048"
+  "sha256": "485d9b963fc26cdd317f6f759c7c991c526c043955d1ee804992589c21d57527"
 }

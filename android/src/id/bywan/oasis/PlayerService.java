@@ -405,42 +405,51 @@ public class PlayerService extends Service {
             return Color.HSVToColor(hsv);
         }catch(Exception e){ return 0xFF0B5563; }
     }
+    // Bitmap notifikasi TANPA rounded sendiri: root layout
+    // (notif_card radius 24dp + clipToOutline) yang nge-clip semua
+    // sudut. Bitmap rounded di-stretch fitXY ke lebar notifikasi
+    // yang berubah = sudut ellipse + kiri tidak pas (v10).
     Bitmap cardBg(int color,int w,int h){
         Bitmap bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
         Canvas cv=new Canvas(bmp);
-        int dark=Color.rgb(Color.red(color)*55/100,Color.green(color)*55/100,
-            Color.blue(color)*55/100);
-        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setShader(new LinearGradient(0,0,w,h,color,dark,Shader.TileMode.CLAMP));
-        cv.drawRoundRect(new RectF(0,0,w,h),54,54,p);
+        // Solid warna cover: fade di atas cover mulai dari warna
+        // yang persis sama, jadi tidak ada garis seam vertikal.
+        cv.drawColor(color);
+        // Kedalaman halus dari bawah, tetap di dalam clip root.
+        Paint p=new Paint();
+        p.setShader(new LinearGradient(0,0,0,h,
+            new int[]{0x00000000,0x33000000},new float[]{0.55f,1f},
+            Shader.TileMode.CLAMP));
+        cv.drawRect(0,0,w,h,p);
         return bmp;
     }
     Bitmap cardFade(int color,int w,int h){
+        // Selebar cover persis: solid warna kartu di tepi kiri cover
+        // larut ke transparan, cover terungkap tanpa garis.
         Bitmap bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
         Canvas cv=new Canvas(bmp);
         Paint p=new Paint();
         int solid=(color&0x00FFFFFF)|0xFF000000;
         int clear=color&0x00FFFFFF;
         p.setShader(new LinearGradient(0,0,w,0,
-            new int[]{solid,solid,clear},new float[]{0f,0.35f,1f},
+            new int[]{solid,clear},new float[]{0f,0.62f},
             Shader.TileMode.CLAMP));
         cv.drawRect(0,0,w,h,p);
         return bmp;
     }
-
-    Bitmap roundedCover(Bitmap src,int size){
+    Bitmap squareCover(Bitmap src,int size){
+        // Kotak utuh fit-center, tanpa crop dan tanpa rounded
+        // sendiri; sudut kanan ikut clip root 24dp, tepi kiri lurus
+        // ketemu fade. Cover sumber memang kotak.
         Bitmap out=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
         Canvas cv=new Canvas(out);
-        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        // Kotak utuh: crop tengah persegi dulu, radius seragam 54px
-        // sama dengan kartu, sudut kanan ikut rounded bukan ellipse.
-        int side=Math.min(src.getWidth(),src.getHeight());
-        Bitmap sq=Bitmap.createBitmap(src,(src.getWidth()-side)/2,
-            (src.getHeight()-side)/2,side,side);
-        Bitmap scaled=Bitmap.createScaledBitmap(sq,size,size,true);
-        Path clip=new Path();
-        clip.addRoundRect(new RectF(0,0,size,size),54,54,Path.Direction.CW);
-        cv.clipPath(clip); cv.drawBitmap(scaled,0,0,p);
+        float scale=Math.min((float)size/src.getWidth(),
+            (float)size/src.getHeight());
+        int dw=Math.round(src.getWidth()*scale);
+        int dh=Math.round(src.getHeight()*scale);
+        Bitmap scaled=Bitmap.createScaledBitmap(src,dw,dh,true);
+        cv.drawBitmap(scaled,(size-dw)/2f,(size-dh)/2f,
+            new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
         return out;
     }
     static String fmtTime(long ms){ long sec=Math.max(0,ms/1000);
@@ -448,11 +457,11 @@ public class PlayerService extends Service {
     RemoteViews cardView(int layout,Track t,int color,boolean expanded){
         RemoteViews rv=new RemoteViews(getPackageName(),layout);
         rv.setImageViewBitmap(R.id.notif_bg,
-            cardBg(color,1080,expanded?468:192));
+            cardBg(color,1080,expanded?504:216));
         rv.setImageViewBitmap(R.id.notif_fade,
-            cardFade(color,expanded?570:330,expanded?468:192));
+            cardFade(color,expanded?504:216,expanded?504:216));
         if(coverBmp!=null) rv.setImageViewBitmap(R.id.notif_cover,
-            roundedCover(coverBmp,expanded?468:192));
+            squareCover(coverBmp,expanded?504:216));
         else rv.setImageViewResource(R.id.notif_cover,R.drawable.logo_wave);
         rv.setTextViewText(R.id.notif_title,t!=null?t.title:"Oasis");
         rv.setTextViewText(R.id.notif_artist,t!=null?t.artist
