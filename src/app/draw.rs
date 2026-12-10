@@ -1740,9 +1740,19 @@ impl App {
             &D2D1_ROUNDED_RECT { rect: rect(8.0, y, w - 8.0, h - 8.0), radiusX: RADIUS_LG * self.radius_factor, radiusY: RADIUS_LG * self.radius_factor },
             &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)), 1.0, None); }
         let track = self.current_track();
-        // Cover + judul kiri.
-        let cov = rect(24.0, y + 16.0, 76.0, y + 68.0);
-        self.rr(cov, 8.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        // Grup kiri cover+judul/artis (Mr Wan 20:04 WIB:
+        // "kyk nempel doang"): wadah halus satu grup, padding
+        // rata semua sisi. Geometri: bar tepi kiri 8, wadah
+        // x16..316 y+10..y+74 (pad tepi 8, atas-bawah 10),
+        // cover 52 di x28 (pad wadah 12 kiri/atas/bawah),
+        // gap cover-teks 14, teks 200, pad kanan wadah 12.
+        // Blok teks tengah vertikal bar (judul 24 + artis 20,
+        // pusat y+42 = pusat cover = pusat bar).
+        let left_box = rect(16.0, y + 10.0, 316.0, y + 74.0);
+        self.rr(left_box, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.50)));
+        self.grad_card(rect(left_box.left + 2.0, left_box.top + 2.0, left_box.right - 2.0, left_box.bottom - 2.0), RADIUS, 0.25);
+        let cov = rect(28.0, y + 16.0, 80.0, y + 68.0);
+        self.rr(cov, 10.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         match &self.cover_bmp {
             Some(bmp) => self.cover_fill(bmp, cov, 1.0),
             None => {
@@ -1753,8 +1763,8 @@ impl App {
             Some(t) => (t.title.clone(), t.artist.clone()),
             None => ("Belum ada lagu".into(), "Pilih dari daftar".into()),
         };
-        self.text(&title, &self.f13b.clone(), rect(cov.right + 12.0, y + 16.0, cov.right + 232.0, y + 42.0), &self.ink(1.0));
-        self.text(&artist, &self.f12.clone(), rect(cov.right + 12.0, y + 42.0, cov.right + 232.0, y + 68.0), &self.dim(1.0));
+        self.text(&title, &self.f13b.clone(), rect(cov.right + 14.0, y + 20.0, cov.right + 214.0, y + 44.0), &self.ink(1.0));
+        self.text(&artist, &self.f12.clone(), rect(cov.right + 14.0, y + 44.0, cov.right + 214.0, y + 64.0), &self.dim(1.0));
         // Kontrol tengah.
         let cx = w / 2.0;
         let cy = y + 32.0;
@@ -1805,10 +1815,11 @@ impl App {
         let lyrics_cx = vol_cx - 9.0 - 16.0 - 9.6;
         let group_right = slider_right;
         let lyrics_c = if self.lyrics_open { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(DIM.0, DIM.1, DIM.2, 1.0) };
-        self.icon_btn(lyrics_cx, cy, 36.0, "quotes", 23.0, lyrics_c, Action::LyricsToggle, "Lirik");
+        let cy_r = y + 42.0;
+        self.icon_btn(lyrics_cx, cy_r, 36.0, "quotes", 23.0, lyrics_c, Action::LyricsToggle, "Lirik");
         let vol_icon = if self.volume <= 0.01 { "speaker-slash" } else { "speaker-high" };
-        self.icon_btn(vol_cx, cy, 36.0, vol_icon, 20.0, color(INK.0, INK.1, INK.2, 1.0), Action::Mute, "Volume");
-        let vol = rect(slider_left + 6.0, cy - 6.0, group_right - 6.0, cy + 6.0);
+        self.icon_btn(vol_cx, cy_r, 36.0, vol_icon, 20.0, color(INK.0, INK.1, INK.2, 1.0), Action::Mute, "Volume");
+        let vol = rect(slider_left + 6.0, cy_r - 6.0, group_right - 6.0, cy_r + 6.0);
         self.rr(rect(vol.left, vol.top + 4.0, vol.right, vol.top + 8.0), 2.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
         self.rr(rect(vol.left, vol.top + 4.0, vol.left + (vol.right - vol.left) * self.volume, vol.top + 8.0), 2.0, &self.ink(0.95));
         self.circle(vol.left + (vol.right - vol.left) * self.volume, vol.top + 6.0, 6.0, &self.ink(1.0));
