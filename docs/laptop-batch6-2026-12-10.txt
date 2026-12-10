@@ -1,0 +1,59 @@
+Oasis batch 6 login opsional — pasang + tes laptop Mr Wan, 2026-12-10 WIB
+ACC 14:54 WIB "Pasang batch login, gw bikin client ID" (termasuk
+restart, lagu bisa kepotong). Nomad/Caravan/Bywan Agent/ClipCut
+tidak disentuh. Tidak ada kredensial diisi/diketik saat tes.
+
+1. PASANG
+- Exe batch 6 dist-next6/Oasis.exe 3.224.064 byte, SHA256
+  54a59ba5b0875ce20212725121f9f56565b8c60e68db7cc83fdeee74692e5e7a,
+  hash laptop = VM.
+- App lama batch 5 PID 29448 dihentikan untuk restart; exe batch 5
+  dibackup Oasis.exe.bak-batch5 (hash 41cb8cd8...), tidak dihapus.
+  Settings lama tidak dihapus.
+- Launch sesi 1 PID 12924, jendela 1180x760 di 130,130, judul
+  "Oasis — Open Audio Streaming & Internal Songs".
+
+2. SPLASH + HOME MODE TAMU — TERBUKTI SCREENSHOT
+- Splash ilustrasi langit hijau tampil penuh
+  (laptop-2026-12-10-batch6-splash.png), lalu masuk Home sendiri.
+- Home mode tamu: "Rekomendasi umum YouTube Music, bukan personal",
+  Mix lagu 20 + status sidebar "Home: 20 lagu + 10 playlist
+  rekomendasi umum. Personal butuh login Google."
+  (laptop-2026-12-10-batch6-home.png).
+- Sidebar status "Mode tamu" + tombol berlabel "Login YouTube",
+  antrean 20 lagu kebawa.
+
+3. PANEL LOGIN — TERBUKTI SCREENSHOT, KOSONG
+- Klik Login YouTube membuka panel "Login YouTube (opsional)":
+  penjelasan mode tamu full + langkah Google Cloud Console,
+  kotak Client ID + Client secret kosong ("Klik lalu Ctrl+V"),
+  tombol Mulai login + Nanti saja
+  (laptop-2026-12-10-batch6-login-panel.png).
+- Tidak ada yang diketik. Klik Nanti saja menutup panel, balik Home.
+
+4. LAGU GUEST + SMTC — TERBUKTI
+- Klik baris Home: Teh Hijau — Tulus bunyi, posisi 0:07/3:33 di
+  screenshot playing, status "Memutar Teh Hijau — Tulus".
+- Auto-next jalan sendiri sampai Great Expectation — SIENNA SPIRO.
+- SMTC app=Oasis title=Great Expectation status=Playing rate=1
+  pos=103,9 end=174. TryPause=True -> Paused rate=0 pos membeku
+  105,1 (dua cek). TryPlay=True -> Playing rate=1 pos=106,9.
+
+5. RAM
+- Idle+Home sesudah buka (Home lagi load) WS 88,4 / Private 97,7.
+- Streaming 8 dtk WS 94,1 / Private 92,9; streaming lanjut
+  WS 92,5 / Private 90,2; akhir WS 25,9 / Private 87,8 (WS turun,
+  jendela tidak foreground).
+- VONIS jujur: streaming Private 87,8-92,9, sekelas batch 5
+  (88,9-91,1), tidak ada lonjakan login. Target <80 BELUM tercapai.
+
+BERSIH-BERSIH
+- Task OasisTest6/6b/6c/6d + folder oasistest6 + script helper
+  dihapus dari laptop.
+- App ditinggal kebuka sesi 1 PID 12924 di Home mode tamu, siap
+  Mr Wan login sesudah bikin Client ID.
+- Belum teruji: login asli + kode browser, Home personal/playlist
+  library/liked/riwayat dengan token dia, DPAPI auth.bin, RAM
+  sesudah login. Risiko token OAuth ditolak YTM tetap ada; gagal
+  personal jatuh ke Home umum.
+Antrean berikutnya: APK Oasis Android + in-app update.
