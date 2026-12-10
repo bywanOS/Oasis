@@ -459,3 +459,9 @@
   + fade lebih lebar dari cover (alpha ~0,5 di tepi = garis seam).
   Warna per URL di-cache, bitmap baru datang = animasi warna 450ms,
   transisi antar slide lewat lapisan nyingkap berwarna masing-masing.
+- APK v18 (Mr Wan 2026-12-11 02:36 WIB, titik carousel anomali):
+  indikator titik hero geometri stadium presisi — tinggi SEMUA 8dp,
+  nonaktif 8x8, aktif 24x8 radius 4, gap 8 satu token tanpa margin
+  ujung, wadah sentuh 24dp titik tengah vertikal garis tengah sejajar.
+  DILARANG oval ellipse 18x7. Pindah slide lebar+warna titik
+  beranimasi 320ms dari indeks lama (heroDotFrom), tinggi/radius tetap.

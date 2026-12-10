@@ -1504,6 +1504,7 @@ public class MainActivity extends Activity {
         return actions;
     }
     FrameLayout heroCurrent,heroPrev,heroNext; boolean heroAnimating=false;
+    int heroDotFrom=-1; // indeks lama buat animasi lebar titik indikator
     void buildHero(LinearLayout parent,int at){
         final int H=narrow()?372:248, n=heroSongs.size();
         heroBox=new FrameLayout(this);
@@ -1518,22 +1519,69 @@ public class MainActivity extends Activity {
         heroBox.addView(heroNext,new FrameLayout.LayoutParams(-1,-1));
         heroCurrent=heroLayer(heroSongs.get(heroIndex),heroIndex,true);
         heroBox.addView(heroCurrent,new FrameLayout.LayoutParams(-1,-1));
-        // dots di atas semua lapisan
+        // Indikator titik di atas semua lapisan (Mr Wan 02:36 WIB,
+        // titik aktif anomali): geometri stadium presisi, BUKAN oval
+        // ellipse 18x7. Tinggi SEMUA 8dp, nonaktif 8x8 lingkaran,
+        // aktif 24x8 radius 4 (= setengah tinggi), gap 8 satu token
+        // antar titik TANPA margin sisa di ujung, garis tengah semua
+        // titik sejajar (wadah sentuh 24dp, titik tengah vertikal).
+        // Pindah slide: lebar + warna beranimasi halus dari indeks
+        // lama ke baru, tinggi/radius tidak berubah di tengah jalan.
         LinearLayout dots=new LinearLayout(this); dots.setGravity(Gravity.CENTER_VERTICAL);
+        final int dotH=dp(8), dotOff=dp(8), dotOn=dp(24);
+        final int colOff=(MUTED&0x00FFFFFF)|0x99000000, colOn=SAND;
+        final int from=(heroDotFrom>=0&&heroDotFrom<n&&heroDotFrom!=heroIndex)
+            ?heroDotFrom:heroIndex;
+        heroDotFrom=-1;
+        final View[] dotViews=new View[n];
+        final GradientDrawable[] dotBgs=new GradientDrawable[n];
         for(int i=0;i<n;i++){
             final int di=i;
+            FrameLayout touch=new FrameLayout(this);
             View dot=new View(this);
-            GradientDrawable dg=new GradientDrawable(); dg.setShape(GradientDrawable.OVAL);
-            dg.setColor(i==heroIndex?SAND:MUTED); dot.setBackground(dg);
+            GradientDrawable dg=new GradientDrawable();
+            dg.setShape(GradientDrawable.RECTANGLE);
+            dg.setCornerRadius(dotH/2f);
+            dg.setColor(i==from?colOn:colOff); dot.setBackground(dg);
+            touch.addView(dot,new FrameLayout.LayoutParams(
+                i==from?dotOn:dotOff,dotH,Gravity.CENTER));
             LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(
-                dp(i==heroIndex?18:7),dp(7));
-            dlp.rightMargin=dp(6); dots.addView(dot,dlp);
-            dot.setOnClickListener(v->heroGo(di>heroIndex?1:-1,di));
+                i==from?dotOn:dotOff,dp(24));
+            if(i<n-1) dlp.rightMargin=dp(8);
+            dots.addView(touch,dlp);
+            touch.setContentDescription("Slide "+(i+1));
+            touch.setOnClickListener(v->heroGo(di>heroIndex?1:-1,di));
+            dotViews[i]=dot; dotBgs[i]=dg;
+        }
+        if(from!=heroIndex){
+            android.animation.ValueAnimator dva=
+                android.animation.ValueAnimator.ofFloat(0f,1f);
+            dva.setDuration(320);
+            dva.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+            final android.animation.ArgbEvaluator argb=
+                new android.animation.ArgbEvaluator();
+            dva.addUpdateListener(a->{
+                float t=(Float)a.getAnimatedValue();
+                for(int i=0;i<n;i++){
+                    float w0=i==from?dotOn:dotOff, w1=i==heroIndex?dotOn:dotOff;
+                    int w=Math.round(w0+(w1-w0)*t);
+                    FrameLayout.LayoutParams flp=
+                        (FrameLayout.LayoutParams)dotViews[i].getLayoutParams();
+                    flp.width=w; dotViews[i].setLayoutParams(flp);
+                    LinearLayout.LayoutParams llp=(LinearLayout.LayoutParams)
+                        ((View)dotViews[i].getParent()).getLayoutParams();
+                    llp.width=w;
+                    ((View)dotViews[i].getParent()).setLayoutParams(llp);
+                    int c0=i==from?colOn:colOff, c1=i==heroIndex?colOn:colOff;
+                    dotBgs[i].setColor((Integer)argb.evaluate(t,c0,c1));
+                }
+            });
+            dva.start();
         }
         FrameLayout.LayoutParams dpLp=new FrameLayout.LayoutParams(-2,-2,
             Gravity.BOTTOM|(narrow()?Gravity.END:Gravity.START));
         if(narrow()) dpLp.rightMargin=dp(20); else dpLp.leftMargin=dp(28);
-        dpLp.bottomMargin=dp(18);
+        dpLp.bottomMargin=dp(10); // titik (tengah wadah 24) bawahnya 18 dari tepi
         heroBox.addView(dots,dpLp);
         final float[] downX={0};
         heroBox.setOnTouchListener((v,ev)->{
@@ -1595,6 +1643,7 @@ public class MainActivity extends Activity {
             public void onAnimationEnd(android.animation.Animator a){
                 heroAnimating=false;
                 if(dir!=0){
+                    heroDotFrom=heroIndex;
                     heroIndex=target;
                     ViewGroup parent=(ViewGroup)heroBox.getParent();
                     if(parent instanceof LinearLayout){
