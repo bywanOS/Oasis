@@ -488,6 +488,12 @@ public class PcmEngine {
                 throw new Exception("range kepotong "+acc.size()+"/"+want);
             }catch(Exception e){
                 last=e;
+                // 403 = URL mentok 1 MiB / basi, deterministik:
+                // retry range yang sama 6x cuma menunda recover
+                // ~24 dtk. Gagal cepat, service ambil stream segar
+                // dan lanjut dari posisi terakhir.
+                if(e.getMessage()!=null&&e.getMessage().contains("HTTP 403"))
+                    throw e;
                 if(released||!running) throw e;
                 if(abortOnSeek&&seekToUs>=0) throw e;
                 if(attempt<delays.length){

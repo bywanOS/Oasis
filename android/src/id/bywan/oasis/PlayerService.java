@@ -378,7 +378,7 @@ public class PlayerService extends Service {
         if(!t.localUri.isEmpty()){ playCurrentAt(lastPosMs); return; }
         new Thread(()->{
             try{ List<Innertube.Stream> fresh=
-                    Innertube.streamCandidates(t.videoId);
+                    Innertube.streamCandidates(t.videoId,true); // paksa segar, jangan cache URL mentok
                 if(g!=gen) return;
                 main(()->{ if(g!=gen) return;
                     candidates=fresh; candIdx=0; triedCache=false;

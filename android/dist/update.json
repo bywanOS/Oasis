@@ -1,7 +1,7 @@
 {
-  "versionCode": 22,
-  "versionName": "22.0",
-  "notes": "Oasis 22.0: lagu tidak tiba-tiba stop lagi — segmen stream di-retry backoff dengan resume parsial, putus di tengah otomatis menyambung dari posisi terakhir (bukan ngulang dari awal), play sesudah gagal lanjut posisi terakhir.",
+  "versionCode": 23,
+  "versionName": "23.0",
+  "notes": "Oasis 23.0: lagu tidak stop lagi di 1 menit — akar URL stream mentok 1 MiB dibenerin (visitor + validasi segmen), recover ambil stream segar lanjut posisi terakhir. Hero cover melebar ikut rasio + focal kanan, wajah tidak mepet tepi.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "bed74dcdefed2727eeb3608c404c868c886f01714c5d35beff4b4d87639edbfd"
+  "sha256": "f0e53d9dfcda4e4f827331ec3227a4e42f1fe128084142e7cfafae171d7988ed"
 }

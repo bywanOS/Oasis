@@ -532,3 +532,23 @@
   di jalur pulih; playCurrent() hanya lagu baru. Audio focus
   LOSS_TRANSIENT pause + GAIN resume posisi sama. Ganti
   kandidat/cache fallback juga mempertahankan posisi.
+- APK v23 (Mr Wan 2026-12-11 03:40 WIB, stop setelah 1 menit pas
+  + hero Pundhutna wajah kanan mepet tepi): akar deterministik
+  RANTAI — visitorData hanya ditangkap dari search, main dari Home
+  visitor=null -> VISIONOS/IOS LOGIN_REQUIRED -> jatuh ANDROID_VR
+  yang URL-nya mentok 1 MiB; validasi lama probe 1 byte di
+  1048576 LOLOS 206 (menipu). Segmen sidx itag 140 ~10 dtk:
+  segmen 6 mulai 59,87 dtk offset 970940 melintasi 1 MiB -> 403
+  -> antrean habis -> stop ~60 dtk persis (probe VM Negoro Angin:
+  VISIONOS+visitor segmen 6 206, ANDROID_VR 403, tanpa visitor
+  VISIONOS LOGIN_REQUIRED). Fix: captureVisitor dari SEMUA respons
+  (search/home/browse/player) + pemanasan visitor sekali sebelum
+  player kalau null; validasi lewat 1 MiB range segmen 64 KiB
+  mulai 1048576 buat SEMUA client termasuk VISIONOS, URL mentok
+  cuma cadangan; recover WAJIB streamCandidates(force=true)
+  bypass cache 30 mnt (URL mentok yang sama stop di titik sama);
+  fetchRange HTTP 403 gagal cepat tanpa retry 6x. Hero: kotak
+  cover lebar melebar ikut rasio asli maks 1,6x tinggi (full
+  height, tanpa band) + FocalImageView biasX 0,72 (crop geser
+  kanan, subjek kanan utuh); hero artis bias 0,5; sempit kotak
+  196 focal kanan juga.

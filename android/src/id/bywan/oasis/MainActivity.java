@@ -108,6 +108,29 @@ public class MainActivity extends Activity {
     // nol di kedua ujung. GradientDrawable 2-4 stop linear bikin garis
     // seam vertikal di tepi fade (screenshot hero Mr Wan) karena warna
     // solid fade beda dari gradasi diagonal layer di bawahnya.
+    // Crop focal: CENTER_CROP memotong dua sisi sama rata, subjek
+    // di kanan cover 16:9 jadi mepet/terpotong tepi (screenshot
+    // hero Pundhutna Mr Wan 2026-12-11 03:42 WIB). Bias 0,72 =
+    // jendela crop digeser ke kanan, subjek kanan utuh, sisi kiri
+    // yang terpotong (ketutup fade panel juga).
+    static class FocalImageView extends ImageView{
+        float biasX=0.72f;
+        FocalImageView(Context c){ super(c); setScaleType(ScaleType.MATRIX); }
+        void applyMatrix(){
+            android.graphics.drawable.Drawable d=getDrawable();
+            if(d==null||getWidth()==0||getHeight()==0) return;
+            int bw=d.getIntrinsicWidth(), bh=d.getIntrinsicHeight();
+            if(bw<=0||bh<=0) return;
+            float scale=Math.max((float)getWidth()/bw,(float)getHeight()/bh);
+            float dx=(getWidth()-bw*scale)*biasX;
+            float dy=(getHeight()-bh*scale)/2f;
+            Matrix m=new Matrix(); m.setScale(scale,scale);
+            m.postTranslate(dx,dy); setImageMatrix(m); }
+        protected void onLayout(boolean ch,int l,int t,int r,int b){
+            super.onLayout(ch,l,t,r,b); applyMatrix(); }
+        public void setImageBitmap(Bitmap bm){
+            super.setImageBitmap(bm); applyMatrix(); }
+    }
     static class SmoothFade extends View{
         int color; final boolean horiz;
         final float fromA,toA,start,end;
@@ -1456,7 +1479,7 @@ public class MainActivity extends Activity {
         // cover 16:9 dipasang FIT_CENTER di kotak persegi = band panel
         // atas/bawah. CENTER_CROP: gambar diskala sampai menutup kotak
         // penuh, kelebihan sisi dipotong tengah, tanpa distorsi.
-        ImageView iv=new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        FocalImageView iv=new FocalImageView(this);
         cover.addView(iv,new FrameLayout.LayoutParams(-1,-1));
         loadCover(f.cover,iv);
         SmoothFade fade;
@@ -1508,6 +1531,30 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(
                 dp(Math.max(320,heroWdp-(H-70))),-1,Gravity.START);
             layer.addView(texts,tp);
+        }
+        if(!narrow()){
+            // Kotak cover melebar ikut rasio asli (maks 1,6x tinggi):
+            // cover 16:9 di kotak persegi kehilangan 44% lebar,
+            // wajah kanan mepet tepi. Melebar = full height tetap,
+            // tanpa band, crop sisa kecil + focal bias kanan.
+            final FrameLayout coverF=cover; final SmoothFade fadeF=fade;
+            final LinearLayout textsF=texts;
+            loadCoverBitmap(f.cover,b->{
+                float aspect=Math.max(1f,Math.min(1.6f,
+                    (float)b.getWidth()/Math.max(1,b.getHeight())));
+                int coverWdp=Math.round(H*aspect);
+                FrameLayout.LayoutParams cp2=(FrameLayout.LayoutParams)
+                    coverF.getLayoutParams();
+                cp2.width=dp(coverWdp); coverF.setLayoutParams(cp2);
+                FrameLayout.LayoutParams fp2=(FrameLayout.LayoutParams)
+                    fadeF.getLayoutParams();
+                fp2.width=dp(coverWdp); fadeF.setLayoutParams(fp2);
+                int heroWdp2=widthDp()-40-(sidebarMode==0?236:sidebarMode==1?76:0);
+                FrameLayout.LayoutParams tp2=(FrameLayout.LayoutParams)
+                    textsF.getLayoutParams();
+                tp2.width=dp(Math.max(320,heroWdp2-(coverWdp-70)));
+                textsF.setLayoutParams(tp2);
+                iv.applyMatrix(); });
         }
         applyCoverColor(f.cover,bg,fade,narrow()?1:0,
             new TextView[]{artist},
@@ -3068,8 +3115,8 @@ public class MainActivity extends Activity {
                       CoverColor.dark(CoverColor.FALLBACK)});
         heroBg.setCornerRadius(dp(22));
         hero.setBackground(heroBg);
-        ImageView heroImg=new ImageView(this);
-        heroImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        FocalImageView heroImg=new FocalImageView(this);
+        heroImg.biasX=0.5f; // hero artis subjek tengah
         hero.addView(heroImg,new FrameLayout.LayoutParams(-1,-1));
         loadCover(ap.cover,heroImg);
         SmoothFade heroFade=new SmoothFade(this,CoverColor.FALLBACK,

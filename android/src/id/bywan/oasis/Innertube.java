@@ -69,13 +69,21 @@ public class Innertube {
             .put("clientName","WEB_REMIX").put("clientVersion",VER)
             .put("hl",hl).put("gl","ID").put("utcOffsetMinutes",420));
     }
+    // visitorData WAJIB ada sebelum player VISIONOS: tanpa itu
+    // VISIONOS/IOS LOGIN_REQUIRED, jatuh ke ANDROID_VR yang URL-nya
+    // mentok 1 MiB = lagu stop pas ~60 dtk (segmen ke-6, Mr Wan
+    // 2026-12-11 03:40 WIB). Tangkap dari SEMUA respons, bukan
+    // search saja (main dari Home tidak pernah search = visitor null).
+    static void captureVisitor(JSONObject data){
+        try{ String v=data.optJSONObject("responseContext")!=null?
+            data.getJSONObject("responseContext").optString("visitorData",""):"";
+            if(!v.isEmpty()) visitor=v;
+        }catch(Exception ignored){} }
     public static List<Track> search(String q) throws Exception {
         JSONObject body=new JSONObject().put("context",ctx("en")).put("query",q)
             .put("params","EgWKAQIIAWoKEAoQAxAEEAkQBQ==");
         JSONObject data=post("https://music.youtube.com/youtubei/v1/search?key="+KEY+"&prettyPrint=false",body,webHeaders(null));
-        String v=data.optJSONObject("responseContext")!=null?
-            data.getJSONObject("responseContext").optString("visitorData",""):"";
-        if(!v.isEmpty()) visitor=v;
+        captureVisitor(data);
         List<Track> out=parseItems(data);
         if(out.isEmpty() && data.has("error"))
             throw new Exception("YouTube Music menolak: "+data.getJSONObject("error").optString("message"));
@@ -86,6 +94,7 @@ public class Innertube {
     public static List<Section> home(String cookie) throws Exception {
         JSONObject body=new JSONObject().put("context",ctx("id")).put("browseId","FEmusic_home");
         JSONObject data=post("https://music.youtube.com/youtubei/v1/browse?key="+KEY+"&prettyPrint=false",body,webHeaders(cookie));
+        captureVisitor(data);
         List<Section> out=parseHome(data);
         if(out.isEmpty()){
             if(data.has("error")) throw new Exception("YouTube Music menolak: "+data.getJSONObject("error").optString("message"));
@@ -116,6 +125,7 @@ public class Innertube {
             try{
                 JSONObject body=new JSONObject().put("context",ctx("id")).put("browseId",bid);
                 JSONObject data=post("https://music.youtube.com/youtubei/v1/browse?key="+KEY+"&prettyPrint=false",body,webHeaders(cookie));
+                captureVisitor(data);
                 for(Section s:parseHome(data)){
                     String t=s.title.toLowerCase();
                     if(t.contains("jenis musik")||t.contains("video musik")) continue;
@@ -376,9 +386,21 @@ public class Innertube {
     // pemanasan visitor (1 POST ekstra). Client cadangan hanya kalau
     // VISIONOS gagal, di sana validasi Range tetap jalan.
     public static List<Stream> streamCandidates(String videoId) throws Exception {
+        return streamCandidates(videoId,false); }
+    // force=true buat recover: cache kandidat 30 mnt TIDAK boleh
+    // dipakai lagi, URL basi/mentok yang sama akan stop di titik
+    // yang sama persis.
+    public static List<Stream> streamCandidates(String videoId,boolean force)
+            throws Exception {
+        if(force) candCache.remove(videoId);
         Object[] hit=candCache.get(videoId);
         if(hit!=null&&System.currentTimeMillis()-(Long)hit[0]<30*60000L)
             return (List<Stream>)hit[1];
+        // Pemanasan visitor SEKALI sebelum player (1 POST): tanpa
+        // visitorData VISIONOS LOGIN_REQUIRED (probe VM 2026-12-11:
+        // tanpa visitor LOGIN_REQUIRED, dengan visitor OK + segmen
+        // lewat 1 MiB 206; ANDROID_VR segmen melintasi 1 MiB 403).
+        if(visitor==null){ try{ search("music"); }catch(Exception ignored){} }
         String[][] clients={
             {"VISIONOS",UA},
             {"IOS","com.google.ios.youtube/21.02.3 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)"},
@@ -389,10 +411,14 @@ public class Innertube {
             try{ lastCandidates=null; Stream first=tryPlayer(pc[0],pc[1],videoId);
                 List<Stream> cands=lastCandidates!=null?lastCandidates:
                     new ArrayList<>(Collections.singletonList(first));
-                if(pc[0].equals("VISIONOS")){ out.addAll(cands); break; }
-                boolean past=first.contentLength<=1024*1024||reachesPast1MiB(first.url);
-                if(past) out.addAll(0,cands); else { out.addAll(cands);
-                    lastErr=pc[0]+": URL stream ditolak sesudah 1 MiB"; }
+                // Validasi lewat 1 MiB buat SEMUA client termasuk
+                // VISIONOS: URL mentok = lagu stop deterministik di
+                // segmen yang melintasi 1 MiB (~60 dtk itag 140).
+                boolean past=first.contentLength<=1024*1024
+                    ||reachesPast1MiB(first.url);
+                if(past){ out.clear(); out.addAll(cands); break; }
+                out.addAll(cands);
+                lastErr=pc[0]+": URL stream mentok 1 MiB";
             }catch(Exception e){ lastErr=pc[0]+": "+e.getMessage(); }
         }
         if(out.isEmpty()) throw new Exception(lastErr);
@@ -402,10 +428,14 @@ public class Innertube {
     }
     static boolean reachesPast1MiB(String url){
         try{ HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
-            c.setRequestProperty("Range","bytes=1048576-1048576");
+            // Range sebesar segmen (64 KiB) mulai tepat di 1 MiB:
+            // probe 1 byte LOLOS 206 di URL mentok (menipu, itu
+            // kenapa ANDROID_VR lolos validasi lama), range
+            // segmen beneran ditolak 403.
+            c.setRequestProperty("Range","bytes=1048576-1114111");
             c.setConnectTimeout(10000); c.setReadTimeout(10000);
             int code=c.getResponseCode(); c.disconnect();
-            return code==206||code==200;
+            return code==206;
         }catch(Exception e){ return false; }
     }
     static List<Stream> lastCandidates=null;
@@ -428,6 +458,7 @@ public class Innertube {
                 new JSONObject().put("html5Preference","HTML5_PREF_WANTS")))
             .put("racyCheckOk",true).put("contentCheckOk",true);
         JSONObject data=postFast("https://www.youtube.com/youtubei/v1/player?prettyPrint=false",body,h);
+        captureVisitor(data);
         String status=data.optJSONObject("playabilityStatus")!=null?
             data.getJSONObject("playabilityStatus").optString("status","?"):"?";
         if(!status.equals("OK")){
@@ -492,6 +523,7 @@ public class Innertube {
         JSONObject body=new JSONObject().put("context",ctx("id")).put("browseId",browseId);
         if(params!=null&&!params.isEmpty()) body.put("params",params);
         JSONObject data=post("https://music.youtube.com/youtubei/v1/browse?key="+KEY+"&prettyPrint=false",body,webHeaders(cookie));
+        captureVisitor(data);
         List<Section> out=parseHome(data);
         List<Track> items=parseItems(data);
         if(!items.isEmpty()){
