@@ -95,7 +95,7 @@ public class MainActivity extends Activity {
         if(iconName!=null){ b.addView(icon(iconName,fg,18));
             View gap=new View(this); gap.setLayoutParams(new LinearLayout.LayoutParams(dp(8),1));
             b.addView(gap); }
-        b.addView(tv(label,14,fg,true)); return b; }
+        TextView lab=tv(label,14,fg,true); lab.setSingleLine(true); b.addView(lab); return b; }
     GradientDrawable grad(int c1,int c2,GradientDrawable.Orientation o){
         GradientDrawable g=new GradientDrawable(o,new int[]{c1,c2});
         g.setCornerRadius(dp(18)); return g; }
@@ -1282,6 +1282,19 @@ public class MainActivity extends Activity {
             applyReveal(hs,row); });
         return hs;
     }
+    // Baris scroll NORMAL (v25): chips mood/filter + lingkaran artis
+    // Library TIDAK boleh ikut peel kartu. Peel menyquash lebar layout
+    // chip jadi 26% -> ikon+teks pill numpuk/wrap (video Mr Wan
+    // 03:52 WIB: "Gaming" patah dua baris, ikon Bepergian ketimpa).
+    // Chip lebar konten tetap, gap tetap, geser apa adanya terpotong
+    // tepi viewport seperti scroll biasa.
+    HorizontalScrollView plainRow(final LinearLayout row){
+        HorizontalScrollView hs=new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        row.setPadding(dp(4),dp(4),dp(24),dp(6));
+        hs.addView(row);
+        return hs;
+    }
     void applyReveal(HorizontalScrollView hs,LinearLayout row){
         if(revealApplying) return;
         int vw=hs.getWidth(); if(vw==0) return;
@@ -1412,7 +1425,7 @@ public class MainActivity extends Activity {
                         "FEmusic_moods_and_genres_category",c.params,mood); return; }
                 doSearch("lagu "+mood.toLowerCase()); });
         }
-        content.addView(revealRow(chips,110));
+        content.addView(plainRow(chips));
         if(categories==null) loadCategories();
         // Hero carousel featured: cover kotak full atas-bawah kanan.
         // Lagu/artis yang disembunyikan user tidak boleh jadi hero;
@@ -1735,13 +1748,13 @@ public class MainActivity extends Activity {
         // cover+fade tetap absolut: geser lawan arah menyempitnya wadah
         float shift=dx<0?reveal:-reveal;
         parts[0].setTranslationX(shift); parts[2].setTranslationX(shift);
-        parts[1].setAlpha(Math.max(0f,1f-reveal/(W*0.55f)));
+        parts[1].setAlpha(Math.max(0f,1f-reveal/(W*0.32f))); // teks lama padam total dulu
         if(dx>0) parts[1].setTranslationX(-reveal);
         // lapisan bawah parallax: cover masuk lebih lambat dari celahnya
         View[] up=(View[])under.getTag();
         float par=(W-reveal)*0.18f*(dx<0?1:-1);
         up[0].setTranslationX(par); up[1].setTranslationX(par*0.6f);
-        up[1].setAlpha(Math.min(1f,reveal/(W*0.5f)));
+        up[1].setAlpha(Math.max(0f,Math.min(1f,(reveal/(float)W-0.42f)/0.33f))); // teks baru masuk sesudah lama padam: satu teks aktif, tanpa overlap
     }
     void animateHeroReveal(final int dir,final int target,float fromDx){
         if(heroAnimating) return;
@@ -1947,7 +1960,7 @@ public class MainActivity extends Activity {
             lp.rightMargin=dp(8); chips.addView(b,lp);
             b.setOnClickListener(v->{ libFilter=f; render(); });
         }
-        content.addView(revealRow(chips,110));
+        content.addView(plainRow(chips));
         if(libFilter.equals("Semua")||libFilter.equals("Playlist")){
             // Kartu Liked + Downloaded
             LinearLayout row=new LinearLayout(this);
@@ -2017,7 +2030,7 @@ public class MainActivity extends Activity {
                     else { content.removeAllViews(); sectionTitle(an); addTrackRows(songs); } });
                 arow.addView(cell);
             }
-            content.addView(revealRow(arow,96));
+            content.addView(plainRow(arow));
             for(Map.Entry<String,List<Track>> e:artists.entrySet()){
                 sectionTitle(e.getKey()); addTrackRows(e.getValue()); }
         }

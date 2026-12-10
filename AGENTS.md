@@ -565,3 +565,14 @@
   lebar tetap), swatch Theme 26, Profile 84, avatar halaman
   artis 58 CircleBox, vinyl drawCircle r=min(cx,cy) — semua
   persegi 1:1.
+- APK v25 (Mr Wan 2026-12-11 03:52 WIB, video slide chips mood
+  numpuk + hero teks overlap): akar chips Home/Library dan
+  lingkaran artis Library ikut revealRow peel kartu — lebar layout
+  disquash 26% bikin ikon+teks pill wrap/numpuk ("Gaming" patah).
+  Peel HANYA buat kartu cover kotak (squareCard/albumCard, tag
+  cover+teks). Chips/filter/avatar-inisial WAJIB plainRow scroll
+  normal: lebar konten + gap tetap, terpotong tepi apa adanya.
+  Label pill singleLine. Hero setHeroReveal: kurva alpha teks lama
+  dan baru TIDAK boleh tumpang tindih — teks lama padam total di
+  reveal 32% lebar, teks baru baru masuk mulai 42% sampai 75%;
+  satu teks aktif selama transisi.
