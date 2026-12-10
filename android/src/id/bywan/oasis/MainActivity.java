@@ -799,12 +799,14 @@ public class MainActivity extends Activity {
         if(npSeek!=null){ npSeek.style=timelineStyle(); npSeek.invalidate(); } }
     class SeekView extends View {
         int style=1; float frac=0f, dragFrac=-1f, pace=1f; boolean playing=false;
+        boolean preview=false; // mini preview di popout Settings
         float[] peaks=null;
         Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         SeekView(){ super(MainActivity.this);
             setContentDescription("Timeline lagu"); }
         float shown(){ return dragFrac>=0?dragFrac:frac; }
         public boolean onTouchEvent(MotionEvent e){
+            if(preview) return false;
             float f=getWidth()>0?Math.max(0f,Math.min(1f,e.getX()/getWidth())):0f;
             switch(e.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:
@@ -825,6 +827,12 @@ public class MainActivity extends Activity {
         public boolean performClick(){ super.performClick(); return true; }
         protected void onDraw(Canvas cv){
             float w=getWidth(), h=getHeight(), cy=h/2f, f=shown();
+            if(preview){
+                // sapuan posisi bolak-balik biar gaya kelihatan hidup
+                double ph=(System.currentTimeMillis()%3600)/3600.0;
+                f=(float)(0.12+0.76*(ph<0.5?ph*2:2-ph*2));
+                playing=true;
+                if(isAttachedToWindow()) postInvalidateDelayed(66); }
             if(style==3){ drawFlow(cv,w,h,cy,f);
                 if(playing) postInvalidateDelayed(66);
                 return; }
@@ -1083,7 +1091,7 @@ public class MainActivity extends Activity {
         if(svc.error!=null){ status.setText(svc.error);
             if(t!=null) barArtist.setText(svc.error);
             if(!svc.error.equals(lastErrorToasted)
-                    &&svc.error.startsWith("Stream tidak")){
+                    &&svc.error.contains("belum bisa diputar")){
                 lastErrorToasted=svc.error; toast(svc.error); } }
         if(nowPlaying!=null) refreshNowPlaying();
         if(queuePanel!=null) rebuildQueue();
@@ -2075,7 +2083,7 @@ public class MainActivity extends Activity {
         Map<String,List<Track>> m=store.playlists();
         String[] names=m.keySet().toArray(new String[0]);
         dialog().setTitle("Tambah ke playlist")
-            .setItems(names,(d,w)->{
+            .setAdapter(iconAdapter(names,-1),(d,w)->{
                 List<Track> l=m.get(names[w]);
                 for(Track x:l) if(x.key().equals(t.key())){ toast("Sudah ada di "+names[w]); return; }
                 l.add(t); store.savePlaylists(m); toast("Masuk "+names[w]);
@@ -2146,19 +2154,36 @@ public class MainActivity extends Activity {
             File dir=new File(getFilesDir(),"downloads"); dir.mkdirs();
             String ext=s.mime.contains("mp4")?".m4a":".audio";
             File out=new File(dir,t.videoId+ext);
-            HttpURLConnection c=(HttpURLConnection)new URL(s.url).openConnection();
-            c.setRequestProperty("User-Agent",Innertube.UA);
-            InputStream is=c.getInputStream(); FileOutputStream fos=new FileOutputStream(out);
-            byte[] buf=new byte[65536]; int n; long total=0;
-            while((n=is.read(buf))>0){ fos.write(buf,0,n); total+=n; }
-            fos.close(); is.close();
+            // Range per chunk wajib (GET polos googlevideo = 403)
+            long total=0; long a=0;
+            FileOutputStream fos=new FileOutputStream(out);
+            while(s.contentLength<=0||a<s.contentLength){
+                long b=s.contentLength>0
+                    ?Math.min(s.contentLength,a+262144)-1:a+262143;
+                HttpURLConnection c=(HttpURLConnection)new URL(s.url).openConnection();
+                c.setRequestProperty("User-Agent",s.ua!=null?s.ua:Innertube.UA);
+                c.setRequestProperty("Range","bytes="+a+"-"+b);
+                c.setConnectTimeout(10000); c.setReadTimeout(20000);
+                int code=c.getResponseCode();
+                if(code!=206&&!(code==200&&a==0))
+                    throw new Exception("HTTP "+code);
+                InputStream is=c.getInputStream();
+                byte[] buf=new byte[65536]; int n; long got=0;
+                while((n=is.read(buf))>0){ fos.write(buf,0,n); got+=n; }
+                is.close(); c.disconnect();
+                if(got==0) break;
+                a+=got; total+=got;
+                if(got<b-(a-got)+1) break; }
+            fos.close();
+            if(s.contentLength>0&&total!=s.contentLength)
+                throw new Exception("unduhan tidak utuh");
             Track d=t.copy(); d.localUri=out.getAbsolutePath();
             if(s.durationSec>0) d.durationSec=s.durationSec;
             store.addDownload(d);
             final long kb=total/1024;
             runOnUiThread(()->{ status.setText("Offline: "+t.title+" ("+kb+" KB)");
                 toast("Download selesai, bisa diputar offline"); });
-        }catch(Exception e){ setStatus("Download gagal: "+e.getMessage()); } }).start();
+        }catch(Exception e){ setStatus("Download belum berhasil, coba lagi ya."); } }).start();
     }
     void showCast(){
         MediaRouter router=(MediaRouter)getSystemService(MEDIA_ROUTER_SERVICE);
@@ -2186,8 +2211,11 @@ public class MainActivity extends Activity {
     void showSleep(){
         if(svc==null) return;
         String[] opts={"Mati","Akhir lagu ini","15 menit","30 menit","45 menit","60 menit"};
+        int sel=svc.sleepEndOfSong?1:svc.sleepMinutesSet==15?2
+            :svc.sleepMinutesSet==30?3:svc.sleepMinutesSet==45?4
+            :svc.sleepMinutesSet==60?5:0;
         dialog().setTitle("Sleep timer · sekarang "+svc.sleepLabel())
-            .setAdapter(iconAdapter(opts,-1),(d,w)->{
+            .setAdapter(iconAdapter(opts,sel),(d,w)->{
                 if(w==0) svc.clearSleep();
                 else if(w==1) svc.setSleepEndOfSong();
                 else svc.setSleepMinutes(new int[]{0,0,15,30,45,60}[w]);
@@ -2607,6 +2635,121 @@ public class MainActivity extends Activity {
             toast(label+": "+(v?"nyala":"mati")); });
         row.addView(sw); content.addView(row);
     }
+
+    // Popout pilihan Settings: tiap pilihan ada preview/tanda aktif,
+    // bukan teks doang (Mr Wan 2026-12-11 03:27 WIB, Timeline seek
+    // cuma daftar nama tanpa preview).
+    float[] previewPeaks(){
+        float[] pk=new float[160];
+        for(int i=0;i<pk.length;i++){
+            double x=i/(double)pk.length;
+            pk[i]=(float)Math.max(0.12,Math.min(1,
+                0.45+0.38*Math.sin(x*19)+0.28*Math.sin(x*47+1.3)
+                +0.18*Math.sin(x*91))); }
+        return pk; }
+    LinearLayout choiceRow(boolean active){
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackground(rounded(active?CARD:0x00000000,16));
+        if(active){ GradientDrawable g=rounded(CARD,16);
+            g.setStroke(dp(1),(TURQ&0x00FFFFFF)|0x66000000);
+            row.setBackground(g); }
+        row.setPadding(dp(16),dp(12),dp(16),dp(12));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.bottomMargin=dp(8); row.setLayoutParams(lp);
+        return row; }
+    LinearLayout choiceHead(String label,String desc,boolean active){
+        LinearLayout head=new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout texts=new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(tv(label,15,active?TURQ:TEXT,true));
+        if(desc!=null) texts.addView(tv(desc,12,MUTED,false));
+        head.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
+        if(active) head.addView(icon("check",SAND,20));
+        return head; }
+    void showTimelinePicker(TextView val){
+        String[] opts={"Garis","Gelombang","Garis-garis","Gelombang mengalir"};
+        String[] descs={"Garis lurus + titik pasir",
+            "Waveform simetris dari audio lagu",
+            "Bar waveform naik dari bawah",
+            "Pita berlapis mengalir ikut irama lagu"};
+        String cur=store.prefS("timeline_style","Gelombang mengalir");
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final OasisDialog[] ref=new OasisDialog[1];
+        for(int i=0;i<opts.length;i++){
+            final String opt=opts[i]; boolean active=opt.equals(cur);
+            LinearLayout row=choiceRow(active);
+            row.addView(choiceHead(opt,descs[i],active));
+            SeekView pv=new SeekView(); pv.preview=true;
+            pv.style=i; pv.peaks=previewPeaks(); pv.pace=1.15f;
+            pv.setContentDescription("Preview timeline "+opt);
+            LinearLayout.LayoutParams plp=new LinearLayout.LayoutParams(-1,dp(42));
+            plp.topMargin=dp(8); row.addView(pv,plp);
+            row.setOnClickListener(v->{
+                store.setPrefS("timeline_style",opt);
+                val.setText(opt); applyTimelineStyle();
+                if(ref[0]!=null) ref[0].dismiss(); });
+            box.addView(row); }
+        ref[0]=dialog().setTitle("Timeline seek").setView(box);
+        ref[0].show(); }
+    void showThemePicker(TextView val){
+        String[] themes={"Biru teal Oasis","Gelap netral","Pasir terang"};
+        String[] descs={"Identitas Oasis: biru teal + pasir",
+            "Hitam netral, aksen tetap turquoise",
+            "Terang krem pasir, teks gelap"};
+        int[][] swatches={{0xFF01090C,0xFF09222C,0xFF3ED6C5,0xFFF2C078},
+            {0xFF0A0A0C,0xFF1E1E24,0xFF3ED6C5,0xFFF2C078},
+            {0xFFF4EDE0,0xFFFFFFFF,0xFF0E7C6F,0xFFB97A1E}};
+        int cur=store.prefI("theme",0);
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final OasisDialog[] ref=new OasisDialog[1];
+        for(int i=0;i<themes.length;i++){
+            final int idx=i; boolean active=i==cur;
+            LinearLayout row=choiceRow(active);
+            row.addView(choiceHead(themes[i],descs[i],active));
+            LinearLayout sw=new LinearLayout(this);
+            sw.setGravity(Gravity.CENTER_VERTICAL);
+            for(int c:swatches[i]){
+                View dot=new View(this);
+                GradientDrawable g=new GradientDrawable();
+                g.setShape(GradientDrawable.OVAL); g.setColor(c);
+                g.setStroke(dp(1),0x33FFFFFF); dot.setBackground(g);
+                LinearLayout.LayoutParams dlp=
+                    new LinearLayout.LayoutParams(dp(26),dp(26));
+                dlp.rightMargin=dp(8); sw.addView(dot,dlp); }
+            LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,-2);
+            slp.topMargin=dp(10); row.addView(sw,slp);
+            row.setOnClickListener(v->{
+                store.setPrefI("theme",idx);
+                if(ref[0]!=null) ref[0].dismiss();
+                recreate(); });
+            box.addView(row); }
+        ref[0]=dialog().setTitle("Theme").setView(box);
+        ref[0].show(); }
+    void showChoicePicker(String label,String key,String[] opts,
+            String def,TextView val){
+        String cur=store.prefS(key,def);
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final OasisDialog[] ref=new OasisDialog[1];
+        for(String opt:opts){
+            boolean active=opt.equals(cur);
+            String desc=null;
+            if(opt.equals("Hemat")) desc="Paling irit kuota, suara lebih tipis";
+            else if(opt.equals("Standar")) desc="Seimbang kuota dan kualitas";
+            else if(opt.equals("Tinggi")) desc="Kualitas terbaik, kuota lebih besar";
+            LinearLayout row=choiceRow(active);
+            row.addView(choiceHead(opt,desc,active));
+            row.setOnClickListener(v->{
+                store.setPrefS(key,opt); val.setText(opt);
+                if(key.startsWith("quality")) applyQuality();
+                if(ref[0]!=null) ref[0].dismiss(); });
+            box.addView(row); }
+        ref[0]=dialog().setTitle(label).setView(box);
+        ref[0].show(); }
     void selectRow(String label,String key,String[] opts,String def){
         LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackground(rounded(PANEL,16));
@@ -2619,10 +2762,9 @@ public class MainActivity extends Activity {
         ImageView chev=icon("chevron",MUTED,18);
         LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(dp(18),dp(18));
         clp.leftMargin=dp(6); row.addView(chev,clp);
-        row.setOnClickListener(v->dialog().setTitle(label)
-            .setItems(opts,(d,w)->{ store.setPrefS(key,opts[w]); val.setText(opts[w]);
-                if(key.startsWith("quality")) applyQuality();
-                if(key.equals("timeline_style")) applyTimelineStyle(); }).show());
+        row.setOnClickListener(v->{
+            if(key.equals("timeline_style")) showTimelinePicker(val);
+            else showChoicePicker(label,key,opts,def,val); });
         content.addView(row);
     }
     void actionRow(String label,String note,View.OnClickListener click){
@@ -2663,12 +2805,12 @@ public class MainActivity extends Activity {
         rowIcon(themeRow,"Theme");
         themeRow.addView(tv("Theme",15,TEXT,false),new LinearLayout.LayoutParams(0,-2,1));
         String[] themes={"Biru teal Oasis","Gelap netral","Pasir terang"};
-        themeRow.addView(tv(themes[store.prefI("theme",0)],14,TURQ,false));
+        TextView themeVal=tv(themes[store.prefI("theme",0)],14,TURQ,false);
+        themeRow.addView(themeVal);
         ImageView thChev=icon("chevron",MUTED,18);
         LinearLayout.LayoutParams thclp=new LinearLayout.LayoutParams(dp(18),dp(18));
         thclp.leftMargin=dp(6); themeRow.addView(thChev,thclp);
-        themeRow.setOnClickListener(v->dialog().setTitle("Theme")
-            .setItems(themes,(d,w)->{ store.setPrefI("theme",w); recreate(); }).show());
+        themeRow.setOnClickListener(v->showThemePicker(themeVal));
         content.addView(themeRow);
         toggleRow("Keep screen on","Layar tetap nyala selama Oasis kebuka","keep_screen",false);
         selectRow("Timeline seek","timeline_style",
@@ -2716,14 +2858,14 @@ public class MainActivity extends Activity {
         toggleRow("Cek update otomatis","Pas Oasis dibuka","auto_update",true);
         actionRow("Check for updates","In-app update Oasis",v->Updater.check(this,true));
         settingHeader("About");
-        content.addView(tv("Oasis 15.0\nOpen Audio Streaming & Internal Songs\n"
+        content.addView(tv("Oasis 20.0\nOpen Audio Streaming & Internal Songs\n"
             +"YouTube Music + file lokal. Lirik LRCLIB.\n"
             +"Oasis tidak berafiliasi dengan YouTube/Google. "
             +"Playback memakai antarmuka privat YouTube Music dan bisa berubah "
             +"kalau YouTube mengubahnya.",14,MUTED,false));
         actionRow("About & licenses","Lisensi komponen",v->
             dialog().setTitle("About & licenses")
-                .setMessage("Oasis 15.0 — Open Audio Streaming & Internal Songs\n\n"
+                .setMessage("Oasis 20.0 — Open Audio Streaming & Internal Songs\n\n"
                     +"• Lirik: LRCLIB (lrclib.net)\n"
                     +"• Streaming: antarmuka privat YouTube Music (innertube)\n"
                     +"• Ikon: Lucide (ISC), stroke rounded\n"

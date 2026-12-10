@@ -1,7 +1,7 @@
 {
-  "versionCode": 19,
-  "versionName": "19.0",
-  "notes": "Oasis 19.0: fix crash lirik HeaderViewListAdapter, adapter asli disimpan sendiri.",
+  "versionCode": 20,
+  "versionName": "20.0",
+  "notes": "Oasis 20.0: playback AAC demuxer fMP4 sendiri + unduhan Range, pesan error manusiawi, popout Timeline seek ada preview animasi + tanda aktif.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "949c160f4a0b4b426ba75670dfc1e4b96285a8bf29ef207ebd2c6772e57f9f2f"
+  "sha256": "327e88b8c685de3516ff675374abe48a5528d5e7e105e0e31d308fd7254b3d7d"
 }

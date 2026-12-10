@@ -438,20 +438,26 @@ public class Innertube {
         long dur=0;
         try{ dur=Long.parseLong(data.getJSONObject("videoDetails").optString("lengthSeconds","0"));
         }catch(Exception ignored){}
-        // Urutan kandidat Android: m4a 140, opus webm 251 (MediaPlayer
-        // Android modern bisa opus; m4a YouTube itu fragmented DASH yang
-        // kadang ditolak MediaPlayer), m4a 139, opus 250/249.
-        int[] pref={140,251,139,250,249};
-        List<Stream> out=new ArrayList<>();
+        // Urutan kandidat Android v20: AAC m4a dulu (140 lalu 139),
+        // baru opus webm. AAC fragmented DASH di-demux sendiri oleh
+        // PcmEngine (extractor bawaan MatePad menolaknya, error -31
+        // berurutan 140/251/139/250 di screenshot Mr Wan 03:26 WIB);
+        // opus webm tidak punya demuxer sendiri, jadi cadangan saja.
+        int[] pref={140,139,251,250,249};
+        List<Stream> out=new ArrayList<>(), overCap=new ArrayList<>();
         for(int want:pref) for(int i=0;i<formats.length();i++){
             JSONObject f=formats.getJSONObject(i);
             if(f.optInt("itag")!=want||!f.has("url")) continue;
-            if(maxBitrate>0&&f.optLong("averageBitrate")>maxBitrate&&want==140) continue;
             Stream st=new Stream(); st.url=f.optString("url");
             st.mime=f.optString("mimeType"); st.client=name; st.ua=ua;
             st.itag=want; st.contentLength=f.optLong("contentLength");
-            st.durationSec=dur; out.add(st);
+            st.durationSec=dur;
+            // Filter kualitas berlaku semua format, tapi jangan sampai
+            // kandidat kosong: yang lewat cap jadi cadangan terakhir.
+            if(maxBitrate>0&&f.optLong("averageBitrate")>maxBitrate) overCap.add(st);
+            else out.add(st);
         }
+        out.addAll(overCap);
         if(out.isEmpty()) throw new Exception("tidak ada format audio ber-URL langsung");
         lastCandidates=out;
         return out.get(0);

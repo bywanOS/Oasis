@@ -471,3 +471,23 @@
   HeaderViewListAdapter, getAdapter() BUKAN adapter asli. Adapter lirik
   disimpan di field lyricAdapter (BaseAdapter) dan notify lewat situ;
   DILARANG cast getAdapter() ke ArrayAdapter/BaseAdapter di mana pun.
+- APK v20 (Mr Wan 2026-12-11 03:27 WIB, playback Negoro Angin error
+  berurutan 251/139/250 + popout Timeline tanpa preview): akar
+  playback DUA lapis — (1) AAC YouTube fragmented DASH ditolak
+  MediaExtractor MatePad, (2) unduhan cache fallback GET polos tanpa
+  Range ditolak googlevideo 403 (probe VM 2026-12-11: GET polos 403,
+  Range 206), jadi fallback tidak pernah sampai decoder lokal.
+  Fix: demuxer fMP4 sendiri di PcmEngine (parse moov mp4a/esds ASC +
+  sidx, segmen moof/trun diunduh Range progresif producer-consumer,
+  sample AAC ke MediaCodec, seek lompat segmen; file lokal fMP4 jalur
+  sama, extractor bawaan tinggal webm/opus + lokal non-fragmented).
+  Terbukti di VM atas file asli Negoro Angin itag 140: 13.460 sample,
+  pts monoton, durasi 312,502 dtk persis ffprobe. Kandidat AAC dulu
+  140/139 baru opus 251/250/249, filter kualitas semua format +
+  cadangan lewat-cap. Unduhan cache/offline Range per chunk + retry +
+  verifikasi utuh. Error teknis (itag/kode) DILARANG tampil ke user:
+  status manusiawi "lagi coba cara lain…/belum bisa diputar…",
+  detail ke playback.log. Popout pilihan Settings wajib preview +
+  tanda aktif: Timeline seek preview mini animasi 4 gaya (SeekView
+  preview, sapuan posisi), Theme swatch warna, kualitas deskripsi +
+  centang, sleep timer centang pilihan aktif, tambah playlist ikon.

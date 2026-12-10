@@ -9,7 +9,19 @@ public class PlayerService extends Service {
     public List<Track> queue=new ArrayList<>();
     public int index=-1; public boolean playing=false, loading=false;
     public String error=null; public Lyrics lyrics=null;
-    MediaPlayer mp=null; PcmEngine pcm=null; boolean usePcm=false; boolean mpError=false; MediaSession session=null; Listener listener=null;
+    // Detail teknis (itag/kode error) TIDAK ditampilkan ke Mr Wan
+    // (screenshot 03:26 WIB: "Format 251 ditolak player (1/-31)..."
+    // mentah di status). Masuk log file saja buat bedah berikutnya.
+    void techLog(String msg){
+        try{ FileWriter w=new FileWriter(
+                new File(getFilesDir(),"playback.log"),true);
+            w.write(new java.util.Date()+" "+msg+"\n"); w.close();
+        }catch(Exception ignored){} }
+    static final String ERR_FINAL=
+        "Lagu ini belum bisa diputar di tablet ini. Coba lagu lain ya.";
+    static final String ERR_TRYING=
+        "Format lagu ini susah dibaca, lagi coba cara lain…";
+    MediaPlayer mp=null; PcmEngine pcm=null; boolean usePcm=false; boolean mpError=false; boolean pcmFailed=false; MediaSession session=null; Listener listener=null;
     List<Innertube.Stream> candidates=null; int candIdx=0; boolean triedCache=false;
     Track playingTrack=null; AudioManager audioMgr=null;
     public static void installCrashHandler(final Context ctx){
@@ -63,22 +75,22 @@ public class PlayerService extends Service {
     Bitmap fadeExp=null,fadeCol=null,coverExp=null,coverCol=null;
     boolean foregroundStarted=false;
     public boolean shuffle=false; public int repeat=0; // 0 mati 1 semua 2 satu
-    public long sleepAtMs=0; public boolean sleepEndOfSong=false;
+    public long sleepAtMs=0; public boolean sleepEndOfSong=false; public int sleepMinutesSet=0;
     Handler sleepHandler=new Handler(Looper.getMainLooper());
     Equalizer eq=null; LoudnessEnhancer loud=null;
     Store store=null;
     public String sleepLabel(){ if(sleepEndOfSong) return "Akhir lagu";
         if(sleepAtMs>0) return Math.max(1,(sleepAtMs-System.currentTimeMillis())/60000)+" mnt lagi";
         return "Mati"; }
-    public void setSleepMinutes(int min){ sleepEndOfSong=false;
+    public void setSleepMinutes(int min){ sleepEndOfSong=false; sleepMinutesSet=min;
         sleepHandler.removeCallbacksAndMessages(null);
         if(min>0){ sleepAtMs=System.currentTimeMillis()+min*60000L;
             sleepHandler.postDelayed(()->{ sleepAtMs=0; pause(); },min*60000L); }
         else sleepAtMs=0;
         notifyUi(); }
-    public void setSleepEndOfSong(){ sleepAtMs=0; sleepEndOfSong=true;
+    public void setSleepEndOfSong(){ sleepAtMs=0; sleepEndOfSong=true; sleepMinutesSet=0;
         sleepHandler.removeCallbacksAndMessages(null); notifyUi(); }
-    public void clearSleep(){ sleepAtMs=0; sleepEndOfSong=false;
+    public void clearSleep(){ sleepAtMs=0; sleepEndOfSong=false; sleepMinutesSet=0;
         sleepHandler.removeCallbacksAndMessages(null); notifyUi(); }
     public void moveQueue(int from,int to){ if(from<0||to<0||from>=queue.size()||to>=queue.size()) return;
         Track t=queue.remove(from); queue.add(to,t);
@@ -135,7 +147,7 @@ public class PlayerService extends Service {
                 startForeground(1,buildNotification(),
                     android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             else startForeground(1,buildNotification());
-        }catch(Exception e){ error="Notifikasi player gagal: "+e.getMessage(); }
+        }catch(Exception e){ techLog("notif: "+e.getMessage()); }
     }
     public int onStartCommand(Intent intent,int flags,int startId){
         goForeground();
@@ -177,7 +189,7 @@ public class PlayerService extends Service {
         final int g=++gen; loading=true; playing=false; error=null;
         loadWave(t);
         lyrics=null; coverBmp=null;
-        candidates=null; candIdx=0; triedCache=false; playingTrack=t;
+        candidates=null; candIdx=0; triedCache=false; pcmFailed=false; playingTrack=t;
         // Responsif (v13): audio lama berhenti SEKETIKA pas klik, bukan
         // sesudah stream baru siap; loading langsung kelihatan di bar.
         if(pcm!=null){ pcm.release(); pcm=null; }
@@ -204,7 +216,8 @@ public class PlayerService extends Service {
                 main(()->startPlayer(source,headers,g));
             }catch(Exception e){
                 if(g==gen) main(()->{ loading=false; playing=false;
-                    error="Stream tidak bisa diputar: "+e.getMessage();
+                    techLog("stream fetch: "+e.getMessage());
+                    error=ERR_FINAL;
                     notifyUi(); updateNotification(); });
             }
         }).start();
@@ -238,8 +251,8 @@ public class PlayerService extends Service {
                 // lalu unduh ke cache + putar lokal, baru error jujur.
                 if(g==gen&&tryNextCandidate(g,what,extra)) return true;
                 loading=false; playing=false;
-                error="Stream tidak bisa diputar (error "+what+"/"+extra
-                    +"). Coba lagu lain / cek koneksi.";
+                techLog("mediaplayer "+what+"/"+extra);
+                error=ERR_FINAL;
                 notifyUi(); updateNotification(); return true; });
             mp.setOnInfoListener((p,what,extra)->{
                 if(what==MediaPlayer.MEDIA_INFO_BUFFERING_START) loading=true;
@@ -251,7 +264,8 @@ public class PlayerService extends Service {
             mp.prepareAsync();
             goForeground();
         }catch(Exception e){ loading=false; playing=false;
-            error="Stream tidak bisa diputar: "+e.getMessage(); notifyUi(); }
+            techLog("startPlayer: "+e.getMessage());
+            error=ERR_FINAL; notifyUi(); }
     }
 
     // Jalur stream: decoder sendiri (error -31 NuPlayer vs fragmented
@@ -265,7 +279,11 @@ public class PlayerService extends Service {
         pcm=new PcmEngine(); loading=true;
         requestAudioFocus(); goForeground();
         final boolean isHttp=source.startsWith("http");
-        pcm.start(source,headers,new PcmEngine.Cb(){
+        Innertube.Stream cur=candidates!=null&&candIdx<candidates.size()
+            ?candidates.get(candIdx):null;
+        pcm.start(source,headers,
+            isHttp&&cur!=null?cur.mime:(source.endsWith(".m4a")?"audio/mp4":null),
+            isHttp&&cur!=null?cur.contentLength:0,new PcmEngine.Cb(){
             public void onPrepared(){ main(()->{ if(g!=gen) return;
                 loading=false; playing=true; error=null; applyEffects();
                 if(store!=null&&store.pref("crossfade",false)&&pcm!=null){
@@ -280,10 +298,11 @@ public class PlayerService extends Service {
                 if(isHttp&&!triedCache){ downloadThenPlay(g,msg); return; }
                 if(tryNextCandidate(g,1,-31)) return;
                 loading=false; playing=false;
-                error="Decoder gagal ("+msg+"). Stream "
+                pcmFailed=true;
+                techLog("pcm: "+msg+" itag="
                     +(candidates!=null&&candIdx<candidates.size()
-                        ?"itag "+candidates.get(candIdx).itag:"")
-                    +" tidak kebaca di tablet ini.";
+                        ?candidates.get(candIdx).itag:-1));
+                error=ERR_FINAL;
                 notifyUi(); updateNotification(); }); }
         });
     }
@@ -304,33 +323,60 @@ public class PlayerService extends Service {
     void downloadThenPlay(int g,String why){
         if(candidates==null||candidates.isEmpty()) return;
         triedCache=true; loading=true;
-        error="Streaming langsung ditolak decoder, mengunduh lagu...";
+        techLog("cache fallback: "+why);
+        error=ERR_TRYING;
         notifyUi();
         final Innertube.Stream s=candidates.get(Math.min(candIdx,candidates.size()-1));
         new Thread(()->{ try{
             File out=new File(getCacheDir(),"oasis-stream-"+s.itag+".bin");
-            HttpURLConnection c=(HttpURLConnection)new URL(s.url).openConnection();
-            c.setRequestProperty("User-Agent",s.ua!=null?s.ua:Innertube.UA);
-            c.setConnectTimeout(15000); c.setReadTimeout(60000);
-            if(c.getResponseCode()>=400) throw new Exception("HTTP "+c.getResponseCode());
-            InputStream is=c.getInputStream();
+            // WAJIB Range per chunk: GET polos googlevideo = 403
+            // (probe 2026-12-11), akar cache lama tidak pernah berhasil.
+            long total=s.contentLength; long a=0;
             FileOutputStream fos=new FileOutputStream(out);
-            byte[] buf=new byte[65536]; int n;
-            while((n=is.read(buf))>0) fos.write(buf,0,n);
-            fos.close(); is.close();
-            if(out.length()<1024) throw new Exception("unduhan kosong "+out.length()+" byte");
+            while(total<=0||a<total){
+                long b=total>0?Math.min(total,a+262144)-1:a+262143;
+                byte[] chunk=null; Exception last=null;
+                for(int attempt=0;attempt<3&&chunk==null;attempt++){
+                    try{ HttpURLConnection c=(HttpURLConnection)
+                            new URL(s.url).openConnection();
+                        c.setRequestProperty("User-Agent",
+                            s.ua!=null?s.ua:Innertube.UA);
+                        c.setRequestProperty("Range","bytes="+a+"-"+b);
+                        c.setConnectTimeout(10000); c.setReadTimeout(20000);
+                        int code=c.getResponseCode();
+                        if(code!=206&&!(code==200&&a==0))
+                            throw new Exception("HTTP "+code);
+                        InputStream is=c.getInputStream();
+                        ByteArrayOutputStream bos=new ByteArrayOutputStream();
+                        byte[] buf=new byte[65536]; int n;
+                        while((n=is.read(buf))>0) bos.write(buf,0,n);
+                        is.close(); c.disconnect();
+                        chunk=bos.toByteArray();
+                    }catch(Exception e){ last=e;
+                        Thread.sleep(300*(attempt+1)); } }
+                if(chunk==null) throw last;
+                if(chunk.length==0) break;
+                fos.write(chunk); a+=chunk.length;
+                if(chunk.length<b-(a-chunk.length)+1) break; }
+            fos.close();
+            if(out.length()<1024) throw new Exception("unduhan kosong");
+            if(total>0&&out.length()!=total)
+                throw new Exception("unduhan tidak utuh "+out.length()+"/"+total);
             if(g==gen) main(()->startPcm(out.getAbsolutePath(),new HashMap<>(),g));
         }catch(Exception e){ if(g==gen) main(()->{
+            techLog("cache download: "+e.getMessage());
             if(tryNextCandidate(g,1,-31)) return;
             loading=false; playing=false;
-            error="Unduh stream gagal: "+e.getMessage();
+            error=ERR_FINAL;
             notifyUi(); updateNotification(); }); } }).start();
     }
     boolean tryNextCandidate(int g,int what,int extra){
         if(candidates!=null&&candIdx+1<candidates.size()){
             candIdx++; triedCache=false; Innertube.Stream s=candidates.get(candIdx);
-            loading=true; error="Format "+candidates.get(candIdx-1).itag
-                +" ditolak player ("+what+"/"+extra+"), coba itag "+s.itag+"...";
+            loading=true;
+            techLog("candidate "+candidates.get(candIdx-1).itag
+                +" gagal ("+what+"/"+extra+"), coba "+s.itag);
+            error=ERR_TRYING;
             notifyUi();
             Map<String,String> h=new HashMap<>();
             h.put("User-Agent",s.ua!=null?s.ua:Innertube.UA);
@@ -340,31 +386,6 @@ public class PlayerService extends Service {
         if(!triedCache&&candidates!=null&&!candidates.isEmpty()
                 &&playingTrack!=null&&playingTrack.localUri.isEmpty()){
             downloadThenPlay(g,"fallback"); return true; }
-        if(false){
-            triedCache=true; loading=true;
-            error="Streaming langsung gagal, mengunduh lagu ke cache...";
-            notifyUi();
-            final Innertube.Stream s=candidates.get(0);
-            new Thread(()->{ try{
-                File out=new File(getCacheDir(),"oasis-stream-"+s.itag+".bin");
-                HttpURLConnection c=(HttpURLConnection)new URL(s.url).openConnection();
-                c.setRequestProperty("User-Agent",s.ua!=null?s.ua:Innertube.UA);
-                c.setConnectTimeout(15000); c.setReadTimeout(60000);
-                if(c.getResponseCode()>=400)
-                    throw new Exception("HTTP "+c.getResponseCode());
-                InputStream is=c.getInputStream();
-                FileOutputStream fos=new FileOutputStream(out);
-                byte[] buf=new byte[65536]; int n;
-                while((n=is.read(buf))>0) fos.write(buf,0,n);
-                fos.close(); is.close();
-                if(g==gen) main(()->startPlayer(out.getAbsolutePath(),
-                    new HashMap<>(),g));
-            }catch(Exception e){ if(g==gen) main(()->{
-                loading=false; playing=false;
-                error="Stream tidak bisa diputar: "+e.getMessage();
-                notifyUi(); updateNotification(); }); } }).start();
-            return true;
-        }
         return false;
     }
     void requestAudioFocus(){
@@ -383,12 +404,14 @@ public class PlayerService extends Service {
         }catch(Exception ignored){}
     }
     public void resume(){ try{
-            if(usePcm&&pcm!=null&&!playing){ pcm.resume(); playing=true; error=null; startProgressTicker(); }
+            if(usePcm&&pcmFailed&&current()!=null) playCurrent();
+            else if(usePcm&&pcm!=null&&!playing){ pcm.resume(); playing=true; error=null; startProgressTicker(); }
             else if(mp!=null&&mpError&&current()!=null) playCurrent();
             else if(mp!=null&&!playing){ mp.start(); playing=true; error=null; }
-            else if(current()!=null&&mp==null) playCurrent();
+            else if(current()!=null&&mp==null&&!usePcm) playCurrent();
         }catch(Exception e){ // mp di error state: mulai ulang jujur
-            if(current()!=null) playCurrent(); else error="Player: "+e.getMessage(); }
+            techLog("resume: "+e.getMessage());
+            if(current()!=null) playCurrent(); else error=ERR_FINAL; }
         notifyUi(); updateNotification(); }
     public void pause(){ saveWave(); try{ if(usePcm&&pcm!=null&&playing){ pcm.pause(); playing=false; }
             else if(mp!=null&&playing){ mp.pause(); playing=false; }
@@ -414,7 +437,8 @@ public class PlayerService extends Service {
                     main(()->{ int at=queue.size(); queue.addAll(radio);
                         index=at; playCurrent(); });
                 }catch(Exception e){ main(()->{ loading=false; playing=false;
-                    error="Autoplay radio gagal: "+e.getMessage();
+                    techLog("radio: "+e.getMessage());
+                    error="Radio lagu sejenis lagi tidak bisa dimuat.";
                     notifyUi(); updateNotification(); }); } }).start();
         }
         else { playing=false; notifyUi(); updateNotification(); } }

@@ -6,6 +6,6 @@ src/id/bywan/oasis/Store.java
 src/id/bywan/oasis/Updater.java
 src/id/bywan/oasis/PlayerService.java
 src/id/bywan/oasis/PcmEngine.java
-src/id/bywan/oasis/MainActivity.java
 src/id/bywan/oasis/CoverColor.java
+src/id/bywan/oasis/MainActivity.java
 build/gen/id/bywan/oasis/R.java
