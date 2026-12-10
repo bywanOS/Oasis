@@ -992,12 +992,17 @@ impl App {
         let bottom = h - NOWBAR_H - 16.0;
         // Tinggi: chips 44 + grid 4 baris*64 + featured 196 +
         // quick picks + seksi playlist kartu.
-        let first = &sections[0];
+        // Seksi pertama YANG ADA LAGUNYA buat hero/grid/quick:
+        // Home personal seksi pertamanya kadang playlist saja,
+        // hero hilang kalau maksa sections[0].
+        let first_idx = sections.iter().position(|s| !s.songs.is_empty()).unwrap_or(0);
+        let first = &sections[first_idx];
         let grid_n = first.songs.len().min(8);
         let grid_rows = (grid_n + 1) / 2;
         let quick_n = first.songs.len().saturating_sub(8).min(10);
         let mut total_h = 44.0 + grid_rows as f32 * 64.0 + 16.0 + 212.0 + 16.0 + 40.0 + quick_n as f32 * ROW_H;
-        for sec in sections.iter().skip(1) {
+        for (si, sec) in sections.iter().enumerate() {
+            if si == first_idx { continue; }
             let cols = (((w - PAD * 2.0 + GAP) / (250.0 + GAP)).floor() as usize).clamp(2, 4);
             let grid = (sec.playlists.len() + cols - 1) / cols;
             let card_w = (w - PAD * 2.0 - (cols - 1) as f32 * GAP) / cols as f32;
@@ -1155,7 +1160,7 @@ impl App {
                     }
                     app.text(&t.title, &app.f13b.clone(), rect(th.right + 12.0, r.top + 6.0, r.right - 12.0, r.top + 28.0), &app.ink(1.0));
                     app.text(&t.artist, &app.f12.clone(), rect(th.right + 12.0, r.top + 28.0, r.right - 12.0, r.bottom - 6.0), &app.dim(1.0));
-                    app.hit(r, Action::HomeSong(0, i), None);
+                    app.hit(r, Action::HomeSong(first_idx, i), None);
                 }
             }
             y += grid_rows as f32 * 64.0 + 16.0;
@@ -1168,12 +1173,13 @@ impl App {
             for i in 0..quick_n {
                 let t = &first.songs[8 + i];
                 if y + ROW_H > top && y < bottom {
-                    app.song_row(x, w, y, t, Action::HomeSong(0, 8 + i), Some(Action::AddMenu(2, 0, 8 + i)), None);
+                    app.song_row(x, w, y, t, Action::HomeSong(first_idx, 8 + i), Some(Action::AddMenu(2, first_idx, 8 + i)), None);
                 }
                 y += ROW_H;
             }
             // Seksi lain (playlist rekomendasi / personal) apa adanya.
-            for (si, section) in sections.iter().enumerate().skip(1) {
+            for (si, section) in sections.iter().enumerate() {
+                if si == first_idx { continue; }
                 if y + 36.0 > top && y < bottom {
                     app.text(&section.title, &app.f15b.clone(), rect(x + PAD, y, x + w - PAD, y + 32.0), &app.ink(1.0));
                 }

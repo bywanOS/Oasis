@@ -561,7 +561,7 @@ impl App {
             }
             Action::FeaturedPlay => {
                 // Play ikut item carousel aktif.
-                if let Some(sec) = self.home_sections.first() {
+                if let Some(sec) = self.home_sections.iter().find(|s| !s.songs.is_empty()) {
                     if !sec.songs.is_empty() {
                         let i = self.hero_idx.min(sec.songs.len() - 1);
                         self.queue.set(sec.songs.clone(), i); self.play_current();
@@ -570,7 +570,7 @@ impl App {
             }
             Action::FeaturedShuffle => {
                 self.queue.set_shuffle(true);
-                if let Some(sec) = self.home_sections.first() {
+                if let Some(sec) = self.home_sections.iter().find(|s| !s.songs.is_empty()) {
                     if !sec.songs.is_empty() {
                         let i = self.hero_idx.min(sec.songs.len() - 1);
                         self.queue.set(sec.songs.clone(), i); self.play_current();
@@ -584,7 +584,7 @@ impl App {
                 }
             }
             Action::QuickPlayAll => {
-                if let Some(sec) = self.home_sections.first() {
+                if let Some(sec) = self.home_sections.iter().find(|s| !s.songs.is_empty()) {
                     if sec.songs.len() > 8 {
                         self.queue.set(sec.songs[8..].to_vec(), 0); self.play_current();
                     }
@@ -898,7 +898,7 @@ impl App {
     }
 
     pub fn hero_len(&self) -> usize {
-        self.home_sections.first().map_or(0, |s| s.songs.len().min(5))
+        self.home_sections.iter().find(|s| !s.songs.is_empty()).map_or(0, |s| s.songs.len().min(5))
     }
     pub fn hero_go(&mut self, i: usize) {
         let n = self.hero_len();
