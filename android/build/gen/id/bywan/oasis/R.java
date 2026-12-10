@@ -95,8 +95,11 @@ public final class R {
     public static final int notif_artist=0x7f020006;
     public static final int notif_bg=0x7f020007;
     public static final int notif_cover=0x7f020008;
-    public static final int notif_fade=0x7f020009;
-    public static final int notif_title=0x7f02000a;
+    public static final int notif_dur=0x7f020009;
+    public static final int notif_fade=0x7f02000a;
+    public static final int notif_pos=0x7f02000b;
+    public static final int notif_progress=0x7f02000c;
+    public static final int notif_title=0x7f02000d;
   }
   public static final class layout {
     public static final int notif_collapsed=0x7f030000;

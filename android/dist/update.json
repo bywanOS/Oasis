@@ -1,7 +1,7 @@
 {
-  "versionCode": 9,
-  "versionName": "9.0",
-  "notes": "Oasis 9.0: cover kotak 1:1 utuh (4:3 dibuang), sidebar bisa ciut ikon doang / sembunyi total.",
+  "versionCode": 10,
+  "versionName": "10.0",
+  "notes": "Oasis 10.0: card tanpa ikon play, decoder stream sendiri anti error -31/-38, notifikasi rounded seragam + timeline.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "7338c19dfc1c559b781ec0d0cae135e772de936ecba287d79e8a04ff85fbae4e"
+  "sha256": "fc349d012ba78e27968fcedf1b0d40c17e5e17628a0432768d87218976e12048"
 }

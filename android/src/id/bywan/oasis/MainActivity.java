@@ -1215,21 +1215,10 @@ public class MainActivity extends Activity {
         TextView ta=tv(sub,12,0xCCFFFFFF,false); ta.setSingleLine(true);
         ta.setEllipsize(TextUtils.TruncateAt.END); texts.addView(ta);
         FrameLayout.LayoutParams tlp=new FrameLayout.LayoutParams(
-            dp(Math.max(60,size-(showPlay?52:12))),-2,
+            dp(Math.max(60,size-12)),-2,
             Gravity.BOTTOM|Gravity.START);
         cover.addView(texts,tlp);
-        if(showPlay){
-            FrameLayout playCircle=new FrameLayout(this);
-            GradientDrawable circ=new GradientDrawable();
-            circ.setShape(GradientDrawable.OVAL); circ.setColor(SAND);
-            playCircle.setBackground(circ);
-            playCircle.addView(icon("play",0xFF1A1206,16),
-                new FrameLayout.LayoutParams(dp(16),dp(16),Gravity.CENTER));
-            FrameLayout.LayoutParams pcp=new FrameLayout.LayoutParams(dp(34),dp(34),
-                Gravity.BOTTOM|Gravity.END);
-            pcp.rightMargin=dp(10); pcp.bottomMargin=dp(10);
-            cover.addView(playCircle,pcp);
-        }
+        // Tanpa ikon play di card (Mr Wan 01:40): klik card = play.
         cell.addView(cover);
         cell.setTag(new Object[]{dp(size),cover,tt,ta});
         cell.setOnClickListener(click);

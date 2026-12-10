@@ -355,3 +355,16 @@
   kesimpan sidebar_mode: lebar 236 / ikon doang 76 tanpa label /
   sembunyi total; toggle chevron, pegangan tepi kiri klik/hover/
   swipe kanan munculin lagi, konten melebar responsif.
+- APK v10 (Mr Wan 2026-12-11 01:40 WIB): ikon play di card DIBUANG
+  (klik card = play). Error -31/-38: NuPlayer/MediaPlayer MatePad
+  menolak fragmented DASH YouTube (ftypdash+moof, probe URL sehat
+  Range 206 lewat 1 MiB VISIONOS/IOS) + INVALID_OPERATION sesudah
+  error state. Stream sekarang decoder sendiri PcmEngine
+  (MediaExtractor+MediaCodec+AudioTrack, bypass NuPlayer):
+  URL langsung -> gagal unduh cache -> decoder lokal -> kandidat
+  format/client berikutnya; error akhir nyebut tahap+itag.
+  File lokal tetap MediaPlayer + flag mpError anti -38.
+  Notifikasi: bitmap bg rasio layout asli (stretch beda rasio =
+  sudut ellipse, ditolak), radius seragam 54px, cover kotak
+  rounded radius sama, timeline progress + posisi/durasi update
+  1 dtk selama playing.
