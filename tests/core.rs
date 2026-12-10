@@ -1,4 +1,4 @@
-use oasis::lrc::{active_line, parse_lrc};
+use oasis::lrc::{active_line, find_matches, parse_lrc};
 use oasis::model::{Source, Track};
 use oasis::queue::{Queue, Repeat};
 
@@ -24,6 +24,15 @@ fn lrc_parse_multi_tag_offset_dan_metadata() {
     assert_eq!(active_line(&lines, 0.5), None);
     assert_eq!(active_line(&lines, 4.0), Some(1));
     assert_eq!(active_line(&lines, 99.0), Some(2));
+}
+
+#[test]
+fn lirik_search_case_insensitive_dan_query_kosong() {
+    let lines = parse_lrc("[00:01.00]Kulepas semua\n[00:03.00]tak akan kuulangi\n[00:05.00]KULEPAS lagi\n");
+    assert_eq!(find_matches(&lines, "kulepas"), vec![0, 2]);
+    assert_eq!(find_matches(&lines, "  TAK "), vec![1]);
+    assert!(find_matches(&lines, "").is_empty());
+    assert!(find_matches(&lines, "tidakada").is_empty());
 }
 
 #[test]

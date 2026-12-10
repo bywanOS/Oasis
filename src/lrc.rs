@@ -51,6 +51,22 @@ fn parse_tag_time(tag: &str) -> Option<f64> {
     Some(mins * 60.0 + secs)
 }
 
+/// Cari baris lirik yang mengandung query (case-insensitive,
+/// query kosong = tidak ada hasil). Dipakai search di panel lirik
+/// (Mr Wan 17:58 WIB): highlight semua hasil, lompat antar hasil.
+pub fn find_matches(lines: &[LyricLine], query: &str) -> Vec<usize> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return Vec::new();
+    }
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.text.to_lowercase().contains(&q))
+        .map(|(i, _)| i)
+        .collect()
+}
+
 /// Indeks baris aktif pada posisi detik; None sebelum baris pertama.
 pub fn active_line(lines: &[LyricLine], pos: f64) -> Option<usize> {
     if lines.is_empty() || pos < lines[0].at {

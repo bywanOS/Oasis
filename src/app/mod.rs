@@ -37,7 +37,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
     GetDpiForWindow, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, SetCapture, ReleaseCapture, VK_BACK, VK_CONTROL, VK_RETURN, VK_SPACE, VK_LEFT, VK_RIGHT, VK_ESCAPE};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, SetCapture, ReleaseCapture, VK_BACK, VK_CONTROL, VK_RETURN, VK_SPACE, VK_LEFT, VK_RIGHT, VK_ESCAPE, VK_SHIFT, VK_UP, VK_DOWN};
 use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, Shell_NotifyIconW, HDROP, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -138,6 +138,11 @@ pub enum Action {
     Seek,
     Volume,
     LyricsToggle,
+    LyricsSearchBox,
+    LyricsSearchPrev,
+    LyricsSearchNext,
+    LyricsSearchClear,
+    LyricsLine(usize),
     Mute,
     AuthOpen,
     AuthClose,
@@ -216,8 +221,8 @@ pub struct App {
     pub f15bc: IDWriteTextFormat,
     pub f12cwrap: IDWriteTextFormat,
     pub f20b: IDWriteTextFormat,
-    pub f14wrap: IDWriteTextFormat,
-    pub f16bwrap: IDWriteTextFormat,
+    pub f14cwrap: IDWriteTextFormat,
+    pub f16bcwrap: IDWriteTextFormat,
     pub hits: Vec<Hit>,
     pub mouse: (f32, f32),
     pub icon_cache: Vec<(String, ID2D1Bitmap)>,
@@ -274,6 +279,10 @@ pub struct App {
     pub lyrics: Option<Lyrics>,
     pub lyrics_key: String,
     pub lyrics_scroll: f32,
+    pub lyrics_query: String,
+    pub lyrics_search_focus: bool,
+    /// Ordinal hasil search yang sedang dituju (0-based).
+    pub lyrics_match: usize,
     pub list_scroll: f32,
     pub cover_bmp: Option<ID2D1Bitmap>,
     pub cover_key: String,
@@ -494,8 +503,8 @@ pub fn run() {
             f15bc: make_format(&dw, 15.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, false),
             f12cwrap: make_format(&dw, 12.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER, true),
             f20b: make_format(&dw, 20.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, false),
-            f14wrap: make_format(&dw, 14.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, true),
-            f16bwrap: make_format(&dw, 16.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, true),
+            f14cwrap: make_format(&dw, 14.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER, true),
+            f16bcwrap: make_format(&dw, 16.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, true),
             dw,
             scale,
             w: (client.right - client.left) as f32 / scale,
@@ -544,6 +553,9 @@ pub fn run() {
             lyrics: None,
             lyrics_key: String::new(),
             lyrics_scroll: 0.0,
+            lyrics_query: String::new(),
+            lyrics_search_focus: false,
+            lyrics_match: 0,
             list_scroll: 0.0,
             cover_bmp: None,
             cover_key: String::new(),
@@ -877,6 +889,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 }
             } else {
                 app.search_focus = false;
+                app.lyrics_search_focus = false;
             }
             let _ = InvalidateRect(hwnd, None, false);
             LRESULT(0)
@@ -901,7 +914,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             let _ = ScreenToClient(hwnd, &mut pt);
             let x = pt.x as f32 / app.scale;
             if app.lyrics_open && x > app.w - 340.0 {
-                app.lyrics_scroll = (app.lyrics_scroll - delta / 2.0).max(0.0);
+                app.lyrics_scroll -= delta / 2.0;
             } else {
                 app.list_scroll = (app.list_scroll - delta / 2.0).max(0.0);
             }
@@ -910,7 +923,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_CHAR => {
             let ch = char::from_u32(wparam.0 as u32).unwrap_or('\0');
-            if app.auth_panel && app.auth_focus {
+            if app.lyrics_open && app.lyrics_search_focus {
+                if ch == '\u{8}' {
+                    app.lyrics_query.pop();
+                    app.lyrics_query_changed();
+                } else if ch >= ' ' && ch != '\u{7f}' && app.lyrics_query.chars().count() < 64 {
+                    app.lyrics_query.push(ch);
+                    app.lyrics_query_changed();
+                }
+                let _ = InvalidateRect(hwnd, None, false);
+            } else if app.auth_panel && app.auth_focus {
                 if ch == '\u{8}' {
                     app.auth_cookie_text.pop();
                 } else if ch == '\u{16}' {
@@ -940,25 +962,48 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_KEYDOWN => {
             let vk = wparam.0 as u16;
+            if vk == b'F' as u16 && GetKeyState(VK_CONTROL.0 as i32) < 0 {
+                app.lyrics_open = true;
+                app.lyrics_search_focus = true;
+                app.search_focus = false;
+                app.pl_focus = false;
+                let _ = InvalidateRect(hwnd, None, false);
+                return LRESULT(0);
+            }
             if vk == b'K' as u16 && GetKeyState(VK_CONTROL.0 as i32) < 0 {
                 app.tab = Tab::YouTube;
                 app.search_focus = true;
                 let _ = InvalidateRect(hwnd, None, false);
                 return LRESULT(0);
             }
-            if vk == VK_RETURN.0 && app.search_focus {
+            if vk == VK_RETURN.0 && app.lyrics_search_focus {
+                if GetKeyState(VK_SHIFT.0 as i32) < 0 {
+                    app.lyrics_jump_match(-1);
+                } else {
+                    app.lyrics_jump_match(1);
+                }
+            } else if vk == VK_DOWN.0 && app.lyrics_search_focus {
+                app.lyrics_jump_match(1);
+            } else if vk == VK_UP.0 && app.lyrics_search_focus {
+                app.lyrics_jump_match(-1);
+            } else if vk == VK_RETURN.0 && app.search_focus {
                 app.do_search();
             } else if vk == VK_RETURN.0 && app.pl_focus {
                 app.create_playlist();
             } else if vk == VK_BACK.0 && app.search_focus {
                 // WM_CHAR juga mengirim backspace; jangan dobel.
-            } else if vk == VK_SPACE.0 && !app.search_focus {
+            } else if vk == VK_SPACE.0 && !app.search_focus && !app.lyrics_search_focus && !app.pl_focus {
                 app.toggle_play();
-            } else if vk == VK_RIGHT.0 && !app.search_focus {
+            } else if vk == VK_RIGHT.0 && !app.search_focus && !app.lyrics_search_focus {
                 app.next_track(false);
-            } else if vk == VK_LEFT.0 && !app.search_focus {
+            } else if vk == VK_LEFT.0 && !app.search_focus && !app.lyrics_search_focus {
                 app.prev_track();
             } else if vk == VK_ESCAPE.0 {
+                if app.lyrics_search_focus {
+                    app.lyrics_query.clear();
+                    app.lyrics_match = 0;
+                    app.lyrics_search_focus = false;
+                }
                 app.search_focus = false;
                 app.pl_focus = false;
                 app.add_menu = None;

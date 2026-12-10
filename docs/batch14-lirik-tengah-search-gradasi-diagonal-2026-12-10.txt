@@ -1,0 +1,70 @@
+Oasis batch 14, 2026-12-10 WIB (VM saja, laptop TIDAK disentuh,
+stop install 17:09 masih berlaku; gabung batch 13)
+
+LIRIK TENGAH + BISA NYARI (17:58-18:00)
+- Teks lirik rata tengah horizontal (format center wrap
+  14/16 bold), bukan rata kiri lagi.
+- Baris aktif MIDDLE VERTIKAL tepat tengah tinggi area
+  lirik (top 104 di bawah search s.d. atas nowbar),
+  ruang atas-bawah seimbang. Rumus target diperbaiki
+  (dulu meleset setengah baris): scroll = baris*34 -
+  view/2 + 17. Scroll negatif diizinkan + batas
+  min/max = baris pertama/terakhir tengah, jadi baris
+  pertama tetap middle dengan ruang kosong atas
+  secukupnya, baris terakhir sama (18:00).
+- Search di dalam lirik: kotak "Cari di lirik…" +
+  hitungan "1/2" / "0 hasil" + tombol prev/next +
+  bersihkan (x). Enter hasil berikut, Shift+Enter /
+  panah atas-bawah lompat, Esc bersihkan+lepas fokus,
+  Ctrl+F buka panel + fokus search. Query berubah =
+  tuju hasil pertama. Highlight semua hasil pill
+  turquoise, hasil dituju lebih pekat + garis tepi,
+  lompat = baris tujuan ke tengah vertikal.
+  Auto-scroll baris aktif jeda selama query terisi
+  (tidak rebutan sama hasil search). "Tidak ketemu di
+  lirik ini." jujur kalau 0 hasil.
+- Klik baris lirik sinkron = seek ke waktu baris itu
+  (+ SMTC didorong). Lirik polos tidak seek.
+- Query direset tiap ganti lagu; buka panel = baris
+  aktif langsung tengah. Space/panah tidak bocor jadi
+  play/next selama ngetik search. find_matches di
+  src/lrc.rs case-insensitive, dites unit.
+
+GRADASI DIAGONAL (17:59, jangan atas-bawah doang)
+- Brush D2D asli: grad_diag linear diagonal multi-stop
+  + glow_corner radial sudut. Strip grad_h/grad_v
+  lama dibuang total.
+- Hero: cover fade diagonal kiri-bawah -> kanan-atas
+  menyatu panel + glow turquoise sudut kanan-atas +
+  gelap diagonal kiri-bawah.
+- Kartu playlist: gelap pekat kiri-bawah (teks)
+  memudar diagonal ke kanan-atas + glow pasir
+  kiri-bawah.
+- Baris lagu, kartu grid, kartu Settings: grad_card
+  diagonal turquoise kanan-atas -> gelap kiri-bawah
+  + glow sudut kiri-atas.
+
+GRUP KANAN PLAYER BAR (18:01-18:02)
+- Satu grup terukur: tepi kanan PAD (sama cover kiri,
+  dulu slider mentok PAD tapi grup tidak rata), box
+  ikon 36, gap antar elemen 8 satu token (dulu 8 lalu
+  6), slider volume 96, semua tengah vertikal cy sama
+  dengan kontrol tengah, track+thumb slider sejajar cy.
+- Ikon lirik quotes DIPERTAHANKAN (ACC Mr Wan 18:02),
+  ukuran optik 23 vs volume 20: glyph quotes 80x59/96
+  lebih pendek dari speaker-high 87x78/96, di ukuran
+  sama kelihatan kecil. Satu makna satu ikon: quotes
+  hanya lirik di seluruh app.
+- Teks "Memuat…" rata kanan grup, tidak nabrak ikon.
+
+BUKTI VM
+- cargo test 19 passed (+1 lirik search). Build
+  windows-gnu OK tanpa warning (PATH toolchain-mingw).
+- dist-next14/Oasis.exe 3.555.328 byte SHA256
+  94a23e708c2c0c30f4c721abb05232367c643c8e982da14450b671f7b68918a8
+  + WebView2Loader.dll.
+- Preview docs/preview-batch14.png (mock VM geometri
+  asli: lirik tengah+search, gradasi diagonal, grup
+  kanan; BUKAN screenshot laptop).
+- BELUM: install laptop, screenshot asli, rasa klik
+  baris/lompat hasil, RAM. Menunggu Mr Wan bilang lanjut.

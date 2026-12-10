@@ -121,3 +121,27 @@
   close-to-tray, About versi+ekspansi+kredit. Semua persisten
   settings.json (radius_factor/close_to_tray/hero_auto/
   lyrics_auto), kontrol wajib beneran jalan.
+- Lirik TENGAH dua arah (Mr Wan 17:58-18:00 WIB): teks rata
+  tengah horizontal DAN baris aktif middle vertikal tepat
+  tengah tinggi area lirik, ruang atas-bawah seimbang;
+  scroll negatif diizinkan (ruang kosong atas secukupnya)
+  supaya baris pertama/terakhir juga bisa tengah. Search di
+  dalam lirik: kotak cari + hitungan hasil + prev/next +
+  Enter/Shift+Enter/panah, Ctrl+F buka+fokus, highlight
+  semua hasil turquoise, hasil dituju tepi pekat, lompat =
+  baris ke tengah; auto-scroll aktif jeda selama nyari.
+  Klik baris sinkron = seek ke waktu baris itu.
+- Gradasi DIAGONAL multi-arah (Mr Wan 17:59 WIB, jangan
+  atas-bawah doang): brush D2D asli grad_diag (linear
+  diagonal multi-stop) + glow_corner (radial sudut).
+  Hero cover fade kiri-bawah->kanan-atas + glow turquoise
+  kanan-atas + gelap diagonal kiri-bawah; kartu playlist
+  gelap kiri-bawah->terang kanan-atas + glow pasir;
+  baris lagu/grid/Settings grad_card diagonal + glow.
+  Strip grad_h/grad_v lama dibuang.
+- Grup kanan player bar satu grup terukur (18:01-18:02):
+  tepi kanan PAD (= cover kiri), box ikon 36, gap 8 satu
+  token, slider volume 96, semua tengah vertikal cy sama
+  kontrol tengah. Ikon lirik quotes DIPERTAHANKAN (ACC
+  18:02) ukuran optik 23 (glyph 80x59/96 lebih pendek
+  dari speaker 87x78/96) biar rata sebelah volume 20.

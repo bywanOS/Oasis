@@ -194,7 +194,52 @@ impl App {
         }
     }
 
+    /// Hasil search lirik saat ini (indeks baris).
+    pub fn lyrics_matches(&self) -> Vec<usize> {
+        match &self.lyrics {
+            Some(l) => oasis::lrc::find_matches(&l.lines, &self.lyrics_query),
+            None => Vec::new(),
+        }
+    }
+
+    /// Query berubah: tuju hasil pertama, scroll baris itu ke
+    /// tengah vertikal panel (ruang atas-bawah seimbang).
+    pub fn lyrics_query_changed(&mut self) {
+        self.lyrics_match = 0;
+        if let Some(&line) = self.lyrics_matches().first() {
+            self.lyrics_scroll_to(line);
+        }
+    }
+
+    /// Lompat antar hasil search (wrap), baris tujuan ke tengah.
+    pub fn lyrics_jump_match(&mut self, dir: i32) {
+        let m = self.lyrics_matches();
+        if m.is_empty() {
+            return;
+        }
+        let n = m.len() as i32;
+        self.lyrics_match = ((self.lyrics_match as i32 + dir).rem_euclid(n)) as usize;
+        self.lyrics_scroll_to(m[self.lyrics_match]);
+    }
+
+    /// Scroll supaya baris `line` tepat di tengah tinggi area
+    /// lirik. Area lirik: top 104 (judul+search) s.d. atas
+    /// nowbar; geometri sama dengan draw_lyrics. Scroll boleh
+    /// negatif: baris pertama/terakhir tetap bisa middle
+    /// vertikal dengan ruang kosong atas/bawah secukupnya
+    /// (Mr Wan 18:00 WIB).
+    pub fn lyrics_scroll_to(&mut self, line: usize) {
+        let top = 104.0;
+        let bottom = self.h - NOWBAR_H - 16.0;
+        let line_h = 34.0;
+        self.lyrics_scroll = line as f32 * line_h - (bottom - top) / 2.0 + line_h / 2.0;
+    }
+
     pub fn on_action(&mut self, action: Action, r: D2D_RECT_F, x: f32) {
+        if !matches!(action, Action::LyricsSearchBox | Action::LyricsSearchPrev
+            | Action::LyricsSearchNext | Action::LyricsSearchClear | Action::LyricsLine(_)) {
+            self.lyrics_search_focus = false;
+        }
         match action {
             Action::TabHome => {
                 self.tab = Tab::Home;
@@ -608,7 +653,38 @@ impl App {
             Action::LyricsToggle => {
                 self.lyrics_open = !self.lyrics_open;
                 if self.lyrics_open {
-                    self.lyrics_scroll = 0.0;
+                    // Baris aktif langsung middle vertikal.
+                    if let Some(l) = &self.lyrics {
+                        if let Some(a) = oasis::lrc::active_line(&l.lines, self.pos_sec) {
+                            self.lyrics_scroll_to(a);
+                        }
+                    }
+                } else {
+                    self.lyrics_search_focus = false;
+                }
+            }
+            Action::LyricsSearchBox => {
+                self.lyrics_search_focus = true;
+                self.search_focus = false;
+                self.pl_focus = false;
+            }
+            Action::LyricsSearchPrev => self.lyrics_jump_match(-1),
+            Action::LyricsSearchNext => self.lyrics_jump_match(1),
+            Action::LyricsSearchClear => {
+                self.lyrics_query.clear();
+                self.lyrics_match = 0;
+                self.lyrics_search_focus = true;
+            }
+            Action::LyricsLine(idx) => {
+                // Klik baris = seek ke waktu baris itu (sinkron saja).
+                if let Some(l) = &self.lyrics {
+                    if l.synced {
+                        if let Some(line) = l.lines.get(idx) {
+                            self.pos_sec = line.at;
+                            self.engine.send(Cmd::Seek(line.at));
+                            self.smtc_state();
+                        }
+                    }
                 }
             }
         }
@@ -672,7 +748,11 @@ impl App {
         self.started = true;
         self.lyrics = None;
         self.lyrics_key = track.key();
-        self.lyrics_scroll = 0.0;
+        self.lyrics_query.clear();
+        self.lyrics_match = 0;
+        // Baris pertama nanti middle vertikal: scroll negatif
+        // setengah area (ruang kosong atas secukupnya).
+        self.lyrics_scroll_to(0);
         self.cover_key = track.key();
         self.cover_bmp = None;
         self.cover_bytes = None;
@@ -849,7 +929,7 @@ impl App {
             self.splash_bmp = None;
             splash_flip = true;
         }
-        let caret_blink = self.search_focus && self.tick_count % 2 == 0;
+        let caret_blink = (self.search_focus || self.lyrics_search_focus) && self.tick_count % 2 == 0;
         // Carousel hero auto-slide 5 dtk, jeda saat hover/drag.
         let mut hero_flip = false;
         let hero_hover = self.hero_rect.map_or(false, |r| {
