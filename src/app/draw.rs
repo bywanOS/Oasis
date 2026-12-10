@@ -560,7 +560,9 @@ impl App {
         for sec in sections.iter().skip(1) {
             let cols = if w >= 620.0 { 3 } else { 2 };
             let grid = (sec.playlists.len() + cols - 1) / cols;
-            total_h += 36.0 + sec.songs.len() as f32 * ROW_H + grid as f32 * (152.0 + GAP) + GAP;
+            let card_w = (w - PAD * 2.0 - (cols - 1) as f32 * GAP) / cols as f32;
+            let card_h = (card_w - 16.0) * 9.0 / 16.0 + 72.0;
+            total_h += 36.0 + sec.songs.len() as f32 * ROW_H + grid as f32 * (card_h + GAP) + GAP;
         }
         self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
             // Chips mood -> pencarian mood itu.
@@ -660,9 +662,12 @@ impl App {
                     }
                     y += ROW_H;
                 }
+                // Grid kartu rata (revisi Mr Wan 15:26 WIB): semua
+                // kartu ukuran sama persis, cover 16:9 center-crop,
+                // gap satu token, baseline teks sejajar.
                 let cols = if w >= 620.0 { 3 } else { 2 };
-                let card_h = 152.0;
                 let card_w = (w - PAD * 2.0 - (cols - 1) as f32 * GAP) / cols as f32;
+                let card_h = (card_w - 16.0) * 9.0 / 16.0 + 72.0;
                 for (i, card) in section.playlists.iter().enumerate() {
                     let cx0 = x + PAD + (i % cols) as f32 * (card_w + GAP);
                     let cy0 = y + (i / cols) as f32 * (card_h + GAP);
@@ -672,18 +677,23 @@ impl App {
                         if app.hov(r) {
                             app.rr(r, 12.0, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.10)));
                         }
-                        let cov = rect(r.left + 8.0, r.top + 8.0, r.right - 8.0, r.top + 96.0);
+                        let cov = rect(r.left + 8.0, r.top + 8.0, r.right - 8.0, r.top + 8.0 + (card_w - 16.0) * 9.0 / 16.0);
                         app.rr(cov, 8.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
                         match app.thumbs.get(&card.key()).flatten() {
                             Some(bmp) => unsafe {
-                                app.target.DrawBitmap(&bmp, Some(&cov), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
+                                // Center-crop sumber ke 16:9 biar
+                                // cover tidak melar/kepotong aneh.
+                                let sz = bmp.GetSize();
+                                let src_h = (sz.width * 9.0 / 16.0).min(sz.height);
+                                let src = rect(0.0, (sz.height - src_h) / 2.0, sz.width, (sz.height + src_h) / 2.0);
+                                app.target.DrawBitmap(&bmp, Some(&cov), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, Some(&src));
                             },
                             None => app.icon("list-bullets", (cov.left + cov.right) / 2.0, (cov.top + cov.bottom) / 2.0, 28.0, color(PALM.0, PALM.1, PALM.2, 1.0)),
                         }
-                        app.circle(cov.right - 20.0, cov.bottom - 20.0, 16.0, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
-                        app.icon("play", cov.right - 20.0, cov.bottom - 20.0, 16.0, color(BG.0, BG.1, BG.2, 1.0));
-                        app.text(&card.title, &app.f13b.clone(), rect(r.left + 12.0, cov.bottom + 6.0, r.right - 12.0, cov.bottom + 30.0), &app.ink(1.0));
-                        app.text(&card.subtitle, &app.f12.clone(), rect(r.left + 12.0, cov.bottom + 28.0, r.right - 12.0, r.bottom - 6.0), &app.dim(1.0));
+                        app.circle(cov.right - 28.0, cov.bottom - 28.0, 16.0, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+                        app.icon("play", cov.right - 28.0, cov.bottom - 28.0, 16.0, color(BG.0, BG.1, BG.2, 1.0));
+                        app.text(&card.title, &app.f13b.clone(), rect(r.left + 12.0, cov.bottom + 10.0, r.right - 12.0, cov.bottom + 34.0), &app.ink(1.0));
+                        app.text(&card.subtitle, &app.f12.clone(), rect(r.left + 12.0, cov.bottom + 34.0, r.right - 12.0, cov.bottom + 56.0), &app.dim(1.0));
                         app.hit(r, Action::HomeCard(si, i), Some("Lihat isi playlist"));
                     }
                 }
