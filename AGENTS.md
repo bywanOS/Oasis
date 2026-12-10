@@ -552,3 +552,16 @@
   height, tanpa band) + FocalImageView biasX 0,72 (crop geser
   kanan, subjek kanan utuh); hero artis bias 0,5; sempit kotak
   196 focal kanan juga.
+- APK v24 (Mr Wan 2026-12-11 03:47 WIB, avatar artis teratas
+  ellipse lonjong "ini bukan lingkaran"): akar applyReveal peel
+  mengubah lebar cover artis jadi selebar sel (164) sementara
+  tinggi tetap diameter (136), rounded-rect radius 68 = ellipse.
+  Avatar WAJIB CircleBox: wadah persegi 1:1, clip+bg lingkaran
+  diameter min(w,h) tepat tengah (peel menyempit = diameter
+  mengecil, tidak pernah gepeng), gambar FocalImageView
+  biasX 0,5 biasY 0,38 center-crop jaga wajah, DILARANG
+  coverBox radius setengah buat avatar. Audit lingkaran lain:
+  login 34, play 46/64, inisial Library 72 (label rata tengah
+  lebar tetap), swatch Theme 26, Profile 84, avatar halaman
+  artis 58 CircleBox, vinyl drawCircle r=min(cx,cy) — semua
+  persegi 1:1.

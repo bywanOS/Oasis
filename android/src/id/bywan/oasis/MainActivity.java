@@ -114,7 +114,7 @@ public class MainActivity extends Activity {
     // jendela crop digeser ke kanan, subjek kanan utuh, sisi kiri
     // yang terpotong (ketutup fade panel juga).
     static class FocalImageView extends ImageView{
-        float biasX=0.72f;
+        float biasX=0.72f; float biasY=0.5f;
         FocalImageView(Context c){ super(c); setScaleType(ScaleType.MATRIX); }
         void applyMatrix(){
             android.graphics.drawable.Drawable d=getDrawable();
@@ -123,7 +123,7 @@ public class MainActivity extends Activity {
             if(bw<=0||bh<=0) return;
             float scale=Math.max((float)getWidth()/bw,(float)getHeight()/bh);
             float dx=(getWidth()-bw*scale)*biasX;
-            float dy=(getHeight()-bh*scale)/2f;
+            float dy=(getHeight()-bh*scale)*biasY;
             Matrix m=new Matrix(); m.setScale(scale,scale);
             m.postTranslate(dx,dy); setImageMatrix(m); }
         protected void onLayout(boolean ch,int l,int t,int r,int b){
@@ -227,6 +227,42 @@ public class MainActivity extends Activity {
         f.setTag(iv);
         loadCover(url,iv);
         f.setLayoutParams(new LinearLayout.LayoutParams(dp(w),dp(h)));
+        return f; }
+    // Avatar lingkaran PRESISI (Mr Wan 2026-12-11 03:47 WIB, artis
+    // teratas ellipse lonjong): akar kemarin applyReveal peel mengubah
+    // lebar cover artis jadi selebar sel (164) sementara tinggi tetap
+    // diameter (136) = rounded-rect 164x136 radius 68 = ellipse.
+    // CircleBox: wadah persegi 1:1, clip + bg lingkaran diameter
+    // min(w,h) tepat tengah; peel menyempitkan wadah = diameter
+    // mengecil, TIDAK PERNAH gepeng. Gambar focal center-crop
+    // (biasY 0,38 jaga wajah), bukan FIT_CENTER letterbox.
+    class CircleBox extends FrameLayout{
+        CircleBox(){ super(MainActivity.this); setWillNotDraw(false); }
+        float dia(){ return Math.min(getWidth(),getHeight()); }
+        protected void onDraw(Canvas cv){
+            float d=dia(); if(d<=0) return;
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(CARD);
+            cv.drawCircle(getWidth()/2f,getHeight()/2f,d/2f,p); }
+        public void dispatchDraw(Canvas cv){
+            float d=dia(); if(d<=0){ super.dispatchDraw(cv); return; }
+            cv.save();
+            Path clip=new Path();
+            clip.addCircle(getWidth()/2f,getHeight()/2f,d/2f,Path.Direction.CW);
+            cv.clipPath(clip);
+            super.dispatchDraw(cv);
+            cv.restore(); }
+    }
+    FrameLayout circleBox(String url,int size){
+        CircleBox f=new CircleBox();
+        ImageView ph=icon("user",MUTED,26);
+        f.addView(ph,new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER));
+        FocalImageView iv=new FocalImageView(this);
+        iv.biasX=0.5f; iv.biasY=0.38f;
+        f.addView(iv,new FrameLayout.LayoutParams(dp(size),dp(size),Gravity.CENTER));
+        f.setTag(iv);
+        loadCover(url,iv);
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));
         return f; }
     // Popout/dialog Oasis sendiri (Mr Wan: kotak abu-abu raksasa square
     // bawaan Android ditolak). SATU panel buat semua menu/dialog:
@@ -1795,7 +1831,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(dp(size),-2);
         clp.rightMargin=dp(12); cell.setLayoutParams(clp);
         int av=size-28;
-        FrameLayout cover=coverBox(c[3],av,av/2);
+        FrameLayout cover=circleBox(c[3],av);
         cell.addView(cover);
         TextView tt=tv(c[0],13,TEXT,true); tt.setSingleLine(true);
         tt.setEllipsize(TextUtils.TruncateAt.END); tt.setGravity(Gravity.CENTER);
@@ -1969,7 +2005,10 @@ public class MainActivity extends Activity {
                 g.setColor(CARD); circle.setBackground(g);
                 cell.addView(circle,new LinearLayout.LayoutParams(dp(72),dp(72)));
                 TextView name=tv(e.getKey(),12,TEXT,false); name.setSingleLine(true);
-                name.setEllipsize(TextUtils.TruncateAt.END); cell.addView(name);
+                name.setEllipsize(TextUtils.TruncateAt.END);
+                name.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams nlp=new LinearLayout.LayoutParams(dp(84),-2);
+                nlp.topMargin=dp(8); cell.addView(name,nlp);
                 cell.setLayoutParams(new LinearLayout.LayoutParams(dp(96),-2));
                 List<Track> songs=e.getValue(); String an=e.getKey();
                 cell.setOnClickListener(v->{
@@ -3191,13 +3230,7 @@ public class MainActivity extends Activity {
         }
         LinearLayout profile=new LinearLayout(this);
         profile.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout avatar=new FrameLayout(this);
-        clipRounded(avatar,999);
-        avatar.setBackground(rounded(CARD,999));
-        ImageView avImg=new ImageView(this);
-        avImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        avatar.addView(avImg,new FrameLayout.LayoutParams(-1,-1));
-        loadCover(ap.cover,avImg);
+        FrameLayout avatar=circleBox(ap.cover,58);
         profile.addView(avatar,new LinearLayout.LayoutParams(dp(58),dp(58)));
         LinearLayout pTexts=new LinearLayout(this);
         pTexts.setOrientation(LinearLayout.VERTICAL); pTexts.setPadding(dp(14),0,0,0);

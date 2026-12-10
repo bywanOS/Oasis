@@ -1,7 +1,7 @@
 {
-  "versionCode": 23,
-  "versionName": "23.0",
-  "notes": "Oasis 23.0: lagu tidak stop lagi di 1 menit — akar URL stream mentok 1 MiB dibenerin (visitor + validasi segmen), recover ambil stream segar lanjut posisi terakhir. Hero cover melebar ikut rasio + focal kanan, wajah tidak mepet tepi.",
+  "versionCode": 24,
+  "versionName": "24.0",
+  "notes": "Oasis 24.0: avatar artis teratas lingkaran presisi, tidak ellipse lonjong lagi. Semua avatar diaudit persegi 1:1 clip lingkaran, gambar focal center-crop.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "f0e53d9dfcda4e4f827331ec3227a4e42f1fe128084142e7cfafae171d7988ed"
+  "sha256": "031271143467bfa404af15a95165dc628483d1ff6f5af051e0337f3f07575703"
 }
