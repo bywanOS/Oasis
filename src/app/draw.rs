@@ -360,15 +360,23 @@ impl App {
         // ada, dua kotak cari dalam satu page = dobel (audit
         // RP-112, Mr Wan 17:05 WIB soal tombol dobel).
         if self.tab != Tab::YouTube {
-        let pill_w = 420.0f32.min(w - 520.0).max(180.0);
-        let pill = rect((w - pill_w) / 2.0, 6.0, (w + pill_w) / 2.0, TITLEBAR_H - 6.0);
-        self.rr(pill, 14.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-        if self.hov_raw(pill) {
-            self.rr(pill, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.10)));
+        // Search bar TENGAH beneran + lebar + kontras
+        // (Mr Wan 20:01 WIB).
+        let pill_w = search_pill_w(w);
+        let pill = rect((w - pill_w) / 2.0, 4.0, (w + pill_w) / 2.0, TITLEBAR_H - 4.0);
+        self.rr(pill, 16.0, &self.brush(color(0.055, 0.180, 0.227, 1.0)));
+        unsafe {
+            let _ = self.target.DrawRoundedRectangle(
+                &D2D1_ROUNDED_RECT { rect: pill, radiusX: 16.0, radiusY: 16.0 },
+                &self.brush(color(TURQ.0, TURQ.1, TURQ.2, if self.hov_raw(pill) { 0.75 } else { 0.38 })),
+                1.2, None);
         }
-        self.icon("magnifying-glass", pill.left + 18.0, TITLEBAR_H / 2.0, 16.0, color(DIM.0, DIM.1, DIM.2, 1.0));
-        self.text("Cari lagu, artis, playlist", &self.f12.clone(), rect(pill.left + 34.0, 0.0, pill.right - 52.0, TITLEBAR_H), &self.dim(1.0));
-        self.text("Ctrl K", &self.f11.clone(), rect(pill.right - 48.0, 0.0, pill.right - 10.0, TITLEBAR_H), &self.dim(0.8));
+        if self.hov_raw(pill) {
+            self.rr(pill, 16.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.10)));
+        }
+        self.icon("magnifying-glass", pill.left + 20.0, TITLEBAR_H / 2.0, 18.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
+        self.text("Cari lagu, artis, playlist", &self.f13.clone(), rect(pill.left + 38.0, 0.0, pill.right - 60.0, TITLEBAR_H), &self.ink(0.85));
+        self.text("Ctrl K", &self.f11.clone(), rect(pill.right - 54.0, 0.0, pill.right - 14.0, TITLEBAR_H), &self.dim(0.9));
         self.hit_raw(pill, Action::SearchPill, Some("Cari (Ctrl+K)"));
         }
         // Login/Logout SATU saja di rail bawah dekat status

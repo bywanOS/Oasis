@@ -49,6 +49,13 @@ pub const NOWBAR_H: f32 = 84.0;
 /// Titlebar custom frameless (revisi Mr Wan 15:09 WIB): window
 /// tanpa frame putih Windows, titlebar menyatu warna UI.
 pub const TITLEBAR_H: f32 = 40.0;
+/// Lebar search pill titlebar (Mr Wan 20:01 WIB: taro tengah
+/// beneran, jangan kecil mojok, susah akses/lihat): lebar
+/// 640 sejauh muat di antara logo dan tombol window, selalu
+/// center window. Satu rumus dipakai gambar + hit-test.
+pub fn search_pill_w(w: f32) -> f32 {
+    640.0f32.min(w - 380.0).max(240.0)
+}
 pub const ROW_H: f32 = 56.0;
 /// Skala radius satu token (Mr Wan 17:51 WIB: radius lama
 /// terlalu kecil): kecil 12, kartu/baris/tombol 20,
@@ -867,7 +874,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 // Tombol window di kanan = client (klik jalan),
                 // sisa titlebar = caption (drag + double-click
                 // maximize dari sistem).
-                if x > w - 46.0 * 3.0 || (96.0 < x && x < 184.0) || ((w - 420.0f32.min(w - 520.0).max(180.0)) / 2.0 < x && x < (w + 420.0f32.min(w - 520.0).max(180.0)) / 2.0) {
+                if x > w - 46.0 * 3.0 || (96.0 < x && x < 184.0) || ((w - search_pill_w(w)) / 2.0 < x && x < (w + search_pill_w(w)) / 2.0) {
                     return LRESULT(HTCLIENT as isize);
                 }
                 return LRESULT(HTCAPTION as isize);
