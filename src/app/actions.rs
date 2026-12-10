@@ -23,7 +23,7 @@ impl App {
             for t in &p.tracks { push(t, &mut out); }
         }
         for t in &self.local_tracks { push(t, &mut out); }
-        if let Some(sec) = self.home_sections.iter().find(|s| s.title.contains("disukai")) {
+        if let Some(sec) = self.home_sections.iter().find(|s| s.title.to_lowercase().contains("disukai")) {
             for t in &sec.songs { push(t, &mut out); }
         }
         out
@@ -611,7 +611,7 @@ impl App {
                 self.search_focus = true;
             }
             Action::LikedSongs => {
-                if let Some(sec) = self.home_sections.iter().find(|s| s.title.contains("disukai")) {
+                if let Some(sec) = self.home_sections.iter().find(|s| s.title.to_lowercase().contains("disukai")) {
                     self.detail = Some(Detail { title: sec.title.clone(), tracks: sec.songs.clone() });
                     self.tab = Tab::Home;
                     self.list_scroll = 0.0;

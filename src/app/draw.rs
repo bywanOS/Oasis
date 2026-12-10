@@ -1370,7 +1370,7 @@ impl App {
         // Kartu Liked + Downloads jujur.
         let liked_local = self.playlists.iter().find(|p| p.name == "Lagu Disukai")
             .map_or(0, |p| p.tracks.len());
-        let liked_yt = self.home_sections.iter().find(|s| s.title.contains("disukai"))
+        let liked_yt = self.home_sections.iter().find(|s| s.title.to_lowercase().contains("disukai"))
             .map_or(0, |s| s.songs.len());
         let card_w = (w - PAD * 2.0 - GAP) / 2.0;
         let liked_r = rect(x + PAD, 92.0, x + PAD + card_w, 156.0);
@@ -1776,8 +1776,8 @@ impl App {
         // Credits: HANYA data asli track (judul/artis/album/
         // durasi/sumber). Audience/plays/tanggal tidak ada di
         // innertube Oasis, tidak dikarang.
-        if y + 150.0 < bottom {
-            let card = rect(x + PAD, y, x + w - PAD, y + 132.0);
+        if y + 126.0 < bottom {
+            let card = rect(x + PAD, y, x + w - PAD, y + 118.0);
             self.rr(card, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.65)));
             self.text("Credits", &self.f13b.clone(), rect(card.left + 14.0, card.top + 10.0, card.right - 14.0, card.top + 32.0), &self.ink(1.0));
             let (dur_s, src_s) = match &track {
@@ -1791,11 +1791,11 @@ impl App {
                         ("Album", if album.is_empty() { "-".into() } else { album.clone() }),
                         ("Durasi", dur_s), ("Sumber", src_s.into())];
             for (i, (k, v)) in rows.iter().enumerate() {
-                let ry = card.top + 36.0 + i as f32 * 19.0;
-                self.text(k, &self.f12.clone(), rect(card.left + 14.0, ry, card.left + 74.0, ry + 19.0), &self.dim(1.0));
-                self.text(v, &self.f12.clone(), rect(card.left + 78.0, ry, card.right - 14.0, ry + 19.0), &self.ink(0.95));
+                let ry = card.top + 34.0 + i as f32 * 16.5;
+                self.text(k, &self.f12.clone(), rect(card.left + 14.0, ry, card.left + 74.0, ry + 16.5), &self.dim(1.0));
+                self.text(v, &self.f12.clone(), rect(card.left + 78.0, ry, card.right - 14.0, ry + 16.5), &self.ink(0.95));
             }
-            y += 146.0;
+            y += 132.0;
         }
         // About: hanya data yang beneran ada (album), tidak invent.
         if y + 90.0 < bottom {
@@ -2297,8 +2297,8 @@ impl App {
         }
         self.circle(cx, cy, 14.0, &self.brush(color(BG.0, BG.1, BG.2, 1.0)));
         self.circle(cx, cy, 5.0, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
-        self.text(&title, &self.f20b.clone(), rect(cx - rad - 40.0, cy + rad + 34.0, cx + rad + 40.0, cy + rad + 66.0), &self.ink(1.0));
-        self.text(&artist, &self.f13.clone(), rect(cx - rad - 40.0, cy + rad + 66.0, cx + rad + 40.0, cy + rad + 92.0), &self.dim(1.0));
+        self.text(&title, &self.f15bc.clone(), rect(cx - rad - 40.0, cy + rad + 34.0, cx + rad + 40.0, cy + rad + 66.0), &self.ink(1.0));
+        self.text(&artist, &self.f12c.clone(), rect(cx - rad - 40.0, cy + rad + 66.0, cx + rad + 40.0, cy + rad + 92.0), &self.dim(1.0));
         // Kanan: lirik gede, baris aktif center + middle.
         let lx = w * 0.50;
         let lw = w * 0.46;
