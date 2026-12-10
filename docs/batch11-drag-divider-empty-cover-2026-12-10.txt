@@ -1,0 +1,46 @@
+Oasis batch 11, 2026-12-10 WIB
+Revisi Mr Wan: 16:52 pill/panel slider Atur layout tidak
+perlu, atur layout = drag pembatas panel langsung kayak
+video; 16:53 empty state logo gelombang saja transparan
+tanpa background splash; 16:54 bug semua cover kosong
+ikon not musik.
+
+DRAG DIVIDER
+- Pill Atur layout + panel slider dibuang total. Login
+  geser ke posisi pill lama (100-180 titlebar).
+- Divider rail|konten + konten|Now Playing: hit 12px di
+  celah antar panel, garis + 3 titik grip, hover/drag
+  terang turquoise, kursor IDC_SIZEWE (WM_SETCURSOR),
+  lebar mengikuti mouse, rail 144-280 (drag jauh kiri
+  <100 = ciut, drag balik = lebar), Now Playing 220-420,
+  konten tengah min 340px, klik dua kali reset 176/272
+  (CS_DBLCLKS), tersimpan settings pas mouse dilepas.
+- Ukuran kartu grid dari lebar konten saja (layout_card
+  tidak dipakai lagi, settings lama tetap kebaca).
+
+EMPTY STATE
+- Ilustrasi splash ber-bg dibuang dari semua empty state:
+  logo gelombang Oasis transparan 128px di atas judul,
+  tanpa kartu/background, judul + teks + tombol aksi.
+
+COVER KOSONG (akar + fix)
+- Kegagalan fetch/decode thumb dulu di-cache None
+  PERMANEN: sekali gagal, cover kosong selamanya dan
+  tidak pernah dicoba lagi. Sekarang cuma sukses masuk
+  cache, gagal bisa retry pemicu berikut + retry sekali
+  langsung di fetch.
+- fetch_bytes dulu memotong diam-diam di cap 256KB:
+  cover 544 yang lewat cap jadi bytes rusak, decode
+  gagal. Sekarang cap tier besar/cover 768KB dan bytes
+  lewat cap dianggap gagal fetch, bukan dikirim rusak.
+- Sesudah minimize bitmap thumb dibuang buat RAM tapi
+  tidak pernah di-fetch ulang sesudah restore (cover
+  kosong permanen). Sekarang WM_SIZE restore memanggil
+  refetch_covers (Home/search/cover lagu jalan).
+
+BUKTI VM
+- cargo test 18 passed. Build windows-gnu OK (linker
+  toolchain-mingw; llvm-mingw gagal link personality).
+- Exe dist-next11/Oasis.exe 3.383.296 byte SHA256
+  dcf192d1dd4cd9af4e798d8b7da9f4cb0019295f0e1f59762d7c75f1868a60c8
+  + WebView2Loader.dll.

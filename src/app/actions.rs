@@ -20,7 +20,7 @@ impl App {
             playlists: self.playlists.clone(),
             layout_rail: self.layout_rail,
             layout_now: self.layout_now,
-            layout_card: self.layout_card,
+            layout_card: 1.0,
             layout_collapsed: self.layout_collapsed,
         });
     }
@@ -529,19 +529,25 @@ impl App {
                 self.layout_collapsed = !self.layout_collapsed;
                 self.save_settings();
             }
-            Action::LayoutOpen => { self.layout_panel = true; }
-            Action::LayoutClose => { self.layout_panel = false; self.save_settings(); }
-            Action::LayoutReset => {
-                self.layout_rail = 176.0; self.layout_collapsed = false; self.layout_now = 272.0; self.layout_card = 1.0;
-                self.save_settings();
-            }
-            Action::LayoutSlider(which) => {
-                let ratio = ((x - r.left) / (r.right - r.left).max(1.0)).clamp(0.0, 1.0);
-                match which {
-                    0 => self.layout_rail = 144.0 + ratio * 64.0,
-                    1 => self.layout_now = 220.0 + ratio * 140.0,
-                    _ => self.layout_card = 0.75 + ratio * 0.60,
+            // Drag pembatas panel (Mr Wan 16:52 WIB): lebar
+            // mengikuti posisi mouse, batas min/max + konten
+            // tengah tidak boleh kejepit di bawah 340px.
+            // Tersimpan pas mouse dilepas (WM_LBUTTONUP).
+            Action::DividerRail => {
+                let right_w = if self.w >= 1080.0 { self.layout_now + 8.0 } else { 0.0 };
+                let max_rail = (self.w - right_w - 340.0 - 24.0).clamp(144.0, 280.0);
+                let want = x - 12.0;
+                if want < 100.0 {
+                    self.layout_collapsed = true;
+                } else {
+                    self.layout_collapsed = false;
+                    self.layout_rail = want.clamp(144.0, max_rail);
                 }
+            }
+            Action::DividerNow => {
+                let rail_w = if self.layout_collapsed { RAIL_COLLAPSED_W } else { self.layout_rail };
+                let max_now = (self.w - rail_w - 340.0 - 24.0).clamp(220.0, 420.0);
+                self.layout_now = (self.w - 12.0 - x).clamp(220.0, max_now);
             }
             Action::WinMin => unsafe {
                 let _ = ShowWindow(self.hwnd, SW_MINIMIZE);
@@ -659,7 +665,7 @@ impl App {
                 let bytes = if let Some(p) = local_path {
                     oasis::local::embedded_cover(std::path::Path::new(&p))
                 } else if let Some(url) = cover_url {
-                    fetch_bytes(&url, 256 * 1024)
+                    fetch_bytes(&url, 768 * 1024)
                 } else {
                     None
                 };
@@ -932,14 +938,20 @@ impl App {
                     }
                 }
                 Msg::Thumb { key, bytes, big } => {
+                    // Kegagalan fetch/decode JANGAN di-cache None
+                    // permanen (cover kosong selamanya, Mr Wan
+                    // 16:54 WIB): cuma sukses yang masuk cache,
+                    // gagal bisa dicoba lagi pemicu fetch berikut.
                     let bmp = bytes
                         .as_deref()
                         .and_then(|b| cover::decode_to(b, if big { 384 } else { 96 }))
                         .and_then(|c| self.bitmap_from_cover(&c));
-                    if big {
-                        self.thumbs_big.insert(key, bmp);
-                    } else {
-                        self.thumbs.insert(key, bmp);
+                    if bmp.is_some() {
+                        if big {
+                            self.thumbs_big.insert(key, bmp);
+                        } else {
+                            self.thumbs.insert(key, bmp);
+                        }
                     }
                 }
                 Msg::AuthDone(Ok(session)) => {
@@ -986,6 +998,34 @@ impl App {
                     if !paths.is_empty() {
                         self.on_drop(paths);
                     }
+                }
+            }
+        }
+    }
+
+    /// Sesudah minimize/restore bitmap thumb dibuang buat RAM;
+    /// fetch ulang yang tampil (dulu tidak pernah, cover kosong
+    /// permanen sesudah restore). Contains-check di fetch_*
+    /// bikin ini aman dipanggil tiap restore.
+    pub fn refetch_covers(&mut self) {
+        if !self.home_sections.is_empty() {
+            self.fetch_home_thumbs();
+        }
+        if !self.yt_results.is_empty() {
+            let tracks = self.yt_results.clone();
+            self.fetch_thumbs_for(&tracks);
+        }
+        if self.cover_bmp.is_none() && self.cover_bytes.is_none() {
+            if let Some(t) = self.current_track() {
+                if let Some(url) = t.cover_url.clone() {
+                    let tx = self.tx.clone();
+                    let key = t.key();
+                    self.cover_key = key.clone();
+                    self.spawn(move || {
+                        let bytes = fetch_bytes(&url, 768 * 1024)
+                            .or_else(|| fetch_bytes(&url, 768 * 1024));
+                        let _ = tx.send(Msg::Cover { key, bytes });
+                    });
                 }
             }
         }
@@ -1040,7 +1080,8 @@ impl App {
         let tx = self.tx.clone();
         self.spawn(move || {
             for (key, url) in wanted {
-                let bytes = fetch_bytes(&url, 256 * 1024);
+                let cap = if big { 768 * 1024 } else { 256 * 1024 };
+                let bytes = fetch_bytes(&url, cap).or_else(|| fetch_bytes(&url, cap));
                 if tx.send(Msg::Thumb { key, bytes, big }).is_err() {
                     break;
                 }
@@ -1124,9 +1165,14 @@ pub fn fetch_bytes(url: &str, cap: u64) -> Option<Vec<u8>> {
     let mut buf = Vec::new();
     resp.into_body()
         .into_reader()
-        .take(cap)
+        .take(cap + 1)
         .read_to_end(&mut buf)
         .ok()?;
+    if buf.is_empty() || buf.len() as u64 > cap {
+        // Lewat cap = kepotong, decode pasti gagal: anggap
+        // gagal fetch (bisa retry), jangan kirim bytes rusak.
+        return None;
+    }
     if buf.is_empty() {
         None
     } else {

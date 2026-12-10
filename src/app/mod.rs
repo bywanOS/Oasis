@@ -149,11 +149,11 @@ pub enum Action {
     LikeCurrent,
     ShareCurrent,
     Scrollbar,
-    LayoutOpen,
-    LayoutClose,
-    LayoutSlider(u8),
-    LayoutReset,
     LayoutToggleRail,
+    /// Drag pembatas panel langsung (Mr Wan 16:52 WIB, ganti
+    /// pill/panel slider Atur layout): rail|konten, konten|Now.
+    DividerRail,
+    DividerNow,
 }
 
 pub struct Hit {
@@ -281,8 +281,6 @@ pub struct App {
     pub sb_drag_offset: f32,
     pub layout_rail: f32,
     pub layout_now: f32,
-    pub layout_card: f32,
-    pub layout_panel: bool,
     pub layout_collapsed: bool,
     pub f13bc: IDWriteTextFormat,
 }
@@ -372,6 +370,7 @@ pub fn run() {
         let app_icon = LoadIconW(hinst, windows::core::PCWSTR(1 as *const u16))
             .unwrap_or_default();
         let wc = WNDCLASSW {
+            style: CS_DBLCLKS,
             lpfnWndProc: Some(wndproc),
             hInstance: hinst.into(),
             lpszClassName: class_name,
@@ -531,10 +530,8 @@ pub fn run() {
             quit: false,
             sb_geom: None,
             sb_drag_offset: 0.0,
-            layout_rail: if settings.layout_rail < 144.0 { 176.0 } else { settings.layout_rail.clamp(144.0, 208.0) },
-            layout_now: settings.layout_now.clamp(220.0, 360.0),
-            layout_card: settings.layout_card.clamp(0.75, 1.35),
-            layout_panel: false,
+            layout_rail: if settings.layout_rail < 144.0 { 176.0 } else { settings.layout_rail.clamp(144.0, 280.0) },
+            layout_now: settings.layout_now.clamp(220.0, 420.0),
             layout_collapsed: settings.layout_collapsed,
         });
         let ptr = Box::into_raw(app);
@@ -726,7 +723,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 // Tombol window di kanan = client (klik jalan),
                 // sisa titlebar = caption (drag + double-click
                 // maximize dari sistem).
-                if x > w - 46.0 * 3.0 || (96.0 < x && x < 276.0) || ((w - 420.0f32.min(w - 520.0).max(180.0)) / 2.0 < x && x < (w + 420.0f32.min(w - 520.0).max(180.0)) / 2.0) {
+                if x > w - 46.0 * 3.0 || (96.0 < x && x < 184.0) || ((w - 420.0f32.min(w - 520.0).max(180.0)) / 2.0 < x && x < (w + 420.0f32.min(w - 520.0).max(180.0)) / 2.0) {
                     return LRESULT(HTCLIENT as isize);
                 }
                 return LRESULT(HTCAPTION as isize);
@@ -764,6 +761,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 app.w = w_px as f32 / app.scale;
                 app.h = h_px as f32 / app.scale;
                 app.restore_cover();
+                app.refetch_covers();
             }
             let _ = InvalidateRect(hwnd, None, false);
             LRESULT(0)
@@ -771,6 +769,38 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         WM_DPICHANGED => {
             app.scale = ((wparam.0 & 0xffff) as f32 / 96.0).max(0.5);
             unsafe { app.target.SetDpi(96.0 * app.scale, 96.0 * app.scale) };
+            LRESULT(0)
+        }
+        WM_SETCURSOR => {
+            // Kursor resize di pembatas panel (drag divider).
+            let over_divider = app.drag.map_or(false, |a| matches!(a, Action::DividerRail | Action::DividerNow))
+                || app.hits.iter().rev().any(|h| matches!(h.action, Action::DividerRail | Action::DividerNow)
+                    && app.mouse.0 >= h.r.left && app.mouse.0 <= h.r.right
+                    && app.mouse.1 >= h.r.top && app.mouse.1 <= h.r.bottom);
+            if over_divider && (lparam.0 & 0xffff) as u32 == HTCLIENT {
+                unsafe { let _ = SetCursor(LoadCursorW(None, IDC_SIZEWE).unwrap_or_default()); }
+                return LRESULT(1);
+            }
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        }
+        WM_LBUTTONDBLCLK => {
+            // Klik dua kali pembatas = reset lebar panel itu.
+            let x = (lparam.0 & 0xffff) as i16 as f32 / app.scale;
+            let y = ((lparam.0 >> 16) & 0xffff) as i16 as f32 / app.scale;
+            app.mouse = (x, y);
+            if let Some(hit) = app.hits.iter().rev().find(|h| {
+                matches!(h.action, Action::DividerRail | Action::DividerNow)
+                    && x >= h.r.left && x <= h.r.right && y >= h.r.top && y <= h.r.bottom
+            }) {
+                match hit.action {
+                    Action::DividerRail => { app.layout_rail = 176.0; app.layout_collapsed = false; }
+                    _ => { app.layout_now = 272.0; }
+                }
+                app.drag = None;
+                let _ = ReleaseCapture();
+                app.save_settings();
+            }
+            let _ = InvalidateRect(hwnd, None, false);
             LRESULT(0)
         }
         WM_MOUSEMOVE => {
@@ -800,7 +830,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }) {
                 let (action, r) = (hit.action, hit.r);
                 app.on_action(action, r, x);
-                if matches!(action, Action::Seek | Action::Volume | Action::Scrollbar | Action::LayoutSlider(_)) {
+                if matches!(action, Action::Seek | Action::Volume | Action::Scrollbar | Action::DividerRail | Action::DividerNow) {
                     app.drag = Some(action);
                     SetCapture(hwnd);
                 }
@@ -1027,6 +1057,7 @@ impl App {
         let _ = unsafe { self.target.Resize(&D2D_SIZE_U { width: 1, height: 1 }) };
         self.icon_cache.clear();
         self.logo_bmp = None;
+        self.empty_bmp = None;
         self.splash_bmp = None;
         self.splash_done = true;
         self.brush_cache.borrow_mut().clear();

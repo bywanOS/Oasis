@@ -212,10 +212,10 @@ impl App {
         } else if self.lyrics_open {
             self.draw_lyrics(w - 340.0, 340.0, ch);
         }
+        self.draw_dividers(w, ch, rail_w, right_w);
         self.draw_nowbar(w, ch);
         self.draw_add_menu(w, ch);
         self.draw_auth_panel(w, ch);
-        self.draw_layout_panel(w, ch);
         self.draw_tooltip();
         unsafe {
             self.target.SetTransform(&windows::Foundation::Numerics::Matrix3x2::identity());
@@ -262,15 +262,10 @@ impl App {
             Some(_) => "Akun YouTube".to_string(),
             None => "Login".to_string(),
         };
-        // Atur+Login di kiri: kanan/atas ketutup pill Nomad.
-        let atur_r = rect(100.0, 6.0, 184.0, TITLEBAR_H - 6.0);
-        self.rr(atur_r, 14.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-        if self.hov_raw(atur_r) {
-            self.rr(atur_r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)));
-        }
-        self.text("Atur layout", &self.f12c.clone(), atur_r, &self.ink(0.95));
-        self.hit_raw(atur_r, Action::LayoutOpen, Some("Atur lebar layout"));
-        let acct_r = rect(192.0, 6.0, 272.0, TITLEBAR_H - 6.0);
+        // Login di kiri: kanan/atas ketutup pill Nomad. Atur
+        // layout BUKAN pill lagi (Mr Wan 16:52 WIB): drag
+        // pembatas panel langsung, lihat draw_dividers.
+        let acct_r = rect(100.0, 6.0, 180.0, TITLEBAR_H - 6.0);
         self.rr(acct_r, 14.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         if self.hov_raw(acct_r) {
             self.rr(acct_r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)));
@@ -522,50 +517,25 @@ impl App {
         }
     }
 
-    /// Empty state Oasis (Mr Wan 16:21 WIB: ring+not generik
-    /// jelek): ilustrasi splash Oasis kartu rounded + judul pendek
-    /// + teks natural + tombol aksi jelas. Grup tengah beneran,
-    /// gap antar elemen satu token 16/8, pad sisi simetris.
+    /// Empty state Oasis (Mr Wan 16:53 WIB): logo gelombang
+    /// Oasis SAJA, garis-garisnya transparan tanpa background/
+    /// kartu ilustrasi splash, ukuran pas di atas judul.
+    /// Grup tengah beneran, gap satu token 16/8.
     fn empty_msg(&mut self, x: f32, w: f32, top: f32, bottom: f32, title: &str, msg: &str, action: Option<(&str, Action)>) {
         if self.empty_bmp.is_none() {
-            if let Some((bw, bh, mut px)) = cover::decode_fit(include_bytes!("../../assets/splash-oasis.jpg"), 640, 400) {
-                // Sudut rounded: alpha 0 di luar radius 28px.
-                let rad = 28.0f32;
-                for yy in 0..bh {
-                    for xx in 0..bw {
-                        let dx = (rad - xx as f32).max(xx as f32 - (bw as f32 - 1.0 - rad));
-                        let dy = (rad - yy as f32).max(yy as f32 - (bh as f32 - 1.0 - rad));
-                        if dx > 0.0 && dy > 0.0 && dx * dx + dy * dy > rad * rad {
-                            let i = ((yy * bw + xx) * 4) as usize;
-                            px[i..i + 4].fill(0);
-                        }
-                    }
-                }
-                self.empty_bmp = self.bitmap_from_pixels(bw, bh, &px);
-            }
+            self.empty_bmp = cover::decode_to(include_bytes!("../../assets/logo-oasis-transparent.png"), 256)
+                .and_then(|c| self.bitmap_from_cover(&c));
         }
         let cx = x + w / 2.0;
-        let img_w = 320.0f32.min(w - 64.0).max(160.0);
-        let img_h = img_w * 0.625;
+        let img_w = 128.0f32.min(w - 64.0).max(80.0);
+        let img_h = img_w;
         let btn_h = if action.is_some() { 56.0 } else { 0.0 };
         let group_h = img_h + 16.0 + 24.0 + 8.0 + 36.0 + btn_h;
         let mut y = top + ((bottom - top) - group_h).max(0.0) / 2.0;
         let img = rect(cx - img_w / 2.0, y, cx + img_w / 2.0, y + img_h);
-        self.rr(img, 14.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         if let Some(bmp) = self.empty_bmp.clone() {
             unsafe {
                 self.target.DrawBitmap(&bmp, Some(&img), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
-            }
-        }
-        // Logo gelombang transparan halus di pojok ilustrasi.
-        if self.logo_bmp.is_none() {
-            self.logo_bmp = cover::decode_to(include_bytes!("../../assets/logo-oasis-transparent.png"), 96)
-                .and_then(|c| self.bitmap_from_cover(&c));
-        }
-        if let Some(bmp) = self.logo_bmp.clone() {
-            let lr = rect(img.right - 52.0, img.top + 12.0, img.right - 12.0, img.top + 52.0);
-            unsafe {
-                self.target.DrawBitmap(&bmp, Some(&lr), 0.9, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
             }
         }
         y += img_h + 16.0;
@@ -704,7 +674,7 @@ impl App {
         let quick_n = first.songs.len().saturating_sub(8).min(10);
         let mut total_h = 44.0 + grid_rows as f32 * 64.0 + 16.0 + 196.0 + 16.0 + 40.0 + quick_n as f32 * ROW_H;
         for sec in sections.iter().skip(1) {
-            let cols = (((w - PAD * 2.0 + GAP) / (250.0 * self.layout_card + GAP)).floor() as usize).clamp(2, 4);
+            let cols = (((w - PAD * 2.0 + GAP) / (250.0 + GAP)).floor() as usize).clamp(2, 4);
             let grid = (sec.playlists.len() + cols - 1) / cols;
             let card_w = (w - PAD * 2.0 - (cols - 1) as f32 * GAP) / cols as f32;
             let card_h = card_w; // cover kotak utuh + teks fade di dalam
@@ -811,7 +781,7 @@ impl App {
                 // Grid kartu rata (revisi Mr Wan 15:26 WIB): semua
                 // kartu ukuran sama persis, cover 16:9 center-crop,
                 // gap satu token, baseline teks sejajar.
-                let cols = (((w - PAD * 2.0 + GAP) / (250.0 * app.layout_card + GAP)).floor() as usize).clamp(2, 4);
+                let cols = (((w - PAD * 2.0 + GAP) / (250.0 + GAP)).floor() as usize).clamp(2, 4);
                 let card_w = (w - PAD * 2.0 - (cols - 1) as f32 * GAP) / cols as f32;
                 let card_h = card_w; // cover kotak utuh + teks fade di dalam
                 for (i, card) in section.playlists.iter().enumerate() {
@@ -1365,50 +1335,34 @@ impl App {
         }
     }
 
-    /// Panel Atur layout (Mr Wan 16:26 WIB): slider lebar rail,
-    /// lebar Now Playing, ukuran kartu grid. Drag slider, nilai
-    /// langsung kepakai + tersimpan di settings.
-    fn draw_layout_panel(&mut self, w: f32, h: f32) {
-        if !self.layout_panel { return; }
-        self.fill(rect(0.0, 0.0, w, h), &self.brush(color(BG.0, BG.1, BG.2, 0.72)));
-        self.hit(rect(0.0, 0.0, w, h), Action::LayoutClose, None);
-        let pw = 440.0f32.min(w - 32.0);
-        let ph = 316.0;
-        let px = (w - pw) / 2.0;
-        let py = ((h - ph) / 2.0).max(16.0);
-        let panel = rect(px, py, px + pw, py + ph);
-        self.rr(panel, 18.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
-        unsafe { let _ = self.target.DrawRoundedRectangle(
-            &D2D1_ROUNDED_RECT { rect: panel, radiusX: 18.0, radiusY: 18.0 },
-            &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)), 1.0, None); }
-        self.hit(panel, Action::LayoutOpen, None);
-        self.text("Atur layout", &self.f15b.clone(), rect(px + PAD, py + 16.0, px + pw - PAD, py + 44.0), &self.ink(1.0));
-        let rows: [(&str, String, f32, u8); 3] = [
-            ("Lebar rail (mode lebar)", format!("{:.0}px", self.layout_rail), (self.layout_rail - 144.0) / 64.0, 0),
-            ("Lebar Now Playing", format!("{:.0}px", self.layout_now), (self.layout_now - 220.0) / 140.0, 1),
-            ("Ukuran kartu grid", format!("{:.0}%", self.layout_card * 100.0), (self.layout_card - 0.75) / 0.60, 2),
-        ];
-        let mut y = py + 60.0;
-        for (label, val, ratio, which) in rows {
-            self.text(label, &self.f13b.clone(), rect(px + PAD, y, px + pw - PAD - 64.0, y + 24.0), &self.ink(0.95));
-            self.text(&val, &self.f12r.clone(), rect(px + pw - PAD - 64.0, y, px + pw - PAD, y + 24.0), &self.dim(1.0));
-            let track = rect(px + PAD, y + 30.0, px + pw - PAD, y + 46.0);
-            self.rr(rect(track.left, track.top + 6.0, track.right, track.top + 10.0), 2.0,
-                    &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
-            let fx = track.left + (track.right - track.left) * ratio.clamp(0.0, 1.0);
-            self.rr(rect(track.left, track.top + 6.0, fx, track.top + 10.0), 2.0,
-                    &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
-            self.circle(fx, track.top + 8.0, 8.0, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
-            self.hit(track, Action::LayoutSlider(which), None);
-            y += 62.0;
+    /// Pembatas panel bisa didrag langsung (Mr Wan 16:52 WIB,
+    /// video drag garis antar panel): hover terang, kursor
+    /// resize (WM_SETCURSOR), klik dua kali reset. Hit 12px
+    /// di celah 8px antar panel, garis + titik grip di tengah.
+    fn draw_dividers(&mut self, w: f32, ch: f32, rail_w: f32, right_w: f32) {
+        let top = 8.0;
+        let bottom = ch - NOWBAR_H - 16.0;
+        let mut divs = vec![(12.0 + rail_w, Action::DividerRail,
+                             "Geser buat atur lebar rail, klik dua kali reset")];
+        if right_w > 0.0 {
+            divs.push((w - right_w - 4.0, Action::DividerNow,
+                       "Geser buat atur lebar Now Playing, klik dua kali reset"));
         }
-        let reset = rect(px + PAD, py + ph - 56.0, px + PAD + self.pill_w(false, "Reset"), py + ph - 16.0);
-        self.pill_btn(reset, None, "Reset", color(CARD.0, CARD.1, CARD.2, 1.0),
-                      color(INK.0, INK.1, INK.2, 1.0), Action::LayoutReset);
-        let done_w = self.pill_w(false, "Selesai");
-        let done = rect(px + pw - PAD - done_w, py + ph - 56.0, px + pw - PAD, py + ph - 16.0);
-        self.pill_btn(done, None, "Selesai", color(SAND.0, SAND.1, SAND.2, 1.0),
-                      color(BG.0, BG.1, BG.2, 1.0), Action::LayoutClose);
+        for (cx, action, tip) in divs {
+            let r = rect(cx - 6.0, top, cx + 6.0, bottom);
+            let hot = self.hov(r) || self.drag == Some(action);
+            let (alpha, lw) = if hot { (0.95, 3.0) } else { (0.22, 1.5) };
+            let brush = self.brush(color(TURQ.0, TURQ.1, TURQ.2, alpha));
+            unsafe {
+                let pt = |px: f32, py: f32| windows::Win32::Graphics::Direct2D::Common::D2D_POINT_2F { x: px, y: py };
+                self.target.DrawLine(pt(cx, top + 14.0), pt(cx, bottom - 14.0), &brush, lw, None);
+            }
+            let cy = (top + bottom) / 2.0;
+            for dy in [-14.0, 0.0, 14.0] {
+                self.circle(cx, cy + dy, if hot { 2.6 } else { 2.0 }, &brush);
+            }
+            self.hit(r, action, Some(tip));
+        }
     }
 
     fn draw_tooltip(&mut self) {

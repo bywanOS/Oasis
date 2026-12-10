@@ -66,9 +66,10 @@
 - Divider gelombang DILARANG (Mr Wan 16:20 WIB "ini apaan dah"):
   motif gelombang cukup logo/seek/hover halus, jangan garis
   coretan divider sapaan/hero/rail/nowbar/kartu. Empty state
-  pakai ilustrasi splash Oasis kartu rounded + judul pendek +
-  teks natural + tombol aksi jelas, grup tengah, gap rata
-  (16:21 WIB, ring+not generik ditolak). Gap sisi per sisi
+  pakai logo gelombang Oasis SAJA transparan tanpa background
+  (16:53 WIB, ilustrasi splash ber-bg ditolak) ukuran pas di
+  atas judul + teks natural + tombol aksi jelas, grup tengah,
+  gap rata (ring+not generik juga ditolak 16:21 WIB). Gap sisi per sisi
   RP-111: padding tombol/pill/kartu/panel kiri=kanan
   atas=bawah satu token, ukur geometri screenshot.
 - Palet BIRU TEAL (Mr Wan 16:28 WIB): latar hitam-biru teal
@@ -76,9 +77,12 @@
   bukan hijau gelap, bukan biru malam penuh. Splash/logo satu
   keluarga. Rounded wajib kelihatan: sudut window DWM round,
   panel radius 16 + garis tepi, kartu 16, player bar 20.
-- Lebar layout bisa diatur (16:26 WIB): panel Atur layout
-  slider rail mode lebar 144-208, Now Playing 220-360, kartu
-  grid 75-135%, tersimpan settings. Rail expand/collapse
+- Lebar layout diatur DRAG PEMBATAS PANEL langsung (Mr Wan
+  16:52 WIB, pill/panel slider Atur layout DIBUANG): drag
+  garis rail|konten (144-280, drag jauh kiri = ciut) dan
+  konten|Now Playing (220-420), hover terang, kursor
+  resize, klik dua kali reset 176/272, tersimpan settings.
+  Ukuran kartu grid dari lebar konten saja. Rail expand/collapse
   (16:29-16:30): ciut 64px ikon UMUM doang TANPA label
   terlihat sama sekali (tooltip saja, status/antrean teks
   disembunyikan), lebar ikon+label sebaris, toggle chevron,
