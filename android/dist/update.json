@@ -1,8 +1,8 @@
 {
-  "versionCode": 25,
-  "versionName": "25.0",
-  "notes": "Oasis 25.0: chips mood scroll normal tanpa squash/numpuk, transisi hero satu teks aktif tanpa overlap.",
+  "versionCode": 26,
+  "versionName": "26.0",
+  "notes": "Oasis 26.0: halaman playlist/album/podcast header cover+info+Putar/Acak, toggle List/Card, list bernomor atau grid multi-baris, bukan satu baris slide kosong.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "baff2781f010e24682195c4a6bb771ae612fd772b0d79dbf313650fd182703d3",
-  "size": 371101
+  "sha256": "0ecd07e68217b60cc7a4ae87048ee12ca333d57e768b597a8c26d2f38027f90b",
+  "size": 375197
 }

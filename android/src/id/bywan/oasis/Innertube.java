@@ -519,11 +519,60 @@ public class Innertube {
         } else if(v instanceof JSONArray){ JSONArray a=(JSONArray)v;
             for(int i=0;i<a.length();i++) collectCategories(a.opt(i),out); }
     }
-    public static List<Section> browsePage(String browseId,String params,String cookie) throws Exception {
+    // Header halaman detail (playlist orang/album/podcast): judul,
+    // subtitle/pemilik, deskripsi, cover dari renderer header server.
+    // Tanpa ini halaman detail cuma judul teks + satu baris slide
+    // kartu dan bawahnya kosong (video Mr Wan 2026-12-11 03:58 WIB).
+    public static class BrowsePage{
+        public String title="",subtitle="",description="",cover="";
+        public List<Section> sections=new ArrayList<>(); }
+    static String thumbOf(Object v){
+        String best=""; int bestW=-1;
+        if(v instanceof JSONObject){ JSONObject o=(JSONObject)v;
+            JSONArray th=o.optJSONArray("thumbnails");
+            if(th!=null) for(int i=0;i<th.length();i++){
+                JSONObject t=th.optJSONObject(i); if(t==null) continue;
+                int w=t.optInt("width",0);
+                if(w>=bestW&&!t.optString("url").isEmpty()){
+                    bestW=w; best=t.optString("url"); } }
+            Iterator<String> it=o.keys();
+            while(it.hasNext()){ String u=thumbOf(o.opt(it.next()));
+                if(!u.isEmpty()&&best.isEmpty()) best=u; }
+        } else if(v instanceof JSONArray){ JSONArray a=(JSONArray)v;
+            for(int i=0;i<a.length();i++){ String u=thumbOf(a.opt(i));
+                if(!u.isEmpty()&&best.isEmpty()) best=u; } }
+        return best; }
+    static void parseDetailHeader(JSONObject data,BrowsePage page){
+        JSONObject h=null;
+        for(String k:new String[]{"musicDetailHeaderRenderer",
+                "musicEditablePlaylistDetailHeaderRenderer",
+                "musicImmersiveHeaderRenderer","musicVisualHeaderRenderer",
+                "musicResponsiveHeaderRenderer"}){
+            h=findObj(data,k); if(h!=null) break; }
+        if(h!=null){
+            JSONObject inner=findObj(h,"musicDetailHeaderRenderer");
+            if(inner!=null&&inner!=h) h=inner;
+            page.title=runsOf(h,"title");
+            for(String k:new String[]{"subtitle","straplineTextOne",
+                    "secondSubtitle"}){
+                page.subtitle=runsOf(h,k);
+                if(!page.subtitle.isEmpty()) break; }
+            page.description=runsOf(h,"description");
+            if(page.description.equals(page.subtitle)) page.description="";
+            page.cover=sized(thumbOf(h),544);
+        }
+        if(page.description.isEmpty()){
+            JSONObject desc=findObj(data,"musicDescriptionShelfRenderer");
+            if(desc!=null) page.description=runsOf(desc,"description"); }
+    }
+    public static BrowsePage browseDetail(String browseId,String params,
+            String cookie) throws Exception {
         JSONObject body=new JSONObject().put("context",ctx("id")).put("browseId",browseId);
         if(params!=null&&!params.isEmpty()) body.put("params",params);
         JSONObject data=post("https://music.youtube.com/youtubei/v1/browse?key="+KEY+"&prettyPrint=false",body,webHeaders(cookie));
         captureVisitor(data);
+        BrowsePage page=new BrowsePage();
+        parseDetailHeader(data,page);
         List<Section> out=parseHome(data);
         List<Track> items=parseItems(data);
         if(!items.isEmpty()){
@@ -539,8 +588,13 @@ public class Innertube {
                 if(!seen) s.playlists.add(c); }
             if(!s.playlists.isEmpty()) out.add(s);
         }
-        if(out.isEmpty()) throw new Exception("Halaman ini kosong atau tidak kebuka");
-        return out;
+        if(out.isEmpty()&&page.title.isEmpty())
+            throw new Exception("Halaman ini kosong atau tidak kebuka");
+        page.sections=out;
+        return page;
+    }
+    public static List<Section> browsePage(String browseId,String params,String cookie) throws Exception {
+        return browseDetail(browseId,params,cookie).sections;
     }
     public static List<Track> radio(String videoId) throws Exception {
         JSONObject body=new JSONObject().put("context",ctx("id"))

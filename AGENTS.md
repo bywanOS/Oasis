@@ -576,3 +576,18 @@
   dan baru TIDAK boleh tumpang tindih — teks lama padam total di
   reveal 32% lebar, teks baru baru masuk mulai 42% sampai 75%;
   satu teks aktif selama transisi.
+- APK v26 (Mr Wan 2026-12-11 03:58 WIB, video playlist orang
+  "Sleep": halaman detail cuma satu baris slide kartu, bawahnya
+  kosong): halaman detail playlist/album/podcast/kategori +
+  playlist lokal DILARANG renderSections horizontal satu baris.
+  Wajib header cover kotak/judul/subtitle-pemilik/jumlah lagu+
+  total durasi/deskripsi server (Innertube.browseDetail parse
+  header renderer) + Putar/Acak, toggle List/Card persisten
+  (detail_view), List = baris biasa bernomor cover judul artis
+  durasi menu, Card = grid multi-baris responsif kolom ikut
+  lebar konten (detailCols, gap 12), kartu kotak 1:1. Seksi
+  terkait di bawah juga vertikal list/grid, bukan slide.
+  Audit sama: album (MPRE) + podcast (MPSP) jalur detail yang
+  sama, halaman artis Albums grid + seksi lain vertikal,
+  playlist lokal sidebar/Lagu Disukai/Downloaded header+toggle
+  yang sama. Kategori (FE) header + seksi vertikal list/grid.
