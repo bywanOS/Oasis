@@ -1,6 +1,6 @@
 package id.bywan.oasis;
 import android.app.*; import android.content.*; import android.graphics.*;
-import android.media.*; import android.media.audiofx.*; import android.media.session.*; import android.net.Uri; import android.os.*;
+import android.media.*; import android.media.audiofx.*; import android.media.session.*; import android.net.Uri; import android.os.*; import android.widget.RemoteViews;
 import java.io.*; import java.net.*; import java.util.*;
 // Foreground service: background playback + media notification + MediaSession.
 public class PlayerService extends Service {
@@ -107,6 +107,14 @@ public class PlayerService extends Service {
                 case "pause": pause(); break;
                 case "next": next(); break;
                 case "prev": prev(); break;
+                case "repeat": repeat=(repeat+1)%3;
+                    if(store==null) store=new Store(this);
+                    store.setPrefI("repeat",repeat);
+                    notifyUi(); updateNotification(); break;
+                case "like": if(current()!=null){
+                    if(store==null) store=new Store(this);
+                    store.toggleLike(current());
+                    notifyUi(); updateNotification(); } break;
             }
         }
         return START_STICKY;
@@ -301,30 +309,104 @@ public class PlayerService extends Service {
                 loading?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED,
                 position(),playing?1f:0f).build());
     }
-    Notification.Action action(String act,String title,int icon){
+    PendingIntent svcIntent(String act){
         Intent i=new Intent(this,PlayerService.class).setAction(act);
-        PendingIntent pi=PendingIntent.getService(this,act.hashCode(),i,
+        return PendingIntent.getService(this,act.hashCode(),i,
             PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Action.Builder(icon,title,pi).build();
+    }
+    // Warna kartu dari cover: rata-rata sampel, digelapkan biar teks
+    // putih kebaca; tanpa cover pakai biru teal Oasis.
+    int coverColor(){
+        if(coverBmp==null) return 0xFF0B5563;
+        try{ Bitmap small=Bitmap.createScaledBitmap(coverBmp,24,24,true);
+            long r=0,g=0,b=0; int n=0;
+            for(int y=0;y<24;y++) for(int x=0;x<24;x++){
+                int c=small.getPixel(x,y);
+                r+=Color.red(c); g+=Color.green(c); b+=Color.blue(c); n++; }
+            float[] hsv=new float[3];
+            Color.RGBToHSV((int)(r/n),(int)(g/n),(int)(b/n),hsv);
+            hsv[1]=Math.min(0.85f,Math.max(0.45f,hsv[1]));
+            hsv[2]=Math.min(0.55f,Math.max(0.30f,hsv[2]));
+            return Color.HSVToColor(hsv);
+        }catch(Exception e){ return 0xFF0B5563; }
+    }
+    Bitmap cardBg(int color,int w,int h){
+        Bitmap bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        Canvas cv=new Canvas(bmp);
+        int dark=Color.rgb(Color.red(color)*55/100,Color.green(color)*55/100,
+            Color.blue(color)*55/100);
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new LinearGradient(0,0,w,h,color,dark,Shader.TileMode.CLAMP));
+        cv.drawRoundRect(new RectF(0,0,w,h),36,36,p);
+        return bmp;
+    }
+    Bitmap cardFade(int color,int w,int h){
+        Bitmap bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        Canvas cv=new Canvas(bmp);
+        Paint p=new Paint();
+        int solid=(color&0x00FFFFFF)|0xFF000000;
+        int clear=color&0x00FFFFFF;
+        p.setShader(new LinearGradient(0,0,w,0,
+            new int[]{solid,solid,clear},new float[]{0f,0.35f,1f},
+            Shader.TileMode.CLAMP));
+        cv.drawRect(0,0,w,h,p);
+        return bmp;
+    }
+    RemoteViews cardView(int layout,Track t,int color,boolean expanded){
+        RemoteViews rv=new RemoteViews(getPackageName(),layout);
+        rv.setImageViewBitmap(R.id.notif_bg,
+            cardBg(color,880,expanded?300:160));
+        rv.setImageViewBitmap(R.id.notif_fade,
+            cardFade(color,expanded?420:260,expanded?300:160));
+        if(coverBmp!=null) rv.setImageViewBitmap(R.id.notif_cover,coverBmp);
+        else rv.setImageViewResource(R.id.notif_cover,R.drawable.logo_wave);
+        rv.setTextViewText(R.id.notif_title,t!=null?t.title:"Oasis");
+        rv.setTextViewText(R.id.notif_artist,t!=null?t.artist
+            :"Open Audio Streaming & Internal Songs");
+        if(expanded) rv.setTextViewText(R.id.notif_app,
+            "Oasis"+(t!=null&&!t.album.isEmpty()?" · "+t.album:""));
+        rv.setImageViewResource(R.id.btn_play,
+            playing?R.drawable.ic_pause:R.drawable.ic_play);
+        int[] btns={R.id.btn_prev,R.id.btn_play,R.id.btn_next};
+        String[] acts={"prev",playing?"pause":"play","next"};
+        for(int i=0;i<btns.length;i++){
+            rv.setInt(btns[i],"setColorFilter",0xFFFFFFFF);
+            rv.setOnClickPendingIntent(btns[i],svcIntent(acts[i])); }
+        if(expanded){
+            if(store==null) store=new Store(this);
+            boolean liked=t!=null&&store.isLiked(t);
+            rv.setImageViewResource(R.id.btn_heart,
+                liked?R.drawable.ic_heart_fill:R.drawable.ic_heart);
+            rv.setInt(R.id.btn_heart,"setColorFilter",
+                liked?0xFFF2C078:0xFFFFFFFF);
+            rv.setOnClickPendingIntent(R.id.btn_heart,svcIntent("like"));
+            rv.setInt(R.id.btn_repeat,"setColorFilter",
+                repeat!=0?0xFF3ED6C5:0xB3FFFFFF);
+            rv.setOnClickPendingIntent(R.id.btn_repeat,svcIntent("repeat"));
+        }
+        return rv;
     }
     Notification buildNotification(){
         Track t=current();
         Intent open=new Intent(this,MainActivity.class);
         PendingIntent pi=PendingIntent.getActivity(this,0,open,
             PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        int color=coverColor();
+        // Kartu custom collapsed+expanded kayak referensi. Catatan jujur:
+        // sebagian ROM (HarmonyOS/MatePad) bisa menimpa tampilan media
+        // dengan kartu sistemnya sendiri; MediaSession tetap aktif buat
+        // kontrol sistem/Bluetooth apa pun tampilannya.
         Notification.Builder b=new Notification.Builder(this,"oasis-play")
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_music)
             .setContentTitle(t!=null?t.title:"Oasis")
             .setContentText(t!=null?t.artist:"Open Audio Streaming & Internal Songs")
             .setContentIntent(pi).setVisibility(Notification.VISIBILITY_PUBLIC)
             .setPriority(new Store(this).pref("notifications",true)
                 ?Notification.PRIORITY_LOW:Notification.PRIORITY_MIN)
-            .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())
-                .setShowActionsInCompactView(0,1,2))
-            .addAction(action("prev","Sebelumnya",R.drawable.ic_skip_back))
-            .addAction(playing?action("pause","Jeda",R.drawable.ic_pause)
-                :action("play","Putar",R.drawable.ic_play))
-            .addAction(action("next","Berikutnya",R.drawable.ic_skip_forward));
+            .setColor(color).setOngoing(playing)
+            .setStyle(new Notification.DecoratedCustomViewStyle())
+            .setCustomContentView(cardView(R.layout.notif_collapsed,t,color,false))
+            .setCustomBigContentView(cardView(R.layout.notif_expanded,t,color,true));
         if(coverBmp!=null) b.setLargeIcon(coverBmp);
         return b.build();
     }

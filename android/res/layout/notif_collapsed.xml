@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="64dp">
+    <ImageView android:id="@+id/notif_bg" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:scaleType="fitXY"/>
+    <ImageView android:id="@+id/notif_cover" android:layout_width="84dp"
+        android:layout_height="match_parent" android:layout_gravity="end"
+        android:scaleType="centerCrop"/>
+    <ImageView android:id="@+id/notif_fade" android:layout_width="110dp"
+        android:layout_height="match_parent" android:layout_gravity="end"
+        android:scaleType="fitXY"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:gravity="center_vertical" android:orientation="horizontal"
+        android:paddingLeft="16dp" android:paddingRight="8dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/notif_title" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
+                android:text="Oasis" android:textColor="#FFFFFFFF"
+                android:textSize="15sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/notif_artist" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
+                android:text="Open Audio Streaming &amp; Internal Songs"
+                android:textColor="#CCFFFFFF" android:textSize="12sp"/>
+        </LinearLayout>
+        <ImageView android:id="@+id/btn_prev" android:layout_width="44dp"
+            android:layout_height="44dp" android:padding="10dp" android:src="@drawable/ic_skip_back"/>
+        <ImageView android:id="@+id/btn_play" android:layout_width="48dp"
+            android:layout_height="48dp" android:padding="10dp" android:src="@drawable/ic_pause"/>
+        <ImageView android:id="@+id/btn_next" android:layout_width="44dp"
+            android:layout_height="44dp" android:padding="10dp" android:src="@drawable/ic_skip_forward"/>
+    </LinearLayout>
+</FrameLayout>

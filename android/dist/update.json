@@ -1,7 +1,7 @@
 {
-  "versionCode": 5,
-  "versionName": "5.0",
-  "notes": "Oasis 5.0: ikon modern satu set Lucide stroke rounded di semua layar, menu/settings berikon, label antrean/sleep/radio.",
+  "versionCode": 7,
+  "versionName": "7.0",
+  "notes": "Oasis 7.0: slide nyingkap lebar kartu berubah ngikutin jari, notifikasi kartu warna cover, layout sempit/portrait bottom nav + hero tumpuk + player mini.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "86c1909b7e232da61cc3fac013b4a2de70ada44c985f20b4bc57aea5c60ac6ca"
+  "sha256": "3bc93d269d47f2db81c3471862bb15b6a8eadc3cb70fed9f0059e4fecccc3b61"
 }

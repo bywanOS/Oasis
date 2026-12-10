@@ -314,3 +314,18 @@
   berikon; notifikasi pakai ikon sendiri bukan android.R lama.
   Logo/app icon tetap gelombang Oasis. Generator
   android/tools/make-icons.py, matrix android/docs/icon-matrix-v5.png.
+- APK v6-v7 (Mr Wan 2026-12-11 01:20 WIB, video slide + notif +
+  screenshot sempit): slide NYINGKAP beneran dari frame video —
+  lebar layout kartu berubah mengikuti jari (masuk melebar dari
+  celah, keluar menyempit, tengah penuh, tinggi/gap tetap), cover
+  lebar tetap terpotong wadah jadi terungkap bukan gepeng/scale;
+  hero lapisan sekarang menyempit jadi celah, berikutnya
+  terungkap melebar sisi lawan + parallax. Notifikasi kartu
+  custom RemoteViews collapsed+expanded: warna dari cover,
+  artis besar kanan fade, judul/artis + repeat/prev/play/next/
+  heart kiri (repeat+like beneran jalan), MediaSession tetap;
+  ROM bisa menimpa tampilan media, jujur. Breakpoint sempit
+  <700dp: rail dibuang -> bottom nav ikon+label, topbar
+  logo+search+cast, hero tumpuk cover atas teks bawah judul
+  2 baris Play pill horizontal, kartu 168dp, player bar mini
+  (tanpa prev/lirik/volume), ganti breakpoint = recreate.

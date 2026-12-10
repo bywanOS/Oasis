@@ -85,7 +85,24 @@ public final class R {
     public static final int ic_zap=0x7f010049;
     public static final int logo_wave=0x7f01004a;
   }
+  public static final class id {
+    public static final int btn_heart=0x7f020000;
+    public static final int btn_next=0x7f020001;
+    public static final int btn_play=0x7f020002;
+    public static final int btn_prev=0x7f020003;
+    public static final int btn_repeat=0x7f020004;
+    public static final int notif_app=0x7f020005;
+    public static final int notif_artist=0x7f020006;
+    public static final int notif_bg=0x7f020007;
+    public static final int notif_cover=0x7f020008;
+    public static final int notif_fade=0x7f020009;
+    public static final int notif_title=0x7f02000a;
+  }
+  public static final class layout {
+    public static final int notif_collapsed=0x7f030000;
+    public static final int notif_expanded=0x7f030001;
+  }
   public static final class mipmap {
-    public static final int ic_launcher=0x7f020000;
+    public static final int ic_launcher=0x7f040000;
   }
 }
