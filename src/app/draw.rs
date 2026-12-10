@@ -1741,7 +1741,7 @@ impl App {
         let bottom = h - NOWBAR_H - 16.0;
         self.text("Now Playing", &self.f13b.clone(), rect(x + PAD, 20.0, x + w - PAD, 44.0), &self.ink(1.0));
         let track = self.current_track();
-        let cov_w = (w - PAD * 2.0).min(bottom - 220.0).max(120.0);
+        let cov_w = (w - PAD * 2.0).min(248.0).min(bottom - 220.0).max(120.0);
         let cov = rect(x + PAD, 52.0, x + PAD + cov_w, 52.0 + cov_w);
         self.rr(cov, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         match &self.cover_bmp {
@@ -2410,10 +2410,12 @@ impl App {
         let dur = self.duration();
         let seek = rect(16.0, 118.0, w - 16.0, 130.0);
         let ratio = if dur > 0.0 { (self.pos_sec / dur).clamp(0.0, 1.0) as f32 } else { 0.0 };
-        self.rr(rect(seek.left, seek.top + 4.0, seek.right, seek.top + 8.0), 2.0,
-                &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
-        self.rr(rect(seek.left, seek.top + 4.0, seek.left + (seek.right - seek.left) * ratio, seek.top + 8.0), 2.0,
+        self.rr(rect(seek.left, seek.top + 3.0, seek.right, seek.top + 9.0), 3.0,
+                &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.35)));
+        self.rr(rect(seek.left, seek.top + 3.0, seek.left + (seek.right - seek.left) * ratio, seek.top + 9.0), 3.0,
                 &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+        self.circle(seek.left + (seek.right - seek.left) * ratio, seek.top + 6.0, 6.0,
+                    &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
         self.hit(seek, Action::Seek, None);
         let ccx = w / 2.0;
         let ccy = h - 24.0;
