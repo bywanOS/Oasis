@@ -52,9 +52,11 @@ cargo run --bin probe-innertube -- "Raissa Anggiani Losing Us"
   bersama (pool idle dibatasi), sink audio lazy, redraw cuma saat ada
   perubahan, TLS Schannel bawaan Windows (bukan rustls+aws-lc),
   codec symphonia seperlunya. Angka terakhir di laptop (2026-12-10,
-  batch 2): idle Private 81,7 MB, streaming WS 76–79 / Private
-  91–92 MB — target <80 MB belum tercapai. Batch baseline sesudahnya
-  memangkas exe 4,44 MB -> 2,89 MB, menunggu ukur ulang di laptop.
+  batch 3 baseline, exe 2,89 MB): idle stabil WS 71,3 / Private
+  81,3 MB, streaming Private 89,6–91,4 MB — target <80 MB BELUM
+  tercapai dan prediksi 85–89 meleset; Schannel terbukti jalan di
+  Windows (search 20 + stream). Akar sisa baseline audio/D2D/heap,
+  bukan TLS. Detail: docs/laptop-batch3-2026-12-10.txt.
 - Setting ringan di `%APPDATA%\MusicPlayerBywan\settings.json`:
   folder terakhir, volume, shuffle/repeat, antrean terakhir.
 

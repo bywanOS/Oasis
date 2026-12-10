@@ -1,0 +1,84 @@
+Oasis (Music Player Bywan) — pasang batch 3 baseline + ukur ulang di laptop Mr Wan, 2026-12-10 WIB
+ACC Mr Wan 12:58 WIB: "Gas ganti exe + restart, ukur ulang"
+Nomad/Caravan/Bywan Agent tidak disentuh.
+
+1. GANTI EXE
+- App lama TIDAK jalan saat dicek 12:58:42, jadi tidak ada lagu kepotong.
+- Backup exe batch 2 jadi MusicPlayerBywan.exe.bak-0438 (4.442.112 byte);
+  .bak-0312 dan .bak-0400 tetap ada.
+- Exe batch 3 dist-next3 (2.885.120 byte) dicopy ke
+  C:\Users\Pongo\MusicPlayerBywan\MusicPlayerBywan.exe, hash laptop = VM:
+  0d9b4ccd8cc7d8b7922d5dcf29ce38d6a9c17256fd7100b40322947fa4a9a555.
+  Tidak install, tidak autostart, tidak publish.
+
+2. LAUNCH + IDLE MURNI
+- Launch schtasks sesi interaktif 1 12:59:36, PID 33820, jendela 1180x760.
+  Screenshot awal paint NORMAL, antrean restore 20 lagu, belum muter
+  (laptop-2026-12-10-batch3-initial.png).
+- Idle awal ~3 dtk: WS 69,3 / Private 81,3 / CPU 0,20.
+- 13:00:03: WS 71,3 / Private 81,5 / CPU 0,36.
+- 13:01:07 (idle stabil ~90 dtk, tanpa search/interaksi lagu):
+  WS 71,3 / Private 81,3 / CPU 0,61.
+- VONIS IDLE: Private praktis SAMA dengan batch 2 (81,7 -> 81,3).
+  Prediksi 75-79 MELESET. Exe susut 35% tidak nurunin Private idle;
+  kode/rdata yang hilang memang halaman image shared, dan heap TLS
+  yang hilang ternyata kecil di Private.
+
+3. SCHANNEL TERBUKTI DI WINDOWS
+- Search UI "Raissa Anggiani Losing Us": "20 lagu ketemu" + cover +
+  durasi (laptop-2026-12-10-batch3-search.png). Ini jalur TLS
+  Schannel Windows beneran, bukan probe Linux.
+- Klik hasil: lagu bunyi dan posisi maju. SMTC 13:03:42 Playing
+  rate=1 pos 48,2 (if u could see me cryin' in my room); Mr Wan ikut
+  klik-klik ganti lagu selama tes (Lagi Lagi 13:04, La La Lost You
+  13:05), ditandai apa adanya. Screenshot playing:
+  laptop-2026-12-10-batch3-playing.png (Lagi Lagi 0:03, highlight
+  baris aktif). Panel lirik tidak dibuka ulang kali ini; lirik sinkron
+  terbukti lewat pill Nomad di bawah + batch sebelumnya.
+
+4. RAM PAS STREAMING
+- ~10 dtk 13:01:58: WS 83,7 / Private 90,5 / CPU 1,11.
+- ~60 dtk 13:02:55: WS 80,2 / Private 90,7 / CPU 2,20.
+- 13:03:55: WS 72,7 / Private 89,6 / CPU 2,98.
+- Akhir tes 13:06:09 (masih playing): WS 67,3 / Private 91,4 / CPU 5,14.
+- VONIS JUJUR: Private streaming 89,6-91,4 MB, cuma turun ~1-2 MB dari
+  batch 2 (91-92). Prediksi 85-89 MELESET. Target Private <80 pas
+  streaming BELUM TERCAPAI, dan idle Private 81,3 saja sudah di atas
+  target sebelum search. WS di bawah 80 sesudah menit pertama.
+- Lantai berikutnya bukan TLS/codec lagi: baseline proses Win32/
+  Direct2D/DirectWrite jendela 1180x760 + WASAPI/cpal + heap yang
+  ditahan sesudah search/stream (Private naik ~9 MB dari idle ke
+  streaming dan tidak balik). Nomad Private 58-61 di laptop sama
+  membuktikan lantai Win32/D2D bisa lebih rendah; selisih Oasis
+  kemungkinan di audio stack + surface jendela besar + heap retention.
+  Itu bedah berikutnya kalau Mr Wan mau lanjut; jangan janji <80
+  sebelum ada bukti komponen mana yang bisa dilepas.
+
+5. SMTC + NOMAD
+- TryPause eksternal 13:04:53 result=True (Lagi Lagi pos 52,1).
+  13:05:18: status=Paused rate=0 pos 53,1 (membeku). Jujur, tetap beres.
+- TryPlay 13:05:31 result=True; 13:05:53 status=Playing rate=1
+  (lagu sudah La La Lost You dari interaksi Mr Wan/next).
+- Pill Nomad 13:04:10 (laptop-2026-12-10-batch3-pill.png): wave +
+  32°C + lirik "Tempat kita bersama" dari lagu yang bunyi. Sinkron
+  terbukti, Nomad tidak disentuh.
+- Catatan jujur: di screenshot pill kelihatan jendela terminal dia
+  menampilkan satu baris output helper (PID/RECT jendela Oasis);
+  helper jalan lewat schtasks sesi 1 dan outputnya nongol di terminal
+  yang sedang kebuka. Tidak ada app lain yang diubah.
+
+6. FILE LOKAL
+- Tetap belum dites di laptop (tidak memutar file pribadi tanpa izin).
+
+BERSIH-BERSIH
+- Scheduled task MPBBatch3/MPBHelper/MPBSmtc + folder helper
+  C:\Users\Pongo\mpbtest3 dihapus.
+- Tersisa di laptop: MusicPlayerBywan.exe (batch 3) + .bak-0438 +
+  .bak-0400 + .bak-0312. App ditinggal kebuka sesi 1 PID 33820,
+  playing dari interaksi Mr Wan sendiri, pause terakhir tidak dipaksa.
+
+PR TERSISA
+- RAM Private idle 81,3 / streaming ~90-91 > target 80. Prediksi
+  batch 3 meleset; akar sisa baseline audio/D2D/heap, bukan TLS.
+- File lokal belum terverifikasi di laptop.
+- Rename Oasis (judul/exe/settings) batch terpisah.
