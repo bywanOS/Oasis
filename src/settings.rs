@@ -24,11 +24,23 @@ pub struct Settings {
     pub layout_card: f32,
     #[serde(default)]
     pub layout_collapsed: bool,
+    /// Pengaturan (Mr Wan 17:55 WIB), semua default aman buat
+    /// settings lama: radius 1.0 = skala 12/20/28.
+    #[serde(default = "def_one")]
+    pub radius_factor: f32,
+    #[serde(default = "def_true")]
+    pub close_to_tray: bool,
+    #[serde(default = "def_true")]
+    pub hero_auto: bool,
+    #[serde(default = "def_true")]
+    pub lyrics_auto: bool,
 }
 
 fn def_rail() -> f32 { 176.0 }
 fn def_now() -> f32 { 272.0 }
 fn def_card() -> f32 { 1.0 }
+fn def_one() -> f32 { 1.0 }
+fn def_true() -> bool { true }
 
 impl Default for Settings {
     fn default() -> Self {
@@ -44,6 +56,10 @@ impl Default for Settings {
             layout_now: def_now(),
             layout_card: def_card(),
             layout_collapsed: false,
+            radius_factor: 1.0,
+            close_to_tray: true,
+            hero_auto: true,
+            lyrics_auto: true,
         }
     }
 }

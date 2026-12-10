@@ -104,3 +104,20 @@
   kontrol yang sudah ada di page/rail yang sama; dua
   entri rail jangan beraksi identik (+ Playlist = buat
   + fokus nama, Library = buka tab).
+- Radius satu skala lebih rounded (Mr Wan 17:51 WIB, lama
+  terlalu kecil): RADIUS_SM 12 / RADIUS 20 kartu-baris-tombol /
+  RADIUS_LG 28 panel-hero-player-modal. Ikon exe rounded 25%
+  bg biru-teal sangat gelap #07232E->#01090C, padding rata,
+  ukuran <=48 cincin disederhanakan; regenerasi
+  scripts/make-icon.py dari assets/logo-wave.png.
+- Hero Pilihan Mata Air = carousel (Mr Wan 17:54 WIB): 5 lagu
+  pertama rekomendasi Home asli, auto-slide 5 dtk jeda hover,
+  dot klik + swipe drag, Play/Shuffle ikut item aktif, cover
+  kanan fade gradasi semi-transparan gelap menyatu panel;
+  gradasi sama ke kartu grid/playlist/baris lagu (17:55).
+- Settings dari gear rail ikon universal TANPA label (17:55):
+  tampilan rounded (faktor 0,7/1,0/1,3), layout reset, audio
+  volume/shuffle/repeat, lirik auto-scroll, akun login/logout,
+  close-to-tray, About versi+ekspansi+kredit. Semua persisten
+  settings.json (radius_factor/close_to_tray/hero_auto/
+  lyrics_auto), kontrol wajib beneran jalan.

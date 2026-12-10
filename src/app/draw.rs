@@ -5,6 +5,8 @@ use windows::Win32::Graphics::Direct2D::{
 
 impl App {
     fn rr(&self, r: D2D_RECT_F, rad: f32, b: &ID2D1SolidColorBrush) {
+        // Faktor rounded dari Settings (0,7/1,0/1,3).
+        let rad = rad * self.radius_factor;
         unsafe {
             self.target.FillRoundedRectangle(
                 &D2D1_ROUNDED_RECT { rect: r, radiusX: rad, radiusY: rad },
@@ -14,6 +16,26 @@ impl App {
     }
     fn fill(&self, r: D2D_RECT_F, b: &ID2D1SolidColorBrush) {
         unsafe { self.target.FillRectangle(&r, b) };
+    }
+    /// Gradasi semi-transparan horizontal (strip alpha): buat
+    /// cover hero fade menyatu ke panel (Mr Wan 17:54 WIB).
+    fn grad_h(&self, r: D2D_RECT_F, c: (f32, f32, f32), a0: f32, a1: f32) {
+        let n = 40;
+        let w = (r.right - r.left) / n as f32;
+        for i in 0..n {
+            let a = a0 + (a1 - a0) * (i as f32 + 0.5) / n as f32;
+            self.fill(rect(r.left + w * i as f32, r.top, r.left + w * (i + 1) as f32 + 0.5, r.bottom),
+                      &self.brush(color(c.0, c.1, c.2, a)));
+        }
+    }
+    fn grad_v(&self, r: D2D_RECT_F, c: (f32, f32, f32), a0: f32, a1: f32) {
+        let n = 24;
+        let h = (r.bottom - r.top) / n as f32;
+        for i in 0..n {
+            let a = a0 + (a1 - a0) * (i as f32 + 0.5) / n as f32;
+            self.fill(rect(r.left, r.top + h * i as f32, r.right, r.top + h * (i + 1) as f32 + 0.5),
+                      &self.brush(color(c.0, c.1, c.2, a)));
+        }
     }
     fn circle(&self, cx: f32, cy: f32, rad: f32, b: &ID2D1SolidColorBrush) {
         unsafe {
@@ -185,20 +207,20 @@ impl App {
         let right_w = if w >= 1080.0 { self.layout_now + 8.0 } else { 0.0 };
         let main_x = 8.0 + rail_w + 8.0;
         let list_w = (w - main_x - right_w - 8.0).max(280.0);
-        // Rounded kelihatan (Mr Wan 16:26): radius panel 16 +
+        // Rounded kelihatan (Mr Wan 16:26): radius panel RADIUS_LG +
         // garis tepi tipis mengikuti sudutnya.
         for pr in [rect(8.0, 8.0, 8.0 + rail_w, ch - NOWBAR_H - 16.0),
                    rect(main_x, 8.0, main_x + list_w, ch - NOWBAR_H - 16.0)] {
-            self.rr(pr, 16.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+            self.rr(pr, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
             unsafe { let _ = self.target.DrawRoundedRectangle(
-                &D2D1_ROUNDED_RECT { rect: pr, radiusX: 16.0, radiusY: 16.0 },
+                &D2D1_ROUNDED_RECT { rect: pr, radiusX: RADIUS_LG * self.radius_factor, radiusY: RADIUS_LG * self.radius_factor },
                 &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)), 1.0, None); }
         }
         if right_w > 0.0 {
             let pr = rect(w - right_w, 8.0, w - 8.0, ch - NOWBAR_H - 16.0);
-            self.rr(pr, 16.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+            self.rr(pr, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
             unsafe { let _ = self.target.DrawRoundedRectangle(
-                &D2D1_ROUNDED_RECT { rect: pr, radiusX: 16.0, radiusY: 16.0 },
+                &D2D1_ROUNDED_RECT { rect: pr, radiusX: RADIUS_LG * self.radius_factor, radiusY: RADIUS_LG * self.radius_factor },
                 &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)), 1.0, None); }
         }
         self.draw_sidebar(ch);
@@ -236,7 +258,7 @@ impl App {
             self.logo_bmp = cover::decode_to(include_bytes!("../../assets/logo-oasis-transparent.png"), 96)
                 .and_then(|c| self.bitmap_from_cover(&c));
         }
-        self.rr(rect(10.0, 6.0, 38.0, 34.0), 9.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        self.rr(rect(10.0, 6.0, 38.0, 34.0), RADIUS_SM, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         let logo_r = rect(13.0, 9.0, 35.0, 31.0);
         match &self.logo_bmp {
             Some(bmp) => unsafe {
@@ -364,9 +386,9 @@ impl App {
             let r = rect(x + 8.0, y, x + rw - 8.0, y + 44.0);
             let active = self.tab == *tab;
             if active {
-                self.rr(r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
+                self.rr(r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
             } else if self.hov(r) {
-                self.rr(r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
+                self.rr(r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
             }
             let c = if active { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(DIM.0, DIM.1, DIM.2, 1.0) };
             if collapsed {
@@ -390,14 +412,14 @@ impl App {
         for (icon, label, act, tint) in rows {
             let r = rect(x + 8.0, y, x + rw - 8.0, y + 44.0);
             if self.hov(r) {
-                self.rr(r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
+                self.rr(r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
             }
             if collapsed {
-                self.rr(rect(x + rw / 2.0 - 15.0, y + 7.0, x + rw / 2.0 + 15.0, y + 37.0), 10.0,
+                self.rr(rect(x + rw / 2.0 - 15.0, y + 7.0, x + rw / 2.0 + 15.0, y + 37.0), RADIUS_SM,
                         &self.brush(color(tint.0, tint.1, tint.2, 0.85)));
                 self.icon(icon, x + rw / 2.0, y + 22.0, 17.0, color(BG.0, BG.1, BG.2, 1.0));
             } else {
-                self.rr(rect(r.left + 13.0, y + 7.0, r.left + 43.0, y + 37.0), 10.0,
+                self.rr(rect(r.left + 13.0, y + 7.0, r.left + 43.0, y + 37.0), RADIUS_SM,
                         &self.brush(color(tint.0, tint.1, tint.2, 0.85)));
                 self.icon(icon, r.left + 28.0, y + 22.0, 17.0, color(BG.0, BG.1, BG.2, 1.0));
                 self.text(label, &self.f13b.clone(), rect(r.left + 52.0, y, r.right - 12.0, y + 44.0), &self.dim(1.0));
@@ -407,7 +429,7 @@ impl App {
         }
         let pr = rect(x + 8.0, y, x + rw - 8.0, y + 44.0);
         if self.hov(pr) {
-            self.rr(pr, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
+            self.rr(pr, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
         }
         if collapsed {
             self.icon("plus", x + rw / 2.0, y + 22.0, 19.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
@@ -419,7 +441,18 @@ impl App {
         // Bawah: login + antrean/status. Mode ciut status teks
         // disembunyikan (jangan sempit kepotong), cukup ikon
         // login + angka antrean, tooltip menjelaskan.
+        // Gear Settings: ikon universal TANPA label (tooltip saja),
+        // di atas tombol Login, kedua mode rail.
         let ay = h - NOWBAR_H - 16.0 - 132.0;
+        let gear_r = rect(x + rw / 2.0 - 22.0, ay - 52.0, x + rw / 2.0 + 22.0, ay - 8.0);
+        if self.tab == Tab::Settings {
+            self.rr(gear_r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
+        } else if self.hov(gear_r) {
+            self.rr(gear_r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
+        }
+        self.icon("gear", x + rw / 2.0, ay - 30.0, 20.0,
+                  if self.tab == Tab::Settings { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(DIM.0, DIM.1, DIM.2, 1.0) });
+        self.hit(gear_r, Action::TabSettings, Some("Pengaturan"));
         let (btn, act, tip) = if self.auth.is_some() {
             ("Logout", Action::AuthLogout, "Logout")
         } else {
@@ -427,9 +460,9 @@ impl App {
         };
         let btn_r = rect(x + 8.0, ay, x + rw - 8.0, ay + 44.0);
         if collapsed {
-            self.rr(btn_r, 14.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+            self.rr(btn_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
             if self.hov(btn_r) {
-                self.rr(btn_r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)));
+                self.rr(btn_r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)));
             }
             self.icon("headphones", x + rw / 2.0, ay + 22.0, 18.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
             self.hit(btn_r, act, Some(tip));
@@ -461,6 +494,7 @@ impl App {
         let r = rect(x + PAD, y + 2.0, x + w - PAD, y + ROW_H - 2.0);
         let is_cur = self.current_track().map(|c| c.key()) == Some(t.key());
         self.rr(r, RADIUS, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+        self.grad_v(rect(r.left + 4.0, r.top + 18.0, r.right - 4.0, r.bottom - 4.0), BG, 0.0, 0.34);
         if is_cur {
             self.rr(r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)));
         } else if self.hov(r) {
@@ -591,7 +625,169 @@ impl App {
             Tab::Playlist => self.draw_playlist_tab(x, w, h),
             Tab::YouTube | Tab::Local => self.draw_search_local(x, w, h),
             Tab::History => self.draw_history(x, w, h),
+            Tab::Settings => self.draw_settings(x, w, h),
         }
+    }
+
+    fn set_toggle(&mut self, x: f32, w: f32, y: f32, label: &str, desc: &str, on: bool, act: Action) {
+        self.text(label, &self.f13b.clone(), rect(x + 20.0, y + 8.0, x + w - 120.0, y + 30.0), &self.ink(1.0));
+        self.text(desc, &self.f12.clone(), rect(x + 20.0, y + 30.0, x + w - 120.0, y + 50.0), &self.dim(1.0));
+        let tr = rect(x + w - 76.0, y + 16.0, x + w - 20.0, y + 44.0);
+        self.rr(tr, 14.0, &self.brush(if on {
+            color(TURQ.0, TURQ.1, TURQ.2, 0.85)
+        } else {
+            color(CARD.0, CARD.1, CARD.2, 1.0)
+        }));
+        let cx = if on { tr.right - 14.0 } else { tr.left + 14.0 };
+        self.circle(cx, y + 30.0, 10.0, &self.brush(color(INK.0, INK.1, INK.2, 1.0)));
+        self.hit(tr, act, None);
+    }
+
+    fn set_section(&mut self, x: f32, w: f32, y: f32, title: &str, rows: f32) -> f32 {
+        let r = rect(x + PAD, y, x + w - PAD, y + 44.0 + rows * 60.0 + 12.0);
+        self.rr(r, RADIUS_LG, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.55)));
+        self.grad_v(rect(r.left + 6.0, r.top + 40.0, r.right - 6.0, r.bottom - 6.0), BG, 0.0, 0.36);
+        self.text(title, &self.f15b.clone(), rect(r.left + 20.0, r.top + 12.0, r.right - 20.0, r.top + 40.0),
+                  &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+        r.top + 44.0
+    }
+
+    /// Settings (Mr Wan 17:55 WIB): tampilan/rounded, layout,
+    /// audio, lirik, akun, tray, About. Semua kontrol beneran
+    /// jalan + kesimpan settings.json, bukan pajangan.
+    fn draw_settings(&mut self, x: f32, w: f32, h: f32) {
+        self.text("Pengaturan", &self.f20b.clone(), rect(x + PAD, 16.0, x + w - PAD, 46.0), &self.ink(1.0));
+        let top = 58.0;
+        let bottom = h - NOWBAR_H - 16.0;
+        let total_h = 1480.0;
+        self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
+            // Tampilan / rounded
+            let mut ry = app.set_section(x, w, y, "Tampilan", 3.0);
+            app.text("Sudut rounded", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.ink(1.0));
+            app.text("Skala radius panel, kartu, player bar.", &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 20.0, ry + 50.0), &app.dim(1.0));
+            ry += 60.0;
+            let labels = ["Ringkas", "Standar", "Lebih rounded"];
+            let factors = [0.7f32, 1.0, 1.3];
+            let seg_w = (w - PAD * 2.0 - 40.0 - 16.0) / 3.0;
+            for i in 0..3 {
+                let r = rect(x + PAD + 20.0 + i as f32 * (seg_w + 8.0), ry + 10.0,
+                             x + PAD + 20.0 + i as f32 * (seg_w + 8.0) + seg_w, ry + 50.0);
+                let active = (app.radius_factor - factors[i]).abs() < 0.01;
+                app.rr(r, RADIUS, &app.brush(if active {
+                    color(SAND.0, SAND.1, SAND.2, 1.0)
+                } else {
+                    color(CARD.0, CARD.1, CARD.2, 1.0)
+                }));
+                app.text(labels[i], &app.f12c.clone(), r, &app.brush(if active {
+                    color(BG.0, BG.1, BG.2, 1.0)
+                } else {
+                    color(INK.0, INK.1, INK.2, 0.9)
+                }));
+                app.hit(r, Action::SetRadius(i as u8), None);
+            }
+            ry += 60.0;
+            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Carousel hero otomatis",
+                           "Pilihan Mata Air bergeser sendiri tiap 5 detik.", app.hero_auto, Action::SetToggle(1));
+            y += 44.0 + 3.0 * 60.0 + 24.0;
+            // Layout
+            let mut ry = app.set_section(x, w, y, "Layout", 2.0);
+            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Rail ciut (ikon saja)",
+                           "Sidebar menyempit, label disembunyikan.", app.layout_collapsed, Action::SetToggle(3));
+            ry += 60.0;
+            app.text("Lebar panel", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
+            app.text(&format!("Rail {}px · Now Playing {}px. Drag pembatas panel buat ubah.",
+                              app.layout_rail as i32, app.layout_now as i32),
+                     &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
+            let bw = app.pill_w(false, "Reset layout");
+            let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
+            app.pill_btn(br, None, "Reset layout", color(CARD.0, CARD.1, CARD.2, 1.0),
+                         color(INK.0, INK.1, INK.2, 1.0), Action::LayoutReset);
+            y += 44.0 + 2.0 * 60.0 + 24.0;
+            // Audio
+            let mut ry = app.set_section(x, w, y, "Audio", 3.0);
+            app.text("Volume", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.ink(1.0));
+            let vol = rect(x + PAD + 20.0, ry + 36.0, x + w - PAD - 80.0, ry + 48.0);
+            app.rr(vol, 6.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+            app.rr(rect(vol.left, vol.top, vol.left + (vol.right - vol.left) * app.volume, vol.bottom), 6.0,
+                   &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+            app.circle(vol.left + (vol.right - vol.left) * app.volume, (vol.top + vol.bottom) / 2.0, 9.0,
+                       &app.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
+            app.text(&format!("{}%", (app.volume * 100.0).round() as i32), &app.f12.clone(),
+                     rect(vol.right + 12.0, ry + 30.0, x + w - PAD - 20.0, ry + 54.0), &app.dim(1.0));
+            app.hit(rect(vol.left, vol.top - 10.0, vol.right, vol.bottom + 10.0), Action::Volume, None);
+            ry += 60.0;
+            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Shuffle",
+                           "Antrean diputar acak.", app.queue.shuffle, Action::Shuffle);
+            ry += 60.0;
+            app.text("Repeat", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
+            app.text(match app.queue.repeat {
+                oasis::queue::Repeat::Off => "Mati",
+                oasis::queue::Repeat::All => "Semua lagu",
+                oasis::queue::Repeat::One => "Satu lagu",
+            }, &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
+            let bw = app.pill_w(false, "Ganti");
+            let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
+            app.pill_btn(br, None, "Ganti", color(CARD.0, CARD.1, CARD.2, 1.0),
+                         color(INK.0, INK.1, INK.2, 1.0), Action::Repeat);
+            y += 44.0 + 3.0 * 60.0 + 24.0;
+            // Lirik
+            let mut ry = app.set_section(x, w, y, "Lirik", 2.0);
+            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Lirik ikut lagu (auto-scroll)",
+                           "Baris aktif dijaga di tengah panel lirik.", app.lyrics_auto, Action::SetToggle(2));
+            ry += 60.0;
+            app.text("Panel lirik", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
+            app.text("Lirik sinkron dari LRCLIB, kosong kalau tidak ketemu.", &app.f12.clone(),
+                     rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
+            let bw = app.pill_w(false, if app.lyrics_open { "Tutup lirik" } else { "Buka lirik" });
+            let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
+            app.pill_btn(br, None, if app.lyrics_open { "Tutup lirik" } else { "Buka lirik" },
+                         color(CARD.0, CARD.1, CARD.2, 1.0), color(INK.0, INK.1, INK.2, 1.0),
+                         Action::LyricsToggle);
+            y += 44.0 + 2.0 * 60.0 + 24.0;
+            // Akun + tray
+            let mut ry = app.set_section(x, w, y, "Akun & tray", 2.0);
+            let (acc_label, acc_desc, acc_btn, acc_act) = match &app.auth {
+                Some(s) => ("Sudah login Google".to_string(),
+                            if s.account_name.is_empty() { "Home personal aktif.".to_string() }
+                            else { format!("Akun: {}", s.account_name) },
+                            "Logout", Action::AuthLogout),
+                None => ("Mode tamu".to_string(),
+                         "Login buat Home personal, playlist, riwayat.".to_string(),
+                         "Login", Action::AuthOpen),
+            };
+            app.text(&acc_label, &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
+            app.text(&acc_desc, &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
+            let bw = app.pill_w(false, acc_btn);
+            let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
+            app.pill_btn(br, None, acc_btn, color(SAND.0, SAND.1, SAND.2, 1.0),
+                         color(BG.0, BG.1, BG.2, 1.0), acc_act);
+            ry += 60.0;
+            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Tutup masuk tray",
+                           "Musik tetap jalan, klik ikon tray buat buka lagi.", app.close_to_tray, Action::SetToggle(0));
+            y += 44.0 + 2.0 * 60.0 + 24.0;
+            // About
+            let ry = app.set_section(x, w, y, "Tentang Oasis", 3.0);
+            if app.logo_bmp.is_none() {
+                app.logo_bmp = cover::decode_to(include_bytes!("../../assets/logo-oasis-transparent.png"), 96)
+                    .and_then(|c| app.bitmap_from_cover(&c));
+            }
+            if let Some(bmp) = &app.logo_bmp {
+                let lr = rect(x + PAD + 20.0, ry + 8.0, x + PAD + 92.0, ry + 80.0);
+                unsafe {
+                    app.target.DrawBitmap(bmp, Some(&lr), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
+                }
+            }
+            app.text("Oasis", &app.f20b.clone(), rect(x + PAD + 108.0, ry + 10.0, x + w - PAD - 20.0, ry + 42.0), &app.ink(1.0));
+            app.text("Open Audio Streaming & Internal Songs", &app.f13.clone(),
+                     rect(x + PAD + 108.0, ry + 42.0, x + w - PAD - 20.0, ry + 64.0),
+                     &app.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
+            app.text(&format!("Versi {} · YouTube Music + file lokal · Windows", env!("CARGO_PKG_VERSION")),
+                     &app.f12.clone(), rect(x + PAD + 20.0, ry + 92.0, x + w - PAD - 20.0, ry + 114.0), &app.dim(1.0));
+            app.text("Ikon Phosphor (MIT) · lirik LRCLIB · YouTube Music lewat innertube (tidak resmi, bisa berubah).",
+                     &app.f12.clone(), rect(x + PAD + 20.0, ry + 114.0, x + w - PAD - 20.0, ry + 136.0), &app.dim(1.0));
+            app.text("Pengaturan kesimpan di %APPDATA%\\Oasis\\settings.json, sesi login terenkripsi di laptop ini saja.",
+                     &app.f12.clone(), rect(x + PAD + 20.0, ry + 136.0, x + w - PAD - 20.0, ry + 158.0), &app.dim(1.0));
+        });
     }
 
     fn draw_history(&mut self, x: f32, w: f32, h: f32) {
@@ -665,7 +861,7 @@ impl App {
         let grid_n = first.songs.len().min(8);
         let grid_rows = (grid_n + 1) / 2;
         let quick_n = first.songs.len().saturating_sub(8).min(10);
-        let mut total_h = 44.0 + grid_rows as f32 * 64.0 + 16.0 + 196.0 + 16.0 + 40.0 + quick_n as f32 * ROW_H;
+        let mut total_h = 44.0 + grid_rows as f32 * 64.0 + 16.0 + 212.0 + 16.0 + 40.0 + quick_n as f32 * ROW_H;
         for sec in sections.iter().skip(1) {
             let cols = (((w - PAD * 2.0 + GAP) / (250.0 + GAP)).floor() as usize).clamp(2, 4);
             let grid = (sec.playlists.len() + cols - 1) / cols;
@@ -674,24 +870,48 @@ impl App {
             total_h += 36.0 + sec.songs.len() as f32 * ROW_H + grid as f32 * (card_h + GAP) + GAP;
         }
         self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
-            // Featured: lagu pertama, cover besar + Play/Shuffle.
-            if let Some(t) = first.songs.first() {
-                let r = rect(x + PAD, y, x + w - PAD, y + 180.0);
+            // Carousel hero Pilihan Mata Air (Mr Wan 17:54 WIB):
+            // 5 lagu pertama rekomendasi Home asli, auto-slide
+            // 5 dtk (tick), dot klik, swipe drag, Play/Shuffle
+            // ikut item aktif. Cover kanan fade gradasi ke panel.
+            let hero_n = first.songs.len().min(5);
+            if hero_n > 0 {
+                let r = rect(x + PAD, y, x + w - PAD, y + 196.0);
                 if r.bottom > top && r.top < bottom {
-                    app.rr(r, 18.0, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.10)));
-                    let cov = rect(r.right - 164.0, r.top + 16.0, r.right - 16.0, r.bottom - 16.0);
-                    app.rr(cov, 10.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-                    match app.thumbs_big.get(&t.key()).flatten().or_else(|| app.thumbs.get(&t.key()).flatten()) {
-                        Some(bmp) => unsafe {
-                            app.target.DrawBitmap(&bmp, Some(&cov), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
-                        },
-                        None => app.icon("music-notes", (cov.left + cov.right) / 2.0, (cov.top + cov.bottom) / 2.0, 40.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0)),
+                    app.hero_rect = Some(rect(r.left, r.top + TITLEBAR_H, r.right, r.bottom + TITLEBAR_H));
+                    app.rr(r, RADIUS_LG, &app.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+                    app.hit(r, Action::HeroSwipe, None);
+                    let idx = app.hero_idx.min(hero_n - 1);
+                    // Animasi slide 350ms: item lama geser keluar,
+                    // item aktif masuk dari kanan.
+                    let prog = (app.hero_anim.elapsed().as_millis() as f32 / 350.0).clamp(0.0, 1.0);
+                    let ease = 1.0 - (1.0 - prog) * (1.0 - prog);
+                    let mut items: Vec<(usize, f32)> = vec![(idx, (1.0 - ease) * 60.0)];
+                    if let Some(prev) = app.hero_prev {
+                        if prev < hero_n && prev != idx {
+                            items.insert(0, (prev, -ease * 60.0));
+                        }
                     }
-                    app.text("PILIHAN MATA AIR", &app.f11.clone(), rect(r.left + 16.0, r.top + 16.0, r.right - 180.0, r.top + 36.0), &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
-                    app.text(&t.title, &app.f20b.clone(), rect(r.left + 16.0, r.top + 38.0, r.right - 180.0, r.top + 72.0), &app.ink(1.0));
-                    app.text(&t.artist, &app.f13.clone(), rect(r.left + 16.0, r.top + 72.0, r.right - 180.0, r.top + 96.0), &app.dim(1.0));
+                    for (i, dx) in items {
+                        let t = &first.songs[i];
+                        let cov = rect(r.right - 212.0 + dx, r.top + 16.0, r.right - 16.0 + dx, r.bottom - 32.0);
+                        app.rr(cov, RADIUS, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+                        match app.thumbs_big.get(&t.key()).flatten().or_else(|| app.thumbs.get(&t.key()).flatten()) {
+                            Some(bmp) => unsafe {
+                                app.target.DrawBitmap(&bmp, Some(&cov), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
+                            },
+                            None => app.icon("music-notes", (cov.left + cov.right) / 2.0, (cov.top + cov.bottom) / 2.0, 40.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0)),
+                        }
+                        // Gradasi: cover fade ke panel di kiri +
+                        // gelap menyatu di bawah.
+                        app.grad_h(rect(cov.left - 90.0, r.top + 8.0, cov.left + 70.0, r.bottom - 24.0), PANEL, 1.0, 0.0);
+                        app.grad_v(rect(r.left + 8.0, r.bottom - 90.0, r.right - 8.0, r.bottom - 8.0), BG, 0.0, 0.55);
+                        app.text("PILIHAN MATA AIR", &app.f11.clone(), rect(r.left + 20.0 + dx, r.top + 20.0, r.right - 232.0, r.top + 40.0), &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+                        app.text(&t.title, &app.f20b.clone(), rect(r.left + 20.0 + dx, r.top + 42.0, r.right - 232.0, r.top + 76.0), &app.ink(1.0));
+                        app.text(&t.artist, &app.f13.clone(), rect(r.left + 20.0 + dx, r.top + 78.0, r.right - 232.0, r.top + 102.0), &app.dim(1.0));
+                    }
                     let pw = app.pill_w(true, "Play");
-                    let play = rect(r.left + 16.0, r.bottom - 56.0, r.left + 16.0 + pw, r.bottom - 16.0);
+                    let play = rect(r.left + 20.0, r.bottom - 76.0, r.left + 20.0 + pw, r.bottom - 36.0);
                     app.pill_btn(play, Some("play"), "Play",
                                  color(SAND.0, SAND.1, SAND.2, 1.0),
                                  color(BG.0, BG.1, BG.2, 1.0), Action::FeaturedPlay);
@@ -700,8 +920,22 @@ impl App {
                     app.pill_btn(shuf, Some("shuffle"), "Shuffle",
                                  color(CARD.0, CARD.1, CARD.2, 1.0),
                                  color(INK.0, INK.1, INK.2, 1.0), Action::FeaturedShuffle);
+                    // Indikator dot: aktif pill pasir, lain titik redup.
+                    let mut dot_x = r.left + 20.0;
+                    for i in 0..hero_n {
+                        let dw = if i == idx { 22.0 } else { 8.0 };
+                        let dot = rect(dot_x, r.bottom - 22.0, dot_x + dw, r.bottom - 14.0);
+                        app.rr(dot, 4.0, &app.brush(if i == idx {
+                            color(SAND.0, SAND.1, SAND.2, 1.0)
+                        } else {
+                            color(INK.0, INK.1, INK.2, 0.30)
+                        }));
+                        app.hit(rect(dot_x - 4.0, r.bottom - 28.0, dot_x + dw + 4.0, r.bottom - 8.0),
+                                Action::HeroDot(i), None);
+                        dot_x += dw + 8.0;
+                    }
                 }
-                y += 196.0;
+                y += 212.0;
             }
             // Chips mood -> pencarian mood itu.
             let moods: [(&'static str, &'static str); 7] = [("Segar pagi", "energize morning"), ("Teduh", "relax chill"), ("Cerah", "feel good happy"), ("Sendu", "sad songs"), ("Keringat", "workout"), ("Perjalanan", "commute road trip"), ("Riang", "party")];
@@ -712,9 +946,9 @@ impl App {
                     break;
                 }
                 let r = rect(cx, y, cx + cw, y + 32.0);
-                app.rr(r, 16.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+                app.rr(r, RADIUS, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
                 if app.hov(r) {
-                    app.rr(r, 16.0, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.16)));
+                    app.rr(r, RADIUS, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.16)));
                 }
                 app.text(m, &app.f12c.clone(), r, &app.ink(0.95));
                 app.hit(r, Action::Mood(q), None);
@@ -730,6 +964,7 @@ impl App {
                 if gy + 56.0 > top && gy < bottom {
                     let r = rect(gx, gy, gx + col_w, gy + 56.0);
                     app.rr(r, RADIUS, &app.brush(color(CARD.0, CARD.1, CARD.2, 0.65)));
+                    app.grad_v(rect(r.left + 4.0, r.top + 20.0, r.right - 4.0, r.bottom - 4.0), BG, 0.0, 0.38);
                     if app.hov(r) {
                         app.rr(r, RADIUS, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.12)));
                     }
@@ -782,30 +1017,26 @@ impl App {
                     let cy0 = y + (i / cols) as f32 * (card_h + GAP);
                     if cy0 + card_h > top && cy0 < bottom {
                         let r = rect(cx0, cy0, cx0 + card_w, cy0 + card_h);
-                        app.rr(r, 16.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 0.65)));
+                        app.rr(r, RADIUS, &app.brush(color(CARD.0, CARD.1, CARD.2, 0.65)));
                         if app.hov(r) {
-                            app.rr(r, 12.0, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.10)));
+                            app.rr(r, RADIUS_SM, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.10)));
                         }
                         // Cover KOTAK UTUH tidak dipotong (Mr Wan
                         // 15:47 WIB: center-crop 16:9 motong kepala).
                         // Judul/subjudul di atas fade gelap bawah.
                         let cov = rect(r.left + 8.0, r.top + 8.0, r.right - 8.0, r.bottom - 8.0);
-                        app.rr(cov, 10.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+                        app.rr(cov, RADIUS_SM, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
                         match app.thumbs_big.get(&card.key()).flatten().or_else(|| app.thumbs.get(&card.key()).flatten()) {
                             Some(bmp) => unsafe {
                                 app.target.DrawBitmap(&bmp, Some(&cov), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
                             },
                             None => app.icon("list-bullets", (cov.left + cov.right) / 2.0, (cov.top + cov.bottom) / 2.0, 28.0, color(PALM.0, PALM.1, PALM.2, 1.0)),
                         }
-                        // Fade gelap bawah: strip alpha naik.
-                        let fade_h = (cov.bottom - cov.top) * 0.46;
-                        let strips = 24;
-                        for s in 0..strips {
-                            let f = s as f32 / strips as f32;
-                            let y0 = cov.bottom - fade_h + fade_h * f;
-                            let y1 = cov.bottom - fade_h + fade_h * (s + 1) as f32 / strips as f32 + 1.0;
-                            app.fill(rect(cov.left, y0, cov.right, y1.min(cov.bottom)), &app.brush(color(0.0, 0.02, 0.01, 0.90 * f * f)));
-                        }
+                        // Gradasi semi-transparan gelap: bawah
+                        // buat teks + kiri menyatu ke panel.
+                        let fade_h = (cov.bottom - cov.top) * 0.52;
+                        app.grad_v(rect(cov.left, cov.bottom - fade_h, cov.right, cov.bottom), BG, 0.0, 0.92);
+                        app.grad_h(rect(cov.left, cov.top, cov.left + (cov.right - cov.left) * 0.35, cov.bottom), BG, 0.45, 0.0);
                         if app.hov(r) {
                         }
                         app.circle(cov.right - 28.0, cov.bottom - 28.0, 16.0, &app.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
@@ -869,7 +1100,7 @@ impl App {
         if self.pl_focus {
             unsafe {
                 let _ = self.target.DrawRoundedRectangle(
-                    &D2D1_ROUNDED_RECT { rect: box_r, radiusX: RADIUS, radiusY: RADIUS },
+                    &D2D1_ROUNDED_RECT { rect: box_r, radiusX: RADIUS * self.radius_factor, radiusY: RADIUS * self.radius_factor },
                     &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.9)),
                     1.4,
                     None,
@@ -967,7 +1198,7 @@ impl App {
         let px = (w - pw) / 2.0;
         let py = ((h - ph) / 2.0).max(16.0);
         let panel = rect(px, py, px + pw, py + ph);
-        self.rr(panel, 14.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+        self.rr(panel, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
         self.text("Tambah ke playlist", &self.f15b.clone(), rect(px + PAD, py + 12.0, px + pw - PAD, py + 40.0), &self.ink(1.0));
         self.text(&track.title, &self.f12.clone(), rect(px + PAD, py + 38.0, px + pw - PAD, py + 60.0), &self.dim(1.0));
         let mut y = py + 68.0;
@@ -1008,7 +1239,7 @@ impl App {
         let px = (w - pw) / 2.0;
         let py = ((h - ph) / 2.0).max(16.0);
         let panel = rect(px, py, px + pw, py + ph);
-        self.rr(panel, 14.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+        self.rr(panel, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
         self.hit(panel, Action::AuthClose, None);
         self.text("Login YouTube (opsional)", &self.f15b.clone(), rect(px + PAD, py + 14.0, px + pw - PAD, py + 42.0), &self.ink(1.0));
         let info = "Mode tamu tetap full tanpa login. Login membuka Home personal, playlist YouTube Music, lagu disukai, dan riwayat.\n\nCara simpel: klik \u{201c}Login dengan Google\u{201d}, jendela Google kebuka, login kayak biasa, beres.\n\nKalau Google nolak jendela itu: buka music.youtube.com di browser biasa, login, salin cookie sesinya (yang ada SAPISID-nya), tempel di kotak bawah.";
@@ -1024,7 +1255,7 @@ impl App {
         if self.auth_focus {
             unsafe {
                 let _ = self.target.DrawRoundedRectangle(
-                    &D2D1_ROUNDED_RECT { rect: box_r, radiusX: RADIUS, radiusY: RADIUS },
+                    &D2D1_ROUNDED_RECT { rect: box_r, radiusX: RADIUS * self.radius_factor, radiusY: RADIUS * self.radius_factor },
                     &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.9)),
                     1.4,
                     None,
@@ -1062,7 +1293,7 @@ impl App {
                 if self.search_focus {
                     unsafe {
                         let _ = self.target.DrawRoundedRectangle(
-                            &D2D1_ROUNDED_RECT { rect: box_r, radiusX: RADIUS, radiusY: RADIUS },
+                            &D2D1_ROUNDED_RECT { rect: box_r, radiusX: RADIUS * self.radius_factor, radiusY: RADIUS * self.radius_factor },
                             &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.9)),
                             1.4,
                             None,
@@ -1141,7 +1372,7 @@ impl App {
         let track = self.current_track();
         let cov_w = (w - PAD * 2.0).min(bottom - 220.0).max(120.0);
         let cov = rect(x + PAD, 52.0, x + PAD + cov_w, 52.0 + cov_w);
-        self.rr(cov, 12.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        self.rr(cov, RADIUS_SM, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         match &self.cover_bmp {
             Some(bmp) => unsafe {
                 self.target.DrawBitmap(bmp, Some(&cov), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
@@ -1162,7 +1393,7 @@ impl App {
         // Next in queue dari antrean asli.
         let next = self.queue.current_index().and_then(|i| self.queue.tracks.get(i + 1)).cloned();
         let card = rect(x + PAD, y, x + w - PAD, y + 84.0);
-        self.rr(card, 12.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.65)));
+        self.rr(card, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.65)));
         self.text("Next in queue", &self.f13b.clone(), rect(card.left + 14.0, card.top + 12.0, card.right - 14.0, card.top + 34.0), &self.ink(1.0));
         match &next {
             Some(t) => {
@@ -1177,7 +1408,7 @@ impl App {
         // About: hanya data yang beneran ada (album), tidak invent.
         if y + 90.0 < bottom {
             let card = rect(x + PAD, y, x + w - PAD, (y + 110.0).min(bottom - 8.0));
-            self.rr(card, 12.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.65)));
+            self.rr(card, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.65)));
             self.text("About the artist", &self.f13b.clone(), rect(card.left + 14.0, card.top + 10.0, card.right - 14.0, card.top + 32.0), &self.ink(1.0));
             let about = if album.is_empty() {
                 format!("{artist}. Info artis belum tersedia di Oasis.")
@@ -1212,7 +1443,7 @@ impl App {
         // Auto-scroll: baris aktif dijaga di tengah, kecuali user scroll manual baru-baru ini
         // (sederhana: selalu ikut baris aktif saat playing).
         let line_h = 34.0;
-        if self.playing {
+        if self.playing && self.lyrics_auto {
             if let Some(a) = active {
                 let target = (a as f32 * line_h - (bottom - top) / 2.0 + line_h).max(0.0);
                 self.lyrics_scroll += (target - self.lyrics_scroll) * 0.18;
@@ -1259,9 +1490,9 @@ impl App {
 
     fn draw_nowbar(&mut self, w: f32, h: f32) {
         let y = h - NOWBAR_H - 8.0;
-        self.rr(rect(8.0, y, w - 8.0, h - 8.0), 20.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+        self.rr(rect(8.0, y, w - 8.0, h - 8.0), RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
         unsafe { let _ = self.target.DrawRoundedRectangle(
-            &D2D1_ROUNDED_RECT { rect: rect(8.0, y, w - 8.0, h - 8.0), radiusX: 20.0, radiusY: 20.0 },
+            &D2D1_ROUNDED_RECT { rect: rect(8.0, y, w - 8.0, h - 8.0), radiusX: RADIUS_LG * self.radius_factor, radiusY: RADIUS_LG * self.radius_factor },
             &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)), 1.0, None); }
         let track = self.current_track();
         // Cover + judul kiri.

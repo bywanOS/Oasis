@@ -50,7 +50,12 @@ pub const NOWBAR_H: f32 = 84.0;
 /// tanpa frame putih Windows, titlebar menyatu warna UI.
 pub const TITLEBAR_H: f32 = 40.0;
 pub const ROW_H: f32 = 56.0;
-pub const RADIUS: f32 = 14.0;
+/// Skala radius satu token (Mr Wan 17:51 WIB: radius lama
+/// terlalu kecil): kecil 12, kartu/baris/tombol 20,
+/// panel/hero/player bar/modal 28.
+pub const RADIUS_SM: f32 = 12.0;
+pub const RADIUS: f32 = 20.0;
+pub const RADIUS_LG: f32 = 28.0;
 
 pub fn color(r: f32, g: f32, b: f32, a: f32) -> D2D1_COLOR_F {
     D2D1_COLOR_F { r, g, b, a }
@@ -81,6 +86,7 @@ pub enum Tab {
     Playlist,
     Local,
     History,
+    Settings,
 }
 
 /// Detail playlist rekomendasi yang sedang dibuka dari Home.
@@ -149,6 +155,10 @@ pub enum Action {
     Downloads,
     FeaturedPlay,
     FeaturedShuffle,
+    /// Carousel hero Pilihan Mata Air (Mr Wan 17:54 WIB):
+    /// dot klik + swipe drag, auto-slide di tick.
+    HeroDot(usize),
+    HeroSwipe,
     QuickPlayAll,
     LikeCurrent,
     ShareCurrent,
@@ -158,6 +168,12 @@ pub enum Action {
     /// pill/panel slider Atur layout): rail|konten, konten|Now.
     DividerRail,
     DividerNow,
+    TabSettings,
+    /// 0=ringkas 1=standar 2=lebih rounded.
+    SetRadius(u8),
+    /// 0=close tray 1=hero auto 2=lirik auto 3=rail ciut.
+    SetToggle(u8),
+    LayoutReset,
 }
 
 pub struct Hit {
@@ -286,6 +302,16 @@ pub struct App {
     pub layout_rail: f32,
     pub layout_now: f32,
     pub layout_collapsed: bool,
+    pub hero_idx: usize,
+    pub hero_prev: Option<usize>,
+    pub hero_anim: std::time::Instant,
+    pub hero_next_at: std::time::Instant,
+    pub hero_drag_x: Option<f32>,
+    pub hero_rect: Option<D2D_RECT_F>,
+    pub radius_factor: f32,
+    pub close_to_tray: bool,
+    pub hero_auto: bool,
+    pub lyrics_auto: bool,
     pub f13bc: IDWriteTextFormat,
 }
 
@@ -311,6 +337,7 @@ pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
         "trash" => include_bytes!("../../assets/icons/icon-trash.alpha"),
         "check" => include_bytes!("../../assets/icons/icon-check.alpha"),
         "clock-counter-clockwise" => include_bytes!("../../assets/icons/icon-clock-counter-clockwise.alpha"),
+        "gear" => include_bytes!("../../assets/icons/icon-gear.alpha"),
         "heart" => include_bytes!("../../assets/icons/icon-heart.alpha"),
         "download-simple" => include_bytes!("../../assets/icons/icon-download-simple.alpha"),
         "share-network" => include_bytes!("../../assets/icons/icon-share-network.alpha"),
@@ -537,6 +564,16 @@ pub fn run() {
             layout_rail: if settings.layout_rail < 144.0 { 176.0 } else { settings.layout_rail.clamp(144.0, 280.0) },
             layout_now: settings.layout_now.clamp(220.0, 420.0),
             layout_collapsed: settings.layout_collapsed,
+            hero_idx: 0,
+            hero_prev: None,
+            hero_anim: std::time::Instant::now(),
+            hero_next_at: std::time::Instant::now() + std::time::Duration::from_secs(5),
+            hero_drag_x: None,
+            hero_rect: None,
+            radius_factor: settings.radius_factor.clamp(0.6, 1.4),
+            close_to_tray: settings.close_to_tray,
+            hero_auto: settings.hero_auto,
+            lyrics_auto: settings.lyrics_auto,
         });
         let ptr = Box::into_raw(app);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
@@ -834,7 +871,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }) {
                 let (action, r) = (hit.action, hit.r);
                 app.on_action(action, r, x);
-                if matches!(action, Action::Seek | Action::Volume | Action::Scrollbar | Action::DividerRail | Action::DividerNow) {
+                if matches!(action, Action::Seek | Action::Volume | Action::Scrollbar | Action::DividerRail | Action::DividerNow | Action::HeroSwipe) {
                     app.drag = Some(action);
                     SetCapture(hwnd);
                 }
@@ -845,6 +882,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             LRESULT(0)
         }
         WM_LBUTTONUP => {
+            if app.drag == Some(Action::HeroSwipe) {
+                let x = (lparam.0 & 0xffff) as i16 as f32 / app.scale;
+                app.hero_swipe_end(x);
+            }
             if app.drag.take().is_some() {
                 let _ = ReleaseCapture();
                 app.save_settings();
@@ -968,7 +1009,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             LRESULT(0)
         }
         WM_CLOSE => {
-            if app.quit {
+            if app.quit || !app.close_to_tray {
                 remove_tray_icon(hwnd);
                 let _ = DestroyWindow(hwnd);
             } else {

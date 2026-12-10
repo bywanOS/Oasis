@@ -22,6 +22,10 @@ impl App {
             layout_now: self.layout_now,
             layout_card: 1.0,
             layout_collapsed: self.layout_collapsed,
+            radius_factor: self.radius_factor,
+            close_to_tray: self.close_to_tray,
+            hero_auto: self.hero_auto,
+            lyrics_auto: self.lyrics_auto,
         });
     }
 
@@ -473,9 +477,11 @@ impl App {
                 self.status = "Downloads belum ada di Oasis (0 lagu).".into();
             }
             Action::FeaturedPlay => {
+                // Play ikut item carousel aktif.
                 if let Some(sec) = self.home_sections.first() {
                     if !sec.songs.is_empty() {
-                        self.queue.set(sec.songs.clone(), 0); self.play_current();
+                        let i = self.hero_idx.min(sec.songs.len() - 1);
+                        self.queue.set(sec.songs.clone(), i); self.play_current();
                     }
                 }
             }
@@ -483,8 +489,15 @@ impl App {
                 self.queue.set_shuffle(true);
                 if let Some(sec) = self.home_sections.first() {
                     if !sec.songs.is_empty() {
-                        self.queue.set(sec.songs.clone(), 0); self.play_current();
+                        let i = self.hero_idx.min(sec.songs.len() - 1);
+                        self.queue.set(sec.songs.clone(), i); self.play_current();
                     }
+                }
+            }
+            Action::HeroDot(i) => self.hero_go(i),
+            Action::HeroSwipe => {
+                if self.hero_drag_x.is_none() {
+                    self.hero_drag_x = Some(x);
                 }
             }
             Action::QuickPlayAll => {
@@ -531,6 +544,29 @@ impl App {
                         }
                     }
                 }
+            }
+            Action::TabSettings => {
+                self.tab = Tab::Settings;
+                self.list_scroll = 0.0;
+            }
+            Action::SetRadius(i) => {
+                self.radius_factor = [0.7, 1.0, 1.3][(i as usize).min(2)];
+                self.save_settings();
+            }
+            Action::SetToggle(i) => {
+                match i {
+                    0 => self.close_to_tray = !self.close_to_tray,
+                    1 => self.hero_auto = !self.hero_auto,
+                    2 => self.lyrics_auto = !self.lyrics_auto,
+                    _ => self.layout_collapsed = !self.layout_collapsed,
+                }
+                self.save_settings();
+            }
+            Action::LayoutReset => {
+                self.layout_rail = 176.0;
+                self.layout_now = 272.0;
+                self.layout_collapsed = false;
+                self.save_settings();
             }
             Action::LayoutToggleRail => {
                 self.layout_collapsed = !self.layout_collapsed;
@@ -717,6 +753,31 @@ impl App {
         }
     }
 
+    pub fn hero_len(&self) -> usize {
+        self.home_sections.first().map_or(0, |s| s.songs.len().min(5))
+    }
+    pub fn hero_go(&mut self, i: usize) {
+        let n = self.hero_len();
+        if n == 0 { return; }
+        let i = i % n;
+        if i != self.hero_idx {
+            self.hero_prev = Some(self.hero_idx);
+            self.hero_idx = i;
+            self.hero_anim = std::time::Instant::now();
+        }
+        self.hero_next_at = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    }
+    pub fn hero_swipe_end(&mut self, x: f32) {
+        if let Some(start) = self.hero_drag_x.take() {
+            let dx = x - start;
+            let n = self.hero_len();
+            if n > 1 && dx.abs() > 40.0 {
+                let next = if dx < 0.0 { self.hero_idx + 1 } else { self.hero_idx + n - 1 };
+                self.hero_go(next);
+            }
+        }
+    }
+
     pub fn tick(&mut self) {
         self.tick_count += 1;
         if self.tick_count == 2 {
@@ -789,7 +850,25 @@ impl App {
             splash_flip = true;
         }
         let caret_blink = self.search_focus && self.tick_count % 2 == 0;
-        if self.playing || self.loading || smtc_event || caret_blink || self.drag.is_some() || splash_flip {
+        // Carousel hero auto-slide 5 dtk, jeda saat hover/drag.
+        let mut hero_flip = false;
+        let hero_hover = self.hero_rect.map_or(false, |r| {
+            self.mouse.0 >= r.left && self.mouse.0 <= r.right
+                && self.mouse.1 >= r.top && self.mouse.1 <= r.bottom
+        });
+        if self.hero_auto && self.tab == Tab::Home && self.hero_len() > 1 && !hero_hover
+            && self.drag != Some(Action::HeroSwipe)
+            && std::time::Instant::now() >= self.hero_next_at {
+            let next = self.hero_idx + 1;
+            self.hero_go(next);
+            hero_flip = true;
+        }
+        if self.hero_prev.is_some()
+            && self.hero_anim.elapsed() > std::time::Duration::from_millis(350) {
+            self.hero_prev = None;
+        }
+        let hero_animating = self.hero_prev.is_some();
+        if self.playing || self.loading || smtc_event || caret_blink || self.drag.is_some() || splash_flip || hero_flip || hero_animating {
             unsafe {
                 let _ = InvalidateRect(self.hwnd, None, false);
             }
@@ -1050,8 +1129,8 @@ impl App {
             }
         }
         self.fetch_thumbs_for(&tracks);
-        // Featured (cover 148px) ikut tier besar.
-        if let Some(t) = tracks.first() {
+        // Carousel hero (5 item pertama) ikut tier besar.
+        for t in tracks.iter().take(5) {
             if let Some(u) = &t.cover_url {
                 cards.push((t.key(), oasis::cover_url_sized(u, 544)));
             }

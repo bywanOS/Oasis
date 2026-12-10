@@ -1,6 +1,5 @@
-// Ikon + identitas exe Oasis. Logo sementara v2 (verdict Mr Wan
-// pending); ganti assets/oasis.ico + assets/logo-oasis.png saja
-// kalau logo final berubah.
+// Ikon + identitas exe Oasis. Logo gelombang final Mr Wan;
+// regenerasi scripts/make-icon.py, jangan edit ico manual.
 1 ICON "oasis.ico"
 2 ICON "oasis-tray.ico"
 

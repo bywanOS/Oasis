@@ -1,0 +1,55 @@
+Oasis batch 13, 2026-12-10 WIB (VM saja, laptop TIDAK disentuh,
+stop install 17:09 masih berlaku; gabung batch 12 login tunggal)
+
+IKON EXE (17:51 "oasis.exe, ikon belum rapih, rounded, bg gelap")
+- Gelombang diekstrak resolusi tinggi dari logo final 1600px
+  (assets/logo-wave.png), scripts/make-icon.py regenerasi:
+  oasis.ico 16/24/32/48/64/128/256, sudut rounded 25% alpha
+  sudut 0 terbukti, bg gradasi #07232E->#01090C (jauh lebih
+  gelap dari #004451 lama), padding rata, gelombang 70%.
+  Ukuran <=48 cincin diselang-seling + ditebalkan biar tidak
+  mush. Tray transparan 16-48. logo-oasis.png 512,
+  logo-oasis-transparent.png gelombang 512.
+- Nama "Oasis.exe" di Windows Search = nama file portable.
+  Opsi nanti (belum dikerjakan, nunggu ACC): shortcut Start
+  Menu bernama "Oasis" atau installer; tidak install apa pun.
+
+RADIUS (17:51 "rounded panel segini doang")
+- Satu skala: RADIUS_SM 12 / RADIUS 20 kartu-baris-tombol /
+  RADIUS_LG 28 panel-hero-player-modal (lama 14/16/20).
+- Settings bisa ubah faktor 0,7/1,0/1,3 persisten.
+
+HERO CAROUSEL + GRADASI (17:54-17:55)
+- Pilihan Mata Air: 5 lagu pertama rekomendasi Home asli
+  (minimal 3 terpenuhi kalau Home >=3), auto-slide 5 dtk
+  jeda hover/drag, animasi slide 350ms, dot indikator klik,
+  swipe drag >40px, Play/Shuffle mulai dari item aktif.
+- Cover kanan fade gradasi semi-transparan gelap ke panel
+  (kiri + bawah). Gradasi sama: kartu grid lagu, kartu
+  playlist (bawah+kiri), baris lagu, kartu Settings.
+
+SETTINGS (17:55)
+- Gear Phosphor asli di rail, ikon universal tanpa label,
+  tooltip Pengaturan, kedua mode rail.
+- Tampilan: rounded Ringkas/Standar/Lebih rounded, carousel
+  auto on/off. Layout: rail ciut, lebar panel terbaca,
+  Reset layout. Audio: volume slider, shuffle, repeat.
+  Lirik: auto-scroll, buka/tutup panel. Akun: status +
+  Login/Logout. Tray: tutup masuk tray on/off (WM_CLOSE
+  menghormati). Tentang: logo, Oasis, Open Audio Streaming
+  & Internal Songs, versi 0.1.0, kredit Phosphor/LRCLIB/
+  innertube, lokasi settings.
+- Persist: radius_factor/close_to_tray/hero_auto/lyrics_auto
+  di settings.json, default aman settings lama.
+
+BUKTI VM
+- cargo test 18 passed (+3). Build windows-gnu OK
+  (toolchain-mingw).
+- dist-next13/Oasis.exe 3.547.648 byte SHA256
+  d99ff5e0388e56581996dc0ec2fa939ae2f6682ed0bb3178dfa1ff46448c87f1
+  + WebView2Loader.dll.
+- Preview: docs/icon-preview-batch13.png (matriks ukuran
+  asli + mock radius), docs/preview-batch13.png (mock hero/
+  kartu/Settings, BUKAN screenshot laptop).
+- BELUM: install laptop, screenshot asli, rasa swipe/dot,
+  RAM. Menunggu Mr Wan bilang lanjut.
