@@ -1,7 +1,7 @@
 {
-  "versionCode": 1,
-  "versionName": "1.0",
-  "notes": "Oasis Android pertama: Home, cari, streaming, lirik, playlist lokal, file lokal.",
+  "versionCode": 2,
+  "versionName": "2.0",
+  "notes": "Oasis 2.0: Home speed dial + mood, Browse kategori, Library filter, player fullscreen vinyl + lirik, queue drag, radio 50 lagu, download offline, sleep timer, Settings lengkap.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "db0a2dd9fbccbf2568577784464956b30dda1c2d0b01dcdf14298ba560fddf2e"
+  "sha256": "8548a047351b97de09844b45db859e0a2a39533c05ca4bf083784472dadd37ab"
 }

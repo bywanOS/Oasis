@@ -19,3 +19,23 @@ login YouTube WebView cookie SAPISID terenkripsi AndroidKeyStore
 (Google bisa menolak login WebView; guest tetap full).
 
 Belum teruji di MatePad/emulator: install, playback nyata, login.
+
+## v2 (versionCode 2, 2026-12-11)
+Adaptasi fitur referensi tablet Resona, layout Oasis sendiri:
+Home speed dial (pin/riwayat/disukai) + chips mood + Featured + seksi
+horizontal playlist/album/artis; Browse kategori mood/genre asli
+innertube; Library filter Semua/Playlist/Album/Artis/Podcast/Di
+perangkat + kartu Liked/Downloaded + artis lingkaran; player
+fullscreen cover vinyl muter 360 + riak organik kiri, lirik kanan
+(landscape), queue Up next drag reorder + menu + Clear; sleep timer
+termasuk akhir lagu; menu lagu Start radio (50 lagu innertube next),
+Putar berikutnya, antrean, playlist, Share, View artist/album, Lyric
+preview, Download offline m4a ke files/downloads, Pin speed dial,
+Details; cast = daftar route audio sistem (transfer Chromecast BELUM
+bisa); notifikasi media; Settings theme/romanization/crossfade
+fade-in/normalize/equalizer/autoplay/hide explicit/hide video/keep
+screen/kualitas streaming+download/storage cache+unduhan/About
+licenses/update. AI translator + mono BELUM bisa (ditandai jujur di
+Settings, bukan tombol palsu). Probe live: radio 50 videoId, kategori
+mood/genre, podcast MPSP + episode multi-row, kategori Santai.
+Belum teruji di MatePad/emulator.

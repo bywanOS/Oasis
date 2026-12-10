@@ -64,5 +64,44 @@ public class Store {
             return new String(c.doFinal(Base64.decode(p[1],0)),"UTF-8");
         }catch(Exception e){ return null; }
     }
+
+    // --- v2: prefs generik, speed dial, unduhan, riwayat ---
+    public boolean pref(String k,boolean d){ return sp.getBoolean(k,d); }
+    public void setPref(String k,boolean v){ sp.edit().putBoolean(k,v).apply(); }
+    public String prefS(String k,String d){ return sp.getString(k,d); }
+    public void setPrefS(String k,String v){ sp.edit().putString(k,v).apply(); }
+    public int prefI(String k,int d){ return sp.getInt(k,d); }
+    public void setPrefI(String k,int v){ sp.edit().putInt(k,v).apply(); }
+    List<Track> trackList(String k){
+        List<Track> out=new ArrayList<>();
+        try{ JSONArray a=new JSONArray(sp.getString(k,"[]"));
+            for(int i=0;i<a.length();i++) out.add(Track.fromJson(a.getJSONObject(i)));
+        }catch(Exception ignored){}
+        return out;
+    }
+    void saveTrackList(String k,List<Track> l){
+        try{ JSONArray a=new JSONArray(); for(Track t:l) a.put(t.toJson());
+            sp.edit().putString(k,a.toString()).apply();
+        }catch(Exception ignored){}
+    }
+    public List<Track> speedDial(){ return trackList("speeddial"); }
+    public boolean isPinned(Track t){ for(Track x:speedDial()) if(x.key().equals(t.key())) return true; return false; }
+    public boolean togglePin(Track t){ List<Track> l=speedDial(); boolean found=false;
+        Iterator<Track> it=l.iterator();
+        while(it.hasNext()) if(it.next().key().equals(t.key())){ it.remove(); found=true; }
+        if(!found) l.add(0,t.copy());
+        saveTrackList("speeddial",l); return !found; }
+    public List<Track> downloads(){ return trackList("downloads"); }
+    public void addDownload(Track t){ List<Track> l=downloads();
+        for(Track x:l) if(x.key().equals(t.key())) return;
+        l.add(0,t.copy()); saveTrackList("downloads",l); }
+    public void clearDownloads(){ saveTrackList("downloads",new ArrayList<>()); }
+    public boolean isDownloaded(Track t){ for(Track x:downloads()) if(x.key().equals(t.key())) return true; return false; }
+    public List<Track> history(){ return trackList("history"); }
+    public void pushHistory(Track t){ if(t==null) return; List<Track> l=history();
+        Iterator<Track> it=l.iterator();
+        while(it.hasNext()) if(it.next().key().equals(t.key())) it.remove();
+        l.add(0,t.copy()); while(l.size()>30) l.remove(l.size()-1);
+        saveTrackList("history",l); }
     public void clearCookie(){ sp.edit().remove("auth").apply(); }
 }

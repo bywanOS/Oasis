@@ -1,6 +1,6 @@
 package id.bywan.oasis;
 import android.app.*; import android.content.*; import android.graphics.*;
-import android.media.*; import android.media.session.*; import android.net.Uri; import android.os.*;
+import android.media.*; import android.media.audiofx.*; import android.media.session.*; import android.net.Uri; import android.os.*;
 import java.io.*; import java.net.*; import java.util.*;
 // Foreground service: background playback + media notification + MediaSession.
 public class PlayerService extends Service {
@@ -11,6 +11,49 @@ public class PlayerService extends Service {
     public String error=null; public Lyrics lyrics=null;
     MediaPlayer mp=null; MediaSession session=null; Listener listener=null;
     Bitmap coverBmp=null; int gen=0;
+    public boolean shuffle=false; public int repeat=0; // 0 mati 1 semua 2 satu
+    public long sleepAtMs=0; public boolean sleepEndOfSong=false;
+    Handler sleepHandler=new Handler(Looper.getMainLooper());
+    Equalizer eq=null; LoudnessEnhancer loud=null;
+    Store store=null;
+    public String sleepLabel(){ if(sleepEndOfSong) return "Akhir lagu";
+        if(sleepAtMs>0) return Math.max(1,(sleepAtMs-System.currentTimeMillis())/60000)+" mnt lagi";
+        return "Mati"; }
+    public void setSleepMinutes(int min){ sleepEndOfSong=false;
+        sleepHandler.removeCallbacksAndMessages(null);
+        if(min>0){ sleepAtMs=System.currentTimeMillis()+min*60000L;
+            sleepHandler.postDelayed(()->{ sleepAtMs=0; pause(); },min*60000L); }
+        else sleepAtMs=0;
+        notifyUi(); }
+    public void setSleepEndOfSong(){ sleepAtMs=0; sleepEndOfSong=true;
+        sleepHandler.removeCallbacksAndMessages(null); notifyUi(); }
+    public void clearSleep(){ sleepAtMs=0; sleepEndOfSong=false;
+        sleepHandler.removeCallbacksAndMessages(null); notifyUi(); }
+    public void moveQueue(int from,int to){ if(from<0||to<0||from>=queue.size()||to>=queue.size()) return;
+        Track t=queue.remove(from); queue.add(to,t);
+        if(index==from) index=to; else if(from<index&&to>=index) index--;
+        else if(from>index&&to<=index) index++;
+        notifyUi(); }
+    public void removeQueue(int i){ if(i<0||i>=queue.size()) return;
+        queue.remove(i); if(i<index) index--;
+        else if(i==index){ if(queue.isEmpty()){ index=-1; pause(); }
+            else { index=Math.min(index,queue.size()-1); playCurrent(); } }
+        notifyUi(); }
+    public void playNext(Track t){ if(index<0){ queue.add(t); index=0; playCurrent(); }
+        else queue.add(index+1,t); notifyUi(); }
+    public void addToQueue(Track t){ queue.add(t); notifyUi(); }
+    public void clearQueueUpcoming(){ while(queue.size()>index+1) queue.remove(queue.size()-1); notifyUi(); }
+    void applyEffects(){ try{ if(mp==null) return; int sid=mp.getAudioSessionId();
+        if(store==null) store=new Store(this);
+        if(eq!=null){ eq.release(); eq=null; }
+        eq=new Equalizer(0,sid); eq.setEnabled(store.pref("eq_on",false));
+        for(short b=0;b<eq.getNumberOfBands();b++)
+            eq.setBandLevel(b,(short)store.prefI("eq_band_"+b,0));
+        if(loud!=null){ loud.release(); loud=null; }
+        if(store.pref("normalize",false)){ loud=new LoudnessEnhancer(sid);
+            loud.setTargetGain(300); loud.setEnabled(true); }
+    }catch(Exception ignored){} }
+    public Equalizer equalizer(){ if(eq==null) applyEffects(); return eq; }
     public IBinder onBind(Intent i){ return null; }
     public void onCreate(){ super.onCreate(); instance=this;
         NotificationChannel ch=new NotificationChannel("oasis-play","Oasis",
@@ -48,6 +91,10 @@ public class PlayerService extends Service {
     }
     void playCurrent(){
         Track t=current(); if(t==null) return;
+        if(store==null) store=new Store(this);
+        if(store.pref("hide_explicit",false)
+            &&(t.title.toLowerCase().contains("explicit")||t.title.contains("[E]"))
+            &&index+1<queue.size()){ index++; playCurrent(); return; }
         final int g=++gen; loading=true; error=null; lyrics=null; coverBmp=null; notifyUi(); updateNotification();
         new Thread(()->{
             try{ String source; Map<String,String> headers=new HashMap<>();
@@ -80,11 +127,18 @@ public class PlayerService extends Service {
             mp.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-            if(source.startsWith("content://")) mp.setDataSource(this,Uri.parse(source));
+            if(source.startsWith("/")) mp.setDataSource(source);
+            else if(source.startsWith("content://")) mp.setDataSource(this,Uri.parse(source));
             else mp.setDataSource(this,Uri.parse(source),headers);
-            mp.setOnPreparedListener(p->{ loading=false; p.start(); playing=true;
+            mp.setOnPreparedListener(p->{ loading=false; applyEffects();
+                if(store!=null&&store.pref("crossfade",false)){ p.setVolume(0f,0f); p.start();
+                    fadeIn(p); } else p.start();
+                playing=true;
                 notifyUi(); updateNotification(); });
-            mp.setOnCompletionListener(p->{ playing=false; next(); });
+            mp.setOnCompletionListener(p->{ playing=false;
+                if(sleepEndOfSong){ sleepEndOfSong=false; notifyUi(); updateNotification(); return; }
+                if(repeat==2){ seek(0); resume(); return; }
+                next(); });
             mp.setOnErrorListener((p,what,extra)->{ loading=false; playing=false;
                 error="Stream tidak bisa diputar (error "+what+"/"+extra+")";
                 notifyUi(); updateNotification(); return true; });
@@ -99,7 +153,28 @@ public class PlayerService extends Service {
     public void pause(){ if(mp!=null&&playing){ mp.pause(); playing=false; }
         notifyUi(); updateNotification(); }
     public void toggle(){ if(playing) pause(); else resume(); }
-    public void next(){ if(index+1<queue.size()){ index++; playCurrent(); }
+    void fadeIn(final MediaPlayer p){ final float[] v={0f};
+        Handler h=new Handler(Looper.getMainLooper());
+        Runnable r=new Runnable(){ public void run(){ v[0]+=0.1f;
+            try{ p.setVolume(Math.min(1f,v[0]),Math.min(1f,v[0])); }catch(Exception e){ return; }
+            if(v[0]<1f) h.postDelayed(this,120); } };
+        h.postDelayed(r,120); }
+    public void next(){
+        if(shuffle&&queue.size()>1){ int n=index;
+            while(n==index) n=new Random().nextInt(queue.size());
+            index=n; playCurrent(); return; }
+        if(index+1<queue.size()){ index++; playCurrent(); }
+        else if(repeat==1&&!queue.isEmpty()){ index=0; playCurrent(); }
+        else if(store!=null&&store.pref("autoplay",true)&&current()!=null
+                &&!current().videoId.isEmpty()){
+            final Track seed=current(); loading=true; notifyUi();
+            new Thread(()->{ try{ List<Track> radio=Innertube.radio(seed.videoId);
+                    main(()->{ int at=queue.size(); queue.addAll(radio);
+                        index=at; playCurrent(); });
+                }catch(Exception e){ main(()->{ loading=false; playing=false;
+                    error="Autoplay radio gagal: "+e.getMessage();
+                    notifyUi(); updateNotification(); }); } }).start();
+        }
         else { playing=false; notifyUi(); updateNotification(); } }
     public void prev(){ if(position()>3000){ seek(0); return; }
         if(index>0){ index--; playCurrent(); } }
@@ -138,6 +213,8 @@ public class PlayerService extends Service {
             .setContentTitle(t!=null?t.title:"Oasis")
             .setContentText(t!=null?t.artist:"Open Audio Streaming & Internal Songs")
             .setContentIntent(pi).setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setPriority(new Store(this).pref("notifications",true)
+                ?Notification.PRIORITY_LOW:Notification.PRIORITY_MIN)
             .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())
                 .setShowActionsInCompactView(0,1,2))
             .addAction(action("prev","Sebelumnya",android.R.drawable.ic_media_previous))

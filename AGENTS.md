@@ -269,3 +269,10 @@
   output cuma ganti sink device di ujung, lagu tidak
   restart; device pilihan hilang = fallback default +
   status jujur, pilihan tidak dihapus diam-diam.
+- APK v2 (2026-12-11, referensi video Resona tablet): adaptasi fitur
+  layout Oasis sendiri, jangan plek ketiplek/aset Resona. Speed dial,
+  chips mood, Browse kategori, Library filter + podcast, fullscreen
+  vinyl muter + lirik kanan, queue drag, sleep akhir lagu, radio 50,
+  download offline, pin, cast route sistem saja (Chromecast belum),
+  Settings lengkap; AI translator + mono belum bisa ditandai jujur.
+  versionCode naik tiap rilis agar in-app update jalan.

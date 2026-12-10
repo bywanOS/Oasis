@@ -9,6 +9,7 @@ public class Innertube {
     static final String VER="1.20260114.03.00";
     static final String UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     public static String visitor=null;
+    public static long maxBitrate=0; // 0=terbaik, diisi dari Settings kualitas
 
     static JSONObject post(String url, JSONObject body, Map<String,String> headers) throws Exception {
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
@@ -154,7 +155,7 @@ public class Innertube {
     }
     static String[] parseCard(JSONObject item){
         try{ String bid=item.getJSONObject("navigationEndpoint").getJSONObject("browseEndpoint").getString("browseId");
-            if(!bid.startsWith("VL")) return null;
+            if(bid.isEmpty()) return null;
             String title=runsText(item,"title/runs").trim(); if(title.isEmpty()) return null;
             String cover="";
             try{ JSONArray th=item.getJSONObject("thumbnailRenderer").getJSONObject("musicThumbnailRenderer")
@@ -167,13 +168,20 @@ public class Innertube {
     public static List<Track> parseItems(JSONObject data){
         List<JSONObject> items=new ArrayList<>(); collectItems(data,items);
         List<Track> out=new ArrayList<>();
-        for(JSONObject it:items){ Track t=parseItem(it);
+        for(JSONObject it:items){ Track t=it.has("_track")
+            ?Track.fromJson(it.optJSONObject("_track")):parseItem(it);
             if(t!=null && !contains(out,t)) out.add(t); }
         return out;
     }
     static void collectItems(Object v,List<JSONObject> out){
         if(v instanceof JSONObject){ JSONObject o=(JSONObject)v;
             if(o.has("musicResponsiveListItemRenderer")) out.add(o.optJSONObject("musicResponsiveListItemRenderer"));
+            if(o.has("musicMultiRowListItemRenderer")){
+                Track mt=parseMultiRow(o.optJSONObject("musicMultiRowListItemRenderer"));
+                if(mt!=null){ JSONObject wrap=new JSONObject();
+                    try{ wrap.put("_track",mt.toJson()); }catch(Exception ignored){}
+                    out.add(wrap); }
+            }
             Iterator<String> it=o.keys(); while(it.hasNext()) collectItems(o.opt(it.next()),out);
         } else if(v instanceof JSONArray){ JSONArray a=(JSONArray)v;
             for(int i=0;i<a.length();i++) collectItems(a.opt(i),out); }
@@ -210,6 +218,18 @@ public class Innertube {
                 else if(t.album.isEmpty()) t.album=part;
             }
             if(t.album.isEmpty()) t.album=colRuns(cols,2).trim();
+            try{ JSONArray runs=cols.getJSONObject(1)
+                .getJSONObject("musicResponsiveListItemFlexColumnRenderer")
+                .getJSONObject("text").getJSONArray("runs");
+                for(int j=0;j<runs.length();j++){
+                    JSONObject ep=runs.getJSONObject(j).optJSONObject("navigationEndpoint");
+                    if(ep==null) continue;
+                    JSONObject be=ep.optJSONObject("browseEndpoint"); if(be==null) continue;
+                    String bid=be.optString("browseId");
+                    if(bid.startsWith("UC")&&t.artistId.isEmpty()) t.artistId=bid;
+                    else if(bid.startsWith("MPRE")&&t.albumId.isEmpty()) t.albumId=bid;
+                }
+            }catch(Exception ignored){}
             if(t.durationSec==0){
                 JSONArray fixed=item.optJSONArray("fixedColumns");
                 if(fixed!=null) for(int i=0;i<fixed.length();i++){
@@ -230,6 +250,24 @@ public class Innertube {
             return t;
         }catch(Exception e){ return null; }
     }
+
+    static Track parseMultiRow(JSONObject item){
+        try{ Track t=new Track();
+            t.title=runsText(item,"title/runs").trim(); if(t.title.isEmpty()) return null;
+            t.artist=runsText(item,"subtitle/runs").trim();
+            String all=jsonText(item);
+            java.util.regex.Matcher m=java.util.regex.Pattern
+                .compile("\"videoId\":\"([\\w-]{11})\"").matcher(all);
+            if(m.find()) t.videoId=m.group(1); else return null;
+            try{ JSONArray th=item.getJSONObject("thumbnail")
+                .getJSONObject("musicThumbnailRenderer").getJSONObject("thumbnail")
+                .getJSONArray("thumbnails");
+                t.cover=th.getJSONObject(th.length()-1).optString("url");
+            }catch(Exception ignored){}
+            return t;
+        }catch(Exception e){ return null; }
+    }
+    static String jsonText(Object o){ return o==null?"":o.toString(); }
     public static class Stream{ public String url,mime,client; public long durationSec,contentLength; }
     public static Stream streamUrl(String videoId) throws Exception {
         if(visitor==null){ try{ search("music"); }catch(Exception ignored){} }
@@ -289,7 +327,8 @@ public class Innertube {
             if(!mime.startsWith("audio/")||!f.has("url")) continue;
             long family=mime.startsWith("audio/mp4")?2000000:
                 (mime.startsWith("audio/mpeg")||mime.startsWith("audio/ogg"))?1000000:0;
-            long score=family+f.optLong("averageBitrate");
+            long br=f.optLong("averageBitrate");
+            long score=family+(maxBitrate>0&&br>maxBitrate? -1000000+(maxBitrate-br)/1000 : br);
             if(score>bestScore){ bestScore=score; best=f; }
         }
         if(best==null) throw new Exception("tidak ada format audio ber-URL langsung");
@@ -298,5 +337,72 @@ public class Innertube {
         try{ s.durationSec=Long.parseLong(data.getJSONObject("videoDetails").optString("lengthSeconds","0"));
         }catch(Exception ignored){}
         return s;
+    }
+
+    // --- v2: kategori mood/genre, radio, browse generik, podcast ---
+    public static class Category{ public String title="",params=""; public int color=0; }
+    public static List<Category> categories() throws Exception {
+        JSONObject body=new JSONObject().put("context",ctx("id"))
+            .put("browseId","FEmusic_moods_and_genres");
+        JSONObject data=post("https://music.youtube.com/youtubei/v1/browse?key="+KEY+"&prettyPrint=false",body,webHeaders(null));
+        List<Category> out=new ArrayList<>(); collectCategories(data,out);
+        if(out.isEmpty()) throw new Exception("Kategori kosong dari YouTube Music");
+        return out;
+    }
+    static void collectCategories(Object v,List<Category> out){
+        if(v instanceof JSONObject){ JSONObject o=(JSONObject)v;
+            JSONObject b=o.optJSONObject("musicNavigationButtonRenderer");
+            if(b!=null){ try{ Category c=new Category();
+                c.title=b.getJSONObject("buttonText").getJSONArray("runs")
+                    .getJSONObject(0).optString("text");
+                JSONObject be=b.getJSONObject("clickCommand").getJSONObject("browseEndpoint");
+                c.params=be.optString("params");
+                c.color=(int)b.optJSONObject("solid").optLong("leftStripeColor");
+                if(!c.title.isEmpty()&&!c.params.isEmpty()) out.add(c);
+            }catch(Exception ignored){} }
+            Iterator<String> it=o.keys(); while(it.hasNext()) collectCategories(o.opt(it.next()),out);
+        } else if(v instanceof JSONArray){ JSONArray a=(JSONArray)v;
+            for(int i=0;i<a.length();i++) collectCategories(a.opt(i),out); }
+    }
+    public static List<Section> browsePage(String browseId,String params,String cookie) throws Exception {
+        JSONObject body=new JSONObject().put("context",ctx("id")).put("browseId",browseId);
+        if(params!=null&&!params.isEmpty()) body.put("params",params);
+        JSONObject data=post("https://music.youtube.com/youtubei/v1/browse?key="+KEY+"&prettyPrint=false",body,webHeaders(cookie));
+        List<Section> out=parseHome(data);
+        List<Track> items=parseItems(data);
+        if(!items.isEmpty()){
+            boolean dup=false;
+            for(Section sec:out) if(sec.songs.size()==items.size()) dup=true;
+            if(!dup){ Section s=new Section(); s.title=""; s.songs=items; out.add(0,s); }
+        }
+        List<String[]> cards=new ArrayList<>(); collectCards(data,cards);
+        if(!cards.isEmpty()){
+            Section s=new Section(); s.title="Playlist & album";
+            for(String[] c:cards){ boolean seen=false;
+                for(Section sec:out) for(String[] x:sec.playlists) if(x[2].equals(c[2])) seen=true;
+                if(!seen) s.playlists.add(c); }
+            if(!s.playlists.isEmpty()) out.add(s);
+        }
+        if(out.isEmpty()) throw new Exception("Halaman ini kosong atau tidak kebuka");
+        return out;
+    }
+    public static List<Track> radio(String videoId) throws Exception {
+        JSONObject body=new JSONObject().put("context",ctx("id"))
+            .put("videoId",videoId).put("playlistId","RDAMVM"+videoId)
+            .put("params","wAEB").put("isAudioOnly",true);
+        JSONObject data=post("https://music.youtube.com/youtubei/v1/next?key="+KEY+"&prettyPrint=false",body,webHeaders(null));
+        List<Track> out=parseItems(data);
+        if(out.size()>50) out=new ArrayList<>(out.subList(0,50));
+        if(out.isEmpty()) throw new Exception("Radio kosong dari YouTube Music");
+        return out;
+    }
+    public static List<String[]> podcastSearch(String q) throws Exception {
+        JSONObject body=new JSONObject().put("context",ctx("id")).put("query",q)
+            .put("params","EgWKAQJQAWoKEAoQAxAEEAkQBQ==");
+        JSONObject data=post("https://music.youtube.com/youtubei/v1/search?key="+KEY+"&prettyPrint=false",body,webHeaders(null));
+        List<String[]> out=new ArrayList<>(); collectCards(data,out);
+        List<String[]> pods=new ArrayList<>();
+        for(String[] c:out) if(c[2].startsWith("MPSP")) pods.add(c);
+        return pods.isEmpty()?out:pods;
     }
 }
