@@ -1,10 +1,28 @@
 use std::io::{self, Read, Seek, SeekFrom};
+use std::sync::{Arc, Mutex};
 
 /// Reader HTTP dengan Range request per chunk: stream YTM diputar tanpa
 /// mengunduh utuh ke RAM/disk, seek = pindah posisi lalu fetch chunk baru.
 /// Cache satu chunk 256 KiB: m4a ~128 kbps = ~16 KB/detik, jadi satu
 /// chunk ~16 detik audio; 1 MiB lama cuma menahan RAM (audit 2026-12-10).
 pub const CHUNK_SIZE: u64 = 256 * 1024;
+
+/// Keadaan reader yang dibaca engine buat membedakan "lagu habis
+/// beneran" dari "stream putus di tengah". Bug 2026-12-10: URL client
+/// tertentu balas 403 sesudah 1 MiB, decoder berhenti, player kosong,
+/// dan itu dianggap lagu habis lalu auto-next padahal belum selesai.
+#[derive(Clone, Default, Debug)]
+pub struct ReaderStats {
+    /// Semua byte sudah terkirim ke decoder (pos mencapai panjang).
+    pub eof: bool,
+    /// Error jaringan terakhir yang tidak bisa dipulihkan.
+    pub error: Option<String>,
+    /// Berapa kali URL stream diperbarui di tengah lagu.
+    pub refreshes: u32,
+}
+
+pub type SharedStats = Arc<Mutex<ReaderStats>>;
+
 pub struct HttpRangeReader {
     url: String,
     agent: ureq::Agent,
@@ -13,6 +31,11 @@ pub struct HttpRangeReader {
     chunk_start: u64,
     chunk: Vec<u8>,
     chunk_size: u64,
+    pub stats: SharedStats,
+    /// Dipanggil saat server menolak (403/410, URL kedaluwarsa/dibatasi):
+    /// kembalikan URL stream segar untuk lagu yang sama, reader lanjut
+    /// dari posisi byte yang sama. Tanpa ini satu 403 = lagu kepotong.
+    refresh: Option<Box<dyn FnMut() -> Option<String> + Send>>,
 }
 
 impl HttpRangeReader {
@@ -47,17 +70,67 @@ impl HttpRangeReader {
             chunk_start: u64::MAX,
             chunk: Vec::new(),
             chunk_size: CHUNK_SIZE,
+            stats: Arc::new(Mutex::new(ReaderStats::default())),
+            refresh: None,
         })
+    }
+
+    pub fn set_refresh(&mut self, f: Box<dyn FnMut() -> Option<String> + Send>) {
+        self.refresh = Some(f);
     }
 
     fn fill(&mut self) -> io::Result<()> {
         if self.pos >= self.len {
             self.chunk.clear();
             self.chunk_start = self.pos;
+            if let Ok(mut s) = self.stats.lock() {
+                s.eof = true;
+            }
             return Ok(());
         }
         let start = self.pos;
         let end = (start + self.chunk_size - 1).min(self.len - 1);
+        // Jaringan lambat/putus sesaat = buffering (decoder menunggu di
+        // read ini), BUKAN lagu selesai. Coba ulang beberapa kali;
+        // 403/410 = URL mati, minta URL segar lalu lanjut byte yang sama.
+        let mut attempt = 0u32;
+        let mut refreshed = false;
+        loop {
+            attempt += 1;
+            match self.fetch_chunk(start, end) {
+                Ok(buf) => {
+                    if buf.is_empty() {
+                        return Err(self.fail("stream kosong dari server"));
+                    }
+                    self.chunk = buf;
+                    self.chunk_start = start;
+                    return Ok(());
+                }
+                Err(e) => {
+                    let msg = e.to_string();
+                    let url_dead = msg.contains("403") || msg.contains("410");
+                    if url_dead && !refreshed {
+                        refreshed = true;
+                        if let Some(f) = self.refresh.as_mut() {
+                            if let Some(new_url) = f() {
+                                self.url = new_url;
+                                if let Ok(mut s) = self.stats.lock() {
+                                    s.refreshes += 1;
+                                }
+                                continue;
+                            }
+                        }
+                    }
+                    if attempt >= 4 {
+                        return Err(self.fail(&format!("stream putus di tengah lagu: {msg}")));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(300 * attempt as u64));
+                }
+            }
+        }
+    }
+
+    fn fetch_chunk(&mut self, start: u64, end: u64) -> io::Result<Vec<u8>> {
         let resp = self
             .agent
             .get(&self.url)
@@ -68,17 +141,25 @@ impl HttpRangeReader {
         // (heap churn bikin Private tidak turun lagi).
         let mut buf = std::mem::take(&mut self.chunk);
         buf.clear();
-        resp.into_body()
+        let read = resp
+            .into_body()
             .into_reader()
             .take(end - start + 1)
-            .read_to_end(&mut buf)?;
-        if buf.is_empty() {
-            self.chunk = buf;
-            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "stream kosong"));
+            .read_to_end(&mut buf);
+        match read {
+            Ok(_) => Ok(buf),
+            Err(e) => {
+                self.chunk = buf;
+                Err(e)
+            }
         }
-        self.chunk = buf;
-        self.chunk_start = start;
-        Ok(())
+    }
+
+    fn fail(&self, msg: &str) -> io::Error {
+        if let Ok(mut s) = self.stats.lock() {
+            s.error = Some(msg.to_string());
+        }
+        io::Error::new(io::ErrorKind::Other, msg.to_string())
     }
 }
 
@@ -89,6 +170,9 @@ fn io_err(e: ureq::Error) -> io::Error {
 impl Read for HttpRangeReader {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
         if self.pos >= self.len {
+            if let Ok(mut s) = self.stats.lock() {
+                s.eof = true;
+            }
             return Ok(0);
         }
         let in_chunk = self.pos >= self.chunk_start

@@ -7,7 +7,13 @@ use std::time::Duration;
 
 pub enum Cmd {
     PlayLocal(String),
-    PlayStream { url: String, content_length: Option<u64> },
+    PlayStream {
+        url: String,
+        content_length: Option<u64>,
+        video_id: String,
+        visitor: Option<String>,
+        duration_sec: f64,
+    },
     Toggle,
     Pause,
     Resume,
@@ -58,10 +64,17 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
     let mut sink: Option<(rodio::MixerDeviceSink, rodio::Player)> = None;
     let mut volume = 0.8f32;
     let mut was_loaded = false;
+    // Buat vonis akhir lagu: durasi + stats reader stream sekarang.
+    let mut cur_duration = 0.0f64;
+    let mut cur_stats: Option<mpb::range_reader::SharedStats> = None;
+    let mut last_pos = 0.0f64;
     loop {
         match rx.recv_timeout(Duration::from_millis(200)) {
             Ok(cmd) => match cmd {
                 Cmd::PlayLocal(path) => {
+                    cur_duration = 0.0;
+                    cur_stats = None;
+                    last_pos = 0.0;
                     let Some(player) = ensure_player(&mut sink, &state, volume) else {
                         continue;
                     };
@@ -79,13 +92,27 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                         Err(e) => set(&state, false, false, Some(format!("File tidak kebuka: {e}"))),
                     }
                 }
-                Cmd::PlayStream { url, content_length } => {
+                Cmd::PlayStream { url, content_length, video_id, visitor, duration_sec } => {
                     let Some(player) = ensure_player(&mut sink, &state, volume) else {
                         continue;
                     };
                     player.stop();
+                    cur_duration = duration_sec;
+                    last_pos = 0.0;
                     match HttpRangeReader::new(url, content_length) {
-                        Ok(reader) => match rodio::Decoder::try_from(BufReader::with_capacity(32 * 1024, reader)) {
+                        Ok(mut reader) => {
+                            // URL mati di tengah lagu (403/kedaluwarsa):
+                            // ambil URL segar, lanjut byte yang sama,
+                            // jangan kepotong lalu skip.
+                            let vid = video_id.clone();
+                            let vis = visitor.clone();
+                            reader.set_refresh(Box::new(move || {
+                                mpb::innertube::stream_url(&vid, vis.as_deref())
+                                    .ok()
+                                    .map(|i| i.url)
+                            }));
+                            cur_stats = Some(reader.stats.clone());
+                            match rodio::Decoder::try_from(BufReader::with_capacity(32 * 1024, reader)) {
                             Ok(src) => {
                                 player.append(src);
                                 player.set_volume(volume);
@@ -93,7 +120,8 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                                 set(&state, true, true, None);
                             }
                             Err(e) => set(&state, false, false, Some(format!("Stream tidak bisa diputar: {e}"))),
-                        },
+                            }
+                        }
                         Err(e) => set(&state, false, false, Some(format!("Stream tidak kebuka: {e}"))),
                     }
                 }
@@ -139,9 +167,27 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
         }
         // Deteksi lagu habis: tadinya loaded, sekarang antrean player kosong.
         let loaded_now = sink.as_ref().map(|(_, p)| !p.empty()).unwrap_or(false);
+        if loaded_now {
+            if let Some((_, player)) = &sink {
+                last_pos = player.get_pos().as_secs_f64();
+            }
+        }
         if let Ok(mut s) = state.lock() {
             if was_loaded && !loaded_now && s.loaded {
-                s.ended_seq += 1;
+                // Player kosong belum tentu lagu habis: stream putus
+                // di tengah juga mengosongkan player. Vonis dulu.
+                let (eof, rerr) = cur_stats
+                    .as_ref()
+                    .and_then(|st| st.lock().ok().map(|g| (g.eof, g.error.clone())))
+                    .unwrap_or((false, None));
+                match mpb::playback::track_end(last_pos, cur_duration, eof, rerr.as_deref()) {
+                    mpb::playback::TrackEnd::Ended => {
+                        s.ended_seq += 1;
+                    }
+                    mpb::playback::TrackEnd::Failed(e) => {
+                        s.error = Some(e);
+                    }
+                }
                 s.playing = false;
                 s.loaded = false;
                 s.pos_sec = 0.0;

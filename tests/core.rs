@@ -200,3 +200,21 @@ fn cover_url_dikecilkan_ke_ukuran_tampil() {
 fn chunk_range_reader_kecil() {
     assert!(mpb::range_reader::CHUNK_SIZE <= 256 * 1024);
 }
+
+#[test]
+fn akhir_lagu_putus_di_tengah_bukan_habis() {
+    use mpb::playback::{track_end, TrackEnd};
+    // Kasus bug 2026-12-10: stream 403 di ~65 detik dari lagu 237 detik.
+    match track_end(65.0, 237.0, false, Some("stream putus di tengah lagu: http status: 403")) {
+        TrackEnd::Failed(e) => assert!(e.contains("403")),
+        TrackEnd::Ended => panic!("putus di tengah tidak boleh dianggap habis"),
+    }
+    // EOF beneran = habis, walau posisi metadata meleset.
+    assert_eq!(track_end(235.0, 237.0, true, None), TrackEnd::Ended);
+    // File lokal selesai di ujung durasi.
+    assert_eq!(track_end(236.5, 237.0, false, None), TrackEnd::Ended);
+    // Berhenti jauh sebelum ujung tanpa error reader = gagal jujur.
+    assert!(matches!(track_end(40.0, 237.0, false, None), TrackEnd::Failed(_)));
+    // Durasi tidak diketahui + EOF = habis.
+    assert_eq!(track_end(0.0, 0.0, true, None), TrackEnd::Ended);
+}

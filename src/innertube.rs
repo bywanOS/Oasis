@@ -172,16 +172,22 @@ struct PlayerClient {
 }
 
 fn player_clients() -> Vec<PlayerClient> {
+    // URUTAN PENTING (probe 2026-12-10, 3 lagu): URL stream
+    // ANDROID_VR dan IOS cuma bisa diambil 1 MiB pertama, sesudah itu
+    // googlevideo balas 403 persis di byte 1048576, jadi lagu
+    // kepotong di tengah (~65 detik di 128 kbps) lalu auto-next.
+    // VISIONOS lolos chunk @1MiB, @2MiB, dan chunk terakhir.
+    // ANDROID_MUSIC minta login, WEB_REMIX/TVHTML5 UNPLAYABLE tanpa
+    // potoken, jadi tidak dipakai.
     vec![
         PlayerClient {
-            name: "ANDROID_VR",
-            ua: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            name: "VISIONOS",
+            ua: UA_WEB,
             client: json!({
-                "clientName": "ANDROID_VR", "clientVersion": "1.65.10",
-                "deviceMake": "Oculus", "deviceModel": "Quest 3",
-                "osName": "Android", "osVersion": "12L",
-                "hl": "en", "gl": "ID", "utcOffsetMinutes": 420,
-                "userAgent": "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+                "clientName": "VISIONOS", "clientVersion": "1.02",
+                "deviceMake": "Apple", "deviceModel": "RealityDevice17,1",
+                "osName": "visionOS", "osVersion": "26.5.23O471",
+                "hl": "en", "gl": "ID", "utcOffsetMinutes": 420
             }),
         },
         PlayerClient {
@@ -196,13 +202,14 @@ fn player_clients() -> Vec<PlayerClient> {
             }),
         },
         PlayerClient {
-            name: "VISIONOS",
-            ua: UA_WEB,
+            name: "ANDROID_VR",
+            ua: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
             client: json!({
-                "clientName": "VISIONOS", "clientVersion": "1.02",
-                "deviceMake": "Apple", "deviceModel": "RealityDevice17,1",
-                "osName": "visionOS", "osVersion": "26.5.23O471",
-                "hl": "en", "gl": "ID", "utcOffsetMinutes": 420
+                "clientName": "ANDROID_VR", "clientVersion": "1.65.10",
+                "deviceMake": "Oculus", "deviceModel": "Quest 3",
+                "osName": "Android", "osVersion": "12L",
+                "hl": "en", "gl": "ID", "utcOffsetMinutes": 420,
+                "userAgent": "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
             }),
         },
     ]
@@ -222,11 +229,39 @@ pub fn stream_url(video_id: &str, visitor: Option<&str>) -> Result<StreamInfo, S
     let mut last_err = String::from("stream tidak didapat");
     for pc in player_clients() {
         match try_player(&pc, video_id, visitor) {
-            Ok(info) => return Ok(info),
+            Ok(info) => {
+                // URL yang cuma lolos 1 MiB pertama = lagu kepotong.
+                // Buktikan byte sesudah 1 MiB bisa diambil; kalau
+                // ditolak, coba client berikutnya, jangan diterima.
+                if url_reaches_past_1mib(&info) {
+                    return Ok(info);
+                }
+                last_err = format!("{}: URL stream ditolak sesudah 1 MiB", pc.name);
+            }
             Err(e) => last_err = format!("{}: {e}", pc.name),
         }
     }
     Err(last_err)
+}
+
+/// Cek 1 byte di offset 1 MiB: batas persis tempat URL client
+/// tertentu mulai balas 403 (probe 2026-12-10). Lagu pendek di bawah
+/// 1 MiB tidak perlu dicek.
+fn url_reaches_past_1mib(info: &StreamInfo) -> bool {
+    match info.content_length {
+        Some(clen) if clen > 1024 * 1024 => crate::http_agent()
+            .get(&info.url)
+            .header("Range", "bytes=1048576-1048576")
+            .call()
+            .is_ok(),
+        _ => true,
+    }
+}
+
+/// Ambil stream dari satu client tertentu (probe/diagnosis).
+pub fn stream_url_client(name: &str, video_id: &str, visitor: Option<&str>) -> Result<StreamInfo, String> {
+    let pc = player_clients().into_iter().find(|c| c.name == name).ok_or("client tidak dikenal")?;
+    try_player(&pc, video_id, visitor)
 }
 
 fn try_player(pc: &PlayerClient, video_id: &str, visitor: Option<&str>) -> Result<StreamInfo, String> {

@@ -382,9 +382,16 @@ impl App {
                                     self.queue.tracks[idx].duration_sec = info.duration_sec;
                                 }
                             }
+                            let video_id = match self.current_track().map(|t| t.source) {
+                                Some(Source::YouTube { video_id }) => video_id,
+                                _ => String::new(),
+                            };
                             self.engine.send(Cmd::PlayStream {
                                 url: info.url,
                                 content_length: info.content_length,
+                                video_id,
+                                visitor: self.visitor.clone(),
+                                duration_sec: info.duration_sec,
                             });
                             self.playing = true;
                             if let Some(t) = self.current_track() {

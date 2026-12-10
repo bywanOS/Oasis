@@ -60,3 +60,42 @@ pub fn empty_state_layout(
     let text = (area_left + 40.0, text_top, area_right - 40.0, text_top + TEXT_H);
     (cx, icon_cy, text)
 }
+
+/// Vonis akhir lagu saat player kosong. Player kosong TIDAK selalu
+/// berarti lagu habis: stream yang putus di tengah (403 sesudah
+/// 1 MiB, jaringan mati) juga mengosongkan player, dan dulu itu
+/// langsung auto-next seolah lagu selesai (bug Mr Wan 2026-12-10).
+#[derive(Clone, Debug, PartialEq)]
+pub enum TrackEnd {
+    /// Habis beneran: EOF stream tercapai atau posisi sudah di ujung.
+    Ended,
+    /// Putus di tengah: tampilkan error, jangan skip diam-diam.
+    Failed(String),
+}
+
+pub fn track_end(
+    pos_sec: f64,
+    duration_sec: f64,
+    reader_eof: bool,
+    reader_error: Option<&str>,
+) -> TrackEnd {
+    if let Some(e) = reader_error {
+        if !reader_eof {
+            return TrackEnd::Failed(e.to_string());
+        }
+    }
+    if reader_eof {
+        return TrackEnd::Ended;
+    }
+    // Tanpa info reader (file lokal): posisi mendekati durasi = habis.
+    // Toleransi 3 detik buat metadata yang meleset sedikit.
+    if duration_sec > 0.0 && pos_sec >= duration_sec - 3.0 {
+        return TrackEnd::Ended;
+    }
+    if duration_sec > 0.0 && pos_sec < duration_sec - 10.0 {
+        return TrackEnd::Failed(
+            "Lagu berhenti sebelum habis. Coba putar lagi.".to_string(),
+        );
+    }
+    TrackEnd::Ended
+}
