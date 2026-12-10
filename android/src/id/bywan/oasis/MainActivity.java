@@ -31,6 +31,10 @@ public class MainActivity extends Activity {
     LinearLayout sidebarPlaylists=null; ImageView barShuffle, barRepeat;
     LinearLayout railView=null; FrameLayout edgeHandle=null; int sidebarMode=0;
     ListView lyricList=null; List<Lyrics.Line> shownLyrics=null; int activeLyric=-1;
+    // Adapter asli disimpan sendiri: sesudah addHeaderView/addFooterView,
+    // lyricList.getAdapter() adalah HeaderViewListAdapter pembungkus,
+    // BUKAN ArrayAdapter (cast ke sana = ClassCastException crash v18).
+    BaseAdapter lyricAdapter=null;
     View lyricSpacerTop=null, lyricSpacerBot=null; TextView lyricEmpty=null;
     VinylView vinyl=null; EditText searchBox;
 
@@ -2484,11 +2488,12 @@ public class MainActivity extends Activity {
         right.addView(lyricWrap,new LinearLayout.LayoutParams(-1,0,1));
         nowPlaying.addView(right,rlp);
         root.addView(nowPlaying,new FrameLayout.LayoutParams(-1,-1));
-        shownLyrics=null; activeLyric=-1;
+        shownLyrics=null; activeLyric=-1; lyricAdapter=null;
         refreshNowPlaying();
     }
     void hideNowPlaying(){ if(nowPlaying!=null){ root.removeView(nowPlaying);
-        nowPlaying=null; lyricList=null; shownLyrics=null; vinyl=null; npSeek=null;
+        nowPlaying=null; lyricList=null; shownLyrics=null; lyricAdapter=null;
+        vinyl=null; npSeek=null;
         npPos=null; npDur=null; lyricEmpty=null; } }
     public void onBackPressed(){
         if(queuePanel!=null) hideQueue();
@@ -2521,11 +2526,12 @@ public class MainActivity extends Activity {
                     tv.setTypeface(null,active?Typeface.BOLD:Typeface.NORMAL);
                     tv.setBackground(active?rounded(CARD,14):null);
                     return tv; } };
+            lyricAdapter=adapter;
             lyricList.setAdapter(adapter);
             lyricList.setOnItemClickListener((p,v,pos,id)->{
                 if(svc.lyrics.synced&&pos>0&&pos<=shownLyrics.size()) svc.seek(shownLyrics.get(pos-1).ms); });
         } else if(svc.lyrics==null&&shownLyrics!=null){
-            shownLyrics=null; lyricList.setAdapter(null);
+            shownLyrics=null; lyricAdapter=null; lyricList.setAdapter(null);
         }
         if(lyricEmpty!=null) lyricEmpty.setVisibility(
             shownLyrics==null||shownLyrics.isEmpty()?View.VISIBLE:View.GONE);
@@ -2541,8 +2547,9 @@ public class MainActivity extends Activity {
         long pos=svc.position(); int idx=0;
         for(int i=0;i<shownLyrics.size();i++) if(shownLyrics.get(i).ms<=pos) idx=i;
         if(idx!=activeLyric){ activeLyric=idx;
-            if(lyricList.getAdapter()!=null)
-                ((ArrayAdapter)lyricList.getAdapter()).notifyDataSetChanged();
+            // Notify adapter asli, jangan cast getAdapter(): header/footer
+            // spacer membuat ListView membungkusnya HeaderViewListAdapter.
+            if(lyricAdapter!=null) lyricAdapter.notifyDataSetChanged();
             centerLyric(idx,true);
         }
     }

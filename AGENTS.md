@@ -465,3 +465,9 @@
   ujung, wadah sentuh 24dp titik tengah vertikal garis tengah sejajar.
   DILARANG oval ellipse 18x7. Pindah slide lebar+warna titik
   beranimasi 320ms dari indeks lama (heroDotFrom), tinggi/radius tetap.
+- APK v19 (Mr Wan 2026-12-11 03:22 WIB, crash ClassCastException
+  HeaderViewListAdapter cannot cast ArrayAdapter di updateActiveLyric):
+  ListView dengan addHeaderView/addFooterView membungkus adapter jadi
+  HeaderViewListAdapter, getAdapter() BUKAN adapter asli. Adapter lirik
+  disimpan di field lyricAdapter (BaseAdapter) dan notify lewat situ;
+  DILARANG cast getAdapter() ke ArrayAdapter/BaseAdapter di mana pun.

@@ -1,7 +1,7 @@
 {
-  "versionCode": 18,
-  "versionName": "18.0",
-  "notes": "Oasis 18.0: indikator titik carousel hero geometri presisi, animasi lebar halus.",
+  "versionCode": 19,
+  "versionName": "19.0",
+  "notes": "Oasis 19.0: fix crash lirik HeaderViewListAdapter, adapter asli disimpan sendiri.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "cd6ae992b258f0c8fe186aea61a57b95d7f6e864e571241a8614bf21101b34eb"
+  "sha256": "949c160f4a0b4b426ba75670dfc1e4b96285a8bf29ef207ebd2c6772e57f9f2f"
 }
