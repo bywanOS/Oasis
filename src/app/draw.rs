@@ -131,6 +131,34 @@ impl App {
         self.hit(r, action, Some(tip));
     }
 
+    /// Tombol pill ikon+teks: grup tengah matematis, pad
+    /// kiri=kanan, gap ikon-teks 8 satu token (audit Mr Wan
+    /// 16:26 WIB, Play/Shuffle contoh wajib bener).
+    fn pill_btn(&mut self, r: D2D_RECT_F, icon: Option<&'static str>, label: &str,
+                bg: D2D1_COLOR_F, fg: D2D1_COLOR_F, action: Action) {
+        self.rr(r, (r.bottom - r.top) / 2.0, &self.brush(bg));
+        if self.hov(r) {
+            self.rr(r, (r.bottom - r.top) / 2.0, &self.brush(color(INK.0, INK.1, INK.2, 0.12)));
+        }
+        let tw = self.text_w(label, &self.f13b.clone());
+        let iw = if icon.is_some() { 18.0 } else { 0.0 };
+        let gap = if icon.is_some() { 8.0 } else { 0.0 };
+        let group = iw + gap + tw;
+        let gx = (r.left + r.right - group) / 2.0;
+        let cy = (r.top + r.bottom) / 2.0;
+        if let Some(ic) = icon {
+            self.icon(ic, gx + iw / 2.0, cy, 18.0, fg);
+        }
+        self.text(label, &self.f13b.clone(),
+                  rect(gx + iw + gap, r.top, gx + iw + gap + tw, r.bottom),
+                  &self.brush(fg));
+        self.hit(r, action, None);
+    }
+    fn pill_w(&self, icon: bool, label: &str) -> f32 {
+        // pad 20 kiri=kanan + ikon 18 + gap 8 + teks terukur.
+        40.0 + if icon { 26.0 } else { 0.0 } + self.text_w(label, &self.f13b.clone())
+    }
+
     pub fn draw(&mut self) {
         self.hits.clear();
         let (w, h) = (self.w.max(640.0), self.h.max(420.0));
@@ -153,13 +181,25 @@ impl App {
         }
         // Layout referensi Mr Wan 15:14 WIB: sidebar panel rounded,
         // konten tengah panel rounded, panel kanan Now Playing.
-        let right_w = if w >= 1080.0 { 272.0 } else { 0.0 };
-        let main_x = 8.0 + SIDEBAR_W + 8.0;
+        let rail_w = if self.layout_collapsed { RAIL_COLLAPSED_W } else { self.layout_rail };
+        let right_w = if w >= 1080.0 { self.layout_now + 8.0 } else { 0.0 };
+        let main_x = 8.0 + rail_w + 8.0;
         let list_w = (w - main_x - right_w - 8.0).max(280.0);
-        self.rr(rect(8.0, 8.0, 8.0 + SIDEBAR_W, ch - NOWBAR_H - 16.0), 12.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
-        self.rr(rect(main_x, 8.0, main_x + list_w, ch - NOWBAR_H - 16.0), 12.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+        // Rounded kelihatan (Mr Wan 16:26): radius panel 16 +
+        // garis tepi tipis mengikuti sudutnya.
+        for pr in [rect(8.0, 8.0, 8.0 + rail_w, ch - NOWBAR_H - 16.0),
+                   rect(main_x, 8.0, main_x + list_w, ch - NOWBAR_H - 16.0)] {
+            self.rr(pr, 16.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+            unsafe { let _ = self.target.DrawRoundedRectangle(
+                &D2D1_ROUNDED_RECT { rect: pr, radiusX: 16.0, radiusY: 16.0 },
+                &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)), 1.0, None); }
+        }
         if right_w > 0.0 {
-            self.rr(rect(w - right_w, 8.0, w - 8.0, ch - NOWBAR_H - 16.0), 12.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+            let pr = rect(w - right_w, 8.0, w - 8.0, ch - NOWBAR_H - 16.0);
+            self.rr(pr, 16.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+            unsafe { let _ = self.target.DrawRoundedRectangle(
+                &D2D1_ROUNDED_RECT { rect: pr, radiusX: 16.0, radiusY: 16.0 },
+                &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)), 1.0, None); }
         }
         self.draw_sidebar(ch);
         self.draw_main(main_x, list_w, ch);
@@ -175,6 +215,7 @@ impl App {
         self.draw_nowbar(w, ch);
         self.draw_add_menu(w, ch);
         self.draw_auth_panel(w, ch);
+        self.draw_layout_panel(w, ch);
         self.draw_tooltip();
         unsafe {
             self.target.SetTransform(&windows::Foundation::Numerics::Matrix3x2::identity());
@@ -221,7 +262,15 @@ impl App {
             Some(_) => "Akun YouTube".to_string(),
             None => "Login".to_string(),
         };
-        let acct_r = rect(w - 46.0 * 3.0 - 116.0, 6.0, w - 46.0 * 3.0 - 8.0, TITLEBAR_H - 6.0);
+        // Atur+Login di kiri: kanan/atas ketutup pill Nomad.
+        let atur_r = rect(100.0, 6.0, 184.0, TITLEBAR_H - 6.0);
+        self.rr(atur_r, 14.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        if self.hov_raw(atur_r) {
+            self.rr(atur_r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)));
+        }
+        self.text("Atur layout", &self.f12c.clone(), atur_r, &self.ink(0.95));
+        self.hit_raw(atur_r, Action::LayoutOpen, Some("Atur lebar layout"));
+        let acct_r = rect(192.0, 6.0, 272.0, TITLEBAR_H - 6.0);
         self.rr(acct_r, 14.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
         if self.hov_raw(acct_r) {
             self.rr(acct_r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)));
@@ -293,75 +342,120 @@ impl App {
     }
 
     fn draw_sidebar(&mut self, h: f32) {
-        // Rail ramping khas Oasis (layout sendiri, bukan sidebar
-        // lebar Resona): ikon + label kecil bertumpuk, tile library,
-        // akun/antrean di bawah. Lebar SIDEBAR_W=88.
+        // Rail expand/collapse (Mr Wan 16:29 WIB): ciut = ikon
+        // doang + tooltip, lebar = ikon+label sebaris. Toggle
+        // chevron di atas, keadaan kesimpan di settings.
         let x = 8.0;
-        let cx = x + SIDEBAR_W / 2.0;
+        let rw = if self.layout_collapsed { RAIL_COLLAPSED_W } else { self.layout_rail };
+        let collapsed = self.layout_collapsed;
+        // Toggle chevron: lingkaran kecil pojok kanan atas rail.
+        let tcx = x + rw - 20.0;
+        let tcy = 24.0;
+        self.circle(tcx, tcy, 13.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+        if self.hov(rect(tcx - 13.0, tcy - 13.0, tcx + 13.0, tcy + 13.0)) {
+            self.circle(tcx, tcy, 13.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.18)));
+        }
+        let dir = if collapsed { 1.0 } else { -1.0 };
+        let brush = self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0));
+        unsafe {
+            let pt = |px: f32, py: f32| windows::Win32::Graphics::Direct2D::Common::D2D_POINT_2F { x: px, y: py };
+            self.target.DrawLine(pt(tcx - 2.0 * dir, tcy - 5.0), pt(tcx + 3.0 * dir, tcy), &brush, 1.8, None);
+            self.target.DrawLine(pt(tcx + 3.0 * dir, tcy), pt(tcx - 2.0 * dir, tcy + 5.0), &brush, 1.8, None);
+        }
+        self.hit(rect(tcx - 14.0, tcy - 14.0, tcx + 14.0, tcy + 14.0),
+                 Action::LayoutToggleRail,
+                 Some(if collapsed { "Lebarkan rail" } else { "Ciutkan rail" }));
         let nav = [
             (Tab::Home, "home", "Home", Action::TabHome),
             (Tab::YouTube, "compass", "Jelajah", Action::TabYt),
             (Tab::Playlist, "list-bullets", "Library", Action::TabPlaylist),
             (Tab::History, "clock-counter-clockwise", "Riwayat", Action::TabHistory),
         ];
-        for (i, (tab, icon, label, action)) in nav.iter().enumerate() {
-            let y = 16.0 + i as f32 * 56.0;
-            let r = rect(x + 8.0, y, x + SIDEBAR_W - 8.0, y + 48.0);
+        let mut y = 48.0;
+        for (tab, icon, label, action) in nav.iter() {
+            let r = rect(x + 8.0, y, x + rw - 8.0, y + 44.0);
             let active = self.tab == *tab;
             if active {
                 self.rr(r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
-                self.circle(r.left + 7.0, (r.top + r.bottom) / 2.0, 2.5, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
             } else if self.hov(r) {
                 self.rr(r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
             }
             let c = if active { color(TURQ.0, TURQ.1, TURQ.2, 1.0) } else { color(DIM.0, DIM.1, DIM.2, 1.0) };
-            self.icon(icon, cx, y + 17.0, 20.0, c);
-            self.text(label, &self.f12c.clone(), rect(r.left, y + 27.0, r.right, y + 45.0), &self.brush(c));
-            self.hit(r, *action, None);
+            if collapsed {
+                self.icon(icon, x + rw / 2.0, y + 22.0, 20.0, c);
+                self.hit(r, *action, Some(label));
+            } else {
+                if active {
+                    self.circle(r.left + 8.0, y + 22.0, 2.5, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
+                }
+                self.icon(icon, r.left + 28.0, y + 22.0, 20.0, c);
+                self.text(label, &self.f13b.clone(), rect(r.left + 46.0, y, r.right - 12.0, y + 44.0), &self.brush(c));
+                self.hit(r, *action, None);
+            }
+            y += 50.0;
         }
-        let mut y = 16.0 + 4.0 * 56.0;
-        let liked_n = self.home_sections.iter().find(|s| s.title.contains("disukai")).map(|s| s.songs.len());
         let rows: [(&str, &str, Action, (f32, f32, f32)); 3] = [
             ("heart", "Disukai", Action::LikedSongs, TURQ),
             ("download-simple", "Unduh", Action::Downloads, PALM),
             ("folder-open", "Lokal", Action::TabLocal, SAND),
         ];
-        let _ = liked_n;
         for (icon, label, act, tint) in rows {
-            let r = rect(x + 8.0, y, x + SIDEBAR_W - 8.0, y + 48.0);
+            let r = rect(x + 8.0, y, x + rw - 8.0, y + 44.0);
             if self.hov(r) {
                 self.rr(r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
             }
-            self.rr(rect(cx - 15.0, y + 2.0, cx + 15.0, y + 32.0), 10.0, &self.brush(color(tint.0, tint.1, tint.2, 0.85)));
-            self.icon(icon, cx, y + 17.0, 17.0, color(BG.0, BG.1, BG.2, 1.0));
-            self.text(label, &self.f12c.clone(), rect(r.left, y + 27.0, r.right, y + 45.0), &self.dim(1.0));
+            if collapsed {
+                self.rr(rect(x + rw / 2.0 - 15.0, y + 7.0, x + rw / 2.0 + 15.0, y + 37.0), 10.0,
+                        &self.brush(color(tint.0, tint.1, tint.2, 0.85)));
+                self.icon(icon, x + rw / 2.0, y + 22.0, 17.0, color(BG.0, BG.1, BG.2, 1.0));
+            } else {
+                self.rr(rect(r.left + 13.0, y + 7.0, r.left + 43.0, y + 37.0), 10.0,
+                        &self.brush(color(tint.0, tint.1, tint.2, 0.85)));
+                self.icon(icon, r.left + 28.0, y + 22.0, 17.0, color(BG.0, BG.1, BG.2, 1.0));
+                self.text(label, &self.f13b.clone(), rect(r.left + 52.0, y, r.right - 12.0, y + 44.0), &self.dim(1.0));
+            }
             self.hit(r, act, Some(label));
-            y += 56.0;
+            y += 50.0;
         }
-        let pr = rect(x + 8.0, y, x + SIDEBAR_W - 8.0, y + 48.0);
+        let pr = rect(x + 8.0, y, x + rw - 8.0, y + 44.0);
         if self.hov(pr) {
             self.rr(pr, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.07)));
         }
-        self.icon("plus", cx, y + 17.0, 19.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
-        self.text("Playlist", &self.f12c.clone(), rect(pr.left, y + 27.0, pr.right, y + 45.0), &self.dim(1.0));
+        if collapsed {
+            self.icon("plus", x + rw / 2.0, y + 22.0, 19.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
+        } else {
+            self.icon("plus", pr.left + 28.0, y + 22.0, 19.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
+            self.text("Playlist", &self.f13b.clone(), rect(pr.left + 52.0, y, pr.right - 12.0, y + 44.0), &self.dim(1.0));
+        }
         self.hit(pr, Action::TabPlaylist, Some("Buat playlist"));
-        // Bawah: akun + antrean.
+        // Bawah: login + antrean/status. Mode ciut status teks
+        // disembunyikan (jangan sempit kepotong), cukup ikon
+        // login + angka antrean, tooltip menjelaskan.
         let ay = h - NOWBAR_H - 16.0 - 132.0;
         let (btn, act, tip) = if self.auth.is_some() {
             ("Logout", Action::AuthLogout, "Logout")
         } else {
             ("Login", Action::AuthOpen, "Login YouTube")
         };
-        let btn_r = rect(x + 8.0, ay, x + SIDEBAR_W - 8.0, ay + 48.0);
-        self.rr(btn_r, 14.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-        if self.hov(btn_r) {
-            self.rr(btn_r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)));
+        let btn_r = rect(x + 8.0, ay, x + rw - 8.0, ay + 44.0);
+        if collapsed {
+            self.rr(btn_r, 14.0, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
+            if self.hov(btn_r) {
+                self.rr(btn_r, 14.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)));
+            }
+            self.icon("headphones", x + rw / 2.0, ay + 22.0, 18.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
+            self.hit(btn_r, act, Some(tip));
+            // Mode ciut: TIDAK ada teks label sama sekali
+            // (Mr Wan 16:30 WIB), tooltip saja.
+        } else {
+            self.pill_btn(btn_r, Some("headphones"), btn,
+                          color(CARD.0, CARD.1, CARD.2, 1.0),
+                          color(TURQ.0, TURQ.1, TURQ.2, 1.0), act);
+            self.text(&format!("Antrean {}", self.queue.len()), &self.f12.clone(),
+                      rect(x + 16.0, ay + 52.0, x + rw - 16.0, ay + 72.0), &self.dim(1.0));
+            self.text(&self.status.clone(), &self.f11wrap.clone(),
+                      rect(x + 16.0, ay + 74.0, x + rw - 16.0, ay + 124.0), &self.dim(0.9));
         }
-        self.icon("headphones", cx, ay + 16.0, 17.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
-        self.text(btn, &self.f12c.clone(), rect(btn_r.left, ay + 26.0, btn_r.right, ay + 44.0), &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
-        self.hit(btn_r, act, Some(tip));
-        self.text(&format!("Antrean {}", self.queue.len()), &self.f12c.clone(), rect(x + 4.0, ay + 56.0, x + SIDEBAR_W - 4.0, ay + 74.0), &self.dim(1.0));
-        self.text(&self.status.clone(), &self.f11wrap.clone(), rect(x + 8.0, ay + 82.0, x + SIDEBAR_W - 8.0, ay + 124.0), &self.dim(0.9));
     }
 
     /// Satu baris lagu, dipakai Search/Home/Detail/Playlist/Lokal.
@@ -411,7 +505,7 @@ impl App {
         };
         self.text(&sub, &self.f12.clone(), rect(th.right + 12.0, r.top + 26.0, right, r.bottom - 2.0), &self.dim(1.0));
         let dur = if t.duration_sec > 0.0 { oasis::fmt_dur(t.duration_sec) } else { "--:--".to_string() };
-        self.text(&dur, &self.f12r.clone(), rect(r.right - 60.0, r.top, r.right - 12.0, r.bottom), &self.dim(1.0));
+        self.text(&dur, &self.f12r.clone(), rect(r.right - 68.0, r.top, r.right - 14.0, r.bottom), &self.dim(1.0));
         if is_cur && self.playing {
             self.icon("pause", r.right - 76.0, (r.top + r.bottom) / 2.0, 16.0, color(SAND.0, SAND.1, SAND.2, 1.0));
         }
@@ -610,7 +704,7 @@ impl App {
         let quick_n = first.songs.len().saturating_sub(8).min(10);
         let mut total_h = 44.0 + grid_rows as f32 * 64.0 + 16.0 + 196.0 + 16.0 + 40.0 + quick_n as f32 * ROW_H;
         for sec in sections.iter().skip(1) {
-            let cols = if w >= 620.0 { 3 } else { 2 };
+            let cols = (((w - PAD * 2.0 + GAP) / (250.0 * self.layout_card + GAP)).floor() as usize).clamp(2, 4);
             let grid = (sec.playlists.len() + cols - 1) / cols;
             let card_w = (w - PAD * 2.0 - (cols - 1) as f32 * GAP) / cols as f32;
             let card_h = card_w; // cover kotak utuh + teks fade di dalam
@@ -621,7 +715,7 @@ impl App {
             if let Some(t) = first.songs.first() {
                 let r = rect(x + PAD, y, x + w - PAD, y + 180.0);
                 if r.bottom > top && r.top < bottom {
-                    app.rr(r, 14.0, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.10)));
+                    app.rr(r, 18.0, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.10)));
                     let cov = rect(r.right - 164.0, r.top + 16.0, r.right - 16.0, r.bottom - 16.0);
                     app.rr(cov, 10.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
                     match app.thumbs_big.get(&t.key()).flatten().or_else(|| app.thumbs.get(&t.key()).flatten()) {
@@ -633,16 +727,16 @@ impl App {
                     app.text("PILIHAN MATA AIR", &app.f11.clone(), rect(r.left + 16.0, r.top + 16.0, r.right - 180.0, r.top + 36.0), &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
                     app.text(&t.title, &app.f20b.clone(), rect(r.left + 16.0, r.top + 38.0, r.right - 180.0, r.top + 72.0), &app.ink(1.0));
                     app.text(&t.artist, &app.f13.clone(), rect(r.left + 16.0, r.top + 72.0, r.right - 180.0, r.top + 96.0), &app.dim(1.0));
-                    let play = rect(r.left + 16.0, r.bottom - 56.0, r.left + 128.0, r.bottom - 16.0);
-                    app.rr(play, 20.0, &app.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
-                    app.icon("play", play.left + 24.0, (play.top + play.bottom) / 2.0, 18.0, color(BG.0, BG.1, BG.2, 1.0));
-                    app.text("Play", &app.f13b.clone(), rect(play.left + 42.0, play.top, play.right - 8.0, play.bottom), &app.brush(color(BG.0, BG.1, BG.2, 1.0)));
-                    app.hit(play, Action::FeaturedPlay, None);
-                    let shuf = rect(play.right + 12.0, play.top, play.right + 132.0, play.bottom);
-                    app.rr(shuf, 20.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-                    app.icon("shuffle", shuf.left + 24.0, (shuf.top + shuf.bottom) / 2.0, 18.0, color(INK.0, INK.1, INK.2, 1.0));
-                    app.text("Shuffle", &app.f13b.clone(), rect(shuf.left + 42.0, shuf.top, shuf.right - 8.0, shuf.bottom), &app.ink(1.0));
-                    app.hit(shuf, Action::FeaturedShuffle, None);
+                    let pw = app.pill_w(true, "Play");
+                    let play = rect(r.left + 16.0, r.bottom - 56.0, r.left + 16.0 + pw, r.bottom - 16.0);
+                    app.pill_btn(play, Some("play"), "Play",
+                                 color(SAND.0, SAND.1, SAND.2, 1.0),
+                                 color(BG.0, BG.1, BG.2, 1.0), Action::FeaturedPlay);
+                    let sw = app.pill_w(true, "Shuffle");
+                    let shuf = rect(play.right + 12.0, play.top, play.right + 12.0 + sw, play.bottom);
+                    app.pill_btn(shuf, Some("shuffle"), "Shuffle",
+                                 color(CARD.0, CARD.1, CARD.2, 1.0),
+                                 color(INK.0, INK.1, INK.2, 1.0), Action::FeaturedShuffle);
                 }
                 y += 196.0;
             }
@@ -692,7 +786,7 @@ impl App {
             // Quick picks.
             app.text("Riak cepat", &app.f15b.clone(), rect(x + PAD, y, x + w - PAD - 90.0, y + 32.0), &app.ink(1.0));
             let pa = rect(x + w - PAD - 84.0, y, x + w - PAD, y + 32.0);
-            app.text("Putar semua", &app.f12.clone(), pa, &app.dim(1.0));
+            app.text("Putar semua", &app.f12c.clone(), pa, &app.dim(1.0));
             app.hit(pa, Action::QuickPlayAll, None);
             y += 40.0;
             for i in 0..quick_n {
@@ -717,7 +811,7 @@ impl App {
                 // Grid kartu rata (revisi Mr Wan 15:26 WIB): semua
                 // kartu ukuran sama persis, cover 16:9 center-crop,
                 // gap satu token, baseline teks sejajar.
-                let cols = if w >= 620.0 { 3 } else { 2 };
+                let cols = (((w - PAD * 2.0 + GAP) / (250.0 * app.layout_card + GAP)).floor() as usize).clamp(2, 4);
                 let card_w = (w - PAD * 2.0 - (cols - 1) as f32 * GAP) / cols as f32;
                 let card_h = card_w; // cover kotak utuh + teks fade di dalam
                 for (i, card) in section.playlists.iter().enumerate() {
@@ -725,7 +819,7 @@ impl App {
                     let cy0 = y + (i / cols) as f32 * (card_h + GAP);
                     if cy0 + card_h > top && cy0 < bottom {
                         let r = rect(cx0, cy0, cx0 + card_w, cy0 + card_h);
-                        app.rr(r, 12.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 0.65)));
+                        app.rr(r, 16.0, &app.brush(color(CARD.0, CARD.1, CARD.2, 0.65)));
                         if app.hov(r) {
                             app.rr(r, 12.0, &app.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.10)));
                         }
@@ -773,17 +867,17 @@ impl App {
             None => return,
         };
         // Header: kembali (label jelas) + judul + Putar semua.
-        let back = rect(x + PAD, 14.0, x + PAD + 104.0, 50.0);
-        self.rr(back, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-        self.icon("skip-back", back.left + 20.0, (back.top + back.bottom) / 2.0, 18.0, color(INK.0, INK.1, INK.2, 1.0));
-        self.text("Kembali", &self.f13b.clone(), rect(back.left + 36.0, back.top, back.right - 8.0, back.bottom), &self.ink(1.0));
-        self.hit(back, Action::DetailBack, None);
+        let bw = self.pill_w(true, "Kembali");
+        let back = rect(x + PAD, 14.0, x + PAD + bw, 54.0);
+        self.pill_btn(back, Some("skip-back"), "Kembali",
+                      color(CARD.0, CARD.1, CARD.2, 1.0),
+                      color(INK.0, INK.1, INK.2, 1.0), Action::DetailBack);
         self.text(&title, &self.f15b.clone(), rect(back.right + 12.0, 14.0, x + w - PAD - 148.0, 50.0), &self.ink(1.0));
-        let play_all = rect(x + w - PAD - 136.0, 14.0, x + w - PAD, 50.0);
-        self.rr(play_all, RADIUS, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
-        self.icon("play", play_all.left + 22.0, (play_all.top + play_all.bottom) / 2.0, 18.0, color(BG.0, BG.1, BG.2, 1.0));
-        self.text("Putar semua", &self.f13b.clone(), rect(play_all.left + 40.0, play_all.top, play_all.right - 8.0, play_all.bottom), &self.brush(color(BG.0, BG.1, BG.2, 1.0)));
-        self.hit(play_all, Action::DetailPlayAll, None);
+        let pw2 = self.pill_w(true, "Putar semua");
+        let play_all = rect(x + w - PAD - pw2, 14.0, x + w - PAD, 54.0);
+        self.pill_btn(play_all, Some("play"), "Putar semua",
+                      color(SAND.0, SAND.1, SAND.2, 1.0),
+                      color(BG.0, BG.1, BG.2, 1.0), Action::DetailPlayAll);
         let top = 62.0;
         let bottom = h - NOWBAR_H - 16.0;
         let total_h = tracks.len() as f32 * ROW_H;
@@ -833,10 +927,9 @@ impl App {
         }
         self.hit(box_r, Action::PlNameBox, None);
         let create = rect(box_r.right + 8.0, 52.0, x + w - PAD, 96.0);
-        self.rr(create, RADIUS, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
-        self.icon("plus", create.left + 22.0, (create.top + create.bottom) / 2.0, 18.0, color(BG.0, BG.1, BG.2, 1.0));
-        self.text("Buat", &self.f13b.clone(), rect(create.left + 40.0, create.top, create.right - 8.0, create.bottom), &self.brush(color(BG.0, BG.1, BG.2, 1.0)));
-        self.hit(create, Action::PlCreate, None);
+        self.pill_btn(create, Some("plus"), "Buat",
+                      color(SAND.0, SAND.1, SAND.2, 1.0),
+                      color(BG.0, BG.1, BG.2, 1.0), Action::PlCreate);
         let top = 108.0;
         let bottom = h - NOWBAR_H - 16.0;
         if self.playlists.is_empty() {
@@ -872,17 +965,17 @@ impl App {
             let p = &self.playlists[open];
             (p.name.clone(), p.tracks.clone())
         };
-        let back = rect(x + PAD, 14.0, x + PAD + 104.0, 50.0);
-        self.rr(back, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-        self.icon("skip-back", back.left + 20.0, (back.top + back.bottom) / 2.0, 18.0, color(INK.0, INK.1, INK.2, 1.0));
-        self.text("Kembali", &self.f13b.clone(), rect(back.left + 36.0, back.top, back.right - 8.0, back.bottom), &self.ink(1.0));
-        self.hit(back, Action::PlBack, None);
+        let bw = self.pill_w(true, "Kembali");
+        let back = rect(x + PAD, 14.0, x + PAD + bw, 54.0);
+        self.pill_btn(back, Some("skip-back"), "Kembali",
+                      color(CARD.0, CARD.1, CARD.2, 1.0),
+                      color(INK.0, INK.1, INK.2, 1.0), Action::PlBack);
         self.text(&name, &self.f15b.clone(), rect(back.right + 12.0, 14.0, x + w - PAD - 148.0, 50.0), &self.ink(1.0));
-        let play_all = rect(x + w - PAD - 136.0, 14.0, x + w - PAD, 50.0);
-        self.rr(play_all, RADIUS, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
-        self.icon("play", play_all.left + 22.0, (play_all.top + play_all.bottom) / 2.0, 18.0, color(BG.0, BG.1, BG.2, 1.0));
-        self.text("Putar semua", &self.f13b.clone(), rect(play_all.left + 40.0, play_all.top, play_all.right - 8.0, play_all.bottom), &self.brush(color(BG.0, BG.1, BG.2, 1.0)));
-        self.hit(play_all, Action::PlPlayAll, None);
+        let pw2 = self.pill_w(true, "Putar semua");
+        let play_all = rect(x + w - PAD - pw2, 14.0, x + w - PAD, 54.0);
+        self.pill_btn(play_all, Some("play"), "Putar semua",
+                      color(SAND.0, SAND.1, SAND.2, 1.0),
+                      color(BG.0, BG.1, BG.2, 1.0), Action::PlPlayAll);
         let top = 62.0;
         let bottom = h - NOWBAR_H - 16.0;
         if tracks.is_empty() {
@@ -921,9 +1014,9 @@ impl App {
             if self.hov(r) {
                 self.rr(r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.10)));
             }
-            self.icon("list-bullets", r.left + 20.0, (r.top + r.bottom) / 2.0, 18.0, color(INK.0, INK.1, INK.2, 0.85));
-            self.text(&p.name, &self.f13b.clone(), rect(r.left + 40.0, r.top, r.right - 64.0, r.bottom), &self.ink(1.0));
-            self.text(&format!("{} lagu", p.tracks.len()), &self.f12r.clone(), rect(r.right - 60.0, r.top, r.right - 12.0, r.bottom), &self.dim(1.0));
+            self.icon("list-bullets", r.left + 23.0, (r.top + r.bottom) / 2.0, 18.0, color(INK.0, INK.1, INK.2, 0.85));
+            self.text(&p.name, &self.f13b.clone(), rect(r.left + 40.0, r.top, r.right - 72.0, r.bottom), &self.ink(1.0));
+            self.text(&format!("{} lagu", p.tracks.len()), &self.f12r.clone(), rect(r.right - 68.0, r.top, r.right - 14.0, r.bottom), &self.dim(1.0));
             self.hit(r, Action::AddTo(i), None);
             y += 44.0;
         }
@@ -931,8 +1024,8 @@ impl App {
         if self.hov(r) {
             self.rr(r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)));
         }
-        self.icon("plus", r.left + 20.0, (r.top + r.bottom) / 2.0, 18.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
-        self.text("Playlist baru", &self.f13b.clone(), rect(r.left + 40.0, r.top, r.right - 12.0, r.bottom), &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+        self.icon("plus", r.left + 23.0, (r.top + r.bottom) / 2.0, 18.0, color(TURQ.0, TURQ.1, TURQ.2, 1.0));
+        self.text("Playlist baru", &self.f13b.clone(), rect(r.left + 40.0, r.top, r.right - 14.0, r.bottom), &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
         self.hit(r, Action::AddToNew, None);
     }
 
@@ -959,7 +1052,7 @@ impl App {
         self.text(info, &self.f11wrap.clone(), rect(px + PAD, py + 44.0, px + pw - PAD, py + 170.0), &self.dim(1.0));
         let google_r = rect(px + PAD, py + 178.0, px + pw - PAD, py + 222.0);
         self.rr(google_r, RADIUS, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
-        self.text(if self.auth_busy { "Jendela login kebuka…" } else { "Login dengan Google" }, &self.f13b.clone(), rect(google_r.left + 16.0, google_r.top, google_r.right - 8.0, google_r.bottom), &self.brush(color(BG.0, BG.1, BG.2, 1.0)));
+        self.text(if self.auth_busy { "Jendela login kebuka…" } else { "Login dengan Google" }, &self.f13bc.clone(), google_r, &self.brush(color(BG.0, BG.1, BG.2, 1.0)));
         self.hit(google_r, Action::AuthOpen, None);
         let y = py + 238.0;
         self.text("Cookie sesi (cadangan)", &self.f12.clone(), rect(px + PAD, y, px + pw - PAD, y + 18.0), &self.dim(1.0));
@@ -985,15 +1078,15 @@ impl App {
         self.hit(box_r, Action::AuthCookieBox, None);
         let save_r = rect(px + PAD, py + ph - 60.0, px + 176.0, py + ph - 16.0);
         self.rr(save_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-        self.text("Simpan cookie", &self.f13b.clone(), rect(save_r.left + 16.0, save_r.top, save_r.right - 8.0, save_r.bottom), &self.ink(1.0));
+        self.text("Simpan cookie", &self.f13bc.clone(), save_r, &self.ink(1.0));
         self.hit(save_r, Action::AuthCookieSave, None);
         let browser_r = rect(save_r.right + 12.0, py + ph - 60.0, px + pw - PAD - 116.0, py + ph - 16.0);
         self.rr(browser_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-        self.text("Buka di browser", &self.f13b.clone(), rect(browser_r.left + 16.0, browser_r.top, browser_r.right - 8.0, browser_r.bottom), &self.ink(1.0));
+        self.text("Buka di browser", &self.f13bc.clone(), browser_r, &self.ink(1.0));
         self.hit(browser_r, Action::AuthBrowser, None);
         let close_r = rect(browser_r.right + 12.0, py + ph - 60.0, px + pw - PAD, py + ph - 16.0);
         self.rr(close_r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 1.0)));
-        self.text("Nanti saja", &self.f13b.clone(), rect(close_r.left + 16.0, close_r.top, close_r.right - 8.0, close_r.bottom), &self.ink(1.0));
+        self.text("Nanti saja", &self.f13bc.clone(), close_r, &self.ink(1.0));
         self.hit(close_r, Action::AuthClose, None);
     }
 
@@ -1203,7 +1296,10 @@ impl App {
 
     fn draw_nowbar(&mut self, w: f32, h: f32) {
         let y = h - NOWBAR_H - 8.0;
-        self.rr(rect(8.0, y, w - 8.0, h - 8.0), 18.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+        self.rr(rect(8.0, y, w - 8.0, h - 8.0), 20.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+        unsafe { let _ = self.target.DrawRoundedRectangle(
+            &D2D1_ROUNDED_RECT { rect: rect(8.0, y, w - 8.0, h - 8.0), radiusX: 20.0, radiusY: 20.0 },
+            &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.14)), 1.0, None); }
         let track = self.current_track();
         // Cover + judul kiri.
         let cov = rect(PAD, y + 14.0, PAD + 56.0, y + 70.0);
@@ -1267,6 +1363,52 @@ impl App {
         if self.loading {
             self.text("Memuat…", &self.f11.clone(), rect(w - 196.0, y + 52.0, w - PAD, y + 70.0), &self.dim(1.0));
         }
+    }
+
+    /// Panel Atur layout (Mr Wan 16:26 WIB): slider lebar rail,
+    /// lebar Now Playing, ukuran kartu grid. Drag slider, nilai
+    /// langsung kepakai + tersimpan di settings.
+    fn draw_layout_panel(&mut self, w: f32, h: f32) {
+        if !self.layout_panel { return; }
+        self.fill(rect(0.0, 0.0, w, h), &self.brush(color(BG.0, BG.1, BG.2, 0.72)));
+        self.hit(rect(0.0, 0.0, w, h), Action::LayoutClose, None);
+        let pw = 440.0f32.min(w - 32.0);
+        let ph = 316.0;
+        let px = (w - pw) / 2.0;
+        let py = ((h - ph) / 2.0).max(16.0);
+        let panel = rect(px, py, px + pw, py + ph);
+        self.rr(panel, 18.0, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
+        unsafe { let _ = self.target.DrawRoundedRectangle(
+            &D2D1_ROUNDED_RECT { rect: panel, radiusX: 18.0, radiusY: 18.0 },
+            &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)), 1.0, None); }
+        self.hit(panel, Action::LayoutOpen, None);
+        self.text("Atur layout", &self.f15b.clone(), rect(px + PAD, py + 16.0, px + pw - PAD, py + 44.0), &self.ink(1.0));
+        let rows: [(&str, String, f32, u8); 3] = [
+            ("Lebar rail (mode lebar)", format!("{:.0}px", self.layout_rail), (self.layout_rail - 144.0) / 64.0, 0),
+            ("Lebar Now Playing", format!("{:.0}px", self.layout_now), (self.layout_now - 220.0) / 140.0, 1),
+            ("Ukuran kartu grid", format!("{:.0}%", self.layout_card * 100.0), (self.layout_card - 0.75) / 0.60, 2),
+        ];
+        let mut y = py + 60.0;
+        for (label, val, ratio, which) in rows {
+            self.text(label, &self.f13b.clone(), rect(px + PAD, y, px + pw - PAD - 64.0, y + 24.0), &self.ink(0.95));
+            self.text(&val, &self.f12r.clone(), rect(px + pw - PAD - 64.0, y, px + pw - PAD, y + 24.0), &self.dim(1.0));
+            let track = rect(px + PAD, y + 30.0, px + pw - PAD, y + 46.0);
+            self.rr(rect(track.left, track.top + 6.0, track.right, track.top + 10.0), 2.0,
+                    &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
+            let fx = track.left + (track.right - track.left) * ratio.clamp(0.0, 1.0);
+            self.rr(rect(track.left, track.top + 6.0, fx, track.top + 10.0), 2.0,
+                    &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+            self.circle(fx, track.top + 8.0, 8.0, &self.brush(color(SAND.0, SAND.1, SAND.2, 1.0)));
+            self.hit(track, Action::LayoutSlider(which), None);
+            y += 62.0;
+        }
+        let reset = rect(px + PAD, py + ph - 56.0, px + PAD + self.pill_w(false, "Reset"), py + ph - 16.0);
+        self.pill_btn(reset, None, "Reset", color(CARD.0, CARD.1, CARD.2, 1.0),
+                      color(INK.0, INK.1, INK.2, 1.0), Action::LayoutReset);
+        let done_w = self.pill_w(false, "Selesai");
+        let done = rect(px + pw - PAD - done_w, py + ph - 56.0, px + pw - PAD, py + ph - 16.0);
+        self.pill_btn(done, None, "Selesai", color(SAND.0, SAND.1, SAND.2, 1.0),
+                      color(BG.0, BG.1, BG.2, 1.0), Action::LayoutClose);
     }
 
     fn draw_tooltip(&mut self) {

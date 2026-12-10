@@ -1,0 +1,23 @@
+Oasis batch 10 laptop, 2026-12-10 WIB
+- Install senyap: scp + SSH powershell hidden, backup
+  batch9, hash laptop = VM 5eaf5810...b059, launch sesi 1
+  schtasks hidden, task dihapus. Login tidak diganggu
+  (auth.bin belum ada, WebView2 12).
+- Screenshot PrintWindow (tanpa rebut foreground): Home
+  biru teal rounded kelihatan, rail lebar ikon+label,
+  Play/Shuffle tengah; panel Atur layout slider jalan
+  (rail 176->192px, settings.json layout_rail=192
+  terbaca, lalu Reset balik 176); rail ciut ikon doang
+  tanpa label/status; Playlist empty state splash biru
+  teal + Buat playlist; lagu Ini Abadi bunyi (pause icon
+  0:01/3:52 di screenshot batch10 awal).
+- Catatan jujur: klik mouse fisik awal sempat kena app
+  lain karena Oasis di belakang (foreground ditolak);
+  metode diganti PostMessage + PrintWindow, screenshot
+  salah dibuang. Console visible = PowerShell Administrator
+  yang sudah kebuka sebelumnya, bukan helper baru (helper
+  hidden semua, task dibersihkan).
+- RAM: idle/pause WS 78-94 Priv 100-108,5; akhir WS 31
+  Priv 93,5 (window di belakang). Target <80 belum tercapai.
+- Helper laptop dibersihkan, app ditinggal kebuka sesi 1
+  mode tamu, rail lebar 176, collapsed=false.

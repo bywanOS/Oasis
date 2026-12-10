@@ -15,7 +15,20 @@ pub struct Settings {
     /// (sebelum ada playlist) tetap kebaca, bukan ke-reset.
     #[serde(default)]
     pub playlists: Vec<Playlist>,
+    /// Lebar layout bisa diatur user (Mr Wan 16:26 WIB).
+    #[serde(default = "def_rail")]
+    pub layout_rail: f32,
+    #[serde(default = "def_now")]
+    pub layout_now: f32,
+    #[serde(default = "def_card")]
+    pub layout_card: f32,
+    #[serde(default)]
+    pub layout_collapsed: bool,
 }
+
+fn def_rail() -> f32 { 176.0 }
+fn def_now() -> f32 { 272.0 }
+fn def_card() -> f32 { 1.0 }
 
 impl Default for Settings {
     fn default() -> Self {
@@ -27,6 +40,10 @@ impl Default for Settings {
             queue: Vec::new(),
             queue_index: 0,
             playlists: Vec::new(),
+            layout_rail: def_rail(),
+            layout_now: def_now(),
+            layout_card: def_card(),
+            layout_collapsed: false,
         }
     }
 }

@@ -18,6 +18,10 @@ impl App {
             queue: self.queue.tracks.clone(),
             queue_index: self.queue.current_index().unwrap_or(0),
             playlists: self.playlists.clone(),
+            layout_rail: self.layout_rail,
+            layout_now: self.layout_now,
+            layout_card: self.layout_card,
+            layout_collapsed: self.layout_collapsed,
         });
     }
 
@@ -519,6 +523,24 @@ impl App {
                             self.sb_drag_offset = thumb_h / 2.0;
                         }
                     }
+                }
+            }
+            Action::LayoutToggleRail => {
+                self.layout_collapsed = !self.layout_collapsed;
+                self.save_settings();
+            }
+            Action::LayoutOpen => { self.layout_panel = true; }
+            Action::LayoutClose => { self.layout_panel = false; self.save_settings(); }
+            Action::LayoutReset => {
+                self.layout_rail = 176.0; self.layout_collapsed = false; self.layout_now = 272.0; self.layout_card = 1.0;
+                self.save_settings();
+            }
+            Action::LayoutSlider(which) => {
+                let ratio = ((x - r.left) / (r.right - r.left).max(1.0)).clamp(0.0, 1.0);
+                match which {
+                    0 => self.layout_rail = 144.0 + ratio * 64.0,
+                    1 => self.layout_now = 220.0 + ratio * 140.0,
+                    _ => self.layout_card = 0.75 + ratio * 0.60,
                 }
             }
             Action::WinMin => unsafe {

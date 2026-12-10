@@ -71,3 +71,22 @@
   (16:21 WIB, ring+not generik ditolak). Gap sisi per sisi
   RP-111: padding tombol/pill/kartu/panel kiri=kanan
   atas=bawah satu token, ukur geometri screenshot.
+- Palet BIRU TEAL (Mr Wan 16:28 WIB): latar hitam-biru teal
+  gelap #01090C/#04141B/#09222C, aksen turquoise, pasir tetap;
+  bukan hijau gelap, bukan biru malam penuh. Splash/logo satu
+  keluarga. Rounded wajib kelihatan: sudut window DWM round,
+  panel radius 16 + garis tepi, kartu 16, player bar 20.
+- Lebar layout bisa diatur (16:26 WIB): panel Atur layout
+  slider rail mode lebar 144-208, Now Playing 220-360, kartu
+  grid 75-135%, tersimpan settings. Rail expand/collapse
+  (16:29-16:30): ciut 64px ikon UMUM doang TANPA label
+  terlihat sama sekali (tooltip saja, status/antrean teks
+  disembunyikan), lebar ikon+label sebaris, toggle chevron,
+  keadaan kesimpan.
+- Tombol/pill: grup ikon+teks tengah matematis lewat
+  pill_btn (pad kiri=kanan, gap ikon-teks 8, tinggi sama);
+  jangan gambar tombol ikon+teks manual lagi.
+- Kerja laptop SENYAP TOTAL (16:30 WIB, risih cmd): helper
+  hidden, klik tes via PostMessage ke window Oasis +
+  screenshot PrintWindow, jangan rebut foreground/klik buta
+  (kena app lain), verifikasi console tidak muncul baru.

@@ -44,13 +44,13 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 // Token layout: satu skala spacing kelipatan 4.
 pub const PAD: f32 = 16.0;
 pub const GAP: f32 = 12.0;
-pub const SIDEBAR_W: f32 = 88.0; // rail ramping khas Oasis
+pub const RAIL_COLLAPSED_W: f32 = 64.0; // rail ciut ikon doang
 pub const NOWBAR_H: f32 = 84.0;
 /// Titlebar custom frameless (revisi Mr Wan 15:09 WIB): window
 /// tanpa frame putih Windows, titlebar menyatu warna UI.
 pub const TITLEBAR_H: f32 = 40.0;
 pub const ROW_H: f32 = 56.0;
-pub const RADIUS: f32 = 10.0;
+pub const RADIUS: f32 = 14.0;
 
 pub fn color(r: f32, g: f32, b: f32, a: f32) -> D2D1_COLOR_F {
     D2D1_COLOR_F { r, g, b, a }
@@ -65,14 +65,14 @@ pub fn rect(l: f32, t: f32, r: f32, b: f32) -> D2D_RECT_F {
 // Lebih dark atas revisi Mr Wan 2026-12-10 15:09 WIB.
 // Hijau sangat gelap mendekati hitam-hijau (Mr Wan 15:16 WIB,
 // referensi Resona): panel hampir hitam, aksen cuma aktif/play.
-pub const BG: (f32, f32, f32) = (0.004, 0.027, 0.020); // #010705
-pub const PANEL: (f32, f32, f32) = (0.020, 0.063, 0.043); // #05100B
-pub const CARD: (f32, f32, f32) = (0.043, 0.110, 0.078); // #0B1C14
+pub const BG: (f32, f32, f32) = (0.004, 0.035, 0.047); // #01090C hitam-biru teal
+pub const PANEL: (f32, f32, f32) = (0.016, 0.078, 0.106); // #04141B
+pub const CARD: (f32, f32, f32) = (0.035, 0.133, 0.173); // #09222C
 pub const TURQ: (f32, f32, f32) = (0.243, 0.839, 0.773); // #3ED6C5 aksen aktif
 pub const SAND: (f32, f32, f32) = (0.949, 0.753, 0.471); // #F2C078 play/highlight
-pub const PALM: (f32, f32, f32) = (0.435, 0.659, 0.310); // #6FA84F palem
+pub const PALM: (f32, f32, f32) = (0.247, 0.659, 0.612); // #3FA89C teal palem
 pub const INK: (f32, f32, f32) = (0.957, 0.937, 0.902); // putih hangat
-pub const DIM: (f32, f32, f32) = (0.616, 0.722, 0.737); // abu teal
+pub const DIM: (f32, f32, f32) = (0.565, 0.710, 0.757); // abu biru teal
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tab {
@@ -149,6 +149,11 @@ pub enum Action {
     LikeCurrent,
     ShareCurrent,
     Scrollbar,
+    LayoutOpen,
+    LayoutClose,
+    LayoutSlider(u8),
+    LayoutReset,
+    LayoutToggleRail,
 }
 
 pub struct Hit {
@@ -274,6 +279,12 @@ pub struct App {
     /// buat drag thumb + klik track (Mr Wan 15:30 WIB).
     pub sb_geom: Option<(f32, f32, f32, f32, f32)>,
     pub sb_drag_offset: f32,
+    pub layout_rail: f32,
+    pub layout_now: f32,
+    pub layout_card: f32,
+    pub layout_panel: bool,
+    pub layout_collapsed: bool,
+    pub f13bc: IDWriteTextFormat,
 }
 
 pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
@@ -448,6 +459,7 @@ pub fn run() {
             f13c: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER, false),
             f13: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, false),
             f13b: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, false),
+            f13bc: make_format(&dw, 13.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, false),
             f15b: make_format(&dw, 15.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, false),
             f15bc: make_format(&dw, 15.0, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, false),
             f12cwrap: make_format(&dw, 12.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER, true),
@@ -519,6 +531,11 @@ pub fn run() {
             quit: false,
             sb_geom: None,
             sb_drag_offset: 0.0,
+            layout_rail: if settings.layout_rail < 144.0 { 176.0 } else { settings.layout_rail.clamp(144.0, 208.0) },
+            layout_now: settings.layout_now.clamp(220.0, 360.0),
+            layout_card: settings.layout_card.clamp(0.75, 1.35),
+            layout_panel: false,
+            layout_collapsed: settings.layout_collapsed,
         });
         let ptr = Box::into_raw(app);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
@@ -600,7 +617,11 @@ pub fn set_dark_frame(hwnd: HWND) {
         let dark: i32 = 1;
         let _ = DwmSetWindowAttribute(hwnd, 20, &dark as *const i32 as *const _, 4);
         // COLORREF 0x00BBGGRR buat #041C24.
-        let caption: u32 = 0x00241C04;
+        // Sudut window rounded beneran (Mr Wan 16:26 WIB):
+        // DWMWA_WINDOW_CORNER_PREFERENCE=33, DWMWCP_ROUND=2.
+        let corner: i32 = 2;
+        let _ = DwmSetWindowAttribute(hwnd, 33, &corner as *const i32 as *const _, 4);
+        let caption: u32 = 0x001B1404;
         let _ = DwmSetWindowAttribute(hwnd, 35, &caption as *const u32 as *const _, 4);
         let _ = DwmSetWindowAttribute(hwnd, 34, &caption as *const u32 as *const _, 4);
     }
@@ -705,7 +726,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 // Tombol window di kanan = client (klik jalan),
                 // sisa titlebar = caption (drag + double-click
                 // maximize dari sistem).
-                if x > w - 46.0 * 3.0 - 124.0 || ((w - 420.0f32.min(w - 520.0).max(180.0)) / 2.0 < x && x < (w + 420.0f32.min(w - 520.0).max(180.0)) / 2.0) {
+                if x > w - 46.0 * 3.0 || (96.0 < x && x < 276.0) || ((w - 420.0f32.min(w - 520.0).max(180.0)) / 2.0 < x && x < (w + 420.0f32.min(w - 520.0).max(180.0)) / 2.0) {
                     return LRESULT(HTCLIENT as isize);
                 }
                 return LRESULT(HTCAPTION as isize);
@@ -779,7 +800,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }) {
                 let (action, r) = (hit.action, hit.r);
                 app.on_action(action, r, x);
-                if matches!(action, Action::Seek | Action::Volume | Action::Scrollbar) {
+                if matches!(action, Action::Seek | Action::Volume | Action::Scrollbar | Action::LayoutSlider(_)) {
                     app.drag = Some(action);
                     SetCapture(hwnd);
                 }

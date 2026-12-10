@@ -1,0 +1,39 @@
+Oasis batch 9 install + batch 10, 2026-12-10 WIB
+Revisi Mr Wan: 16:26 rounded mana + lebar layout bisa diatur;
+16:26 Play/Shuffle gap tidak rata audit tombol beneran;
+16:28 palet biru teal; 16:29 rail expand/collapse;
+16:30 collapse tanpa label sama sekali; 16:30 jangan cmd.
+
+BATCH 9 TERPASANG DULU
+- auth.bin belum ada, WebView2 baseline 12 = login tidak
+  kebuka. Backup batch8, Oasis-next9 hash cocok
+  2eca5215...257c jadi Oasis.exe, launch sesi 1.
+- Screenshot Home: divider gelombang hilang, Login rata,
+  rail label bertumpuk. RAM WS 95/Priv 100,1.
+
+BATCH 10
+- Rounded: DWM corner preference ROUND, panel radius 16 +
+  garis tepi turquoise tipis, hero 18, kartu 16, player
+  bar 20 + garis tepi, RADIUS umum 14.
+- Atur layout (pill titlebar kiri, kanan ketutup Nomad):
+  slider lebar rail mode lebar 144-208, Now Playing
+  220-360, kartu grid 75-135% (kolom grid ikut), Reset,
+  tersimpan settings.json.
+- Rail expand/collapse: toggle chevron atas rail; ciut
+  64px ikon doang TANPA teks label/status/antrean sama
+  sekali (tooltip tetap), lebar ikon+label sebaris,
+  login pill ikon+teks, status wrap lebar penuh.
+  Keadaan collapsed kesimpan.
+- Audit tombol: helper pill_btn/pill_w satu-satunya jalan
+  tombol ikon+teks (grup tengah matematis, pad 20=20,
+  gap ikon-teks 8, tinggi 40 hero/detail). Play/Shuffle,
+  Kembali, Putar semua, Buat, Login rail, Reset/Selesai
+  lewat helper. Auth tombol teks tengah bold, chips
+  pad14=14, add-menu pad rata, Putar semua tengah.
+- Palet biru teal: BG #01090C PANEL #04141B CARD #09222C,
+  turquoise aksen, pasir tetap, PALM/DIM ikut biru teal,
+  caption DWM disamain, splash hue-shift hijau->biru teal
+  (pasir tetap), logo turquoise sudah satu keluarga.
+- cargo test 18 passed, build windows-gnu OK tanpa warning.
+- Exe dist-next10/Oasis.exe 3.384.832 byte SHA256
+  5eaf5810d61044381aca34eb9cbdf8a28720090ee96f0c3298786091f4cbb059
