@@ -430,3 +430,13 @@
   horizontal kartu kotak 164/140 peel slide, artis avatar
   lingkaran klik halaman artis. Item responsive tanpa videoId
   (album/artis teratas) jadi kartu browseEndpoint MPRE/UC.
+- APK v15 (Mr Wan 2026-12-11 02:10 WIB): timeline seek bisa diatur
+  Settings (timeline_style persisten, default Gelombang): Garis /
+  Gelombang waveform simetris / Garis-garis bars bawah, berlaku
+  player bar + fullscreen + notifikasi (bitmap, display saja).
+  Waveform dari puncak PCM NYATA 160 bucket (PcmEngine.peaks,
+  analyzePcm): streaming terisi progresif pas ter-decode, file
+  lokal/cache scan penuh scanPeaks diam-diam, di-cache per lagu
+  cacheDir wave-*.txt. Bucket belum ter-decode = datar redup,
+  DILARANG pola waveform karangan. Drag SeekView = preview posisi
+  + waktu langsung, seek sekali pas lepas.

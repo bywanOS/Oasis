@@ -16,6 +16,13 @@ public class PcmEngine {
     // Pacing vinyl dari audio nyata: energi RMS + BPM estimasi onset.
     // bpm=0 artinya belum cukup onset, jangan dikarang.
     volatile float energy=0f, bpm=0f;
+    // Waveform timeline dari PCM nyata: 160 bucket puncak RMS per
+    // posisi lagu. -1 = belum ter-decode (tampil datar redup, bukan
+    // pola karangan). Streaming terisi progresif pas lagu jalan;
+    // file lokal/cache di-scan penuh lewat scanPeaks().
+    public static final int PEAKS=160;
+    final float[] peaks=new float[PEAKS];
+    { java.util.Arrays.fill(peaks,-1f); }
     float prevRms=0f, fluxAvg=0f; long lastOnsetUs=-1;
     final java.util.ArrayDeque<Long> onsets=new java.util.ArrayDeque<>();
     void analyzePcm(byte[] pcm,long ptsUs){
@@ -26,6 +33,10 @@ public class PcmEngine {
             int v=(pcm[2*i]&0xFF)|(pcm[2*i+1]<<8);
             double x=v/32768.0; sum+=x*x; cnt++; }
         float rms=(float)Math.sqrt(sum/Math.max(1,cnt));
+        if(durationUs>0&&ptsUs>=0){
+            int b=(int)Math.min(PEAKS-1,ptsUs*PEAKS/durationUs);
+            float v=Math.min(1f,rms/0.42f);
+            if(v>peaks[b]) peaks[b]=v; }
         energy+=(Math.min(1f,rms/0.35f)-energy)*0.08f;
         float flux=Math.max(0f,rms-prevRms); prevRms=rms;
         fluxAvg+=(flux-fluxAvg)*0.05f;
@@ -66,6 +77,7 @@ public class PcmEngine {
         cb=callback; running=true; paused=false; released=false; preparedFired=false;
         positionUs=0; durationUs=0; seekToUs=-1;
         energy=0f; bpm=0f; prevRms=0f; fluxAvg=0f; lastOnsetUs=-1; onsets.clear();
+        java.util.Arrays.fill(peaks,-1f);
         thread=new Thread(()->decode(source,headers),"oasis-pcm");
         thread.start();
     }
@@ -168,5 +180,58 @@ public class PcmEngine {
             try{ if(codec!=null){ codec.stop(); codec.release(); } }catch(Exception ignored){}
             try{ ex.release(); }catch(Exception ignored){}
         }
+    }
+
+    // Scan waveform penuh file lokal/cache: decode diam-diam tanpa
+    // AudioTrack. Return null kalau durasi/format tidak kebaca.
+    public static float[] scanPeaks(String source){
+        MediaExtractor ex=new MediaExtractor(); MediaCodec codec=null;
+        try{
+            ex.setDataSource(source);
+            int idx=-1; MediaFormat fmt=null;
+            for(int i=0;i<ex.getTrackCount();i++){
+                MediaFormat f=ex.getTrackFormat(i);
+                String mime=f.getString(MediaFormat.KEY_MIME);
+                if(mime!=null&&mime.startsWith("audio/")){ idx=i; fmt=f; break; } }
+            if(idx<0||!fmt.containsKey(MediaFormat.KEY_DURATION)) return null;
+            long dur=fmt.getLong(MediaFormat.KEY_DURATION);
+            if(dur<=0) return null;
+            ex.selectTrack(idx);
+            codec=MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME));
+            codec.configure(fmt,null,null,0); codec.start();
+            float[] out=new float[PEAKS]; java.util.Arrays.fill(out,-1f);
+            MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
+            boolean inDone=false,outDone=false;
+            while(!outDone){
+                if(!inDone){ int ii=codec.dequeueInputBuffer(10000);
+                    if(ii>=0){ ByteBuffer in=codec.getInputBuffer(ii);
+                        int n=ex.readSampleData(in,0);
+                        if(n<0){ codec.queueInputBuffer(ii,0,0,0,
+                            MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone=true; }
+                        else{ codec.queueInputBuffer(ii,0,n,ex.getSampleTime(),0);
+                            ex.advance(); } } }
+                int oi=codec.dequeueOutputBuffer(info,10000);
+                if(oi>=0){ if(info.size>0){
+                        ByteBuffer ob=codec.getOutputBuffer(oi);
+                        ob.position(info.offset); ob.limit(info.offset+info.size);
+                        byte[] pcm=new byte[info.size]; ob.get(pcm);
+                        int n=pcm.length/2; double sum=0; int cnt=0;
+                        int step=Math.max(1,n/1024);
+                        for(int i=0;i<n;i+=step){
+                            int v=(pcm[2*i]&0xFF)|(pcm[2*i+1]<<8);
+                            double x=v/32768.0; sum+=x*x; cnt++; }
+                        float rms=(float)Math.sqrt(sum/Math.max(1,cnt));
+                        int b=(int)Math.min(PEAKS-1,
+                            Math.max(0,info.presentationTimeUs)*PEAKS/dur);
+                        float v=Math.min(1f,rms/0.42f);
+                        if(v>out[b]) out[b]=v; }
+                    codec.releaseOutputBuffer(oi,false);
+                    if((info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0)
+                        outDone=true; } }
+            return out;
+        }catch(Exception e){ return null; }
+        finally{ try{ if(codec!=null){ codec.stop(); codec.release(); } }
+            catch(Exception ignored){}
+            try{ ex.release(); }catch(Exception ignored){} }
     }
 }

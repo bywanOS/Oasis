@@ -103,6 +103,7 @@ public final class R {
     public static final int notif_progress=0x7f02000c;
     public static final int notif_root=0x7f02000d;
     public static final int notif_title=0x7f02000e;
+    public static final int notif_wave=0x7f02000f;
   }
   public static final class layout {
     public static final int notif_collapsed=0x7f030000;

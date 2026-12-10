@@ -25,6 +25,40 @@ public class PlayerService extends Service {
         });
     }
     Bitmap coverBmp=null; int gen=0;
+    // Waveform timeline: puncak PCM nyata lagu sekarang, -1 belum
+    // ter-decode. Di-cache per lagu di cacheDir biar replay langsung
+    // kelihatan; streaming terisi progresif, file lokal/cache scan penuh.
+    float[] wave=new float[PcmEngine.PEAKS];
+    String waveKey=null;
+    { java.util.Arrays.fill(wave,-1f); }
+    public float[] wavePeaks(){
+        if(pcm!=null) for(int i=0;i<wave.length;i++)
+            if(pcm.peaks[i]>wave[i]) wave[i]=pcm.peaks[i];
+        return wave; }
+    File waveFile(String key){
+        return new File(getCacheDir(),"wave-"+Math.abs(key.hashCode())+".txt"); }
+    void loadWave(Track t){
+        java.util.Arrays.fill(wave,-1f);
+        waveKey=t.videoId.isEmpty()?t.localUri:t.videoId;
+        try{ File f=waveFile(waveKey); if(!f.exists()) return;
+            String txt=new String(java.nio.file.Files.readAllBytes(f.toPath()),"UTF-8");
+            String[] parts=txt.split(",");
+            for(int i=0;i<Math.min(wave.length,parts.length);i++)
+                wave[i]=Float.parseFloat(parts[i]);
+        }catch(Exception ignored){} }
+    void saveWave(){
+        if(waveKey==null) return; wavePeaks();
+        try{ StringBuilder sb=new StringBuilder();
+            for(int i=0;i<wave.length;i++){ if(i>0) sb.append(',');
+                sb.append(String.format(java.util.Locale.US,"%.3f",wave[i])); }
+            java.nio.file.Files.write(waveFile(waveKey).toPath(),
+                sb.toString().getBytes("UTF-8"));
+        }catch(Exception ignored){} }
+    void scanWaveFile(final String path,final int g){
+        new Thread(()->{ float[] pk=PcmEngine.scanPeaks(path);
+            if(pk!=null&&g==gen) main(()->{ if(g!=gen) return;
+                for(int i=0;i<wave.length;i++) if(pk[i]>wave[i]) wave[i]=pk[i];
+                saveWave(); notifyUi(); updateNotification(); }); }).start(); }
     int notifCacheColor=0; Bitmap notifCacheCover=null;
     Bitmap fadeExp=null,fadeCol=null,coverExp=null,coverCol=null;
     boolean foregroundStarted=false;
@@ -139,7 +173,9 @@ public class PlayerService extends Service {
         if(store.pref("hide_explicit",false)
             &&(t.title.toLowerCase().contains("explicit")||t.title.contains("[E]"))
             &&index+1<queue.size()){ index++; playCurrent(); return; }
+        saveWave();
         final int g=++gen; loading=true; playing=false; error=null;
+        loadWave(t);
         lyrics=null; coverBmp=null;
         candidates=null; candIdx=0; triedCache=false; playingTrack=t;
         // Responsif (v13): audio lama berhenti SEKETIKA pas klik, bukan
@@ -179,6 +215,7 @@ public class PlayerService extends Service {
         if(source.startsWith("http")||source.contains("oasis-stream-")){
             startPcm(source,headers,g); return; }
         usePcm=false; mpError=false; if(pcm!=null){ pcm.release(); pcm=null; }
+        if(source.startsWith("/")) scanWaveFile(source,g);
         try{ if(mp!=null){ mp.release(); }
             mp=new MediaPlayer();
             mp.setAudioAttributes(new AudioAttributes.Builder()
@@ -222,6 +259,7 @@ public class PlayerService extends Service {
     // berikutnya. Error akhir nyebut tahapnya, bukan generik.
     void startPcm(String source,Map<String,String> headers,int g){
         usePcm=true;
+        if(!source.startsWith("http")) scanWaveFile(source,g);
         if(mp!=null){ try{ mp.release(); }catch(Exception ignored){} mp=null; }
         if(pcm!=null) pcm.release();
         pcm=new PcmEngine(); loading=true;
@@ -352,7 +390,7 @@ public class PlayerService extends Service {
         }catch(Exception e){ // mp di error state: mulai ulang jujur
             if(current()!=null) playCurrent(); else error="Player: "+e.getMessage(); }
         notifyUi(); updateNotification(); }
-    public void pause(){ try{ if(usePcm&&pcm!=null&&playing){ pcm.pause(); playing=false; }
+    public void pause(){ saveWave(); try{ if(usePcm&&pcm!=null&&playing){ pcm.pause(); playing=false; }
             else if(mp!=null&&playing){ mp.pause(); playing=false; }
         }catch(Exception ignored){ playing=false; }
         notifyUi(); updateNotification(); }
@@ -468,6 +506,19 @@ public class PlayerService extends Service {
             new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
         return out;
     }
+    Bitmap waveBitmap(boolean bars,float frac,int h){
+        int w=720; Bitmap bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        Canvas cv=new Canvas(bmp); Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        float[] pk=wavePeaks(); int n=90; float bw=(float)w/n;
+        for(int i=0;i<n;i++){
+            float v=pk[i*pk.length/n];
+            float bh=v<0?3f:Math.max(3f,v*(h-4));
+            boolean played=(i+0.5f)/n<=frac;
+            p.setColor(played?0xFF3ED6C5:0x66FFFFFF);
+            float x=i*bw+bw*0.22f, x2=(i+1)*bw-bw*0.22f;
+            if(bars) cv.drawRoundRect(x,h-bh,x2,h,2f,2f,p);
+            else cv.drawRoundRect(x,(h-bh)/2f,x2,(h+bh)/2f,2f,2f,p); }
+        return bmp; }
     static String fmtTime(long ms){ long sec=Math.max(0,ms/1000);
         return (sec/60)+":"+String.format("%02d",sec%60); }
     RemoteViews cardView(int layout,Track t,int color,boolean expanded){
@@ -493,6 +544,19 @@ public class PlayerService extends Service {
         long dur=duration(), pos=position();
         rv.setProgressBar(R.id.notif_progress,1000,
             dur>0?(int)Math.min(1000,pos*1000/dur):0,false);
+        // Timeline notifikasi ikut gaya Settings: Garis = ProgressBar,
+        // Gelombang/Garis-garis = bitmap puncak PCM nyata (display saja,
+        // RemoteViews tidak bisa drag). Belum ter-decode = datar redup.
+        if(store==null) store=new Store(this);
+        String tl=store.prefS("timeline_style","Gelombang");
+        boolean waveStyle=!tl.equals("Garis");
+        rv.setViewVisibility(R.id.notif_progress,
+            waveStyle?android.view.View.GONE:android.view.View.VISIBLE);
+        rv.setViewVisibility(R.id.notif_wave,
+            waveStyle?android.view.View.VISIBLE:android.view.View.GONE);
+        if(waveStyle) rv.setImageViewBitmap(R.id.notif_wave,
+            waveBitmap(tl.equals("Garis-garis"),
+                dur>0?(float)pos/dur:0f,expanded?56:40));
         if(expanded){ rv.setTextViewText(R.id.notif_pos,fmtTime(pos));
             rv.setTextViewText(R.id.notif_dur,fmtTime(dur)); }
         rv.setImageViewResource(R.id.btn_play,

@@ -15,7 +15,7 @@ public class MainActivity extends Activity {
         TURQ=0xFF3ED6C5, SAND=0xFFF2C078, TEXT=0xFFE8F4F2, MUTED=0xFF8FB3B8;
     Store store; PlayerService svc;
     LinearLayout content, playerBar; TextView status, barTitle, barArtist, barTime, barDur;
-    ImageView barCover, playBtn, heartBtn, npPlay; SeekBar seek, npSeek; TextView npPos, npDur;
+    ImageView barCover, playBtn, heartBtn, npPlay; SeekView seek, npSeek; TextView npPos, npDur;
     ProgressBar playSpinner;
     Map<String,LinearLayout> navItems=new HashMap<>();
     TextView loginLabel; int heroIndex=0; List<Track> heroSongs=null;
@@ -722,6 +722,73 @@ public class MainActivity extends Activity {
         if(vinyl!=null&&svc!=null){ vinyl.playing=svc.playing; vinyl.invalidate(); }
         handler.postDelayed(this,vinyl!=null&&svc!=null&&(svc.playing||vinyl.speed>0.5f)?50:500); } };
 
+
+    // Timeline seek tiga gaya (Settings, persisten timeline_style):
+    // Garis / Gelombang waveform simetris / Garis-garis bars bawah.
+    // Waveform dari puncak PCM nyata PlayerService.wavePeaks();
+    // bucket belum ter-decode tampil datar redup, bukan pola karangan.
+    // Drag = preview posisi + waktu langsung, seek sekali pas lepas.
+    int timelineStyle(){
+        String v=store!=null?store.prefS("timeline_style","Gelombang"):"Gelombang";
+        return v.equals("Garis")?0:v.equals("Garis-garis")?2:1; }
+    void applyTimelineStyle(){
+        if(seek!=null){ seek.style=timelineStyle(); seek.invalidate(); }
+        if(npSeek!=null){ npSeek.style=timelineStyle(); npSeek.invalidate(); } }
+    class SeekView extends View {
+        int style=1; float frac=0f, dragFrac=-1f; float[] peaks=null;
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        SeekView(){ super(MainActivity.this);
+            setContentDescription("Timeline lagu"); }
+        float shown(){ return dragFrac>=0?dragFrac:frac; }
+        public boolean onTouchEvent(MotionEvent e){
+            float f=getWidth()>0?Math.max(0f,Math.min(1f,e.getX()/getWidth())):0f;
+            switch(e.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:
+                    if(getParent()!=null)
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    dragFrac=f; seekPreview(f); invalidate(); return true;
+                case MotionEvent.ACTION_MOVE:
+                    dragFrac=f; seekPreview(f); invalidate(); return true;
+                case MotionEvent.ACTION_UP:
+                    dragFrac=-1f; frac=f; invalidate();
+                    if(svc!=null&&svc.duration()>0)
+                        svc.seek((long)(svc.duration()*f));
+                    performClick(); return true;
+                case MotionEvent.ACTION_CANCEL:
+                    dragFrac=-1f; invalidate(); return true;
+            }
+            return super.onTouchEvent(e); }
+        public boolean performClick(){ super.performClick(); return true; }
+        protected void onDraw(Canvas cv){
+            float w=getWidth(), h=getHeight(), cy=h/2f, f=shown();
+            if(style==0){
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStrokeWidth(dp(4)); paint.setColor(0xFF2A4A52);
+                cv.drawLine(dp(6),cy,w-dp(6),cy,paint);
+                paint.setColor(TURQ);
+                cv.drawLine(dp(6),cy,dp(6)+(w-dp(12))*f,cy,paint);
+                paint.setStyle(Paint.Style.FILL); paint.setColor(SAND);
+                cv.drawCircle(dp(6)+(w-dp(12))*f,cy,dp(dragFrac>=0?8:6),paint);
+                return; }
+            int n=Math.max(24,(int)(w/dp(7)));
+            float bw=w/n;
+            for(int i=0;i<n;i++){
+                float v=peaks!=null?peaks[i*peaks.length/n]:-1f;
+                float bh=v<0?dp(3):Math.max(dp(3),v*(h-dp(4)));
+                boolean played=(i+0.5f)/n<=f;
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(played?TURQ:0xFF33565E);
+                float x=i*bw+bw*0.24f, x2=(i+1)*bw-bw*0.24f;
+                if(style==2) cv.drawRoundRect(x,h-bh,x2,h,dp(2),dp(2),paint);
+                else cv.drawRoundRect(x,cy-bh/2f,x2,cy+bh/2f,dp(2),dp(2),paint); }
+            if(dragFrac>=0){ paint.setColor(SAND);
+                cv.drawCircle(w*f,cy,dp(5),paint); }
+        }
+    }
+    void seekPreview(float f){
+        if(svc==null||svc.duration()<=0) return;
+        String t=fmt((long)(svc.duration()*f/1000));
+        barTime.setText(t); if(npPos!=null) npPos.setText(t); }
     // Player bar tipis transparan ala Musa: satu baris, cover+judul kiri,
     // kontrol+seek tengah, volume/shuffle/repeat/queue kanan.
     LinearLayout buildPlayerBar(){
@@ -736,13 +803,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.setMargins(dp(narrow()?10:16),dp(4),dp(narrow()?10:16),dp(narrow()?8:14));
         playerBar.setLayoutParams(lp);
-        seek=new SeekBar(this); seek.setMax(1000);
-        seek.getProgressDrawable().setTint(TURQ); seek.getThumb().setTint(SAND);
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar s,int p,boolean user){}
-            public void onStartTrackingTouch(SeekBar s){}
-            public void onStopTrackingTouch(SeekBar s){
-                if(svc!=null) svc.seek(svc.duration()*s.getProgress()/1000); } });
+        seek=new SeekView(); seek.style=timelineStyle();
         barTime=tv("0:00",11,MUTED,false);
         barDur=tv("0:00",11,MUTED,false);
         if(narrow()){
@@ -750,7 +811,7 @@ public class MainActivity extends Activity {
             LinearLayout seekRow=new LinearLayout(this);
             seekRow.setGravity(Gravity.CENTER_VERTICAL);
             seekRow.addView(barTime);
-            LinearLayout.LayoutParams skp=new LinearLayout.LayoutParams(0,-2,1);
+            LinearLayout.LayoutParams skp=new LinearLayout.LayoutParams(0,dp(28),1);
             skp.leftMargin=dp(8); skp.rightMargin=dp(8); seekRow.addView(seek,skp);
             seekRow.addView(barDur);
             playerBar.addView(seekRow);
@@ -799,7 +860,7 @@ public class MainActivity extends Activity {
         if(!narrow()){
             LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2,-2);
             tp.leftMargin=dp(14); tp.rightMargin=dp(8); center.addView(barTime,tp);
-            center.addView(seek,new LinearLayout.LayoutParams(0,-2,1));
+            center.addView(seek,new LinearLayout.LayoutParams(0,dp(32),1));
             LinearLayout.LayoutParams dpLp=new LinearLayout.LayoutParams(-2,-2);
             dpLp.leftMargin=dp(8); center.addView(barDur,dpLp);
             row.addView(center,new LinearLayout.LayoutParams(0,-2,1.6f));
@@ -886,11 +947,13 @@ public class MainActivity extends Activity {
     }
     void refreshSeek(){
         if(svc==null||svc.duration()<=0) return;
-        int p=(int)(svc.position()*1000/svc.duration());
-        seek.setProgress(p);
+        float f=(float)svc.position()/svc.duration();
+        if(seek.dragFrac<0){ seek.frac=f; seek.peaks=svc.wavePeaks();
+            seek.invalidate(); }
         barTime.setText(fmt(svc.position()/1000));
         barDur.setText(fmt(svc.duration()/1000));
-        if(npSeek!=null){ npSeek.setProgress(p);
+        if(npSeek!=null){ if(npSeek.dragFrac<0){ npSeek.frac=f;
+                npSeek.peaks=svc.wavePeaks(); npSeek.invalidate(); }
             if(npPos!=null) npPos.setText(fmt(svc.position()/1000));
             if(npDur!=null) npDur.setText(fmt(svc.duration()/1000)); }
         if(nowPlaying!=null&&lyricList!=null) updateActiveLyric();
@@ -2113,19 +2176,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(-1,-2);
         alp.topMargin=dp(4); left.addView(artist,alp);
         LinearLayout seekRow=new LinearLayout(this); seekRow.setGravity(Gravity.CENTER_VERTICAL);
-        npSeek=new SeekBar(this); npSeek.setMax(1000);
-        npSeek.getProgressDrawable().setTint(TURQ); npSeek.getThumb().setTint(SAND);
-        npSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar s,int p,boolean user){}
-            public void onStartTrackingTouch(SeekBar s){}
-            public void onStopTrackingTouch(SeekBar s){
-                if(svc!=null) svc.seek(svc.duration()*s.getProgress()/1000); } });
+        npSeek=new SeekView(); npSeek.style=timelineStyle();
         npPos=tv("0:00",13,MUTED,false);
         seekRow.addView(npPos,new LinearLayout.LayoutParams(dp(40),-2));
-        seekRow.addView(npSeek,new LinearLayout.LayoutParams(0,-2,1));
+        seekRow.addView(npSeek,new LinearLayout.LayoutParams(0,dp(44),1));
         npDur=tv("0:00",13,MUTED,false); npDur.setGravity(Gravity.END);
         seekRow.addView(npDur,new LinearLayout.LayoutParams(dp(40),-2));
-        LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,dp(44));
+        LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,dp(48));
         slp.topMargin=dp(16); left.addView(seekRow,slp);
         LinearLayout controls=new LinearLayout(this); controls.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-1,-2);
@@ -2287,6 +2344,7 @@ public class MainActivity extends Activity {
         if(t.contains("notif")) return "bell";
         if(t.contains("library")) return "layout";
         if(t.contains("theme")) return "palette";
+        if(t.contains("timeline")) return "waveform";
         if(t.contains("screen")) return "monitor";
         if(t.contains("roman")) return "languages";
         if(t.contains("translator")) return "sparkles";
@@ -2345,7 +2403,8 @@ public class MainActivity extends Activity {
         clp.leftMargin=dp(6); row.addView(chev,clp);
         row.setOnClickListener(v->dialog().setTitle(label)
             .setItems(opts,(d,w)->{ store.setPrefS(key,opts[w]); val.setText(opts[w]);
-                if(key.startsWith("quality")) applyQuality(); }).show());
+                if(key.startsWith("quality")) applyQuality();
+                if(key.equals("timeline_style")) applyTimelineStyle(); }).show());
         content.addView(row);
     }
     void actionRow(String label,String note,View.OnClickListener click){
@@ -2394,6 +2453,8 @@ public class MainActivity extends Activity {
             .setItems(themes,(d,w)->{ store.setPrefI("theme",w); recreate(); }).show());
         content.addView(themeRow);
         toggleRow("Keep screen on","Layar tetap nyala selama Oasis kebuka","keep_screen",false);
+        selectRow("Timeline seek","timeline_style",
+            new String[]{"Garis","Gelombang","Garis-garis"},"Gelombang");
         settingHeader("Lirik");
         toggleRow("Romanization","Tanda diakritik lirik disederhanakan ke Latin polos",
             "romanization",false);
@@ -2437,14 +2498,14 @@ public class MainActivity extends Activity {
         toggleRow("Cek update otomatis","Pas Oasis dibuka","auto_update",true);
         actionRow("Check for updates","In-app update Oasis",v->Updater.check(this,true));
         settingHeader("About");
-        content.addView(tv("Oasis 8.0\nOpen Audio Streaming & Internal Songs\n"
+        content.addView(tv("Oasis 15.0\nOpen Audio Streaming & Internal Songs\n"
             +"YouTube Music + file lokal. Lirik LRCLIB.\n"
             +"Oasis tidak berafiliasi dengan YouTube/Google. "
             +"Playback memakai antarmuka privat YouTube Music dan bisa berubah "
             +"kalau YouTube mengubahnya.",14,MUTED,false));
         actionRow("About & licenses","Lisensi komponen",v->
             dialog().setTitle("About & licenses")
-                .setMessage("Oasis 8.0 — Open Audio Streaming & Internal Songs\n\n"
+                .setMessage("Oasis 15.0 — Open Audio Streaming & Internal Songs\n\n"
                     +"• Lirik: LRCLIB (lrclib.net)\n"
                     +"• Streaming: antarmuka privat YouTube Music (innertube)\n"
                     +"• Ikon: Lucide (ISC), stroke rounded\n"
