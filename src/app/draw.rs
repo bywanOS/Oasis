@@ -192,7 +192,7 @@ impl App {
     fn draw_titlebar(&mut self, w: f32) {
         self.fill(rect(0.0, 0.0, w, TITLEBAR_H), &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
         if self.logo_bmp.is_none() {
-            self.logo_bmp = cover::decode_to(include_bytes!("../../assets/logo-oasis.png"), 96)
+            self.logo_bmp = cover::decode_to(include_bytes!("../../assets/logo-oasis-transparent.png"), 96)
                 .and_then(|c| self.bitmap_from_cover(&c));
         }
         let logo_r = rect(12.0, 8.0, 36.0, 32.0);
@@ -298,9 +298,9 @@ impl App {
         let x = 8.0;
         let nav = [
             (Tab::Home, "home", "Home", Action::TabHome),
-            (Tab::YouTube, "magnifying-glass", "Browse", Action::TabYt),
+            (Tab::YouTube, "compass", "Browse", Action::TabYt),
             (Tab::Playlist, "list-bullets", "Library", Action::TabPlaylist),
-            (Tab::History, "quotes", "History", Action::TabHistory),
+            (Tab::History, "clock-counter-clockwise", "History", Action::TabHistory),
         ];
         for (i, (tab, icon, label, action)) in nav.iter().enumerate() {
             let y = 20.0 + i as f32 * 46.0;
@@ -334,7 +334,7 @@ impl App {
             }
             let tile = rect(r.left + 6.0, y + 6.0, r.left + 46.0, y + 46.0);
             self.rr(tile, 8.0, &self.brush(color(tint.0, tint.1, tint.2, 0.85)));
-            self.icon(if label == "Liked songs" { "music-notes" } else if label == "Downloads" { "skip-forward" } else { "folder-open" }, (tile.left + tile.right) / 2.0, (tile.top + tile.bottom) / 2.0, 20.0, color(BG.0, BG.1, BG.2, 1.0));
+            self.icon(if label == "Liked songs" { "heart" } else if label == "Downloads" { "download-simple" } else { "folder-open" }, (tile.left + tile.right) / 2.0, (tile.top + tile.bottom) / 2.0, 20.0, color(BG.0, BG.1, BG.2, 1.0));
             self.text(label, &self.f13b.clone(), rect(tile.right + 12.0, y + 6.0, r.right - 8.0, y + 28.0), &self.ink(1.0));
             self.text(&sub, &self.f12.clone(), rect(tile.right + 12.0, y + 27.0, r.right - 8.0, y + 48.0), &self.dim(1.0));
             self.hit(r, act, None);
@@ -468,10 +468,19 @@ impl App {
         draw(self, top - self.list_scroll);
         unsafe { self.target.PopAxisAlignedClip() };
         if max_scroll > 0.0 {
+            // Scrollbar interaktif penuh: drag thumb, klik track
+            // lompat, hover membesar/terang (Mr Wan 15:30 WIB).
+            self.sb_geom = Some((x, w, top, bottom, total_h));
             let track_h = bottom - top;
             let thumb_h = (track_h * track_h / total_h).max(32.0);
             let thumb_y = top + (track_h - thumb_h) * (self.list_scroll / max_scroll);
-            self.rr(rect(x + w - 8.0, thumb_y, x + w - 4.0, thumb_y + thumb_h), 2.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.45)));
+            let track = rect(x + w - 14.0, top, x + w - 2.0, bottom);
+            let hover = self.hov(track) || self.drag == Some(Action::Scrollbar);
+            let (tw, alpha) = if hover { (8.0, 0.85) } else { (4.0, 0.45) };
+            self.rr(rect(x + w - 2.0 - tw, thumb_y, x + w - 2.0, thumb_y + thumb_h), tw / 2.0, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, alpha)));
+            self.hit(track, Action::Scrollbar, None);
+        } else {
+            self.sb_geom = None;
         }
     }
 
@@ -1040,7 +1049,7 @@ impl App {
         let mut y = cov.bottom + 14.0;
         self.text(&title, &self.f15b.clone(), rect(x + PAD, y, x + w - PAD - 84.0, y + 26.0), &self.ink(1.0));
         self.icon_btn(x + w - PAD - 58.0, y + 13.0, 36.0, "plus", 20.0, color(INK.0, INK.1, INK.2, 0.9), Action::LikeCurrent, "Tambah ke playlist");
-        self.icon_btn(x + w - PAD - 18.0, y + 13.0, 36.0, "skip-forward", 20.0, color(INK.0, INK.1, INK.2, 0.9), Action::ShareCurrent, "Bagikan link");
+        self.icon_btn(x + w - PAD - 18.0, y + 13.0, 36.0, "share-network", 20.0, color(INK.0, INK.1, INK.2, 0.9), Action::ShareCurrent, "Bagikan link");
         y += 26.0;
         self.text(&artist, &self.f12.clone(), rect(x + PAD, y, x + w - PAD, y + 22.0), &self.dim(1.0));
         y += 34.0;

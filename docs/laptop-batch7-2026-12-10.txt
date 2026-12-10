@@ -1,0 +1,44 @@
+Oasis batch 7 laptop, 2026-12-10 WIB
+- Install C:\Users\Pongo\Oasis\Oasis.exe + WebView2Loader.dll di
+  sampingnya; backup batch6 Oasis.exe.bak-batch6; hash laptop =
+  VM tiap tahap. Final exe 3.330.560 byte SHA256
+  9fb20bd0fe3d6a54349fdaa92f5e7331b0c529937e0e1e99dcd546281b6f444d
+- Login simpel: klik Login YouTube -> jendela Google Sign in
+  kebuka (screenshot, tidak diketik apa pun), frame gelap +
+  ikon gelombang. Sesudah ditutup WebView2 balik baseline
+  21 -> 12 proses. Login asli/personal Home belum teruji
+  sampai Mr Wan login sendiri.
+- Frameless: titlebar custom menyatu, drag jalan (rect geser
+  +60,+40), maximize jalan (1920x1032 work area), min/max/close
+  ikon universal tanpa label. Ikon gelombang tampil
+  titlebar/sidebar/taskbar; .rsrc exe ada, class icon +
+  WM_SETICON dipasang (akar: sebelumnya hIcon class kosong).
+- UI referensi Resona: search pill Ctrl+K, sidebar panel
+  rounded Home/Browse/Library/History + Your Library/Liked/
+  Downloads 0, sapaan+chips mood+grid 2 kolom+Featured
+  Play/Shuffle+Quick picks, Now Playing kanan + Next in queue
+  + About album asli, bottom bar play turquoise. Hijau sangat
+  gelap #010705/#05100B/#0B1C14.
+- Lagu guest bunyi: Negoro Angin pos 0:07 -> 2:04, pause icon,
+  Next in queue Culik Aku Dong. SMTC helper AsTask error di
+  PowerShell (bukan app); SMTC Oasis terbukti batch 4-6.
+- Tray: WM_CLOSE -> window hidden, proses tetap hidup
+  WS 84,5/Private 94,5; klik tray (WM_TRAY) -> visible lagi.
+  Menu kanan Buka Oasis/Keluar terpasang, klik menu asli
+  belum dites (Mr Wan lagi pakai laptop).
+- Grid playlist rata: kartu sama persis, cover 16:9
+  center-crop, gap satu token, baseline sejajar (screenshot).
+- Logo transparan gelombang saja di titlebar (tanpa kotak),
+  tray ikon transparan resource 2, exe/taskbar tetap gelap.
+- Ikon audit: History clock-counter-clockwise, Browse compass,
+  Liked heart, Downloads download-simple, share share-network.
+- Scrollbar interaktif: drag thumb/klik track/hover membesar
+  terpasang di semua panel scroll_list; drag visual belum
+  terbukti bersih karena overlay Nomad + Mr Wan aktif pakai
+  laptop saat tes. Wheel tetap jalan (grid screenshot hasil
+  scroll wheel).
+- RAM: idle Home Private 97,8-100,4; streaming 93,5; tray
+  94,5. Vs batch6 streaming 87,8-92,9: naik, target <80
+  tetap belum tercapai. Jujur.
+- Helper schtasks dibersihkan; app ditinggal kebuka mode tamu
+  siap Mr Wan login. App lain tidak disentuh.

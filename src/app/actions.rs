@@ -498,6 +498,29 @@ impl App {
                     };
                 }
             }
+            Action::Scrollbar => {
+                if let Some((_x, _w, top, bottom, total_h)) = self.sb_geom {
+                    let track_h = bottom - top;
+                    let max_scroll = (total_h - track_h).max(0.0);
+                    if max_scroll > 0.0 {
+                        let thumb_h = (track_h * track_h / total_h).max(32.0);
+                        let thumb_y = top + (track_h - thumb_h) * (self.list_scroll / max_scroll);
+                        let y = self.mouse.1 - TITLEBAR_H;
+                        if self.drag == Some(Action::Scrollbar) {
+                            // Drag thumb mengikuti mouse.
+                            let ratio = ((y - self.sb_drag_offset - top) / (track_h - thumb_h)).clamp(0.0, 1.0);
+                            self.list_scroll = ratio * max_scroll;
+                        } else if y >= thumb_y && y <= thumb_y + thumb_h {
+                            self.sb_drag_offset = y - thumb_y;
+                        } else {
+                            // Klik track: lompat, thumb tengah di klik.
+                            let ratio = ((y - thumb_h / 2.0 - top) / (track_h - thumb_h)).clamp(0.0, 1.0);
+                            self.list_scroll = ratio * max_scroll;
+                            self.sb_drag_offset = thumb_h / 2.0;
+                        }
+                    }
+                }
+            }
             Action::WinMin => unsafe {
                 let _ = ShowWindow(self.hwnd, SW_MINIMIZE);
             },

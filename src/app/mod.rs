@@ -148,6 +148,7 @@ pub enum Action {
     QuickPlayAll,
     LikeCurrent,
     ShareCurrent,
+    Scrollbar,
 }
 
 pub struct Hit {
@@ -261,6 +262,10 @@ pub struct App {
     pub tick_count: u64,
     pub maximized: bool,
     pub quit: bool,
+    /// Geometri scrollbar panel aktif (x,w,top,bottom,total_h)
+    /// buat drag thumb + klik track (Mr Wan 15:30 WIB).
+    pub sb_geom: Option<(f32, f32, f32, f32, f32)>,
+    pub sb_drag_offset: f32,
 }
 
 pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
@@ -284,6 +289,11 @@ pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
         "home" => include_bytes!("../../assets/icons/icon-home.alpha"),
         "trash" => include_bytes!("../../assets/icons/icon-trash.alpha"),
         "check" => include_bytes!("../../assets/icons/icon-check.alpha"),
+        "clock-counter-clockwise" => include_bytes!("../../assets/icons/icon-clock-counter-clockwise.alpha"),
+        "heart" => include_bytes!("../../assets/icons/icon-heart.alpha"),
+        "download-simple" => include_bytes!("../../assets/icons/icon-download-simple.alpha"),
+        "share-network" => include_bytes!("../../assets/icons/icon-share-network.alpha"),
+        "compass" => include_bytes!("../../assets/icons/icon-compass.alpha"),
         _ => return None,
     })
 }
@@ -376,7 +386,8 @@ pub fn run() {
         let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(0), LPARAM(app_icon.0 as isize));
         // DWM gelap buat sisa frame (bayangan/border) menyatu UI.
         set_dark_frame(hwnd);
-        add_tray_icon(hwnd, app_icon);
+        let tray_icon = LoadIconW(hinst, windows::core::PCWSTR(2 as *const u16)).unwrap_or(app_icon);
+        add_tray_icon(hwnd, tray_icon);
         let dpi = GetDpiForWindow(hwnd).max(96) as f32;
         let scale = dpi / 96.0;
         let factory: ID2D1Factory =
@@ -494,6 +505,8 @@ pub fn run() {
             tick_count: 0,
             maximized: false,
             quit: false,
+            sb_geom: None,
+            sb_drag_offset: 0.0,
         });
         let ptr = Box::into_raw(app);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
@@ -754,7 +767,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }) {
                 let (action, r) = (hit.action, hit.r);
                 app.on_action(action, r, x);
-                if matches!(action, Action::Seek | Action::Volume) {
+                if matches!(action, Action::Seek | Action::Volume | Action::Scrollbar) {
                     app.drag = Some(action);
                     SetCapture(hwnd);
                 }
