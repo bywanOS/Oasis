@@ -1,7 +1,7 @@
 {
-  "versionCode": 4,
-  "versionName": "4.0",
-  "notes": "Oasis 4.0: fix force close (foreground service), playback fallback format/cache, slide nyingkap scale+alpha+parallax.",
+  "versionCode": 5,
+  "versionName": "5.0",
+  "notes": "Oasis 5.0: ikon modern satu set Lucide stroke rounded di semua layar, menu/settings berikon, label antrean/sleep/radio.",
   "apkUrl": "https://bywan.my.id/oasis/Oasis.apk",
-  "sha256": "fd6ce20328d9aff7badcc77a17de3ab0affbd67a4cc0d7a6bdf0db4989ee1fe7"
+  "sha256": "86c1909b7e232da61cc3fac013b4a2de70ada44c985f20b4bc57aea5c60ac6ca"
 }

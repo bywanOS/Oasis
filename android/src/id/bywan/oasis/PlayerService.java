@@ -321,10 +321,10 @@ public class PlayerService extends Service {
                 ?Notification.PRIORITY_LOW:Notification.PRIORITY_MIN)
             .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())
                 .setShowActionsInCompactView(0,1,2))
-            .addAction(action("prev","Sebelumnya",android.R.drawable.ic_media_previous))
-            .addAction(playing?action("pause","Jeda",android.R.drawable.ic_media_pause)
-                :action("play","Putar",android.R.drawable.ic_media_play))
-            .addAction(action("next","Berikutnya",android.R.drawable.ic_media_next));
+            .addAction(action("prev","Sebelumnya",R.drawable.ic_skip_back))
+            .addAction(playing?action("pause","Jeda",R.drawable.ic_pause)
+                :action("play","Putar",R.drawable.ic_play))
+            .addAction(action("next","Berikutnya",R.drawable.ic_skip_forward));
         if(coverBmp!=null) b.setLargeIcon(coverBmp);
         return b.build();
     }

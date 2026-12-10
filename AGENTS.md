@@ -301,3 +301,16 @@
   parallax dalam clip, ikut drag per piksel; hero drag-follow
   scale/alpha/parallax cover-teks beda laju, lepas/auto/dot =
   transisi keluar-masuk membesar, bukan geser datar/lompat.
+- APK v5 ikon modern (Mr Wan 2026-12-11 00:50 WIB): SATU set Lucide
+  stroke rounded (vector drawable native, stroke 2/24 round cap/join,
+  transport play/pause/skip + heart disukai filled solid), ganti
+  Phosphor fill PNG lama total. Ukuran optik token 16/18/22/26, box
+  sentuh 44 pitch 44, aktif turquoise/disukai pasir fill/nonaktif
+  redup/primer TEXT, universal tanpa label (tooltip+content desc),
+  tidak universal berlabel (antrean/sleep/radio fullscreen).
+  Satu makna satu ikon: cast != volume, radio != compass Browse,
+  login = circle-user, lirik = mic-vocal, drag = grip-vertical.
+  Menu lagu/queue/sleep/cast + baris Settings + chip mood/library
+  berikon; notifikasi pakai ikon sendiri bukan android.R lama.
+  Logo/app icon tetap gelombang Oasis. Generator
+  android/tools/make-icons.py, matrix android/docs/icon-matrix-v5.png.
