@@ -864,8 +864,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_GETMINMAXINFO => {
             let info = &mut *(lparam.0 as *mut MINMAXINFO);
-            info.ptMinTrackSize.x = 900;
-            info.ptMinTrackSize.y = 560;
+            if app.mini {
+                info.ptMinTrackSize.x = 420;
+                info.ptMinTrackSize.y = 150;
+            } else {
+                info.ptMinTrackSize.x = 900;
+                info.ptMinTrackSize.y = 560;
+            }
             {
                 let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
                 let mut mi = MONITORINFO {
