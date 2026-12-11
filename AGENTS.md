@@ -741,3 +741,23 @@
   cover playlist Home asli + gradient (klik cari mood),
   motion Emil hero 300ms + vinyl tick 16ms. Build VM saja,
   install laptop nunggu ACC (restart motong lagu).
+- Desktop batch 32 (2026-12-12, celah batch 31 ditutup):
+  terjemahan lirik APK v28 diport desktop (src/translate.rs:
+  gtx utama + MyMemory fallback per baris, chunk 30/1400,
+  jumlah baris wajib sama, 9 bahasa sama APK, Mati default,
+  settings lyric_translate/lyric_translate_lang, cache
+  persisten lyric-translations.json samping settings maks 24
+  LRU per lagu+bahasa+hash isi, baris turquoise di bawah
+  asli sejajar waktu panel+fullscreen center+middle tetap,
+  pill bahasa header lirik + fullscreen menu floating
+  auto-hide, Settings toggle+bahasa segmented+hapus cache,
+  status loading/aktif/gagal/sudah-bahasa-tujuan jujur).
+  Audit dropdown: menu mode fullscreen + List/Card batch 31
+  belum backdrop auto-hide, sekarang floating klik luar/Esc/
+  klik kanan/Alt-Tab sama pola lain. Paket dist wajib
+  WebView2Loader.dll di samping exe (import langsung, tanpa
+  dll app tidak jalan): dist-next31 dilengkapi, dist-next32
+  exe+dll. MV decode samar desktop TETAP BELUM (Media
+  Foundation belum dikerjakan, jangan klaim). Build VM saja,
+  install batch 31+32 sekali jalan nunggu ACC Mr Wan biar
+  lagu tidak kepotong dua kali; RAM/verdict belum.

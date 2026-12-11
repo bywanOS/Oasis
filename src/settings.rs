@@ -59,6 +59,13 @@ pub struct Settings {
     /// 0 List, 1 Card.
     #[serde(default)]
     pub detail_view: u8,
+    /// Terjemahan lirik port APK v28 (batch 32): Mati
+    /// default, bahasa label sama APK (Indonesia default).
+    /// Cache terjemahan file terpisah, bukan di sini.
+    #[serde(default)]
+    pub lyric_translate: bool,
+    #[serde(default = "def_translate_lang")]
+    pub lyric_translate_lang: String,
 }
 
 /// Rect window normal (bukan maximized/minimized) dalam piksel
@@ -146,6 +153,7 @@ fn def_now() -> f32 { 272.0 }
 fn def_card() -> f32 { 1.0 }
 fn def_one() -> f32 { 1.0 }
 fn def_true() -> bool { true }
+fn def_translate_lang() -> String { "Indonesia".into() }
 
 impl Default for Settings {
     fn default() -> Self {
@@ -170,6 +178,8 @@ impl Default for Settings {
             audio_output: None,
             np_mode: 0,
             detail_view: 0,
+            lyric_translate: false,
+            lyric_translate_lang: def_translate_lang(),
         }
     }
 }
@@ -307,5 +317,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(s.window, None);
+        // Terjemahan lirik batch 32: settings lama = Mati +
+        // Indonesia, bukan nyala sendiri.
+        assert!(!s.lyric_translate);
+        assert_eq!(s.lyric_translate_lang, "Indonesia");
     }
 }

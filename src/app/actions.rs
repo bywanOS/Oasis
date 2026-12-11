@@ -108,6 +108,8 @@ impl App {
             audio_output: self.audio_output.clone(),
             np_mode: self.np_mode,
             detail_view: self.detail_view,
+            lyric_translate: self.lyric_translate,
+            lyric_translate_lang: self.lyric_translate_lang.clone(),
             window: self.win_normal.map(|mut p| {
                 p.maximized = self.maximized;
                 p
@@ -332,11 +334,81 @@ impl App {
     pub fn lyric_heights(&self, panel_w: f32) -> Vec<f32> {
         let Some(l) = &self.lyrics else { return Vec::new() };
         let text_w = (panel_w - PAD * 2.0 - 16.0).max(80.0);
-        l.lines.iter().map(|line| {
+        l.lines.iter().enumerate().map(|(i, line)| {
             let est = line.text.chars().count() as f32 * 7.6;
             let rows = (est / text_w).ceil().clamp(1.0, 3.0);
-            34.0 * rows
+            // Baris terjemahan di bawah asli (APK v28 tinggi
+            // baris 56->80): slot desktop +24 cuma buat baris
+            // yang terjemahannya beneran tampil, biar center+
+            // middle dan pill tidak motong teks.
+            let trans = self.translation_line(i);
+            let extra = if oasis::translate::show_line(&line.text, trans) {
+                let test = trans.unwrap_or("").chars().count() as f32 * 6.4;
+                let trows = (test / text_w).ceil().clamp(1.0, 2.0);
+                24.0 * trows
+            } else {
+                0.0
+            };
+            34.0 * rows + extra
         }).collect()
+    }
+
+    /// Baris terjemahan indeks i (None kalau mati/belum ada).
+    pub fn translation_line(&self, i: usize) -> Option<&str> {
+        if !self.lyric_translate {
+            return None;
+        }
+        self.translation.as_ref()?.get(i).map(|s| s.as_str())
+    }
+
+    /// Muat terjemahan lirik sekarang kalau toggle nyala
+    /// (port maybeLoadTranslation APK v28): cache persisten
+    /// dulu, baru jaringan di worker; status loading/error
+    /// jujur, hasil basi dibuang lewat key lagu|bahasa|hash.
+    pub fn maybe_load_translation(&mut self) {
+        let Some(l) = &self.lyrics else { return };
+        if l.lines.is_empty() || self.lyrics_key.is_empty() {
+            return;
+        }
+        if !self.lyric_translate {
+            self.translation = None;
+            self.translation_key.clear();
+            self.translation_loading = false;
+            self.translation_status.clear();
+            return;
+        }
+        let texts: Vec<String> = l.lines.iter().map(|x| x.text.clone()).collect();
+        let lang_label = self.lyric_translate_lang.clone();
+        let lang = oasis::translate::code_for(&lang_label);
+        let hash = oasis::translate::lyrics_hash(&texts);
+        let key = oasis::translate::cache_key(&self.lyrics_key, lang, &hash);
+        if key == self.translation_key && self.translation.is_some() {
+            self.translation_status = "Terjemahan aktif".into();
+            return;
+        }
+        if let Some(cached) = oasis::translate::cached(&key) {
+            if cached.len() == texts.len() {
+                self.translation = Some(cached);
+                self.translation_key = key;
+                self.translation_loading = false;
+                self.translation_status = "Terjemahan aktif".into();
+                return;
+            }
+        }
+        if self.translation_loading && key == self.translation_key {
+            return;
+        }
+        self.translation_key = key.clone();
+        self.translation_loading = true;
+        self.translation_status = "Menerjemahkan…".into();
+        let tx = self.tx.clone();
+        self.spawn(move || {
+            let result = oasis::translate::translate(&texts, lang);
+            if let Ok(r) = &result {
+                oasis::translate::cache_put(&key, r.lines.clone());
+            }
+            let _ = tx.send(Msg::Translation { key, lang_label, result });
+        });
     }
     pub fn lyrics_scroll_to(&mut self, line: usize) {
         let top = 104.0;
@@ -358,6 +430,9 @@ impl App {
         self.add_menu = None;
         self.auth_panel = false;
         self.auth_focus = false;
+        self.translate_menu = false;
+        self.np_menu = false;
+        self.detail_menu = false;
     }
 
     pub fn on_action(&mut self, action: Action, r: D2D_RECT_F, x: f32) {
@@ -742,12 +817,16 @@ impl App {
             }
             Action::FullscreenToggle => {
                 self.fullscreen = !self.fullscreen;
+                if self.fullscreen {
+                    self.maybe_load_translation();
+                }
                 self.sleep_menu = false;
                 self.more_menu = false;
                 self.queue_open = false;
                 self.np_menu = false;
+                self.translate_menu = false;
             }
-            Action::NpMenu => { self.np_menu = !self.np_menu; }
+            Action::NpMenu => { self.np_menu = !self.np_menu; self.translate_menu = false; }
             Action::NpMode(m) => {
                 self.np_mode = m.min(3);
                 self.np_menu = false;
@@ -764,12 +843,48 @@ impl App {
                 }
                 self.save_settings();
             }
-            Action::DetailViewMenu => { self.detail_menu = !self.detail_menu; }
+            Action::DetailViewMenu => { self.detail_menu = !self.detail_menu; self.translate_menu = false; }
             Action::DetailView(v) => {
                 self.detail_view = v.min(1);
                 self.detail_menu = false;
                 self.list_scroll = 0.0;
                 self.save_settings();
+            }
+            Action::TranslateMenu => {
+                // Anchor menu = bawah pill bahasa yang diklik
+                // (rect hit koordinat window, konten -titlebar).
+                self.translate_menu = !self.translate_menu;
+                self.translate_menu_xy = (r.left, r.bottom - TITLEBAR_H);
+                if self.translate_menu {
+                    self.queue_open = false;
+                    self.sleep_menu = false;
+                    self.more_menu = false;
+                    self.output_menu = false;
+                    self.np_menu = false;
+                    self.detail_menu = false;
+                }
+            }
+            Action::TranslatePick(i) => {
+                self.translate_menu = false;
+                if i == 0 {
+                    self.lyric_translate = false;
+                } else if let Some((label, _)) = oasis::translate::LANGS.get((i - 1) as usize) {
+                    self.lyric_translate = true;
+                    self.lyric_translate_lang = label.to_string();
+                }
+                self.translation = None;
+                self.translation_key.clear();
+                self.translation_error_key.clear();
+                self.save_settings();
+                self.maybe_load_translation();
+            }
+            Action::TranslateClearCache => {
+                oasis::translate::clear_cache();
+                self.translation = None;
+                self.translation_key.clear();
+                self.translation_status.clear();
+                self.status = "Cache terjemahan dihapus.".into();
+                self.maybe_load_translation();
             }
             Action::MiniToggle => {
                 self.more_menu = false;
@@ -871,9 +986,18 @@ impl App {
                     0 => self.close_to_tray = !self.close_to_tray,
                     1 => self.hero_auto = !self.hero_auto,
                     2 => self.lyrics_auto = !self.lyrics_auto,
+                    4 => {
+                        self.lyric_translate = !self.lyric_translate;
+                        self.translation = None;
+                        self.translation_key.clear();
+                        self.translation_error_key.clear();
+                    }
                     _ => self.layout_collapsed = !self.layout_collapsed,
                 }
                 self.save_settings();
+                if i == 4 {
+                    self.maybe_load_translation();
+                }
             }
             Action::SetLyricsHighlight(i) => {
                 self.lyrics_highlight = i.min(2);
@@ -925,6 +1049,8 @@ impl App {
             Action::LyricsToggle => {
                 self.lyrics_open = !self.lyrics_open;
                 if self.lyrics_open {
+                    // Coba lagi sesudah error jaringan kemarin.
+                    self.maybe_load_translation();
                     // Baris aktif langsung middle vertikal.
                     if let Some(l) = &self.lyrics {
                         if let Some(a) = oasis::lrc::active_line(&l.lines, self.pos_sec) {
@@ -1044,6 +1170,10 @@ impl App {
         self.lyrics_key = track.key();
         self.lyrics_query.clear();
         self.lyrics_match = 0;
+        self.translation = None;
+        self.translation_key.clear();
+        self.translation_loading = false;
+        self.translation_status.clear();
         // Baris pertama nanti middle vertikal: scroll negatif
         // setengah area (ruang kosong atas secukupnya).
         self.lyrics_scroll_to(0);
@@ -1503,6 +1633,39 @@ impl App {
                 Msg::Lyrics { key, lyrics } => {
                     if key == self.lyrics_key {
                         self.lyrics = lyrics;
+                        self.maybe_load_translation();
+                    }
+                }
+                Msg::Translation { key, lang_label, result } => {
+                    // Hasil basi (ganti lagu/bahasa di tengah
+                    // jalan) dibuang, jangan menimpa yang baru.
+                    if key == self.translation_key {
+                        self.translation_loading = false;
+                        match result {
+                            Ok(r) => {
+                                let n = self.lyrics.as_ref().map(|l| l.lines.len()).unwrap_or(0);
+                                if r.lines.len() == n {
+                                    self.translation = Some(r.lines);
+                                    self.translation_status = if r.same_language {
+                                        format!("Lirik sudah berbahasa {lang_label}")
+                                    } else {
+                                        "Terjemahan aktif".into()
+                                    };
+                                } else {
+                                    self.translation_status =
+                                        "Terjemahan gagal: jumlah baris tidak sama".into();
+                                }
+                            }
+                            Err(e) => {
+                                oasis::settings::log_error(&format!("terjemahan gagal: {e}"));
+                                self.translation_status =
+                                    "Terjemahan gagal: layanan tidak terjangkau, coba lagi nanti".into();
+                                if self.translation_error_key != key {
+                                    self.translation_error_key = key;
+                                    self.status = self.translation_status.clone();
+                                }
+                            }
+                        }
                     }
                 }
                 Msg::Cover { key, bytes } => {

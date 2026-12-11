@@ -9,6 +9,7 @@ pub mod playback;
 pub mod queue;
 pub mod range_reader;
 pub mod settings;
+pub mod translate;
 
 pub fn http_agent() -> ureq::Agent {
     // Satu agent bersama (clone murah, pool koneksi + sesi TLS dipakai

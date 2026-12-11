@@ -1,0 +1,84 @@
+Oasis desktop batch 32, 2026-12-12 (VM saja)
+Dua celah jujur batch 31 ditutup: terjemahan lirik APK v28
+diport desktop + WebView2Loader.dll dilengkapi.
+Layout desktop tetap, bukan layout HP.
+
+MASUK:
+- src/translate.rs port Translate.java + cache Store.java:
+  utama endpoint publik Google Translate client=gtx,
+  cadangan MyMemory per baris, gratis tanpa key,
+  antarmuka tidak resmi (gagal = status jujur, bukan fake).
+  Chunk 30 baris/1400 char, baris kosong tidak dikirim
+  posisinya dijaga, jumlah baris hasil wajib sama dengan
+  sumber (beda di gtx = ulang per baris, beda akhir =
+  error), deteksi bahasa sumber + tanda sudah-bahasa-tujuan.
+- 9 bahasa sama APK: Indonesia/English/Melayu/Arab/Jepang/
+  Korea/Spanyol/Prancis/Jerman. Mati default. Settings
+  lyric_translate + lyric_translate_lang persisten
+  settings.json (settings lama kebaca, default Mati/
+  Indonesia, label rusak balik Indonesia).
+- Cache persisten %APPDATA%\Oasis\lyric-translations.json
+  (samping settings, pola error.log/auth.bin) per
+  lagu+bahasa+hash isi lirik (FNV-1a stabil), maks 24
+  entri LRU. Ganti kandidat lirik = hash beda = cache lama
+  tidak kepakai.
+- Baris terjemahan turquoise di bawah lirik asli sejajar
+  waktu: panel lirik (slot baris +24 per baris wrap
+  terjemahan, pill asli tengah slot atas, teks rata tengah,
+  baris aktif tetap center+middle) + fullscreen (slot
+  64->84, grup aktif pill+terjemahan tengah vertikal,
+  tetangga terjemahan kecil di bawah asli). Baris sama
+  persis dengan asli / kosong tidak ditampilkan dobel.
+- Kontrol cepat pill bahasa (Mati/nama bahasa + chevron,
+  berlabel karena bukan ikon universal) di header panel
+  lirik + fullscreen di samping dropdown mode; menu
+  floating Mati+9 bahasa tanda check aktif, auto-hide
+  klik luar/Esc/klik kanan luar/Alt-Tab, satu floating
+  saja. Settings Lirik: toggle Terjemahan lirik + bahasa
+  segmented inline (Settings tanpa dropdown; klik bahasa
+  sekalian menyalakan, pola picker APK) + Hapus cache.
+- Status jujur di header lirik + fullscreen:
+  Menerjemahkan… / Terjemahan aktif / Lirik sudah
+  berbahasa X / Terjemahan gagal: layanan tidak
+  terjangkau, coba lagi nanti (detail ke error.log,
+  status utama sekali per key). Hasil basi ganti
+  lagu/bahasa di tengah jalan dibuang lewat key.
+  Buka panel lirik/fullscreen = coba lagi sesudah error.
+- Audit dropdown auto-hide: menu mode Both/Cover/Lirik/
+  Video + List/Card batch 31 ternyata belum backdrop
+  (stay kebuka klik luar), sekarang floating pola sama;
+  Esc/klik kanan/Alt-Tab nutup semua termasuk dua itu.
+- Paket lengkap: dist-next32/Oasis.exe +
+  WebView2Loader.dll (salinan sama dari dist-next30,
+  sha256 86545b66...dda96d5, 160.880 byte). dist-next31
+  juga dilengkapi dll yang sama. Bukti perlu: objdump
+  import exe ada WebView2Loader.dll langsung.
+
+BUKTI:
+- cargo test --lib 24 lulus (12 baru translate: bahasa/
+  default, hash, show_line, chunk 30/1400, posisi baris
+  kosong, bahasa sama, fallback MyMemory, dua layanan
+  gagal, jumlah baris beda ditolak, parse gtx, parse
+  MyMemory tolak kuota, cache persisten maks 24 LRU)
+  + 1 ignored probe live. cargo test --test core 23 lulus.
+- Probe live dari VM 2026-12-12: gtx + MyMemory dua-duanya
+  HTTP 429 dari IP/egress VM, jadi keberhasilan jaringan
+  TIDAK diklaim dari VM; probe APK 2026-12-11 endpoint
+  yang sama multiline utuh. Di laptop Mr Wan belum dicoba.
+- Build VM gnullvm llvm-mingw crt-static bersih:
+  dist-next32/Oasis.exe 3.743.232 byte
+  sha256 5a0e2bc1f8b109d5c6c1476ebea71884ac0b315f17e94ac1cc4ba915bf38866b
+  dist-next31/Oasis.exe 3.717.120 byte (tidak berubah)
+  sha256 79dfe1ee2f70fa989ed69b6dfb5f3223af2828c0d2dff9720d5ea516223f2148
+
+BELUM / JUJUR:
+- MV samar desktop decode (Media Foundation + sinkron jam
+  audio) TETAP BELUM, tidak dikerjakan batch ini; mode
+  Video masih latar cover samar + status jujur.
+- BELUM install laptop, nunggu ACC Mr Wan. Saran: install
+  batch 32 saja sekali jalan (isinya superset batch 31),
+  jangan 31 lalu 32, biar lagu tidak kepotong dua kali.
+- RAM belum diukur (target <80 MB; terakhir batch 30
+  WS 96,3/Private 115,0), tampilan/rasa pill+menu+baris
+  terjemahan belum verdict Mr Wan, jaringan terjemahan
+  dari laptop belum terbukti.

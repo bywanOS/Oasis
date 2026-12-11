@@ -399,8 +399,14 @@ impl App {
         if self.output_menu {
             self.draw_output_menu(w, ch);
         }
+        if self.detail_menu {
+            self.draw_detail_menu(w, ch);
+        }
         if self.fullscreen {
             self.draw_fullscreen(w, ch);
+        }
+        if self.translate_menu {
+            self.draw_translate_menu(w, ch);
         }
         self.draw_add_menu(w, ch);
         self.draw_auth_panel(w, ch);
@@ -857,7 +863,7 @@ impl App {
         self.text("Pengaturan", &self.f20b.clone(), rect(x + PAD, 16.0, x + w - PAD, 46.0), &self.ink(1.0));
         let top = 58.0;
         let bottom = h - NOWBAR_H - 16.0;
-        let total_h = 1540.0;
+        let total_h = 1780.0;
         self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
             // Tampilan / rounded
             let mut ry = app.set_section(x, w, y, "Tampilan", 3.0);
@@ -952,7 +958,7 @@ impl App {
                          color(INK.0, INK.1, INK.2, 1.0), Action::Repeat);
             y += 44.0 + 4.0 * 60.0 + 24.0;
             // Lirik
-            let mut ry = app.set_section(x, w, y, "Lirik", 3.0);
+            let mut ry = app.set_section(x, w, y, "Lirik", 7.0);
             app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Lirik ikut lagu (auto-scroll)",
                            "Baris aktif dijaga di tengah panel lirik.", app.lyrics_auto, Action::SetToggle(2));
             ry += 60.0;
@@ -985,7 +991,47 @@ impl App {
             app.pill_btn(br, None, if app.lyrics_open { "Tutup lirik" } else { "Buka lirik" },
                          color(CARD.0, CARD.1, CARD.2, 1.0), color(INK.0, INK.1, INK.2, 1.0),
                          Action::LyricsToggle);
-            y += 44.0 + 3.0 * 60.0 + 24.0;
+            ry += 60.0;
+            // Terjemahan lirik APK v28: toggle + bahasa
+            // segmented inline (Settings tanpa dropdown) +
+            // hapus cache. Mati default.
+            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Terjemahan lirik",
+                           "Baris terjemahan di bawah lirik asli, gratis tanpa key.",
+                           app.lyric_translate, Action::SetToggle(4));
+            ry += 60.0;
+            app.text("Bahasa terjemahan", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.ink(1.0));
+            let mut hx = x + PAD + 20.0;
+            let mut hy = ry + 32.0;
+            for (i, (label, _)) in oasis::translate::LANGS.iter().enumerate() {
+                let bw = app.text_w(label, &app.f12.clone()) + 32.0;
+                if hx + bw > x + w - PAD - 20.0 {
+                    hx = x + PAD + 20.0;
+                    hy += 32.0;
+                }
+                let r = rect(hx, hy, hx + bw, hy + 24.0);
+                let active = app.lyric_translate && app.lyric_translate_lang == *label;
+                app.rr(r, 12.0, &app.brush(if active {
+                    color(SAND.0, SAND.1, SAND.2, 1.0)
+                } else {
+                    color(CARD.0, CARD.1, CARD.2, 1.0)
+                }));
+                app.text(label, &app.f12c.clone(), r, &app.brush(if active {
+                    color(BG.0, BG.1, BG.2, 1.0)
+                } else {
+                    color(INK.0, INK.1, INK.2, 0.9)
+                }));
+                app.hit(r, Action::TranslatePick(i as u8 + 1), None);
+                hx += bw + 8.0;
+            }
+            ry += 120.0;
+            app.text("Cache terjemahan", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
+            app.text("Terjemahan tersimpan per lagu, maks 24.", &app.f12.clone(),
+                     rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
+            let bw = app.pill_w(false, "Hapus cache");
+            let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
+            app.pill_btn(br, None, "Hapus cache", color(CARD.0, CARD.1, CARD.2, 1.0),
+                         color(INK.0, INK.1, INK.2, 1.0), Action::TranslateClearCache);
+            y += 44.0 + 7.0 * 60.0 + 24.0;
             // Akun + tray
             let mut ry = app.set_section(x, w, y, "Akun & tray", 2.0);
             let (acc_label, acc_desc, acc_btn, acc_act) = match &app.auth {
@@ -1374,22 +1420,27 @@ impl App {
         self.text("\u{25be}", &self.f13bc.clone(), rect(dd.right - 26.0, dd.top, dd.right - 2.0, dd.bottom),
                   &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
         self.hit(dd, Action::DetailViewMenu, Some("Tampilan daftar"));
-        if self.detail_menu {
-            let panel = rect(right - 150.0, y + 46.0, right, y + 46.0 + 100.0);
-            self.rr(panel, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 0.98)));
-            self.hit(panel, Action::Noop, None);
-            for (i, m) in ["List", "Card"].iter().enumerate() {
-                let r = rect(panel.left + 6.0, panel.top + 6.0 + i as f32 * 44.0,
-                             panel.right - 6.0, panel.top + 50.0 + i as f32 * 44.0);
-                if i as u8 == self.detail_view {
-                    self.rr(r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
-                    self.icon("check", r.right - 20.0, (r.top+r.bottom)/2.0, 16.0, color(SAND.0,SAND.1,SAND.2,1.0));
-                } else if self.hov(r) {
-                    self.rr(r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.08)));
-                }
-                self.text(m, &self.f13b.clone(), rect(r.left + 14.0, r.top, r.right - 36.0, r.bottom), &self.ink(1.0));
-                self.hit(r, Action::DetailView(i as u8), None);
+        // Panelnya digambar draw_detail_menu() di akhir draw()
+        // supaya backdrop auto-hide tidak ketimpa hit konten.
+        self.detail_menu_xy = (right, y);
+    }
+
+    fn draw_detail_menu(&mut self, w: f32, ch: f32) {
+        let (right, y) = self.detail_menu_xy;
+        let panel = rect(right - 150.0, y + 46.0, right, y + 46.0 + 100.0);
+        self.floating(w, ch, panel, Action::DetailViewMenu);
+        self.rr(panel, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 0.98)));
+        for (i, m) in ["List", "Card"].iter().enumerate() {
+            let r = rect(panel.left + 6.0, panel.top + 6.0 + i as f32 * 44.0,
+                         panel.right - 6.0, panel.top + 50.0 + i as f32 * 44.0);
+            if i as u8 == self.detail_view {
+                self.rr(r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
+                self.icon("check", r.right - 20.0, (r.top+r.bottom)/2.0, 16.0, color(SAND.0,SAND.1,SAND.2,1.0));
+            } else if self.hov(r) {
+                self.rr(r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.08)));
             }
+            self.text(m, &self.f13b.clone(), rect(r.left + 14.0, r.top, r.right - 36.0, r.bottom), &self.ink(1.0));
+            self.hit(r, Action::DetailView(i as u8), None);
         }
     }
 
@@ -1977,9 +2028,90 @@ impl App {
         }
     }
 
+    /// Pill bahasa terjemahan (APK v28 header lirik): label
+    /// bahasa/Mati + chevron, bukan ikon universal jadi label
+    /// terlihat memang wajib. Klik buka menu floating.
+    /// Balik lebar pill buat penempatan kanan.
+    fn translate_pill_w(&self) -> f32 {
+        let label = if self.lyric_translate { self.lyric_translate_lang.as_str() } else { "Mati" };
+        self.text_w(label, &self.f13b.clone()) + 48.0
+    }
+    fn draw_translate_pill(&mut self, x: f32, y: f32) {
+        let label = if self.lyric_translate {
+            self.lyric_translate_lang.clone()
+        } else {
+            "Mati".to_string()
+        };
+        let pw = self.translate_pill_w();
+        let r = rect(x, y, x + pw, y + 36.0);
+        self.rr(r, RADIUS, &self.brush(color(CARD.0, CARD.1, CARD.2, 0.92)));
+        if self.hov(r) {
+            self.rr(r, RADIUS, &self.brush(color(INK.0, INK.1, INK.2, 0.10)));
+        }
+        let col = if self.lyric_translate {
+            color(TURQ.0, TURQ.1, TURQ.2, 1.0)
+        } else {
+            color(DIM.0, DIM.1, DIM.2, 1.0)
+        };
+        self.text(&label, &self.f13b.clone(),
+                  rect(r.left + 14.0, r.top, r.right - 26.0, r.bottom), &self.brush(col));
+        self.text("\u{25be}", &self.f13bc.clone(),
+                  rect(r.right - 26.0, r.top, r.right - 4.0, r.bottom),
+                  &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+        self.hit(r, Action::TranslateMenu, Some("Terjemahan lirik"));
+    }
+
+    /// Menu bahasa terjemahan: Mati + 9 bahasa APK, floating
+    /// auto-hide klik luar/Esc (backdrop pola draw::floating),
+    /// tanda aktif check pasir, satu menu saja.
+    fn draw_translate_menu(&mut self, w: f32, ch: f32) {
+        let row_h = 40.0f32.min(((ch - 64.0) / 10.0).max(28.0));
+        let panel_w = 232.0;
+        let panel_h = 40.0 + 10.0 * row_h + 8.0;
+        let (ax, ay) = self.translate_menu_xy;
+        let px = ax.clamp(8.0, (w - panel_w - 8.0).max(8.0));
+        let py = (ay + 6.0).clamp(8.0, (ch - panel_h - 8.0).max(8.0));
+        let panel = rect(px, py, px + panel_w, py + panel_h);
+        self.floating(w, ch, panel, Action::TranslateMenu);
+        self.rr(panel, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 0.98)));
+        unsafe { let _ = self.target.DrawRoundedRectangle(
+            &D2D1_ROUNDED_RECT { rect: panel, radiusX: RADIUS_LG * self.radius_factor, radiusY: RADIUS_LG * self.radius_factor },
+            &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.25)), 1.0, None); }
+        self.text("Terjemahan lirik", &self.f13b.clone(),
+                  rect(panel.left + 16.0, panel.top + 6.0, panel.right - 16.0, panel.top + 38.0),
+                  &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+        for i in 0..10u8 {
+            let (label, desc, active) = if i == 0 {
+                ("Mati", "Lirik asli saja", !self.lyric_translate)
+            } else {
+                let (l, _) = oasis::translate::LANGS[(i - 1) as usize];
+                (l, "", self.lyric_translate && self.lyric_translate_lang == l)
+            };
+            let r = rect(panel.left + 6.0, panel.top + 40.0 + i as f32 * row_h,
+                         panel.right - 6.0, panel.top + 40.0 + (i as f32 + 1.0) * row_h);
+            if active {
+                self.rr(r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.20)));
+                self.icon("check", r.right - 20.0, (r.top + r.bottom) / 2.0, 16.0,
+                          color(SAND.0, SAND.1, SAND.2, 1.0));
+            } else if self.hov(r) {
+                self.rr(r, RADIUS, &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 0.08)));
+            }
+            self.text(label, &self.f13b.clone(),
+                      rect(r.left + 14.0, r.top, r.right - 36.0, r.bottom), &self.ink(1.0));
+            if !desc.is_empty() {
+                let dw = self.text_w(label, &self.f13b.clone());
+                self.text(desc, &self.f12.clone(),
+                          rect(r.left + 22.0 + dw, r.top, r.right - 36.0, r.bottom), &self.dim(1.0));
+            }
+            self.hit(r, Action::TranslatePick(i), None);
+        }
+    }
+
     fn draw_lyrics(&mut self, x: f32, w: f32, h: f32) {
         self.fill(rect(x, 0.0, x + w, h - NOWBAR_H), &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 1.0)));
-        self.text("Lirik", &self.f15b.clone(), rect(x + PAD, 16.0, x + w - PAD, 44.0), &self.ink(1.0));
+        let pill_w = self.translate_pill_w();
+        self.text("Lirik", &self.f15b.clone(), rect(x + PAD, 16.0, x + w - PAD - pill_w - 8.0, 44.0), &self.ink(1.0));
+        self.draw_translate_pill(x + w - PAD - pill_w, 10.0);
         // Search di dalam lirik (Mr Wan 17:58 WIB): kotak cari +
         // hitungan hasil + lompat prev/next + bersihkan.
         let matches = self.lyrics_matches();
@@ -2052,7 +2184,19 @@ impl App {
             let l = self.lyrics.as_ref().unwrap();
             (l.synced, l.lines.len())
         };
-        if !synced {
+        // Status terjemahan jujur (loading/aktif/gagal/sudah
+        // bahasa tujuan) di strip yang sama dengan catatan
+        // lirik polos; status terjemahan menang kalau ada.
+        if !self.translation_status.is_empty() {
+            let st = self.translation_status.clone();
+            let col = if st.starts_with("Terjemahan aktif") {
+                color(TURQ.0, TURQ.1, TURQ.2, 0.95)
+            } else {
+                color(DIM.0, DIM.1, DIM.2, 0.95)
+            };
+            self.text(&st, &self.f12c.clone(),
+                      rect(x + PAD, 88.0, x + w - PAD, 104.0), &self.brush(col));
+        } else if !synced {
             self.text("Lirik polos (tidak sinkron per baris)", &self.f12c.clone(),
                       rect(x + PAD, 88.0, x + w - PAD, 104.0), &self.dim(0.9));
         }
@@ -2108,7 +2252,18 @@ impl App {
             let avail = (w - PAD * 2.0 - 16.0).max(80.0);
             let rows = (self.text_w(hl_text, &hl_fmt) / avail).ceil().clamp(1.0, 3.0);
             let pill_h = rows * 20.0 + 12.0;
-            let pill_y = y + (line_h - pill_h) / 2.0;
+            // Terjemahan di bawah asli sejajar waktu (APK
+            // v28): slot ekstra dihitung lyric_heights, pill
+            // asli tengah di sisa slot di atas terjemahan.
+            let trans = self.translation_line(i).map(|s| s.to_string());
+            let show_trans = oasis::translate::show_line(&line_text, trans.as_deref());
+            let extra = if show_trans {
+                let test = trans.as_deref().unwrap_or("").chars().count() as f32 * 6.4;
+                24.0 * (test / avail).ceil().clamp(1.0, 2.0)
+            } else {
+                0.0
+            };
+            let pill_y = y + ((line_h - extra) - pill_h) / 2.0;
             let hl_r = rect(hl_cx - hl_w / 2.0, pill_y, hl_cx + hl_w / 2.0, pill_y + pill_h);
             if is_match {
                 self.rr(hl_r, RADIUS_SM,
@@ -2144,6 +2299,18 @@ impl App {
             };
             let text = if line_text.is_empty() { "♪" } else { &line_text };
             self.text(text, &fmt, rect(x + PAD + 8.0, pill_y + 6.0, x + w - PAD - 8.0, pill_y + pill_h - 6.0), &brush);
+            if show_trans {
+                // Turquoise di bawah asli, rata tengah sama
+                // (APK: aktif TURQ, lain abu-turquoise).
+                let tcol = if is_active {
+                    color(TURQ.0, TURQ.1, TURQ.2, 1.0)
+                } else {
+                    color(0.37, 0.49, 0.52, 1.0)
+                };
+                self.text(trans.as_deref().unwrap_or(""), &self.f12cwrap.clone(),
+                          rect(x + PAD + 8.0, y + line_h - extra, x + w - PAD - 8.0, y + line_h),
+                          &self.brush(tcol));
+            }
             if synced {
                 self.hit(rect(x + PAD, y, x + w - PAD, y + line_h),
                          Action::LyricsLine(i), Some("Lompat ke baris ini"));
@@ -2654,17 +2821,25 @@ impl App {
             _ if self.np_mode == 1 => {}
             Some(l) if !l.lines.is_empty() => {
                 let active = oasis::lrc::active_line(&l.lines, self.pos_sec).unwrap_or(0);
+                // Slot melebar kalau terjemahan tampil biar
+                // baris terjemahan di bawah asli tidak nabrak
+                // baris berikut; grup aktif tetap center+middle.
+                let has_trans = self.lyric_translate && self.translation.is_some();
+                let slot = if has_trans { 84.0 } else { 64.0 };
                 for d in -3i32..=3 {
                     let i = active as i32 + d;
                     if i < 0 || i as usize >= l.lines.len() { continue; }
                     let text = &l.lines[i as usize].text;
                     let shown = if text.is_empty() { "♪" } else { text.as_str() };
-                    let y = mid_y + d as f32 * 64.0 - 32.0;
+                    let trans = self.translation_line(i as usize).map(|s| s.to_string());
+                    let show_trans = oasis::translate::show_line(text, trans.as_deref());
+                    let y = mid_y + d as f32 * slot - slot / 2.0;
                     if d == 0 {
                         let hl_w = (self.text_w(shown, &self.f28bcwrap.clone()) + 48.0).min(lw);
                         let rows = (self.text_w(shown, &self.f28bcwrap.clone()) / (lw - 48.0).max(80.0)).ceil().clamp(1.0, 3.0);
                         let pill_h = rows * 34.0 + 16.0;
-                        let pill_y = mid_y - pill_h / 2.0;
+                        let group_h = pill_h + if show_trans { 28.0 } else { 0.0 };
+                        let pill_y = mid_y - group_h / 2.0;
                         let hl = rect(lx + (lw - hl_w) / 2.0, pill_y, lx + (lw + hl_w) / 2.0, pill_y + pill_h);
                         if self.lyrics_highlight == 0 {
                             self.rr(hl, RADIUS, &self.brush(color(SAND.0, SAND.1, SAND.2, 0.14)));
@@ -2675,9 +2850,21 @@ impl App {
                             self.brush(color(SAND.0, SAND.1, SAND.2, 1.0))
                         };
                         self.text(shown, &self.f28bcwrap.clone(), rect(lx, pill_y + 8.0, lx + lw, pill_y + pill_h - 8.0), &brush);
+                        if show_trans {
+                            self.text(trans.as_deref().unwrap_or(""), &self.f14cwrap.clone(),
+                                      rect(lx, pill_y + pill_h + 2.0, lx + lw, pill_y + pill_h + 28.0),
+                                      &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
+                        }
                     } else {
                         let a = 0.75 - (d.abs() as f32) * 0.18;
-                        self.text(shown, &self.f18cwrap.clone(), rect(lx, y + 12.0, lx + lw, y + 56.0), &self.dim(a.max(0.2)));
+                        let orig_h = if show_trans { slot - 26.0 } else { slot };
+                        self.text(shown, &self.f18cwrap.clone(),
+                                  rect(lx, y + 6.0, lx + lw, y + orig_h - 2.0), &self.dim(a.max(0.2)));
+                        if show_trans {
+                            self.text(trans.as_deref().unwrap_or(""), &self.f12cwrap.clone(),
+                                      rect(lx, y + slot - 26.0, lx + lw, y + slot),
+                                      &self.brush(color(0.37, 0.49, 0.52, 1.0)));
+                        }
                     }
                 }
             }
@@ -2740,10 +2927,19 @@ impl App {
         self.text("\u{25be}", &self.f13bc.clone(), rect(dd.right - 28.0, dd.top, dd.right - 4.0, dd.bottom),
                   &self.brush(color(TURQ.0, TURQ.1, TURQ.2, 1.0)));
         self.hit(dd, Action::NpMenu, Some("Mode tampilan"));
+        // Pill bahasa terjemahan di samping dropdown mode
+        // (kontrol cepat APK v28, layout desktop tetap).
+        self.draw_translate_pill(158.0, 10.0);
+        if !self.translation_status.is_empty() && self.np_mode != 3 {
+            let st = self.translation_status.clone();
+            self.text(&st, &self.f12c.clone(), rect(w * 0.32, 14.0, w * 0.72, 42.0), &self.dim(1.0));
+        }
         if self.np_menu {
             let panel = rect(20.0, 54.0, 190.0, 54.0 + 4.0 * 44.0 + 12.0);
+            // Backdrop auto-hide klik luar (audit batch 32:
+            // menu mode batch 31 stay kebuka klik luar).
+            self.floating(w, ch, panel, Action::NpMenu);
             self.rr(panel, RADIUS_LG, &self.brush(color(PANEL.0, PANEL.1, PANEL.2, 0.98)));
-            self.hit(panel, Action::Noop, None);
             for (i, m) in modes.iter().enumerate() {
                 let r = rect(panel.left + 6.0, panel.top + 6.0 + i as f32 * 44.0,
                              panel.right - 6.0, panel.top + 50.0 + i as f32 * 44.0);

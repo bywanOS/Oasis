@@ -211,6 +211,14 @@ pub enum Action {
     /// Dropdown List/Card detail playlist (APK v31).
     DetailViewMenu,
     DetailView(u8),
+    /// Terjemahan lirik (APK v28, batch 32): pill bahasa di
+    /// panel lirik/fullscreen buka menu floating auto-hide,
+    /// pilih 0=Mati, 1..=9 indeks LANGS+1. Settings pakai
+    /// toggle SetToggle(4) + pill bahasa TranslatePick juga
+    /// (tanpa 0) + hapus cache.
+    TranslateMenu,
+    TranslatePick(u8),
+    TranslateClearCache,
     LibAlbum(usize),
     LibArtist(usize),
     /// Klik di dalam panel melayang (bukan baris/tombol):
@@ -238,6 +246,9 @@ pub enum Msg {
     PickedFolder(Option<String>),
     PickedFiles(Vec<String>),
     MvDone(Result<Option<Track>, String>),
+    /// Hasil terjemahan lirik async; key = lagu|bahasa|hash,
+    /// hasil basi (lagu/bahasa sudah ganti) dibuang.
+    Translation { key: String, lang_label: String, result: Result<oasis::translate::TransResult, String> },
 }
 
 pub struct App {
@@ -414,6 +425,22 @@ pub struct App {
     pub cover_colors: Vec<(String, (f32, f32, f32))>,
     pub account_bmp: Option<ID2D1Bitmap>,
     pub mv_status: String,
+    /// Terjemahan lirik (APK v28): toggle + bahasa persisten,
+    /// baris hasil sejajar indeks lirik asli, status
+    /// loading/error jujur di header lirik, menu pill bahasa
+    /// floating auto-hide (anchor dari rect pill yang diklik).
+    pub lyric_translate: bool,
+    pub lyric_translate_lang: String,
+    pub translation: Option<Vec<String>>,
+    pub translation_key: String,
+    pub translation_loading: bool,
+    pub translation_status: String,
+    pub translation_error_key: String,
+    pub translate_menu: bool,
+    pub translate_menu_xy: (f32, f32),
+    /// Anchor panel dropdown List/Card (digambar terakhir di
+    /// draw() biar backdrop auto-hide menang klik luar).
+    pub detail_menu_xy: (f32, f32),
     /// Rect panel melayang yang lagi kebuka (koordinat window),
     /// diisi tiap draw; buat auto-hide klik kanan luar.
     pub floating_rects: Vec<D2D_RECT_F>,
@@ -861,6 +888,16 @@ pub fn run() {
             cover_colors: Vec::new(),
             account_bmp: None,
             mv_status: String::new(),
+            lyric_translate: settings.lyric_translate,
+            lyric_translate_lang: oasis::translate::valid_label(&settings.lyric_translate_lang).to_string(),
+            translation: None,
+            translation_key: String::new(),
+            translation_loading: false,
+            translation_status: String::new(),
+            translation_error_key: String::new(),
+            translate_menu: false,
+            translate_menu_xy: (0.0, 0.0),
+            detail_menu_xy: (0.0, 0.0),
             floating_rects: Vec::new(),
         });
         let ptr = Box::into_raw(app);
@@ -1380,7 +1417,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 // fullscreen keluar hanya kalau tidak ada yang
                 // melayang kebuka.
                 let floating = app.queue_open || app.sleep_menu || app.more_menu || app.output_menu
-                    || app.add_menu.is_some() || app.auth_panel;
+                    || app.add_menu.is_some() || app.auth_panel || app.translate_menu
+                    || app.np_menu || app.detail_menu;
                 app.close_floating();
                 if !floating && app.fullscreen {
                     app.fullscreen = false;
