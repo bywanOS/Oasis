@@ -212,6 +212,14 @@ public class MainActivity extends Activity {
             });
         }catch(Exception e){ runOnUiThread(()->accountLoading=false); } }).start();
     }
+    // Motion tokens Receipts RP-124 + Emil: easing kuat, bukan default
+    // Android. ease-out cubic-bezier(0.23,1,0.32,1) masuk/respons,
+    // ease-in-out (0.77,0,0.175,1) gerak di layar. UI <300ms;
+    // pengecualian morph warna cover 360ms (jarang, anti-seam).
+    static final android.view.animation.Interpolator EASE_OUT=
+        new android.view.animation.PathInterpolator(0.23f,1f,0.32f,1f);
+    static final android.view.animation.Interpolator EASE_IN_OUT=
+        new android.view.animation.PathInterpolator(0.77f,0f,0.175f,1f);
     GradientDrawable grad(int c1,int c2,GradientDrawable.Orientation o){
         GradientDrawable g=new GradientDrawable(o,new int[]{c1,c2});
         g.setCornerRadius(dp(18)); return g; }
@@ -304,7 +312,8 @@ public class MainActivity extends Activity {
             android.animation.ValueAnimator va=
                 android.animation.ValueAnimator.ofObject(
                     new android.animation.ArgbEvaluator(),from,target);
-            va.setDuration(450);
+            va.setDuration(360);
+            va.setInterpolator(EASE_IN_OUT);
             va.addUpdateListener(a->paintCoverColor(
                 (Integer)a.getAnimatedValue(),bg,fade,mode,
                 tintTexts,tintOutlines));
@@ -720,8 +729,8 @@ public class MainActivity extends Activity {
             edgeHandle.setVisibility(mode==2?View.VISIBLE:View.GONE);
         android.animation.ValueAnimator va=
             android.animation.ValueAnimator.ofInt(from,target);
-        va.setDuration(280);
-        va.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        va.setDuration(240);
+        va.setInterpolator(EASE_OUT);
         va.addUpdateListener(a->{
             LinearLayout.LayoutParams lp=
                 (LinearLayout.LayoutParams)railView.getLayoutParams();
@@ -969,8 +978,7 @@ public class MainActivity extends Activity {
         if(svc==null) bindService();
         refreshSeek();
         if(vinyl!=null&&svc!=null){ vinyl.playing=svc.playing; vinyl.invalidate(); }
-        handler.postDelayed(this,vinyl!=null&&svc!=null
-            &&(svc.playing||vinyl.speed>0.5f||vinyl.hasRipples())?50:500); } };
+        handler.postDelayed(this,svc!=null&&svc.playing?100:500); } };
 
 
     // Timeline seek empat gaya (Settings, persisten timeline_style):
@@ -1485,7 +1493,7 @@ public class MainActivity extends Activity {
                         float ty=0;
                         if(targetIdx>startIdx&&i>startIdx&&i<=targetIdx) ty=-pitch;
                         else if(targetIdx<startIdx&&i>=targetIdx&&i<startIdx) ty=pitch;
-                        c.animate().translationY(ty).setDuration(130).start();
+                        c.animate().translationY(ty).setDuration(140).setInterpolator(EASE_OUT).start();
                     }
                 }
             }
@@ -1991,16 +1999,19 @@ public class MainActivity extends Activity {
     void pressReveal(final View v){
         v.setOnTouchListener((view,ev)->{
             if(ev.getAction()==MotionEvent.ACTION_DOWN)
-                view.animate().alpha(0.75f).setDuration(90).start();
+                view.animate().alpha(0.82f).scaleX(0.97f).scaleY(0.97f)
+                    .setDuration(120).setInterpolator(EASE_OUT).start();
             else if(ev.getAction()==MotionEvent.ACTION_UP
                     ||ev.getAction()==MotionEvent.ACTION_CANCEL)
-                view.animate().alpha(1f).setDuration(160).start();
+                view.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                    .setDuration(160).setInterpolator(EASE_OUT).start();
             return false; });
     }
     void render(){
         content.removeAllViews();
-        content.setAlpha(0f); content.setTranslationY(dp(18));
-        content.animate().alpha(1f).translationY(0).setDuration(320).start();
+        content.setAlpha(0f); content.setTranslationY(dp(12));
+        content.animate().alpha(1f).translationY(0).setDuration(240)
+            .setInterpolator(EASE_OUT).start();
         refreshSidebarPlaylists();
         if(tab.equals("Home")) renderHome();
         else if(tab.equals("Browse")) renderBrowse();
@@ -2326,8 +2337,8 @@ public class MainActivity extends Activity {
         if(from!=heroIndex){
             android.animation.ValueAnimator dva=
                 android.animation.ValueAnimator.ofFloat(0f,1f);
-            dva.setDuration(320);
-            dva.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+            dva.setDuration(240);
+            dva.setInterpolator(EASE_OUT);
             final android.animation.ArgbEvaluator argb=
                 new android.animation.ArgbEvaluator();
             dva.addUpdateListener(a->{
@@ -2406,8 +2417,8 @@ public class MainActivity extends Activity {
         final float end=dir==0?0:-dir*W/1.15f;
         android.animation.ValueAnimator va=
             android.animation.ValueAnimator.ofFloat(start,end);
-        va.setDuration(dir==0?240:340);
-        va.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        va.setDuration(dir==0?200:300);
+        va.setInterpolator(dir==0?EASE_OUT:EASE_IN_OUT);
         va.addUpdateListener(a->setHeroReveal((Float)a.getAnimatedValue()));
         va.addListener(new android.animation.AnimatorListenerAdapter(){
             public void onAnimationEnd(android.animation.Animator a){
@@ -2573,7 +2584,7 @@ public class MainActivity extends Activity {
                         if(!url.isEmpty()){
                             store.setPrefS("catcover_"+fc.params.hashCode(),url);
                             runOnUiThread(()->{ loadCover(url,cimg);
-                                cimg.animate().alpha(1f).setDuration(350).start(); });
+                                cimg.animate().alpha(1f).setDuration(240).setInterpolator(EASE_OUT).start(); });
                         }
                     }catch(Exception ignored){} });
                 }
@@ -3496,6 +3507,11 @@ public class MainActivity extends Activity {
                 cy+(float)Math.sin(rad)*r*0.82f,dp(6),p);
             p.setColor(BG); cv.drawCircle(cx,cy,dp(14),p);
             p.setColor(SAND); cv.drawCircle(cx,cy,dp(5),p);
+            // Vinyl/ripple redraw sendiri ~60fps (16ms) hanya pas
+            // bergerak; tick utama 100/500ms buat seek/status saja.
+            // Dulu vinyl ikut tick 50ms = 20fps, putaran patah-patah.
+            if(isAttachedToWindow()&&(playing||speed>0.5f||hasRipples()))
+                postInvalidateDelayed(16);
         }
     }
     void showNowPlaying(){
@@ -3937,7 +3953,7 @@ public class MainActivity extends Activity {
     void centerLyric(int idx,boolean smooth){
         if(lyricList==null) return;
         int offset=Math.max(0,(lyricList.getHeight()-dp(lyricRowH()))/2);
-        if(smooth) lyricList.smoothScrollToPositionFromTop(idx+1,offset,350);
+        if(smooth) lyricList.smoothScrollToPositionFromTop(idx+1,offset,280);
         else lyricList.setSelectionFromTop(idx+1,offset);
     }
     void updateActiveLyric(){

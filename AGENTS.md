@@ -708,3 +708,22 @@
   audio lanjut, balik app restart video. Ganti lagu = cari MV baru.
   Manifest v32 siap TIDAK publish tanpa ACC. Belum teruji device
   (decode fMP4 video + blur MatePad/HP).
+- Motion Receipts RP-124 + Emil (2026-12-12, APK v33): token
+  EASE_OUT cubic-bezier(0.23,1,0.32,1) masuk/respons, EASE_IN_OUT
+  (0.77,0,0.175,1) gerak di layar; DILARANG easing default Android/
+  DecelerateInterpolator karangan buat animasi baru. UI <300ms:
+  press scale 0.97+alpha 120ms lepas 160ms, render page 240ms
+  naik 12dp, sidebar 240ms, dots hero 240ms, hero reveal 300ms
+  snap-back 200ms, drag row geser 140ms, cover kategori fade-in
+  240ms, scroll lirik aktif 280ms center+middle tetap. Pengecualian
+  morph warna panel ikut cover 360ms ease-in-out (fade cover ke
+  panel, warna panel ikut cover, jangan ada seam — SmoothFade
+  smoothstep alpha 1 tepi cover tidak diubah). Vinyl/ripple:
+  redraw sendiri postInvalidateDelayed(16) ~60fps hanya pas
+  playing/speed>0,5/hasRipples (dulu ikut tick utama 50ms=20fps
+  patah-patah), tick utama 100ms playing/500ms diam buat seek.
+  Ripple lahir tepi vinyl membesar ease-out 1-(1-age)^2 alpha
+  smoothstep habis, umur 1400-2600ms ikut BPM/energi (v29 dikunci).
+  Klaim mulus WAJIB video app asli di device Mr Wan; screenshot/
+  mock bukan bukti gerak. Manifest v33 siap TIDAK publish tanpa ACC.
+  Belum teruji device (rasa press/vinyl 60fps/baterai).
