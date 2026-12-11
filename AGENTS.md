@@ -687,3 +687,24 @@
   wave logo + satu CTA Playlist baru. Manifest v31 siap di
   android/dist/update.json TIDAK publish tanpa ACC. Belum teruji HP
   Mr Wan (foto akun tergantung respons account_menu server).
+- APK v32 (Mr Wan 2026-12-11 20:20-20:25 WIB, "nampilin video clip
+  bisa MV" + koreksi MV SAMAR background, bukan mode dominan):
+  dropdown mode Now Playing Both/Cover/Lirik/Video (mode lama tidak
+  diganti). Video = layout Both vinyl+lirik fullscreen + MV resmi
+  layer belakang TextureView alpha 0,38 + blur RenderEffect API31+
+  (di bawah itu dim saja) + overlay dim gradasi, panel lirik semi
+  transparan, lyric/vinyl tetap depan terbaca. MV dicari
+  Innertube.findMusicVideo: search filter Video, HANYA
+  MUSIC_VIDEO_TYPE_OMV, cocok ketat judul inti+artis+durasi
+  selisih <=45 dtk, tolak sped-up/live/karaoke/lyric/cover/remix
+  dll; tidak ketemu/gagal = status jujur di bawah, layout tetap.
+  Stream AVC 480/720 Settings video_quality (VP9/AV1 dihindari,
+  risiko software decode), VISIONOS + validasi lewat 1 MiB.
+  VideoEngine demuxer fMP4 sendiri avc1/avcC+sidx+trun composition
+  offset -> MediaCodec AVC -> Surface, sinkron jam audio PcmEngine
+  via Clock delta (durasi MV bisa beda intro/outro), seek audio
+  besar = video lompat delta sama, pause = frame ditahan, frame
+  telat >0,5 dtk dibuang. NP ditutup/app background = video stop
+  audio lanjut, balik app restart video. Ganti lagu = cari MV baru.
+  Manifest v32 siap TIDAK publish tanpa ACC. Belum teruji device
+  (decode fMP4 video + blur MatePad/HP).

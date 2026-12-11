@@ -356,7 +356,7 @@ public class Innertube {
         }catch(Exception e){ return null; }
     }
     static String jsonText(Object o){ return o==null?"":o.toString(); }
-    public static class Stream{ public String url,mime,client,ua; public int itag; public long durationSec,contentLength; }
+    public static class Stream{ public String url,mime,client,ua; public int itag,width,height; public long durationSec,contentLength; }
     public static Stream streamUrl(String videoId) throws Exception {
         if(visitor==null){ try{ search("music"); }catch(Exception ignored){} }
         String[][] clients={
@@ -493,6 +493,130 @@ public class Innertube {
         lastCandidates=out;
         return out.get(0);
     }
+
+    // --- v32 mode Video: MV resmi (OMV) sebagai background samar ---
+    // Lagu biasa (ATV) stream videonya cuma cover diam; MV resmi itu
+    // videoId terpisah MUSIC_VIDEO_TYPE_OMV dan TIDAK ada penunjuk
+    // resmi lagu->MV (probe 2026-12-11: counterpart kosong). Jadi
+    // cari lewat search filter Video lalu cocokkan KETAT judul+artis
+    // +durasi; ragu = null (tombol jujur), jangan muter video asal
+    // (sped-up/live/karaoke ikut ke-tag OMV di hasil search).
+    static String normTitle(String s){
+        if(s==null) return "";
+        s=s.toLowerCase(java.util.Locale.ROOT);
+        s=s.replaceAll("\\([^)]*\\)"," ").replaceAll("\\[[^\\]]*\\]"," ");
+        s=s.replaceAll("official|music video|video clip|mv\\b|lyric.*|audio"," ");
+        s=s.replaceAll("[^\\p{L}\\p{N} ]"," ");
+        return s.replaceAll("\\s+"," ").trim(); }
+    static String normArtist(String s){
+        if(s==null) return "";
+        s=s.toLowerCase(java.util.Locale.ROOT);
+        s=s.replaceAll("\\b(feat|ft|featuring|x|&|and|dan)\\b.*$","");
+        s=s.replaceAll("[^\\p{L}\\p{N} ]"," ");
+        return s.replaceAll("\\s+"," ").trim(); }
+    public static Track findMusicVideo(Track song) throws Exception {
+        if(song==null||song.videoId==null||song.videoId.isEmpty()) return null;
+        String q=(song.artist+" "+song.title).trim();
+        JSONObject body=new JSONObject().put("context",ctx("en")).put("query",q)
+            .put("params","EgWKAQIQAWoKEAoQAxAEEAkQBQ==");
+        JSONObject data=post("https://music.youtube.com/youtubei/v1/search?key="+KEY+"&prettyPrint=false",body,webHeaders(null));
+        captureVisitor(data);
+        List<JSONObject> items=new ArrayList<>(); collectItems(data,items);
+        String wantT=normTitle(song.title), wantA=normArtist(song.artist);
+        Track best=null; long bestScore=Long.MAX_VALUE;
+        for(JSONObject it:items){
+            String raw=it.toString();
+            if(!raw.contains("MUSIC_VIDEO_TYPE_OMV")) continue;
+            Track t=parseItem(it); if(t==null) continue;
+            if(t.videoId.equals(song.videoId)) continue;
+            String lt=t.title.toLowerCase(java.util.Locale.ROOT);
+            boolean bad=false;
+            for(String w:new String[]{"sped up","sped-up","live","karaoke",
+                    "lyric","cover","remix","nightcore","slowed","teaser",
+                    "trailer","behind","reaction"})
+                if(lt.contains(w)&&!song.title.toLowerCase(
+                        java.util.Locale.ROOT).contains(w)) bad=true;
+            if(bad) continue;
+            String candT=normTitle(t.title);
+            // Judul inti wajib sama persis sesudah buang embel-embel,
+            // atau judul lagu utuh terkandung di judul MV.
+            if(!candT.equals(wantT)&&!candT.contains(wantT)) continue;
+            // parseItem video: subtitle "Artis • views • durasi"
+            String candA=normArtist(t.artist);
+            if(!wantA.isEmpty()&&!candA.equals(wantA)
+                    &&!candA.contains(wantA)&&!wantA.contains(candA)) continue;
+            long diff=song.durationSec>0&&t.durationSec>0
+                ?Math.abs(t.durationSec-song.durationSec):999;
+            if(song.durationSec>0&&t.durationSec>0&&diff>45) continue;
+            long score=diff+(candT.equals(wantT)?0:20);
+            if(score<bestScore){ bestScore=score; best=t; }
+        }
+        return best; }
+    // Stream video AVC MV: 480/720 dari Settings, H.264 hardware
+    // decode (VP9/AV1 hemat tapi bisa software decode = panas).
+    // VISIONOS duluan + validasi lewat 1 MiB kayak audio.
+    public static Stream videoStream(String videoId,int maxHeight) throws Exception {
+        if(visitor==null){ try{ search("music"); }catch(Exception ignored){} }
+        String[][] clients={
+            {"VISIONOS",UA},
+            {"IOS","com.google.ios.youtube/21.02.3 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)"},
+            {"ANDROID_VR","com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"}
+        };
+        String lastErr="stream video tidak didapat";
+        for(String[] pc:clients){
+            try{ Stream s=tryPlayerVideo(pc[0],pc[1],videoId,maxHeight);
+                if(s.contentLength>1024*1024&&!reachesPast1MiB(s.url)){
+                    lastErr=pc[0]+": URL video mentok 1 MiB"; continue; }
+                return s;
+            }catch(Exception e){ lastErr=pc[0]+": "+e.getMessage(); } }
+        throw new Exception(lastErr); }
+    static Stream tryPlayerVideo(String name,String ua,String videoId,
+            int maxHeight) throws Exception {
+        JSONObject client=new JSONObject().put("hl","en").put("gl","ID").put("utcOffsetMinutes",420);
+        if(name.equals("VISIONOS")) client.put("clientName","VISIONOS").put("clientVersion","1.02")
+            .put("deviceMake","Apple").put("deviceModel","RealityDevice17,1")
+            .put("osName","visionOS").put("osVersion","26.5.23O471");
+        else if(name.equals("IOS")) client.put("clientName","IOS").put("clientVersion","21.02.3")
+            .put("deviceMake","Apple").put("deviceModel","iPhone16,2")
+            .put("osName","iOS").put("osVersion","18.3.2.21D82").put("userAgent",ua);
+        else client.put("clientName","ANDROID_VR").put("clientVersion","1.65.10")
+            .put("deviceMake","Oculus").put("deviceModel","Quest 3")
+            .put("osName","Android").put("osVersion","12L").put("userAgent",ua);
+        Map<String,String> h=new LinkedHashMap<>(); h.put("User-Agent",ua);
+        if(visitor!=null){ client.put("visitorData",visitor); h.put("X-Goog-Visitor-Id",visitor); }
+        JSONObject body=new JSONObject().put("context",new JSONObject().put("client",client))
+            .put("videoId",videoId)
+            .put("playbackContext",new JSONObject().put("contentPlaybackContext",
+                new JSONObject().put("html5Preference","HTML5_PREF_WANTS")))
+            .put("racyCheckOk",true).put("contentCheckOk",true);
+        JSONObject data=postFast("https://www.youtube.com/youtubei/v1/player?prettyPrint=false",body,h);
+        captureVisitor(data);
+        String status=data.optJSONObject("playabilityStatus")!=null?
+            data.getJSONObject("playabilityStatus").optString("status","?"):"?";
+        if(!status.equals("OK")) throw new Exception(status);
+        JSONArray formats=data.getJSONObject("streamingData").getJSONArray("adaptiveFormats");
+        long dur=0;
+        try{ dur=Long.parseLong(data.getJSONObject("videoDetails").optString("lengthSeconds","0"));
+        }catch(Exception ignored){}
+        Stream best=null,fallback=null;
+        for(int i=0;i<formats.length();i++){
+            JSONObject f=formats.getJSONObject(i);
+            String mime=f.optString("mimeType");
+            if(!mime.startsWith("video/mp4")||!mime.contains("avc1")) continue;
+            if(!f.has("url")) continue;
+            int height=f.optInt("height"), width=f.optInt("width");
+            if(height<=0) continue;
+            Stream st=new Stream(); st.url=f.optString("url"); st.mime=mime;
+            st.client=name; st.ua=ua; st.itag=f.optInt("itag");
+            st.width=width; st.height=height;
+            st.contentLength=f.optLong("contentLength"); st.durationSec=dur;
+            if(height<=maxHeight){
+                if(best==null||height>best.height) best=st; }
+            else if(fallback==null||height<fallback.height) fallback=st;
+        }
+        Stream out=best!=null?best:fallback;
+        if(out==null) throw new Exception("tidak ada format video AVC ber-URL");
+        return out; }
 
     // --- v2: kategori mood/genre, radio, browse generik, podcast ---
     public static class Category{ public String title="",params=""; public int color=0; }

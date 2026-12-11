@@ -44,6 +44,11 @@ public class MainActivity extends Activity {
     List<String> shownTranslation=null; String translationKey="";
     String translationErrorKey=""; boolean translationLoading=false;
     VinylView vinyl=null; EditText searchBox;
+    // Mode Video v32: MV resmi samar sebagai background fullscreen
+    // lyric+vinyl (blur/dim opacity rendah), bukan mode dominan.
+    FrameLayout npWrap=null; TextureView npVideo=null;
+    VideoEngine videoEngine=null; String videoForKey="";
+    TextView videoStatus=null; int videoGen=0;
     String accountName="",accountPhoto=""; boolean accountLoading=false;
     // History navigasi page v30 (Mr Wan: nggak ada back/forward):
     // stack rute beneran kayak browser. Navigasi baru memotong
@@ -3502,12 +3507,15 @@ public class MainActivity extends Activity {
         // (bukan pill), persisten np_mode. Landscape Both = split
         // kayak tablet; dropdown tetap override Cover/Lirik saja.
         final String npMode=store.prefS("np_mode","Both");
+        // Video = layout Both (vinyl+lirik) + MV samar di belakang.
+        final boolean videoMode=npMode.equals("Video");
         final boolean showCover=!npMode.equals("Lirik");
         final boolean showLyric=!npMode.equals("Cover");
         nowPlaying=new LinearLayout(this);
         nowPlaying.setOrientation(wide&&showCover&&showLyric
             ?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
-        nowPlaying.setBackground(grad(PANEL,BG,GradientDrawable.Orientation.TL_BR));
+        if(videoMode) nowPlaying.setBackgroundColor(Color.TRANSPARENT);
+        else nowPlaying.setBackground(grad(PANEL,BG,GradientDrawable.Orientation.TL_BR));
         nowPlaying.setPadding(dp(24),dp(24),dp(24),dp(24));
         LinearLayout left=new LinearLayout(this); left.setOrientation(LinearLayout.VERTICAL);
         left.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -3515,12 +3523,12 @@ public class MainActivity extends Activity {
         LinearLayout close=iconBtn("x",TEXT,"Tutup");
         close.setOnClickListener(v->hideNowPlaying()); topRow.addView(close);
         LinearLayout modeDrop=dropdown(npMode,
-            new String[]{"Both","Cover","Lirik"},choice->{
+            new String[]{"Both","Cover","Lirik","Video"},choice->{
                 store.setPrefS("np_mode",choice);
                 hideNowPlaying(); showNowPlaying(); });
         LinearLayout.LayoutParams mdlp=new LinearLayout.LayoutParams(-2,-2);
         mdlp.leftMargin=dp(8); topRow.addView(modeDrop,mdlp);
-        if(!npMode.equals("Both")){
+        if(npMode.equals("Cover")||npMode.equals("Lirik")){
             // dots stadium posisi Cover/Lirik (geometri v18)
             LinearLayout dots=new LinearLayout(this);
             dots.setGravity(Gravity.CENTER_VERTICAL);
@@ -3635,7 +3643,7 @@ public class MainActivity extends Activity {
             ?new LinearLayout.LayoutParams(0,-1,1)
             :new LinearLayout.LayoutParams(-1,wide?-1:-2));
         LinearLayout right=new LinearLayout(this); right.setOrientation(LinearLayout.VERTICAL);
-        right.setBackground(rounded(PANEL,20));
+        right.setBackground(rounded(videoMode?0xB804141B:PANEL,20));
         right.setPadding(dp(20),dp(18),dp(20),dp(18));
         LinearLayout.LayoutParams rlp=wide&&showCover
             ?new LinearLayout.LayoutParams(0,-1,1)
@@ -3739,11 +3747,119 @@ public class MainActivity extends Activity {
         vinyl.setOnTouchListener(swipe);
         right.setOnTouchListener(swipe);
         lyricHead.setOnTouchListener(swipe);
-        root.addView(nowPlaying,new FrameLayout.LayoutParams(-1,-1));
+        if(videoMode){
+            npWrap=new FrameLayout(this);
+            npWrap.setBackground(grad(PANEL,BG,GradientDrawable.Orientation.TL_BR));
+            npVideo=new TextureView(this);
+            npVideo.setAlpha(0.38f); // samar: lirik/vinyl tetap depan
+            if(Build.VERSION.SDK_INT>=31)
+                npVideo.setRenderEffect(android.graphics.RenderEffect
+                    .createBlurEffect(28f,28f,Shader.TileMode.CLAMP));
+            npWrap.addView(npVideo,new FrameLayout.LayoutParams(-1,-1));
+            View dim=new View(this);
+            dim.setBackground(new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0x9904141B,0xCC01090C}));
+            npWrap.addView(dim,new FrameLayout.LayoutParams(-1,-1));
+            videoStatus=tv("",12,MUTED,false);
+            videoStatus.setGravity(Gravity.CENTER);
+            FrameLayout.LayoutParams vslp=new FrameLayout.LayoutParams(-1,-2,
+                Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+            vslp.bottomMargin=dp(6);
+            npWrap.addView(videoStatus,vslp);
+            npWrap.addView(nowPlaying,new FrameLayout.LayoutParams(-1,-1));
+            root.addView(npWrap,new FrameLayout.LayoutParams(-1,-1));
+            startVideoBg();
+        } else {
+            root.addView(nowPlaying,new FrameLayout.LayoutParams(-1,-1));
+        }
         shownLyrics=null; activeLyric=-1; lyricAdapter=null;
         refreshNowPlaying();
     }
-    void hideNowPlaying(){ if(nowPlaying!=null){ root.removeView(nowPlaying);
+    void stopVideoBg(){ videoGen++;
+        if(videoEngine!=null){ videoEngine.release(); videoEngine=null; }
+        videoForKey=""; }
+    // Cari MV resmi ketat + stream AVC, putar samar di belakang.
+    // Nggak ketemu/gagal = status jujur, layout lyric+vinyl tetap.
+    void startVideoBg(){
+        if(svc==null||svc.current()==null||npVideo==null) return;
+        final Track song=svc.current();
+        final String key=song.key();
+        if(key.equals(videoForKey)&&videoEngine!=null) return;
+        stopVideoBg();
+        final int g=++videoGen; videoForKey=key;
+        if(videoStatus!=null) videoStatus.setText("Nyari MV resmi\u2026");
+        final int maxH=store.prefS("video_quality","720p").equals("480p")?480:720;
+        new Thread(()->{
+            try{
+                Track mv=Innertube.findMusicVideo(song);
+                if(g!=videoGen) return;
+                if(mv==null){ runOnUiThread(()->{
+                    if(g==videoGen&&videoStatus!=null)
+                        videoStatus.setText("MV resmi nggak ketemu buat lagu ini");
+                }); return; }
+                Innertube.Stream st=Innertube.videoStream(mv.videoId,maxH);
+                if(g!=videoGen) return;
+                runOnUiThread(()->{
+                    if(g!=videoGen||npVideo==null) return;
+                    if(videoStatus!=null) videoStatus.setText(
+                        "MV: "+mv.title+" \u00b7 "+st.height+"p");
+                    Runnable begin=()->{
+                        if(g!=videoGen||npVideo==null
+                                ||!npVideo.isAvailable()) return;
+                        // Cover-crop 16:9 ke seluruh layar.
+                        float vw=st.width>0?st.width:1280;
+                        float vh=st.height>0?st.height:720;
+                        float scale=Math.max(npVideo.getWidth()/vw,
+                            npVideo.getHeight()/vh);
+                        Matrix m=new Matrix();
+                        m.setScale(vw*scale/npVideo.getWidth(),
+                            vh*scale/npVideo.getHeight(),
+                            npVideo.getWidth()/2f,npVideo.getHeight()/2f);
+                        npVideo.setTransform(m);
+                        VideoEngine eng=new VideoEngine();
+                        videoEngine=eng;
+                        Map<String,String> hdrs=new LinkedHashMap<>();
+                        hdrs.put("User-Agent",st.ua);
+                        eng.start(st.url,hdrs,st.contentLength,
+                            new Surface(npVideo.getSurfaceTexture()),
+                            new VideoEngine.Clock(){
+                                public long positionMs(){
+                                    return svc!=null?svc.position():0; }
+                                public boolean playing(){
+                                    return svc!=null&&svc.playing; } },
+                            new VideoEngine.Cb(){
+                                public void onFirstFrame(){}
+                                public void onError(String msg){
+                                    runOnUiThread(()->{
+                                        if(g==videoGen&&videoStatus!=null)
+                                            videoStatus.setText(
+                                                "MV gagal diputar di perangkat ini");
+                                    }); } });
+                    };
+                    if(npVideo.isAvailable()&&npVideo.getWidth()>0) begin.run();
+                    else npVideo.setSurfaceTextureListener(
+                        new TextureView.SurfaceTextureListener(){
+                            public void onSurfaceTextureAvailable(
+                                    SurfaceTexture sf,int w,int h){ begin.run(); }
+                            public void onSurfaceTextureSizeChanged(
+                                    SurfaceTexture sf,int w,int h){}
+                            public boolean onSurfaceTextureDestroyed(
+                                    SurfaceTexture sf){ stopVideoBg(); return true; }
+                            public void onSurfaceTextureUpdated(
+                                    SurfaceTexture sf){} });
+                });
+            }catch(Exception e){
+                runOnUiThread(()->{
+                    if(g==videoGen&&videoStatus!=null)
+                        videoStatus.setText("MV gagal dimuat, coba lagi nanti");
+                }); }
+        }).start();
+    }
+    void hideNowPlaying(){ stopVideoBg();
+        if(npWrap!=null){ root.removeView(npWrap); npWrap=null;
+            npVideo=null; videoStatus=null; }
+        if(nowPlaying!=null){ root.removeView(nowPlaying);
         nowPlaying=null; lyricList=null; shownLyrics=null; lyricAdapter=null;
         vinyl=null; npSeek=null;
         npPos=null; npDur=null; lyricEmpty=null;
@@ -3757,6 +3873,7 @@ public class MainActivity extends Activity {
     void refreshNowPlaying(){
         if(nowPlaying==null||svc==null||svc.current()==null) return;
         Track t=svc.current();
+        if(npVideo!=null&&!t.key().equals(videoForKey)) startVideoBg();
         ((TextView)nowPlaying.findViewWithTag("nptitle")).setText(t.title);
         TextView npArtist=(TextView)nowPlaying.findViewWithTag("npartist");
         npArtist.setText(t.artist);
@@ -4121,6 +4238,8 @@ public class MainActivity extends Activity {
             new String[]{"Hemat","Standar","Tinggi"},"Tinggi");
         selectRow("Download","quality_download",
             new String[]{"Hemat","Standar","Tinggi"},"Tinggi");
+        selectRow("Kualitas video MV","video_quality",
+            new String[]{"480p","720p"},"720p");
         settingHeader("Storage");
         long cacheKb=dirSize(getCacheDir())/1024;
         long dlKb=dirSize(new File(getFilesDir(),"downloads"))/1024;
@@ -4482,5 +4601,11 @@ public class MainActivity extends Activity {
         web.loadUrl("https://accounts.google.com/ServiceLogin?service=youtube"+
             "&continue=https://music.youtube.com/");
     }
-    protected void onDestroy(){ handler.removeCallbacks(tick); super.onDestroy(); }
+    protected void onResume(){ super.onResume();
+        if(npVideo!=null&&nowPlaying!=null) startVideoBg(); }
+    protected void onStop(){ super.onStop();
+        // Background: video berhenti, audio lanjut jalan.
+        stopVideoBg(); }
+    protected void onDestroy(){ stopVideoBg();
+        handler.removeCallbacks(tick); super.onDestroy(); }
 }
