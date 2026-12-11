@@ -727,3 +727,17 @@
   Klaim mulus WAJIB video app asli di device Mr Wan; screenshot/
   mock bukan bukti gerak. Manifest v33 siap TIDAK publish tanpa ACC.
   Belum teruji device (rasa press/vinyl 60fps/baterai).
+- Desktop batch 31 (Mr Wan 2026-12-12 03:13 WIB, terapkan APK
+  v31-33 ke desktop tetap layout desktop): hero panel ikut
+  CoverColor dominan cover + fade selebar cover alpha 1 tepi
+  (fade cover ke panel, warna panel ikut cover, jangan ada
+  seam), dots stadium 24x8 gap 8, foto akun asli account_menu
+  di rail ciut (fallback ikon), fullscreen dropdown mode
+  Both/Cover/Lirik/Video persisten np_mode (Video desktop:
+  latar cover samar + status jujur, MV decode Media Foundation
+  BELUM, jangan klaim MV jalan), detail List/Card DROPDOWN
+  persisten detail_view + grid kartu kotak, Library subtitle
+  koleksi lokal+akun gap satu token, Jelajah kartu kategori
+  cover playlist Home asli + gradient (klik cari mood),
+  motion Emil hero 300ms + vinyl tick 16ms. Build VM saja,
+  install laptop nunggu ACC (restart motong lagu).

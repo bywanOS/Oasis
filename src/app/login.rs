@@ -264,6 +264,7 @@ unsafe fn check_login(hwnd: HWND) {
             let session = oasis::auth::Session {
                 cookie,
                 account_name: String::new(),
+                account_photo: String::new(),
             };
             let _ = oasis::auth::save_session(&session);
             let _ = tx.send(Msg::AuthDone(Ok(session)));

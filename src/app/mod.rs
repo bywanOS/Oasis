@@ -205,6 +205,12 @@ pub enum Action {
     /// >=0 = indeks output_devices.
     OutputMenu,
     OutputPick(i32),
+    /// Dropdown mode fullscreen Both/Cover/Lirik/Video (APK v31-32).
+    NpMenu,
+    NpMode(u8),
+    /// Dropdown List/Card detail playlist (APK v31).
+    DetailViewMenu,
+    DetailView(u8),
     LibAlbum(usize),
     LibArtist(usize),
     /// Klik di dalam panel melayang (bukan baris/tombol):
@@ -231,6 +237,7 @@ pub enum Msg {
     Thumb { key: String, bytes: Option<Vec<u8>>, big: bool },
     PickedFolder(Option<String>),
     PickedFiles(Vec<String>),
+    MvDone(Result<Option<Track>, String>),
 }
 
 pub struct App {
@@ -399,6 +406,14 @@ pub struct App {
     pub mini: bool,
     pub pre_mini: Option<oasis::settings::WindowPlacement>,
     pub lib_filter: u8,
+    pub np_mode: u8,
+    pub np_menu: bool,
+    pub detail_view: u8,
+    pub detail_menu: bool,
+    /// Warna dominan per key cover (CoverColor APK v17).
+    pub cover_colors: Vec<(String, (f32, f32, f32))>,
+    pub account_bmp: Option<ID2D1Bitmap>,
+    pub mv_status: String,
     /// Rect panel melayang yang lagi kebuka (koordinat window),
     /// diisi tiap draw; buat auto-hide klik kanan luar.
     pub floating_rects: Vec<D2D_RECT_F>,
@@ -839,6 +854,13 @@ pub fn run() {
             mini: false,
             pre_mini: None,
             lib_filter: 0,
+            np_mode: settings.np_mode.min(3),
+            np_menu: false,
+            detail_view: settings.detail_view.min(1),
+            detail_menu: false,
+            cover_colors: Vec::new(),
+            account_bmp: None,
+            mv_status: String::new(),
             floating_rects: Vec::new(),
         });
         let ptr = Box::into_raw(app);

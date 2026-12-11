@@ -24,6 +24,9 @@ pub struct Session {
     pub cookie: String,
     #[serde(default)]
     pub account_name: String,
+    /// Foto akun asli account_menu (APK v31), kosong = fallback inisial.
+    #[serde(default)]
+    pub account_photo: String,
 }
 
 // Debug manual: cookie tidak boleh bocor ke log/panic.
@@ -199,6 +202,7 @@ pub fn load_session() -> Option<Session> {
     normalize_cookie(&s.cookie).map(|cookie| Session {
         cookie,
         account_name: s.account_name,
+        account_photo: s.account_photo,
     })
 }
 
@@ -332,6 +336,7 @@ mod tests {
         let s = Session {
             cookie: "SAPISID=rahasia123".into(),
             account_name: "Mr Wan".into(),
+            account_photo: String::new(),
         };
         save_session_to(&path, &s).unwrap();
         let back = load_session_from(&path).unwrap();

@@ -9,6 +9,32 @@ pub struct Cover {
     pub bgra: Vec<u8>,
 }
 
+impl Cover {
+    /// Warna dominan cover (APK v17 CoverColor): rata-rata
+    /// sampel jenuh, saturasi/value dijepit biar panel tetap
+    /// gelap terbaca. Panel ikut warna ini, fade tanpa seam.
+    pub fn dominant(&self) -> (f32, f32, f32) {
+        let (mut r, mut g, mut b, mut n) = (0f64, 0f64, 0f64, 0f64);
+        let step = ((self.side as usize) / 24).max(1);
+        for y in (0..self.side as usize).step_by(step) {
+            for x in (0..self.side as usize).step_by(step) {
+                let i = (y * self.side as usize + x) * 4;
+                let (bb, gg, rr) = (self.bgra[i] as f64, self.bgra[i+1] as f64, self.bgra[i+2] as f64);
+                let mx = rr.max(gg).max(bb); let mn = rr.min(gg).min(bb);
+                let w = 0.35 + (mx - mn) / 255.0;
+                r += rr * w; g += gg * w; b += bb * w; n += w;
+            }
+        }
+        if n == 0.0 { return (0.04, 0.14, 0.17); }
+        let (mut r, mut g, mut b) = ((r/n/255.0) as f32, (g/n/255.0) as f32, (b/n/255.0) as f32);
+        let mx = r.max(g).max(b).max(0.001);
+        // Jepit value ke 0.34: panel gelap, teks putih terbaca.
+        let s = (0.34 / mx).min(1.6);
+        r = (r*s).clamp(0.0,0.42); g = (g*s).clamp(0.0,0.42); b = (b*s).clamp(0.0,0.42);
+        (r, g, b)
+    }
+}
+
 pub fn decode_to(bytes: &[u8], max_side: u32) -> Option<Cover> {
     use windows::Win32::Graphics::Imaging::{
         CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory,

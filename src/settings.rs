@@ -51,6 +51,14 @@ pub struct Settings {
     /// jujur, pilihan tidak dihapus diam-diam.
     #[serde(default)]
     pub audio_output: Option<String>,
+    /// Mode fullscreen desktop adaptasi APK v31-32:
+    /// 0 Both, 1 Cover, 2 Lirik, 3 Video (MV samar).
+    #[serde(default)]
+    pub np_mode: u8,
+    /// Detail playlist List/Card dropdown APK v31:
+    /// 0 List, 1 Card.
+    #[serde(default)]
+    pub detail_view: u8,
 }
 
 /// Rect window normal (bukan maximized/minimized) dalam piksel
@@ -160,6 +168,8 @@ impl Default for Settings {
             window: None,
             lyrics_highlight: 0,
             audio_output: None,
+            np_mode: 0,
+            detail_view: 0,
         }
     }
 }

@@ -106,11 +106,23 @@ impl App {
             lyrics_auto: self.lyrics_auto,
             lyrics_highlight: self.lyrics_highlight,
             audio_output: self.audio_output.clone(),
+            np_mode: self.np_mode,
+            detail_view: self.detail_view,
             window: self.win_normal.map(|mut p| {
                 p.maximized = self.maximized;
                 p
             }),
         });
+    }
+
+    pub fn fetch_account_photo(&mut self) {
+        if self.account_bmp.is_some() { return; }
+        if let Some(s) = &self.auth {
+            if !s.account_photo.is_empty() {
+                let url = s.account_photo.clone();
+                self.fetch_thumb_urls(vec![("account-photo".into(), url)], false);
+            }
+        }
     }
 
     pub fn do_search(&mut self) {
@@ -181,6 +193,7 @@ impl App {
                 let session = oasis::auth::Session {
                     cookie,
                     account_name: String::new(),
+                    account_photo: String::new(),
                 };
                 match oasis::auth::save_session(&session) {
                     Ok(()) => {
@@ -208,10 +221,10 @@ impl App {
         let cookie = session.cookie.clone();
         self.spawn(move || {
             let mut s = session;
-            if let Some(name) = oasis::innertube::account_name(&cookie) {
-                s.account_name = name;
-                let _ = oasis::auth::save_session(&s);
-            }
+            let (name, photo) = oasis::innertube::account_info(&cookie);
+            if let Some(name) = name { s.account_name = name; }
+            if let Some(photo) = photo { s.account_photo = photo; }
+            let _ = oasis::auth::save_session(&s);
             let _ = tx.send(Msg::AuthDone(Ok(s)));
         });
         self.status = "Login kebaca. Memuat Home personal…".into();
@@ -732,6 +745,31 @@ impl App {
                 self.sleep_menu = false;
                 self.more_menu = false;
                 self.queue_open = false;
+                self.np_menu = false;
+            }
+            Action::NpMenu => { self.np_menu = !self.np_menu; }
+            Action::NpMode(m) => {
+                self.np_mode = m.min(3);
+                self.np_menu = false;
+                if self.np_mode == 3 {
+                    self.mv_status = "Nyari MV resmi…".into();
+                    if let Some(t) = self.current_track() {
+                        let tx = self.tx.clone();
+                        self.spawn(move || {
+                            let _ = tx.send(Msg::MvDone(oasis::innertube::find_music_video(&t)));
+                        });
+                    } else {
+                        self.mv_status = "Belum ada lagu buat dicari MV-nya.".into();
+                    }
+                }
+                self.save_settings();
+            }
+            Action::DetailViewMenu => { self.detail_menu = !self.detail_menu; }
+            Action::DetailView(v) => {
+                self.detail_view = v.min(1);
+                self.detail_menu = false;
+                self.list_scroll = 0.0;
+                self.save_settings();
             }
             Action::MiniToggle => {
                 self.more_menu = false;
@@ -1262,7 +1300,7 @@ impl App {
             hero_flip = true;
         }
         if self.hero_prev.is_some()
-            && self.hero_anim.elapsed() > std::time::Duration::from_millis(450) {
+            && self.hero_anim.elapsed() > std::time::Duration::from_millis(300) {
             self.hero_prev = None;
         }
         let hero_animating = self.hero_prev.is_some();
@@ -1310,7 +1348,7 @@ impl App {
         // 1,5 deg/frame) biar CPU tetap ringan.
         unsafe {
             let _ = SetTimer(self.hwnd, TIMER_TICK,
-                if hero_animating { 16 } else if vinyl_animating { 33 } else { 250 }, None);
+                if hero_animating || vinyl_animating { 16 } else { 250 }, None);
         }
         if self.playing || self.loading || smtc_event || caret_blink || self.drag.is_some() || splash_flip || hero_flip || hero_animating || vinyl_animating {
             unsafe {
@@ -1492,10 +1530,18 @@ impl App {
                     // permanen (cover kosong selamanya, Mr Wan
                     // 16:54 WIB): cuma sukses yang masuk cache,
                     // gagal bisa dicoba lagi pemicu fetch berikut.
-                    let bmp = bytes
-                        .as_deref()
-                        .and_then(|b| cover::decode_to(b, if big { 384 } else { 96 }))
-                        .and_then(|c| self.bitmap_from_cover(&c));
+                    let decoded = bytes.as_deref()
+                        .and_then(|b| cover::decode_to(b, if big { 384 } else { 96 }));
+                    if let Some(c) = &decoded {
+                        let col = c.dominant();
+                        self.cover_colors.retain(|(k, _)| k != &key);
+                        self.cover_colors.push((key.clone(), col));
+                        if self.cover_colors.len() > 64 { self.cover_colors.remove(0); }
+                        if key == "account-photo" {
+                            self.account_bmp = self.bitmap_from_cover(c);
+                        }
+                    }
+                    let bmp = decoded.as_ref().and_then(|c| self.bitmap_from_cover(c));
                     if bmp.is_some() {
                         if big {
                             self.thumbs_big.insert(key, bmp);
@@ -1519,6 +1565,7 @@ impl App {
                             session.account_name.clone()
                         };
                         self.auth = Some(session);
+                        self.fetch_account_photo();
                         self.status = format!("Login sebagai {name}. Memuat Home personal…");
                         self.home_requested = false;
                         self.home_sections.clear();
@@ -1544,6 +1591,14 @@ impl App {
                     self.spawn_scan(folder);
                 }
                 Msg::PickedFolder(None) => {}
+                Msg::MvDone(res) => {
+                    self.mv_status = match res {
+                        Ok(Some(mv)) => format!("MV resmi ketemu: {} — decode samar desktop belum, latar cover samar dulu.", mv.title),
+                        Ok(None) => "MV resmi nggak ketemu buat lagu ini.".into(),
+                        Err(e) => format!("Cari MV gagal: {e}"),
+                    };
+                    self.status = self.mv_status.clone();
+                }
                 Msg::PickedFiles(paths) => {
                     if !paths.is_empty() {
                         self.on_drop(paths);

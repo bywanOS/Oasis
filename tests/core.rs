@@ -412,3 +412,165 @@ fn seek_dijepit_ekor_dan_vonis_akhir_sesudah_seek_ke_ujung() {
         TrackEnd::Failed(_)
     ));
 }
+
+#[test]
+fn parse_account_photo_thumbnail_terbesar_dan_account_info() {
+    // Fixture bentuk account_menu asli: header di dalam popup,
+    // accountPhoto.thumbnails urutan tidak menaik di sini biar
+    // terbukti yang dipilih memang yang terbesar, bukan yang terakhir.
+    let menu = serde_json::json!({"actions": [{"openPopupAction": {"popup": {
+        "multiPageMenuRenderer": {"header": {"activeAccountHeaderRenderer": {
+            "accountName": {"runs": [{"text": "Mr Wan"}]},
+            "channelHandle": {"runs": [{"text": "@mrwan"}]},
+            "accountPhoto": {"thumbnails": [
+                {"url": "https://lh3.googleusercontent.com/a/foto=s176-c-k-c0x00ffffff-no-rj", "width": 176, "height": 176},
+                {"url": "https://lh3.googleusercontent.com/a/foto=s88-c-k-c0x00ffffff-no-rj", "width": 88, "height": 88},
+                {"url": "https://lh3.googleusercontent.com/a/foto=s44-c-k-c0x00ffffff-no-rj", "width": 44, "height": 44}
+            ]}
+        }}}
+    }}}]});
+    // Terbesar (176) yang menang, diminta 288px kayak APK v31.
+    assert_eq!(
+        oasis::innertube::parse_account_photo(&menu).as_deref(),
+        Some("https://lh3.googleusercontent.com/a/foto=w288-h288-l90-rj")
+    );
+    let (name, photo) = oasis::innertube::parse_account_info(&menu);
+    assert_eq!(name.as_deref(), Some("Mr Wan"));
+    assert_eq!(
+        photo.as_deref(),
+        Some("https://lh3.googleusercontent.com/a/foto=w288-h288-l90-rj")
+    );
+
+    // Tanpa accountPhoto: foto None jujur, nama tetap kebaca.
+    let tanpa_foto = serde_json::json!({"header": {"activeAccountHeaderRenderer": {
+        "accountName": {"runs": [{"text": "Mr Wan"}]}
+    }}});
+    assert_eq!(oasis::innertube::parse_account_photo(&tanpa_foto), None);
+    assert_eq!(
+        oasis::innertube::parse_account_info(&tanpa_foto),
+        (Some("Mr Wan".to_string()), None)
+    );
+
+    // accountPhoto kosong / respons kosong: tidak karang foto.
+    let foto_kosong = serde_json::json!({"header": {"activeAccountHeaderRenderer": {
+        "channelHandle": {"runs": [{"text": "@mrwan"}]},
+        "accountPhoto": {"thumbnails": []}
+    }}});
+    assert_eq!(
+        oasis::innertube::parse_account_info(&foto_kosong),
+        (Some("@mrwan".to_string()), None)
+    );
+    assert_eq!(
+        oasis::innertube::parse_account_info(&serde_json::json!({})),
+        (None, None)
+    );
+}
+
+fn yt_track(id: &str, title: &str, artist: &str, duration_sec: f64) -> Track {
+    Track {
+        title: title.into(),
+        artist: artist.into(),
+        album: String::new(),
+        duration_sec,
+        cover_url: None,
+        source: Source::YouTube { video_id: id.into() },
+    }
+}
+
+#[test]
+fn music_video_score_ketat_judul_artis_durasi() {
+    use oasis::innertube::music_video_score;
+    let song = yt_track("songid00001", "Negoro Angin", "Denny Caknan", 237.0);
+
+    // MV resmi: embel-embel dibuang, judul inti persis, selisih 13 dtk.
+    let mv = yt_track("mvExact0001", "Negoro Angin (Official Music Video)", "Denny Caknan", 250.0);
+    assert_eq!(music_video_score(&song, &mv), Some(13.0));
+    // Judul lagu terkandung di judul MV: boleh, kena penalti 20.
+    let mv2 = yt_track("mvContain01", "Denny Caknan - Negoro Angin Official MV", "Denny Caknan", 237.0);
+    assert_eq!(music_video_score(&song, &mv2), Some(20.0));
+    // Artis feat di lagu, kandidat artis utama saja: cocok.
+    let song_feat = yt_track("songid00002", "Negoro Angin", "Denny Caknan feat. Someone", 237.0);
+    assert!(music_video_score(&song_feat, &mv).is_some());
+
+    // Tolak: videoId sama (itu lagu audionya sendiri).
+    let sama = yt_track("songid00001", "Negoro Angin (Official Music Video)", "Denny Caknan", 237.0);
+    assert_eq!(music_video_score(&song, &sama), None);
+    // Tolak: embel-embel terlarang yang tidak ada di judul lagu.
+    for judul in [
+        "Negoro Angin (Sped Up)",
+        "Negoro Angin (sped-up version)",
+        "Negoro Angin Live at Jakarta",
+        "Negoro Angin Karaoke",
+        "Negoro Angin (Lyric Video)",
+        "Negoro Angin Cover by Someone",
+        "Negoro Angin Remix",
+        "Negoro Angin Nightcore",
+        "Negoro Angin (Slowed)",
+    ] {
+        let cand = yt_track("mvBad000001", judul, "Denny Caknan", 237.0);
+        assert_eq!(music_video_score(&song, &cand), None, "harus ditolak: {judul}");
+    }
+    // Kata terlarang yang memang bagian judul lagu tidak menolak.
+    let song_live = yt_track("songid00003", "Live Forever", "Denny Caknan", 237.0);
+    let mv_live = yt_track("mvLive00001", "Live Forever (Official Music Video)", "Denny Caknan", 240.0);
+    assert!(music_video_score(&song_live, &mv_live).is_some());
+
+    // Tolak: judul inti beda / artis beda / artis kosong.
+    let beda_judul = yt_track("mvDiff00001", "Lagu Lain (Official Music Video)", "Denny Caknan", 237.0);
+    assert_eq!(music_video_score(&song, &beda_judul), None);
+    let beda_artis = yt_track("mvDiff00002", "Negoro Angin (Official Music Video)", "Artis Lain", 237.0);
+    assert_eq!(music_video_score(&song, &beda_artis), None);
+    let artis_kosong = yt_track("mvDiff00003", "Negoro Angin (Official Music Video)", "", 237.0);
+    assert_eq!(music_video_score(&song, &artis_kosong), None);
+
+    // Durasi: selisih tepat 45 dtk lolos, 46 ditolak.
+    let pas45 = yt_track("mvDur000001", "Negoro Angin (Official Music Video)", "Denny Caknan", 282.0);
+    assert_eq!(music_video_score(&song, &pas45), Some(45.0));
+    let lewat45 = yt_track("mvDur000002", "Negoro Angin (Official Music Video)", "Denny Caknan", 283.0);
+    assert_eq!(music_video_score(&song, &lewat45), None);
+    // Durasi kandidat tidak diketahui: tidak menolak (paritas APK),
+    // tapi penalti 999 bikin dia kalah dari kandidat berdurasi jelas.
+    let tak_tahu = yt_track("mvDur000003", "Negoro Angin (Official Music Video)", "Denny Caknan", 0.0);
+    assert_eq!(music_video_score(&song, &tak_tahu), Some(999.0));
+}
+
+#[test]
+fn pick_music_video_hanya_omv_dan_skor_terkecil() {
+    // Fixture respons search filter Video: item responsive list,
+    // subtitle video "Artis • views • durasi".
+    let item = |id: &str, title: &str, subtitle: &str, video_type: &str| {
+        serde_json::json!({"musicResponsiveListItemRenderer": {
+            "playlistItemData": {"videoId": id},
+            "musicVideoType": video_type,
+            "flexColumns": [
+                {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": title}]}}},
+                {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": subtitle}]}}}
+            ]
+        }})
+    };
+    let song = yt_track("songid00001", "Negoro Angin", "Denny Caknan", 237.0);
+    let data = serde_json::json!({"contents": {"sectionListRenderer": {"contents": [
+        // ATV persis + durasi persis: tetap ditolak, bukan OMV.
+        item("atvExact001", "Negoro Angin", "Denny Caknan • 1 jt pemutaran • 3:57", "MUSIC_VIDEO_TYPE_ATV"),
+        // OMV judul terkandung, durasi persis: skor 20.
+        item("mvContain01", "Denny Caknan - Negoro Angin Official MV", "Denny Caknan • 2 jt pemutaran • 3:57", "MUSIC_VIDEO_TYPE_OMV"),
+        // OMV sped-up ikut ke-tag OMV: ditolak saringan judul.
+        item("mvSpedUp001", "Negoro Angin (Sped Up)", "Denny Caknan • 3 jt pemutaran • 3:10", "MUSIC_VIDEO_TYPE_OMV"),
+        // OMV judul inti persis, selisih 13 dtk: skor 13, menang.
+        item("mvExact0001", "Negoro Angin (Official Music Video)", "Denny Caknan • 5 jt pemutaran • 4:10", "MUSIC_VIDEO_TYPE_OMV"),
+        // OMV artis lain: ditolak.
+        item("mvWrongArt1", "Negoro Angin (Official Music Video)", "Artis Lain • 1 jt pemutaran • 3:57", "MUSIC_VIDEO_TYPE_OMV")
+    ]}}});
+    let picked = oasis::innertube::pick_music_video(&song, &data).expect("MV ketemu");
+    assert_eq!(picked.title, "Negoro Angin (Official Music Video)");
+    assert_eq!(picked.source, Source::YouTube { video_id: "mvExact0001".into() });
+    assert_eq!(picked.artist, "Denny Caknan");
+    assert_eq!(picked.duration_sec, 250.0);
+
+    // Hanya ATV / tidak ada yang cocok ketat: None jujur.
+    let hanya_atv = serde_json::json!({"contents": [
+        item("atvExact001", "Negoro Angin", "Denny Caknan • 3:57", "MUSIC_VIDEO_TYPE_ATV")
+    ]});
+    assert_eq!(oasis::innertube::pick_music_video(&song, &hanya_atv), None);
+    assert_eq!(oasis::innertube::pick_music_video(&song, &serde_json::json!({})), None);
+}

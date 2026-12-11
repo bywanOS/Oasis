@@ -7,6 +7,9 @@ const WEB_REMIX_KEY: &str = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30";
 const WEB_REMIX_VER: &str = "1.20260114.03.00";
 const UA_WEB: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const PARAMS_SONGS: &str = "EgWKAQIIAWoKEAoQAxAEEAkQBQ==";
+// Filter search "Video" (port APK v32 findMusicVideo): hasil berisi
+// MV resmi MUSIC_VIDEO_TYPE_OMV, bukan lagu audio ATV.
+const PARAMS_VIDEOS: &str = "EgWKAQIQAWoKEAoQAxAEEAkQBQ==";
 
 #[derive(Clone, Debug)]
 pub struct StreamInfo {
@@ -32,19 +35,19 @@ fn post_json(url: &str, body: &Value, headers: &[(&str, &str)]) -> Result<Value,
         .map_err(|e| format!("respons tidak terbaca: {e}"))
 }
 
-pub fn search(query: &str) -> Result<(Vec<Track>, Option<String>), String> {
+fn search_data(query: &str, params: &str) -> Result<Value, String> {
     let body = json!({
         "context": {"client": {
             "clientName": "WEB_REMIX", "clientVersion": WEB_REMIX_VER,
             "hl": "en", "gl": "ID", "utcOffsetMinutes": 420
         }},
         "query": query,
-        "params": PARAMS_SONGS
+        "params": params
     });
     let url = format!(
         "https://music.youtube.com/youtubei/v1/search?key={WEB_REMIX_KEY}&prettyPrint=false"
     );
-    let data = post_json(
+    post_json(
         &url,
         &body,
         &[
@@ -54,7 +57,11 @@ pub fn search(query: &str) -> Result<(Vec<Track>, Option<String>), String> {
             ("X-YouTube-Client-Name", "67"),
             ("X-YouTube-Client-Version", WEB_REMIX_VER),
         ],
-    )?;
+    )
+}
+
+pub fn search(query: &str) -> Result<(Vec<Track>, Option<String>), String> {
+    let data = search_data(query, PARAMS_SONGS)?;
     let visitor = data
         .pointer("/responseContext/visitorData")
         .and_then(|v| v.as_str())
@@ -635,21 +642,22 @@ pub fn parse_library_cards(data: &Value) -> Vec<PlaylistCard> {
     cards
 }
 
+fn active_account_header(data: &Value) -> Option<&Value> {
+    match data {
+        Value::Object(map) => {
+            if let Some(h) = map.get("activeAccountHeaderRenderer") {
+                return Some(h);
+            }
+            map.values().find_map(active_account_header)
+        }
+        Value::Array(arr) => arr.iter().find_map(active_account_header),
+        _ => None,
+    }
+}
+
 /// Nama akun dari account_menu (activeAccountHeaderRenderer).
 pub fn parse_account_name(data: &Value) -> Option<String> {
-    fn find<'a>(v: &'a Value) -> Option<&'a Value> {
-        match v {
-            Value::Object(map) => {
-                if let Some(h) = map.get("activeAccountHeaderRenderer") {
-                    return Some(h);
-                }
-                map.values().find_map(find)
-            }
-            Value::Array(arr) => arr.iter().find_map(find),
-            _ => None,
-        }
-    }
-    let h = find(data)?;
+    let h = active_account_header(data)?;
     let runs_text = |k: &str| -> String {
         h.pointer(&format!("/{k}/runs"))
             .and_then(|r| r.as_array())
@@ -667,7 +675,60 @@ pub fn parse_account_name(data: &Value) -> Option<String> {
     None
 }
 
-pub fn account_name(cookie: &str) -> Option<String> {
+/// Foto akun dari account_menu: thumbnail TERBESAR di
+/// activeAccountHeaderRenderer.accountPhoto (port APK v31
+/// Innertube.account). Hanya dari accountPhoto, tidak menebak
+/// thumbnail lain di header. URL diminta 288px kayak APK
+/// (sized(...,288)); server tidak kirim foto = None, jangan karang.
+pub fn parse_account_photo(data: &Value) -> Option<String> {
+    fn walk<'a>(v: &'a Value, best: &mut Option<((u64, u64), &'a str)>) {
+        match v {
+            Value::Object(map) => {
+                if let Some(thumbs) = map.get("thumbnails").and_then(|t| t.as_array()) {
+                    for t in thumbs {
+                        let Some(url) = t
+                            .get("url")
+                            .and_then(|u| u.as_str())
+                            .filter(|u| !u.trim().is_empty())
+                        else {
+                            continue;
+                        };
+                        let w = t.get("width").and_then(|x| x.as_u64()).unwrap_or(0);
+                        let h = t.get("height").and_then(|x| x.as_u64()).unwrap_or(0);
+                        // Sisi terpanjang dulu, lalu luas; seri = yang
+                        // belakangan menang (urutan server menaik).
+                        let key = (w.max(h), w.saturating_mul(h));
+                        if best.map_or(true, |(k, _)| key >= k) {
+                            *best = Some((key, url));
+                        }
+                    }
+                }
+                for child in map.values() {
+                    walk(child, best);
+                }
+            }
+            Value::Array(arr) => {
+                for child in arr {
+                    walk(child, best);
+                }
+            }
+            _ => {}
+        }
+    }
+    let photo = active_account_header(data)?.get("accountPhoto")?;
+    let mut best: Option<((u64, u64), &str)> = None;
+    walk(photo, &mut best);
+    best.map(|(_, url)| crate::cover_url_sized(url, 288))
+}
+
+/// (nama, foto) akun dari satu respons account_menu.
+pub fn parse_account_info(data: &Value) -> (Option<String>, Option<String>) {
+    (parse_account_name(data), parse_account_photo(data))
+}
+
+/// (nama, foto) akun asli dari sesi login, satu POST account_menu.
+/// Gagal/sesi ditolak = (None, None) jujur, UI fallback ikon/inisial.
+pub fn account_info(cookie: &str) -> (Option<String>, Option<String>) {
     let body = json!({
         "context": {"client": {
             "clientName": "WEB_REMIX", "clientVersion": WEB_REMIX_VER,
@@ -677,8 +738,10 @@ pub fn account_name(cookie: &str) -> Option<String> {
     let url = format!(
         "https://music.youtube.com/youtubei/v1/account/account_menu?key={WEB_REMIX_KEY}&prettyPrint=false"
     );
-    let auth = crate::auth::authorization_header(cookie)?;
-    let data = post_json(
+    let Some(auth) = crate::auth::authorization_header(cookie) else {
+        return (None, None);
+    };
+    let Ok(data) = post_json(
         &url,
         &body,
         &[
@@ -688,9 +751,14 @@ pub fn account_name(cookie: &str) -> Option<String> {
             ("Cookie", cookie),
             ("X-Goog-AuthUser", "0"),
         ],
-    )
-    .ok()?;
-    parse_account_name(&data)
+    ) else {
+        return (None, None);
+    };
+    parse_account_info(&data)
+}
+
+pub fn account_name(cookie: &str) -> Option<String> {
+    account_info(cookie).0
 }
 
 /// Home personal + library sesudah login. Urutan: seksi Home
@@ -759,4 +827,232 @@ pub fn playlist_tracks_auth(browse_id: &str, cookie: &str) -> Result<Vec<Track>,
         return Err("Playlist ini kosong atau tidak kebuka".into());
     }
     Ok(tracks)
+}
+
+// --- Mode Video: MV resmi (OMV), port APK v32 Innertube.findMusicVideo ---
+// Lagu biasa (ATV) stream videonya cuma cover diam; MV resmi itu
+// videoId terpisah MUSIC_VIDEO_TYPE_OMV dan TIDAK ada penunjuk resmi
+// lagu->MV (probe APK 2026-12-11: counterpart kosong). Jadi cari lewat
+// search filter Video lalu cocokkan KETAT judul inti+artis+durasi;
+// ragu = None (status jujur), jangan muter video asal (sped-up/live/
+// karaoke ikut ke-tag OMV di hasil search).
+
+fn collapse_non_alnum(t: &str) -> String {
+    t.chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Judul inti: huruf kecil, buang (...) dan [...], buang embel-embel
+/// official/music video/video clip/mv/lyric.../audio (semantik regex
+/// APK normTitle), sisa alfanumerik saja.
+fn norm_title(s: &str) -> String {
+    let lower = s.to_lowercase();
+    let mut stripped = String::with_capacity(lower.len());
+    let mut segment = String::new();
+    let mut close: Option<char> = None;
+    for c in lower.chars() {
+        match close {
+            Some(cl) if c == cl => {
+                close = None;
+                segment.clear();
+                stripped.push(' ');
+            }
+            Some(_) => segment.push(c),
+            None if c == '(' || c == '[' => {
+                close = Some(if c == '(' { ')' } else { ']' });
+                segment.clear();
+                segment.push(c);
+            }
+            None => stripped.push(c),
+        }
+    }
+    if close.is_some() {
+        // Kurung tidak tertutup: regex APK tidak membuangnya.
+        stripped.push_str(&segment);
+    }
+    let mut t = stripped;
+    for phrase in ["official", "music video", "video clip"] {
+        t = t.replace(phrase, " ");
+    }
+    // "mv" di batas kata sesudahnya (regex APK: mv\b).
+    let mut no_mv = String::with_capacity(t.len());
+    let mut rest = t.as_str();
+    while let Some(i) = rest.find("mv") {
+        let after = &rest[i + 2..];
+        let boundary = after
+            .chars()
+            .next()
+            .map_or(true, |c| !(c.is_alphanumeric() || c == '_'));
+        no_mv.push_str(&rest[..i]);
+        if boundary {
+            no_mv.push(' ');
+        } else {
+            no_mv.push_str("mv");
+        }
+        rest = after;
+    }
+    no_mv.push_str(rest);
+    t = no_mv;
+    // Regex APK lyric.* : semua sesudah "lyric" dibuang.
+    if let Some(i) = t.find("lyric") {
+        t.truncate(i);
+    }
+    t = t.replace("audio", " ");
+    collapse_non_alnum(&t)
+}
+
+/// Artis inti: potong di feat/ft/featuring/x/&/and/dan pertama yang
+/// berdiri sebagai kata sendiri (regex APK normArtist), sisa
+/// alfanumerik saja.
+fn norm_artist(s: &str) -> String {
+    let lower = s.to_lowercase();
+    let mut cut = lower.len();
+    for kw in ["featuring", "feat", "ft", "x", "&", "and", "dan"] {
+        let mut start = 0;
+        while let Some(rel) = lower[start..].find(kw) {
+            let i = start + rel;
+            let j = i + kw.len();
+            let prev_ok = lower[..i]
+                .chars()
+                .last()
+                .map_or(true, |c| !(c.is_alphanumeric() || c == '_'));
+            let next_ok = lower[j..]
+                .chars()
+                .next()
+                .map_or(true, |c| !(c.is_alphanumeric() || c == '_'));
+            if prev_ok && next_ok {
+                cut = cut.min(i);
+                break;
+            }
+            start = j;
+        }
+    }
+    collapse_non_alnum(&lower[..cut])
+}
+
+/// Skor kecocokan MV murni (tanpa jaringan/JSON): Some(skor) kalau
+/// kandidat lolos semua saringan ketat, skor kecil = makin cocok
+/// (selisih durasi + 20 kalau judul inti tidak persis sama).
+/// None = tolak: videoId sama, judul mengandung
+/// sped-up/live/karaoke/lyric/cover/remix/dll yang tidak ada di
+/// judul lagu, judul inti beda, artis beda/kosong, atau selisih
+/// durasi > 45 dtk (durasi tidak diketahui di salah satu sisi
+/// tidak menolak, tapi kena penalti 999 kayak APK).
+pub fn music_video_score(song: &Track, cand: &Track) -> Option<f64> {
+    if let (Source::YouTube { video_id: song_id }, Source::YouTube { video_id: cand_id }) =
+        (&song.source, &cand.source)
+    {
+        if cand_id.is_empty() || cand_id == song_id {
+            return None;
+        }
+    }
+    let song_title = song.title.to_lowercase();
+    let cand_title = cand.title.to_lowercase();
+    for w in [
+        "sped up",
+        "sped-up",
+        "live",
+        "karaoke",
+        "lyric",
+        "cover",
+        "remix",
+        "nightcore",
+        "slowed",
+        "teaser",
+        "trailer",
+        "behind",
+        "reaction",
+    ] {
+        if cand_title.contains(w) && !song_title.contains(w) {
+            return None;
+        }
+    }
+    let want_t = norm_title(&song.title);
+    if want_t.is_empty() {
+        return None;
+    }
+    let cand_t = norm_title(&cand.title);
+    // Judul inti wajib sama persis sesudah buang embel-embel, atau
+    // judul lagu utuh terkandung di judul MV.
+    if cand_t != want_t && !cand_t.contains(&want_t) {
+        return None;
+    }
+    let want_a = norm_artist(&song.artist);
+    let cand_a = norm_artist(&cand.artist);
+    if !want_a.is_empty()
+        && (cand_a.is_empty()
+            || !(cand_a == want_a || cand_a.contains(&want_a) || want_a.contains(&cand_a)))
+    {
+        return None;
+    }
+    let known = song.duration_sec > 0.0 && cand.duration_sec > 0.0;
+    let diff = if known {
+        (cand.duration_sec - song.duration_sec).abs()
+    } else {
+        999.0
+    };
+    if known && diff > 45.0 {
+        return None;
+    }
+    Some(diff + if cand_t == want_t { 0.0 } else { 20.0 })
+}
+
+fn item_is_omv(v: &Value) -> bool {
+    // APK mengecek substring di JSON item; di sini nilai string persis
+    // MUSIC_VIDEO_TYPE_OMV di mana pun di dalam item (judul yang
+    // kebetulan mengandung teks itu tidak ikut lolos).
+    match v {
+        Value::String(s) => s == "MUSIC_VIDEO_TYPE_OMV",
+        Value::Array(arr) => arr.iter().any(item_is_omv),
+        Value::Object(map) => map.values().any(item_is_omv),
+        _ => false,
+    }
+}
+
+/// Pilih MV terbaik dari respons search filter Video (murni, tanpa
+/// jaringan): hanya item MUSIC_VIDEO_TYPE_OMV yang dinilai
+/// music_video_score, skor terkecil menang, seri = yang pertama.
+pub fn pick_music_video(song: &Track, data: &Value) -> Option<Track> {
+    let mut items: Vec<&Value> = Vec::new();
+    collect_renderers(data, &mut items);
+    let mut best: Option<(f64, Track)> = None;
+    for item in items {
+        if !item_is_omv(item) {
+            continue;
+        }
+        let Some(t) = parse_item(item) else { continue };
+        let Some(score) = music_video_score(song, &t) else {
+            continue;
+        };
+        if best.as_ref().map_or(true, |(s, _)| score < *s) {
+            best = Some((score, t));
+        }
+    }
+    best.map(|(_, t)| t)
+}
+
+/// Cari MV resmi buat lagu YouTube: search filter Video
+/// "artis judul", lalu pick_music_video. Lagu lokal/tanpa videoId
+/// dan tidak ketemu yang cocok ketat = Ok(None) jujur; jaringan/
+/// server menolak = Err buat ditampilkan apa adanya.
+pub fn find_music_video(song: &Track) -> Result<Option<Track>, String> {
+    let Source::YouTube { video_id } = &song.source else {
+        return Ok(None);
+    };
+    if video_id.is_empty() {
+        return Ok(None);
+    }
+    let query = format!("{} {}", song.artist, song.title);
+    let data = search_data(query.trim(), PARAMS_VIDEOS)?;
+    let picked = pick_music_video(song, &data);
+    if picked.is_none() {
+        if let Some(err) = data.pointer("/error/message").and_then(|v| v.as_str()) {
+            return Err(format!("YouTube Music menolak: {err}"));
+        }
+    }
+    Ok(picked)
 }

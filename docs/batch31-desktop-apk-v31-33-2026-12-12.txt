@@ -1,0 +1,41 @@
+Oasis desktop batch 31, 2026-12-12 03:13 WIB
+Mr Wan: terapkan semua perubahan APK v31-33 ke desktop,
+tetap versi desktop (layout desktop, bukan HP).
+
+MASUK:
+- Hero panel ikut CoverColor dominan cover aktif, fade
+  selebar cover persis alpha 1 tepi kiri larut smoothstep
+  (fade cover ke panel, warna panel ikut cover, jangan
+  ada seam). Dots stadium 24x8 gap 8.
+- Foto + nama akun asli account_menu (parse_account_info),
+  foto di rail ciut, fallback ikon/inisial, jangan karang.
+- Fullscreen dropdown mode Both/Cover/Lirik/Video
+  persisten np_mode, bukan pill, bukan Berdua. Cover =
+  vinyl tengah besar, Lirik = lirik center+middle lebar,
+  Both = vinyl kiri + lirik kanan layout desktop.
+- Detail playlist/album List/Card DROPDOWN persisten
+  detail_view, Card grid multi-baris kartu kotak 1:1,
+  header garis warna cover lagu pertama.
+- Library subtitle "Koleksi lu: lokal + akun YouTube",
+  kartu Disukai/Downloads gap satu token (sudah, diaudit).
+- Jelajah kartu kategori cover playlist Home asli +
+  gradient, klik cari mood; cover kosong gradient jujur.
+- Motion Emil/RP-124: hero slide 450->300ms, vinyl tick
+  33->16ms (~60fps) hanya fullscreen animasi.
+- find_music_video port APK: search filter Video, hanya
+  OMV, cocok ketat judul+artis+durasi <=45dtk, tolak
+  sped-up/live/karaoke/lyric/cover/remix, unit test.
+
+BELUM / TIDAK RELEVAN DESKTOP:
+- Mode Video MV samar: pencarian MV resmi jalan + status
+  jujur ketemu/tidak, TAPI decode video samar desktop
+  (Media Foundation + sinkron jam audio) BELUM. Latar
+  cover samar + teks status, bukan MV palsu.
+- Lirik HP fullscreen/popout, bottom nav, hero HP
+  full-bleed portrait, sidebar HP: tidak relevan desktop,
+  desktop sudah fullscreen lyric+vinyl + rail sendiri.
+- Terjemahan lirik APK v28 belum diport desktop.
+
+Build VM gnullvm llvm-mingw crt-static, BELUM install
+laptop (nunggu ACC, restart motong lagu). RAM belum
+diukur (target <80MB, batch30 WS 96,3/Private 115,0).
