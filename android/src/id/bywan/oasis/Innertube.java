@@ -593,6 +593,33 @@ public class Innertube {
         page.sections=out;
         return page;
     }
+    // Akun asli dari sesi login (v31): account_menu server, nama+foto
+    // HANYA kalau server kirim, jangan karang. Gagal = array kosong.
+    public static String[] account(String cookie) throws Exception {
+        if(cookie==null||cookie.isEmpty()) return new String[]{"",""};
+        JSONObject body=new JSONObject().put("context",ctx("id"));
+        JSONObject data=post("https://music.youtube.com/youtubei/v1/account/account_menu?key="+KEY+"&prettyPrint=false",body,webHeaders(cookie));
+        captureVisitor(data);
+        JSONObject h=findObj(data,"activeAccountHeaderRenderer");
+        if(h==null) h=data;
+        String name=runsOf(h,"accountName");
+        if(name.isEmpty()) name=runsOf(h,"channelHandle");
+        String photo="";
+        JSONObject ph=findObj(h,"accountPhoto");
+        if(ph!=null) photo=sized(thumbOf(ph),288);
+        if(photo.isEmpty()) photo=sized(thumbOf(h),288);
+        return new String[]{name,photo};
+    }
+    // Cover kategori Explore (v31): server kategori cuma judul+warna,
+    // cover asli = playlist pertama halaman kategori itu.
+    public static String categoryCover(String params,String cookie) throws Exception {
+        BrowsePage page=browseDetail("FEmusic_moods_and_genres_category",params,cookie);
+        for(Section sec:page.sections){
+            for(String[] c:sec.playlists) if(c.length>3&&!c[3].isEmpty()) return c[3];
+            for(Track t:sec.songs) if(t.cover!=null&&!t.cover.isEmpty()) return t.cover;
+        }
+        return "";
+    }
     public static List<Section> browsePage(String browseId,String params,String cookie) throws Exception {
         return browseDetail(browseId,params,cookie).sections;
     }

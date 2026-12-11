@@ -663,3 +663,27 @@
   di Route, back/forward TIDAK memutar ulang. Playlist lokal
   apply ambil lagu segar dari Store. Topbar sempit logo dibuang
   demi ruang back/forward+search+cast.
+- APK v31 (Mr Wan 2026-12-11 17:49 WIB "GASS", 8 tampungan HP
+  android/docs/tampungan-revisi-2026-12-11.md diimplementasikan):
+  lirik HP fullscreen Now Playing mode Both/Cover/Lirik DROPDOWN
+  (bukan pill, label Both bukan Berdua) persisten np_mode + swipe
+  Cover<->Lirik + dots stadium + landscape Both split kayak tablet
+  dropdown override; menu Lihat lirik + ikon lirik bar sempit masuk
+  fullscreen mode Lirik (popout polos kepotong DIBUANG), romanization
+  ikon type terpisah pill terjemahan. Ikon Profile=user beda
+  Logout=log-out/Login=log-in bottom nav+sidebar. Nama+foto akun
+  asli Innertube.account account_menu sesi login, cache prefs
+  account_name/photo, Profile/sidebar/Settings, fallback inisial,
+  jangan karang, logout hapus cache akun. Hero HP + hero detail
+  playlist/album/podcast/kategori/lokal sempit FULL-BLEED selebar
+  hero 250dp crop tengah, fade cover ke panel warna panel ikut
+  cover jangan ada seam (SmoothFade+CoverColor mode vertikal),
+  List/Card DROPDOWN persisten detail_view. Explore kategori cover
+  playlist pertama halaman kategori asli lazy sekuensial 1 thread +
+  cache persisten catcover_*, gradient kategori fallback jujur,
+  kartu 150/128dp chip ikon glass. Library subtitle koleksi
+  lokal+akun, playlist akun dari Home personal, Terakhir diputar,
+  kartu Disukai/Downloaded gap 12 satu token tidak nempel, empty
+  wave logo + satu CTA Playlist baru. Manifest v31 siap di
+  android/dist/update.json TIDAK publish tanpa ACC. Belum teruji HP
+  Mr Wan (foto akun tergantung respons account_menu server).

@@ -110,7 +110,7 @@ public class Store {
         while(it.hasNext()) if(it.next().key().equals(t.key())) it.remove();
         l.add(0,t.copy()); while(l.size()>30) l.remove(l.size()-1);
         saveTrackList("history",l); }
-    public void clearCookie(){ sp.edit().remove("auth").apply(); }
+    public void clearCookie(){ sp.edit().remove("auth").remove("account_name").remove("account_photo").apply(); }
 
     // --- v21: tidak tertarik / sembunyikan dari Home (persisten lokal) ---
     // Rekomendasi Home datang dari server YouTube Music (personal kalau
