@@ -77,14 +77,35 @@ pub fn rect(l: f32, t: f32, r: f32, b: f32) -> D2D_RECT_F {
 // Lebih dark atas revisi Mr Wan 2026-12-10 15:09 WIB.
 // Hijau sangat gelap mendekati hitam-hijau (Mr Wan 15:16 WIB,
 // referensi Resona): panel hampir hitam, aksen cuma aktif/play.
-pub const BG: (f32, f32, f32) = (0.004, 0.035, 0.047); // #01090C hitam-biru teal
-pub const PANEL: (f32, f32, f32) = (0.016, 0.078, 0.106); // #04141B
-pub const CARD: (f32, f32, f32) = (0.035, 0.133, 0.173); // #09222C
-pub const TURQ: (f32, f32, f32) = (0.243, 0.839, 0.773); // #3ED6C5 aksen aktif
-pub const SAND: (f32, f32, f32) = (0.949, 0.753, 0.471); // #F2C078 play/highlight
-pub const PALM: (f32, f32, f32) = (0.247, 0.659, 0.612); // #3FA89C teal palem
-pub const INK: (f32, f32, f32) = (0.957, 0.937, 0.902); // putih hangat
-pub const DIM: (f32, f32, f32) = (0.565, 0.710, 0.757); // abu biru teal
+/// Palet tema Settings APK v33: 0 Biru teal Oasis (identitas),
+/// 1 Gelap netral, 2 Pasir terang. Token lama BG/PANEL/... jadi
+/// fungsi biar tema beneran ganti semua permukaan.
+pub static THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+pub fn set_theme(t: u8) { THEME.store(t.min(2), std::sync::atomic::Ordering::Relaxed); }
+fn pal(i: usize) -> (f32, f32, f32) {
+    // [BG(), PANEL(), CARD(), TURQ(), SAND(), PALM(), INK(), DIM] per tema,
+    // swatch sama persis picker APK.
+    const P: [[(f32,f32,f32);8];3] = [
+        [(0.004,0.035,0.047),(0.016,0.078,0.106),(0.035,0.133,0.173),
+         (0.243,0.839,0.773),(0.949,0.753,0.471),(0.247,0.659,0.612),
+         (0.957,0.937,0.902),(0.565,0.710,0.757)],
+        [(0.039,0.039,0.047),(0.071,0.071,0.086),(0.118,0.118,0.141),
+         (0.243,0.839,0.773),(0.949,0.753,0.471),(0.247,0.659,0.612),
+         (0.957,0.937,0.902),(0.620,0.620,0.660)],
+        [(0.957,0.929,0.878),(1.0,0.984,0.949),(0.929,0.886,0.800),
+         (0.055,0.486,0.435),(0.725,0.478,0.118),(0.055,0.486,0.435),
+         (0.110,0.098,0.078),(0.420,0.384,0.322)],
+    ];
+    P[THEME.load(std::sync::atomic::Ordering::Relaxed).min(2) as usize][i]
+}
+#[allow(non_snake_case)] pub fn BG() -> (f32,f32,f32) { pal(0) }
+#[allow(non_snake_case)] pub fn PANEL() -> (f32,f32,f32) { pal(1) }
+#[allow(non_snake_case)] pub fn CARD() -> (f32,f32,f32) { pal(2) }
+#[allow(non_snake_case)] pub fn TURQ() -> (f32,f32,f32) { pal(3) }
+#[allow(non_snake_case)] pub fn SAND() -> (f32,f32,f32) { pal(4) }
+#[allow(non_snake_case)] pub fn PALM() -> (f32,f32,f32) { pal(5) }
+#[allow(non_snake_case)] pub fn INK() -> (f32,f32,f32) { pal(6) }
+#[allow(non_snake_case)] pub fn DIM() -> (f32,f32,f32) { pal(7) }
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tab {
@@ -219,6 +240,14 @@ pub enum Action {
     TranslateMenu,
     TranslatePick(u8),
     TranslateClearCache,
+    /// Samakan Settings APK v33 (batch 34).
+    SetTheme(u8),
+    TimelineMenu,
+    TimelinePick(u8),
+    SetQuality(u8),
+    SetVideoQuality(u8),
+    ClearCache,
+    LibTabs,
     LibAlbum(usize),
     LibArtist(usize),
     /// Klik di dalam panel melayang (bukan baris/tombol):
@@ -249,6 +278,7 @@ pub enum Msg {
     /// Hasil terjemahan lirik async; key = lagu|bahasa|hash,
     /// hasil basi (lagu/bahasa sudah ganti) dibuang.
     Translation { key: String, lang_label: String, result: Result<oasis::translate::TransResult, String> },
+    Peaks { key: String, peaks: Vec<f32> },
 }
 
 pub struct App {
@@ -444,6 +474,21 @@ pub struct App {
     /// Rect panel melayang yang lagi kebuka (koordinat window),
     /// diisi tiap draw; buat auto-hide klik kanan luar.
     pub floating_rects: Vec<D2D_RECT_F>,
+    /// Settings APK v33 port desktop (batch 34).
+    pub theme: u8,
+    pub keep_screen: bool,
+    pub timeline_style: u8,
+    pub timeline_menu: bool,
+    pub timeline_menu_xy: (f32, f32),
+    pub romanization: bool,
+    pub crossfade: bool,
+    pub hide_explicit: bool,
+    pub hide_video: bool,
+    pub quality_stream: u8,
+    pub video_quality: u8,
+    pub cache_status: String,
+    pub peaks: Vec<f32>,
+    pub peaks_key: String,
 }
 
 pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
@@ -686,6 +731,8 @@ pub fn run() {
         // belum ada data = center monitor cursor/utama. Dulu
         // CW_USEDEFAULT: tiap buka/reboot nongol kiri atas.
         let settings = oasis::settings::load();
+        set_theme(settings.theme);
+        oasis::innertube::set_quality(settings.quality_stream);
         let (monitors, fallback) = monitor_work_areas();
         let placement =
             oasis::settings::resolve_window_placement(settings.window, &monitors, fallback);
@@ -747,6 +794,7 @@ pub fn run() {
         let (smtc_tx, smtc_rx) = channel::<SmtcEvent>();
         let engine = Engine::spawn();
         engine.send(Cmd::Volume(settings.volume));
+        engine.send(Cmd::SetCrossfade(settings.crossfade));
         engine.send(Cmd::SetOutput(settings.audio_output.clone()));
         let mut queue = Queue::new();
         queue.shuffle = settings.shuffle;
@@ -899,6 +947,20 @@ pub fn run() {
             translate_menu_xy: (0.0, 0.0),
             detail_menu_xy: (0.0, 0.0),
             floating_rects: Vec::new(),
+            theme: settings.theme.min(2),
+            keep_screen: settings.keep_screen,
+            timeline_style: settings.timeline_style.min(3),
+            timeline_menu: false,
+            timeline_menu_xy: (0.0, 0.0),
+            romanization: settings.romanization,
+            crossfade: settings.crossfade,
+            hide_explicit: settings.hide_explicit,
+            hide_video: settings.hide_video,
+            quality_stream: settings.quality_stream.min(2),
+            video_quality: settings.video_quality.min(1),
+            cache_status: String::new(),
+            peaks: Vec::new(),
+            peaks_key: String::new(),
         });
         let ptr = Box::into_raw(app);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
@@ -911,10 +973,23 @@ pub fn run() {
         // normal hasil CreateWindow jadi tujuan restore.
         let _ = ShowWindow(hwnd, if placement.maximized { SW_MAXIMIZE } else { SW_SHOW });
         (*ptr).capture_window();
+        if settings.keep_screen { apply_keep_screen(true); }
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
+        }
+    }
+}
+
+/// Keep screen on APK: cegah layar mati selama Oasis kebuka.
+pub fn apply_keep_screen(on: bool) {
+    unsafe {
+        use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED};
+        if on {
+            SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+        } else {
+            SetThreadExecutionState(ES_CONTINUOUS);
         }
     }
 }
@@ -1418,7 +1493,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 // melayang kebuka.
                 let floating = app.queue_open || app.sleep_menu || app.more_menu || app.output_menu
                     || app.add_menu.is_some() || app.auth_panel || app.translate_menu
-                    || app.np_menu || app.detail_menu;
+                    || app.np_menu || app.detail_menu || app.timeline_menu;
                 app.close_floating();
                 if !floating && app.fullscreen {
                     app.fullscreen = false;
@@ -1621,10 +1696,10 @@ impl App {
         }
     }
     pub fn ink(&self, a: f32) -> ID2D1SolidColorBrush {
-        self.brush(color(INK.0, INK.1, INK.2, a))
+        self.brush(color(INK().0, INK().1, INK().2, a))
     }
     pub fn dim(&self, a: f32) -> ID2D1SolidColorBrush {
-        self.brush(color(DIM.0, DIM.1, DIM.2, a))
+        self.brush(color(DIM().0, DIM().1, DIM().2, a))
     }
     pub fn text(&self, s: &str, fmt: &IDWriteTextFormat, r: D2D_RECT_F, b: &ID2D1SolidColorBrush) {
         let wide: Vec<u16> = s.encode_utf16().collect();

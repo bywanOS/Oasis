@@ -24,6 +24,8 @@ pub enum Cmd {
     /// lagi jalan tidak restart: player nempel di mixer
     /// sendiri, yang diganti cuma sink device di ujungnya.
     SetOutput(Option<String>),
+    /// Crossfade APK: fade-in lagu baru (bukan overlap).
+    SetCrossfade(bool),
 }
 
 /// Satu perangkat output Windows nyata buat picker Settings.
@@ -114,6 +116,8 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
     let mut audio: Option<Audio> = None;
     let mut out_id: Option<String> = None;
     let mut volume = 0.8f32;
+    let mut crossfade = false;
+    let mut fade_from: Option<std::time::Instant> = None;
     let mut was_loaded = false;
     // Buat vonis akhir lagu: durasi + stats reader stream sekarang.
     let mut cur_duration = 0.0f64;
@@ -128,7 +132,7 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
         // yang sudah ditimpa perintah sejenis sebelum Play/Stop
         // berikutnya dibuang, yang jalan cuma yang terakhir.
         let mut cmds: Vec<Cmd> = Vec::new();
-        match rx.recv_timeout(Duration::from_millis(200)) {
+        match rx.recv_timeout(Duration::from_millis(if fade_from.is_some() { 50 } else { 200 })) {
             Ok(cmd) => {
                 cmds.push(cmd);
                 while let Ok(c) = rx.try_recv() {
@@ -151,7 +155,8 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                         Ok(f) => match rodio::Decoder::try_from(BufReader::with_capacity(32 * 1024, f)) {
                             Ok(src) => {
                                 player.append(src);
-                                player.set_volume(volume);
+                                if crossfade { player.set_volume(0.0); fade_from = Some(std::time::Instant::now()); }
+                                else { player.set_volume(volume); }
                                 player.play();
                                 set(&state, true, true, None);
                             }
@@ -182,7 +187,8 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                             match rodio::Decoder::try_from(BufReader::with_capacity(32 * 1024, reader)) {
                             Ok(src) => {
                                 player.append(src);
-                                player.set_volume(volume);
+                                if crossfade { player.set_volume(0.0); fade_from = Some(std::time::Instant::now()); }
+                                else { player.set_volume(volume); }
                                 player.play();
                                 set(&state, true, true, None);
                             }
@@ -262,6 +268,7 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                         player.set_volume(volume);
                     }
                 }
+                Cmd::SetCrossfade(on) => { crossfade = on; if !on { fade_from = None; } }
                 Cmd::SetOutput(id) => {
                     out_id = id;
                     // Sink belum kebuka (belum pernah play / lagu
@@ -299,6 +306,13 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                     }
                 }
             }
+        }
+        if let Some(t0) = fade_from {
+            let k = (t0.elapsed().as_secs_f32() / 1.2).clamp(0.0, 1.0);
+            if let Some(player) = audio.as_ref().and_then(|a| a.player.as_ref()) {
+                player.set_volume(volume * k * k * (3.0 - 2.0 * k));
+            }
+            if k >= 1.0 { fade_from = None; }
         }
         // Deteksi lagu habis: tadinya loaded, sekarang antrean player kosong.
         let mut drop_sink = false;

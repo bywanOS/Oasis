@@ -1,0 +1,8 @@
+Batch 34 desktop Settings parity APK v33 (2026-12-12)
+Ported real: Theme 3, Keep screen on, Timeline seek 4 styles+preview dropdown auto-hide, Romanization, Crossfade fade-in, Hide explicit/video queue skip, Streaming quality cap, MV quality stored, Clear cache, Library tabs.
+Honest rows: Notifications SMTC, Normalize/Mono/Autoplay/EQ unavailable desktop, Download offline absent, updater absent, MV decode absent.
+Build gnullvm llvm-mingw crt-static, lib 25 + core 23 passed.
+Exe 3805184 bytes SHA256 e9525050cd7a3e448d8c76cc1095d29758d0e4fe68010337d9a312a6a47fce70
+Installed silent PID 30820 session1, auth hash unchanged, no new console session1, cursor untouched (PostMessage).
+RAM Settings paused WS 97.6MB Private 116.4MB (target <80 not met).
+Screenshot docs/batch34/settings.png + home.png real PrintWindow.

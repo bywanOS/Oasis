@@ -66,6 +66,31 @@ pub struct Settings {
     pub lyric_translate: bool,
     #[serde(default = "def_translate_lang")]
     pub lyric_translate_lang: String,
+    /// Samakan Settings APK v33 (batch 34): tema 0 biru teal
+    /// Oasis, 1 gelap netral, 2 pasir terang.
+    #[serde(default)]
+    pub theme: u8,
+    #[serde(default)]
+    pub keep_screen: bool,
+    /// Timeline seek APK: 0 Garis, 1 Gelombang, 2 Garis-garis,
+    /// 3 Gelombang mengalir (default APK).
+    #[serde(default = "def_timeline")]
+    pub timeline_style: u8,
+    #[serde(default)]
+    pub romanization: bool,
+    #[serde(default)]
+    pub crossfade: bool,
+    #[serde(default)]
+    pub hide_explicit: bool,
+    #[serde(default)]
+    pub hide_video: bool,
+    /// Kualitas streaming APK: 0 Hemat, 1 Standar, 2 Tinggi.
+    #[serde(default = "def_quality")]
+    pub quality_stream: u8,
+    /// Kualitas video MV APK: 0=480p, 1=720p. Decode MV
+    /// desktop belum ada, pilihan disimpan jujur.
+    #[serde(default = "def_one_u8")]
+    pub video_quality: u8,
 }
 
 /// Rect window normal (bukan maximized/minimized) dalam piksel
@@ -154,6 +179,9 @@ fn def_card() -> f32 { 1.0 }
 fn def_one() -> f32 { 1.0 }
 fn def_true() -> bool { true }
 fn def_translate_lang() -> String { "Indonesia".into() }
+fn def_timeline() -> u8 { 3 }
+fn def_quality() -> u8 { 2 }
+fn def_one_u8() -> u8 { 1 }
 
 impl Default for Settings {
     fn default() -> Self {
@@ -180,6 +208,15 @@ impl Default for Settings {
             detail_view: 0,
             lyric_translate: false,
             lyric_translate_lang: def_translate_lang(),
+            theme: 0,
+            keep_screen: false,
+            timeline_style: def_timeline(),
+            romanization: false,
+            crossfade: false,
+            hide_explicit: false,
+            hide_video: false,
+            quality_stream: def_quality(),
+            video_quality: def_one_u8(),
         }
     }
 }

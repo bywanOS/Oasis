@@ -253,6 +253,16 @@ fn player_clients() -> Vec<PlayerClient> {
 
 /// Ambil URL stream audio langsung. Coba beberapa client berurutan;
 /// error terakhir dikembalikan apa adanya buat ditampilkan ke user.
+/// Cap bitrate kualitas streaming Settings (APK): 0=tanpa
+/// cap (Tinggi), Hemat 64k, Standar 128k. Format di atas cap
+/// tetap cadangan kalau tidak ada yang di bawah cap.
+pub static MAX_BITRATE: std::sync::atomic::AtomicI64 =
+    std::sync::atomic::AtomicI64::new(0);
+pub fn set_quality(q: u8) {
+    let cap = match q { 0 => 64_000, 1 => 128_000, _ => 0 };
+    MAX_BITRATE.store(cap, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn stream_url(video_id: &str, visitor: Option<&str>) -> Result<StreamInfo, String> {
     let visitor_owned;
     let visitor = match visitor {
@@ -363,7 +373,9 @@ pub fn parse_player(data: &Value, client_name: &str) -> Result<StreamInfo, Strin
         } else {
             0
         };
-        let score = family + br;
+        let cap = MAX_BITRATE.load(std::sync::atomic::Ordering::Relaxed);
+        let over = if cap > 0 && br > cap { 500_000 } else { 0 };
+        let score = family + br - over;
         if score > best_score {
             best_score = score;
             best = Some(f);

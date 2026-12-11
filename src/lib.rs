@@ -7,6 +7,7 @@ pub mod lrc;
 pub mod model;
 pub mod playback;
 pub mod queue;
+pub mod romanize;
 pub mod range_reader;
 pub mod settings;
 pub mod translate;

@@ -110,6 +110,15 @@ impl App {
             detail_view: self.detail_view,
             lyric_translate: self.lyric_translate,
             lyric_translate_lang: self.lyric_translate_lang.clone(),
+            theme: self.theme,
+            keep_screen: self.keep_screen,
+            timeline_style: self.timeline_style,
+            romanization: self.romanization,
+            crossfade: self.crossfade,
+            hide_explicit: self.hide_explicit,
+            hide_video: self.hide_video,
+            quality_stream: self.quality_stream,
+            video_quality: self.video_quality,
             window: self.win_normal.map(|mut p| {
                 p.maximized = self.maximized;
                 p
@@ -433,6 +442,15 @@ impl App {
         self.translate_menu = false;
         self.np_menu = false;
         self.detail_menu = false;
+        self.timeline_menu = false;
+    }
+
+    /// Hide explicit/video APK: heuristik judul sama persis
+    /// (server tidak kirim flag ke daftar desktop).
+    pub fn filtered_out(&self, t: &Track) -> bool {
+        let s = format!("{} {}", t.title, t.artist).to_lowercase();
+        (self.hide_explicit && (s.contains("explicit") || t.title.contains("[E]")))
+            || (self.hide_video && (s.contains("official video") || s.contains("music video")))
     }
 
     pub fn on_action(&mut self, action: Action, r: D2D_RECT_F, x: f32) {
@@ -992,12 +1010,62 @@ impl App {
                         self.translation_key.clear();
                         self.translation_error_key.clear();
                     }
-                    _ => self.layout_collapsed = !self.layout_collapsed,
+                    3 => self.layout_collapsed = !self.layout_collapsed,
+                    5 => { self.keep_screen = !self.keep_screen; apply_keep_screen(self.keep_screen); }
+                    6 => self.romanization = !self.romanization,
+                    7 => { self.crossfade = !self.crossfade; self.engine.send(Cmd::SetCrossfade(self.crossfade)); }
+                    8 => self.hide_explicit = !self.hide_explicit,
+                    9 => self.hide_video = !self.hide_video,
+                    _ => {}
                 }
                 self.save_settings();
                 if i == 4 {
                     self.maybe_load_translation();
                 }
+            }
+            Action::SetTheme(i) => {
+                self.theme = i.min(2);
+                set_theme(self.theme);
+                self.save_settings();
+            }
+            Action::TimelineMenu => {
+                self.timeline_menu = !self.timeline_menu;
+                self.timeline_menu_xy = (r.left, r.bottom - TITLEBAR_H);
+                if self.timeline_menu {
+                    self.queue_open = false; self.sleep_menu = false;
+                    self.more_menu = false; self.output_menu = false;
+                    self.np_menu = false; self.detail_menu = false;
+                    self.translate_menu = false;
+                }
+            }
+            Action::TimelinePick(i) => {
+                self.timeline_style = i.min(3);
+                self.timeline_menu = false;
+                self.save_settings();
+            }
+            Action::SetQuality(i) => {
+                self.quality_stream = i.min(2);
+                oasis::innertube::set_quality(self.quality_stream);
+                self.save_settings();
+                self.status = "Kualitas streaming berlaku lagu berikutnya.".into();
+            }
+            Action::SetVideoQuality(i) => {
+                self.video_quality = i.min(1);
+                self.save_settings();
+                self.status = "Kualitas video MV tersimpan; decode MV desktop belum ada.".into();
+            }
+            Action::ClearCache => {
+                let n = self.thumbs.len() + self.thumbs_big.len() + self.cover_colors.len();
+                self.thumbs = oasis::cache::LruCache::new(36);
+                self.thumbs_big = oasis::cache::LruCache::new(15);
+                self.cover_colors.clear();
+                self.icon_cache.clear();
+                self.cache_status = format!("Cache dibersihkan ({n} entri cover/warna).");
+                self.status = self.cache_status.clone();
+            }
+            Action::LibTabs => {
+                self.tab = Tab::Playlist;
+                self.list_scroll = 0.0;
             }
             Action::SetLyricsHighlight(i) => {
                 self.lyrics_highlight = i.min(2);
@@ -1130,7 +1198,15 @@ impl App {
     }
 
     pub fn next_track(&mut self, auto: bool) {
-        if self.queue.advance(auto).is_some() {
+        // Hide explicit/video: lewati lagu terfilter di antrean.
+        let mut advanced = self.queue.advance(auto).is_some();
+        while advanced {
+            match self.current_track() {
+                Some(t) if self.filtered_out(&t) => { advanced = self.queue.advance(true).is_some(); }
+                _ => break,
+            }
+        }
+        if advanced {
             self.play_current();
         } else {
             self.playing = false;
@@ -1177,6 +1253,16 @@ impl App {
         // Baris pertama nanti middle vertikal: scroll negatif
         // setengah area (ruang kosong atas secukupnya).
         self.lyrics_scroll_to(0);
+        self.peaks.clear();
+        self.peaks_key = track.key();
+        if let Source::Local { path } = &track.source {
+            let tx = self.tx.clone();
+            let (key, p) = (track.key(), path.clone());
+            self.spawn(move || {
+                let peaks = compute_peaks(&p);
+                let _ = tx.send(Msg::Peaks { key, peaks });
+            });
+        }
         self.cover_key = track.key();
         self.cover_bmp = None;
         self.cover_bytes = None;
@@ -1630,6 +1716,9 @@ impl App {
                     self.list_scroll = 0.0;
                     self.save_settings();
                 }
+                Msg::Peaks { key, peaks } => {
+                    if key == self.peaks_key { self.peaks = peaks; }
+                }
                 Msg::Lyrics { key, lyrics } => {
                     if key == self.lyrics_key {
                         self.lyrics = lyrics;
@@ -1963,4 +2052,35 @@ fn powershell_dialog(script: &str) -> Vec<String> {
             .collect(),
         Err(_) => Vec::new(),
     }
+}
+
+/// Peaks waveform NYATA file lokal (timeline APK): decode
+/// rodio/symphonia, RMS 160 bucket. Streaming tidak dihitung
+/// di sini (tidak ada file utuh) = timeline datar jujur.
+pub fn compute_peaks(path: &str) -> Vec<f32> {
+    use rodio::Source as _;
+    let Ok(file) = std::fs::File::open(path) else { return Vec::new() };
+    let Ok(dec) = rodio::Decoder::try_from(std::io::BufReader::with_capacity(64 * 1024, file)) else {
+        return Vec::new();
+    };
+    let ch = dec.channels().get() as usize;
+    let rate = dec.sample_rate().get() as usize;
+    let dur = dec.total_duration().map(|d| d.as_secs_f64()).unwrap_or(0.0);
+    if dur <= 0.0 { return Vec::new(); }
+    let per = ((dur * rate as f64) / 160.0).max(1.0) as usize;
+    let mut peaks = vec![0f32; 160];
+    let mut counts = vec![0usize; 160];
+    for (i, s) in dec.enumerate() {
+        let frame = i / ch;
+        let b = (frame / per).min(159);
+        peaks[b] += s * s;
+        counts[b] += 1;
+    }
+    let mut max = 0.001f32;
+    for i in 0..160 {
+        if counts[i] > 0 { peaks[i] = (peaks[i] / counts[i] as f32).sqrt(); }
+        max = max.max(peaks[i]);
+    }
+    for p in &mut peaks { *p = (*p / max).clamp(0.0, 1.0); }
+    peaks
 }
