@@ -43,6 +43,67 @@ public class MainActivity extends Activity {
     List<String> shownTranslation=null; String translationKey="";
     String translationErrorKey=""; boolean translationLoading=false;
     VinylView vinyl=null; EditText searchBox;
+    // History navigasi page v30 (Mr Wan: nggak ada back/forward):
+    // stack rute beneran kayak browser. Navigasi baru memotong
+    // forward, rute sama persis tidak didobel, tombol Back Android
+    // ikut history dulu baru keluar. navGen membuang hasil async
+    // halaman yang sudah ditinggal (back pas loading).
+    static class Route{
+        String kind,a,b,c,d,e; List<Track> tracks;
+        Route(String kind,String a,String b,String c,String d,String e){
+            this.kind=kind; this.a=a; this.b=b; this.c=c; this.d=d; this.e=e; }
+        String key(){ return kind+"|"+a+"|"+b+"|"+c; }
+    }
+    List<Route> history=new ArrayList<>(Arrays.asList(
+        new Route("tab","Home",null,null,null,null)));
+    int histIdx=0; int navGen=0;
+    LinearLayout backBtn=null, fwdBtn=null;
+    void navigate(Route r){
+        if(r.key().equals(history.get(histIdx).key())){ applyRoute(r); return; }
+        while(history.size()>histIdx+1) history.remove(history.size()-1);
+        history.add(r); histIdx++;
+        if(history.size()>60){ history.remove(0); histIdx--; }
+        applyRoute(r);
+    }
+    void navigateTab(String name){
+        navigate(new Route("tab",name,null,null,null,null)); }
+    boolean goBack(){
+        if(histIdx<=0) return false;
+        histIdx--; applyRoute(history.get(histIdx)); return true; }
+    boolean goForward(){
+        if(histIdx>=history.size()-1) return false;
+        histIdx++; applyRoute(history.get(histIdx)); return true; }
+    void updateHistoryButtons(){
+        if(backBtn!=null){
+            boolean on=histIdx>0;
+            backBtn.setEnabled(on); backBtn.setAlpha(on?1f:0.35f);
+            ((ImageView)backBtn.getChildAt(0)).setColorFilter(on?TEXT:MUTED); }
+        if(fwdBtn!=null){
+            boolean on=histIdx<history.size()-1;
+            fwdBtn.setEnabled(on); fwdBtn.setAlpha(on?1f:0.35f);
+            ((ImageView)fwdBtn.getChildAt(0)).setColorFilter(on?TEXT:MUTED); }
+    }
+    void applyRoute(Route r){
+        navGen++;
+        updateHistoryButtons();
+        if(r.kind.equals("tab")){
+            tab=r.a; updateNav(); render();
+            if(tab.equals("Browse")&&categories==null) loadCategories();
+        } else if(r.kind.equals("search")) applySearch(r.a);
+        else if(r.kind.equals("browse")) applyBrowse(r.a,r.b,r.c,r.d,r.e);
+        else if(r.kind.equals("artist")) applyArtist(r.a,r.b,r.c);
+        else if(r.kind.equals("local")) applyLocal(r.a,r.b);
+        else if(r.kind.equals("tracks")){
+            tab="Detail"; updateNav(); status.setText(r.a);
+            content.removeAllViews(); sectionTitle(r.a);
+            if(r.b!=null){
+                LinearLayout playAll=pill("play",r.b,SAND,0xFF1A1206,false);
+                List<Track> tr=r.tracks;
+                playAll.setOnClickListener(v->play(tr,0));
+                content.addView(playAll); }
+            addTrackRows(r.tracks);
+        }
+    }
 
     int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density); }
     // Breakpoint sempit/portrait (mode hp MatePad, audit 360-600dp):
@@ -657,8 +718,7 @@ public class MainActivity extends Activity {
             icons?dp(56):-1,-2);
         if(icons) ip.gravity=Gravity.CENTER_HORIZONTAL;
         ip.bottomMargin=dp(4); item.setLayoutParams(ip);
-        item.setOnClickListener(v->{ tab=tabName; updateNav(); render();
-            if(tabName.equals("Browse")&&categories==null) loadCategories(); });
+        item.setOnClickListener(v->navigateTab(tabName));
         navItems.put(tabName,item);
         return item;
     }
@@ -710,9 +770,9 @@ public class MainActivity extends Activity {
             texts.addView(tv(songs.size()+" lagu",12,MUTED,false));
             row.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
             }
-            row.setOnClickListener(v->renderLocalPlaylist(plName,songs,
+            row.setOnClickListener(v->navigate(new Route("local",plName,
                 plName.equals("Lagu Disukai")?"Playlist lokal kamu"
-                    :"Playlist lokal"));
+                    :"Playlist lokal",null,null,null)));
             if(!plName.equals("Lagu Disukai"))
                 row.setOnLongClickListener(v->{
                     dialog().setTitle(plName)
@@ -765,8 +825,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);
         ip.bottomMargin=dp(6); item.setLayoutParams(ip);
         String tabName=label.equals("Explore")?"Browse":label;
-        item.setOnClickListener(v->{ tab=tabName; updateNav(); render();
-            if(tabName.equals("Browse")&&categories==null) loadCategories(); });
+        item.setOnClickListener(v->navigateTab(tabName));
         navItems.put(tabName,item);
         return item;
     }
@@ -785,13 +844,23 @@ public class MainActivity extends Activity {
     LinearLayout buildTopbar(){
         LinearLayout top=new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(dp(narrow()?16:20),dp(12),dp(narrow()?16:20),dp(8));
+        // Back/forward page (v30): chevron universal tanpa label,
+        // lingkaran CARD sama kayak cast, disabled redup jujur.
+        backBtn=iconBtn("chevron",MUTED,"Halaman sebelumnya");
+        backBtn.getChildAt(0).setRotation(180);
+        backBtn.setBackground(rounded(CARD,999));
+        backBtn.setOnClickListener(v->goBack());
+        top.addView(backBtn);
+        fwdBtn=iconBtn("chevron",MUTED,"Halaman berikutnya");
+        fwdBtn.setBackground(rounded(CARD,999));
+        LinearLayout.LayoutParams fwdLp=new LinearLayout.LayoutParams(dp(44),dp(44));
+        fwdLp.leftMargin=dp(8); fwdBtn.setLayoutParams(fwdLp);
+        fwdBtn.setOnClickListener(v->goForward());
+        top.addView(fwdBtn);
+        updateHistoryButtons();
         status=tv("",12,MUTED,false); status.setSingleLine(true);
         status.setEllipsize(TextUtils.TruncateAt.END);
         if(narrow()){
-            ImageView logo=new ImageView(this);
-            logo.setImageResource(resId("logo_wave"));
-            logo.setContentDescription("Oasis");
-            top.addView(logo,new LinearLayout.LayoutParams(dp(36),dp(36)));
             status.setVisibility(View.GONE);
             top.addView(status,new LinearLayout.LayoutParams(0,-2));
         } else top.addView(status,new LinearLayout.LayoutParams(0,-2,1));
@@ -1218,13 +1287,21 @@ public class MainActivity extends Activity {
     }
     void doSearch(String q){
         if(q.trim().isEmpty()) return;
-        tab="Cari"; setStatus("Mencari "+q+"...");
+        navigate(new Route("search",q.trim(),null,null,null,null)); }
+    void applySearch(String q){
+        final int gen=navGen;
+        tab="Cari"; updateNav(); setStatus("Mencari "+q+"...");
+        if(searchBox!=null&&!searchBox.getText().toString().equals(q))
+            searchBox.setText(q);
+        content.removeAllViews();
+        content.addView(tv("Mencari "+q+"...",15,MUTED,false));
         new Thread(()->{ try{
             List<Track> results=Innertube.search(q.trim());
             List<String[]> pods=new ArrayList<>();
             try{ pods=Innertube.podcastSearch(q.trim()); }catch(Exception ignored){}
             final List<String[]> fp=pods;
-            runOnUiThread(()->{ status.setText(results.size()+" lagu · "+fp.size()+" podcast");
+            runOnUiThread(()->{ if(gen!=navGen) return;
+                status.setText(results.size()+" lagu · "+fp.size()+" podcast");
                 content.removeAllViews();
                 content.addView(tv("Lagu",18,TEXT,true)); addTrackRows(results);
                 if(!fp.isEmpty()){ content.addView(tv("Podcast",18,TEXT,true));
@@ -1240,6 +1317,10 @@ public class MainActivity extends Activity {
     // bernomor, card grid multi-baris responsif. Bukan slide.
     void openBrowse(String browseId,String params,String title,
             String subtitle,String cover){
+        navigate(new Route("browse",browseId,params,title,subtitle,cover)); }
+    void applyBrowse(String browseId,String params,String title,
+            String subtitle,String cover){
+        final int gen=navGen;
         tab="Detail"; updateNav();
         setStatus("Membuka "+title+"...");
         content.removeAllViews();
@@ -1247,7 +1328,7 @@ public class MainActivity extends Activity {
         new Thread(()->{ try{
             Innertube.BrowsePage page=Innertube.browseDetail(
                 browseId,params,store.cookie());
-            runOnUiThread(()->{
+            runOnUiThread(()->{ if(gen!=navGen) return;
                 String kind=detailKind(browseId);
                 List<Track> all=new ArrayList<>(); Set<String> seen=new HashSet<>();
                 for(Innertube.Section sec:page.sections)
@@ -1266,7 +1347,7 @@ public class MainActivity extends Activity {
                     "Belum ada lagu di halaman ini.");
             });
         }catch(Exception e){ setStatus("Gagal membuka: "+e.getMessage());
-            runOnUiThread(()->{ content.removeAllViews();
+            runOnUiThread(()->{ if(gen!=navGen) return; content.removeAllViews();
                 content.addView(tv("Halaman gagal dibuka: "+e.getMessage(),
                     15,TEXT,false)); }); } }).start();
     }
@@ -1693,6 +1774,10 @@ public class MainActivity extends Activity {
             store.setPrefS("detail_view","card"); rebuild.run(); });
         rebuild.run();
     }
+    void applyLocal(String name,String subtitle){
+        List<Track> songs=name.equals("Downloaded")?store.downloads()
+            :store.playlists().get(name);
+        renderLocalPlaylist(name,songs==null?new ArrayList<>():songs,subtitle); }
     void renderLocalPlaylist(final String name,List<Track> songs,String subtitle){
         tab="Detail"; updateNav(); status.setText(name);
         String cover=!songs.isEmpty()?songs.get(0).cover:"";
@@ -2501,7 +2586,8 @@ public class MainActivity extends Activity {
                 cell.setOnClickListener(v->{
                     String aid=songs.get(0).artistId;
                     if(aid!=null&&!aid.isEmpty()) openArtist(aid,an,songs.get(0).cover);
-                    else { content.removeAllViews(); sectionTitle(an); addTrackRows(songs); } });
+                    else { Route r=new Route("tracks",an,null,null,null,null);
+                        r.tracks=new ArrayList<>(songs); navigate(r); } });
                 arow.addView(cell);
             }
             content.addView(plainRow(arow));
@@ -2985,11 +3071,9 @@ public class MainActivity extends Activity {
         setStatus("Memuat radio "+t.title+"...");
         new Thread(()->{ try{ List<Track> radio=Innertube.radio(t.videoId);
             runOnUiThread(()->{ status.setText("Radio "+t.title+" · "+radio.size()+" lagu");
-                tab="Detail"; content.removeAllViews();
-                sectionTitle(t.title+" Radio");
-                LinearLayout playAll=pill("play","Putar radio",SAND,0xFF1A1206,false);
-                playAll.setOnClickListener(v->play(radio,0)); content.addView(playAll);
-                addTrackRows(radio); play(radio,0); });
+                Route r=new Route("tracks",t.title+" Radio","Putar radio",
+                    t.key(),null,null);
+                r.tracks=radio; navigate(r); play(radio,0); });
         }catch(Exception e){ setStatus("Radio gagal: "+e.getMessage()); } }).start();
     }
     void downloadTrack(Track t){
@@ -3451,6 +3535,7 @@ public class MainActivity extends Activity {
     public void onBackPressed(){
         if(queuePanel!=null) hideQueue();
         else if(nowPlaying!=null) hideNowPlaying();
+        else if(goBack()){ /* history page dulu */ }
         else super.onBackPressed(); }
     void refreshNowPlaying(){
         if(nowPlaying==null||svc==null||svc.current()==null) return;
@@ -3747,7 +3832,7 @@ public class MainActivity extends Activity {
         settingHeader("Umum");
         toggleRow("Notifications","Notifikasi media pas lagu jalan","notifications",true);
         actionRow("Library tabs","Filter Library: Semua/Playlist/Album/Artis/Podcast/Di perangkat",
-            v->{ tab="Library"; render(); });
+            v->navigateTab("Library"));
         settingHeader("Tampilan");
         LinearLayout themeRow=new LinearLayout(this); themeRow.setGravity(Gravity.CENTER_VERTICAL);
         themeRow.setBackground(rounded(PANEL,16));
@@ -3926,9 +4011,9 @@ public class MainActivity extends Activity {
             v->{ if(store.cookie()!=null){ store.clearCookie(); loadHome(); render(); }
                 else showLogin(null); });
         actionRow("Library","Playlist, album, artis, podcast, file lokal",
-            v->{ tab="Library"; updateNav(); render(); });
+            v->navigateTab("Library"));
         actionRow("Settings","Tema, playback, kualitas, storage, update",
-            v->{ tab="Settings"; updateNav(); render(); });
+            v->navigateTab("Settings"));
         sectionTitle("Terakhir diputar");
         if(store.history().isEmpty())
             content.addView(tv("Belum ada riwayat.",14,MUTED,false));
@@ -3938,6 +4023,9 @@ public class MainActivity extends Activity {
     // ---------- Artist page ala Musa, data nyata innertube ----------
     void openArtist(String artistId,String fallbackName,String fallbackCover){
         if(artistId==null||artistId.isEmpty()){ toast("Halaman artis tidak tersedia"); return; }
+        navigate(new Route("artist",artistId,fallbackName,fallbackCover,null,null)); }
+    void applyArtist(String artistId,String fallbackName,String fallbackCover){
+        final int gen=navGen;
         tab="Detail"; updateNav();
         setStatus("Membuka "+fallbackName+"...");
         content.removeAllViews();
@@ -3946,9 +4034,10 @@ public class MainActivity extends Activity {
             Innertube.ArtistPage ap=Innertube.artistPage(artistId,store.cookie());
             if(ap.name.isEmpty()) ap.name=fallbackName;
             if(ap.cover.isEmpty()) ap.cover=fallbackCover;
-            runOnUiThread(()->{ status.setText(ap.name); renderArtist(ap); });
+            runOnUiThread(()->{ if(gen!=navGen) return;
+                status.setText(ap.name); renderArtist(ap); });
         }catch(Exception e){ setStatus("Artis gagal: "+e.getMessage());
-            runOnUiThread(()->{ content.removeAllViews();
+            runOnUiThread(()->{ if(gen!=navGen) return; content.removeAllViews();
                 content.addView(tv("Halaman artis gagal dibuka: "+e.getMessage(),
                     15,TEXT,false)); }); } }).start();
     }

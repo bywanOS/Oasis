@@ -645,3 +645,21 @@
   Pause = tidak ada kelahiran baru, gelombang yang sudah lahir
   menyelesaikan pudarnya (tick tetap 50ms selama hasRipples),
   play lagi gelombang lahir seketika.
+- APK v30 (Mr Wan 2026-12-11 14:59 WIB, "nggk ada back forward
+  page di apk"): history navigasi beneran kayak browser — stack
+  Route (tab/search/browse detail/artis/playlist lokal/tracks
+  radio+artis Library tanpa id) di MainActivity, tombol chevron
+  back/forward universal tanpa label di topbar semua page
+  (lingkaran CARD 44 sama cast, disabled alpha 0,35 jujur),
+  navigasi baru memotong forward, rute sama persis tidak didobel
+  (klik ulang = refresh), maks 60 rute. Tombol Back Android:
+  queue -> Now Playing -> history -> baru keluar. Semua rute masuk
+  WAJIB lewat navigate()/navigateTab() (nav rail/bottom, sidebar
+  playlist, Library Liked/Downloaded, Settings/Profile jump,
+  doSearch, openBrowse, openArtist, startRadio); render() polos
+  hanya refresh halaman aktif, jangan push. apply* async wajib cek
+  navGen biar hasil halaman yang sudah ditinggal (back pas loading)
+  tidak menimpa halaman sekarang. Radio/artis-lokal simpan tracks
+  di Route, back/forward TIDAK memutar ulang. Playlist lokal
+  apply ambil lagu segar dari Store. Topbar sempit logo dibuang
+  demi ruang back/forward+search+cast.
