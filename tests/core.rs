@@ -591,7 +591,14 @@ fn builder_query_dan_merge_lewat_api_publik() {
         cover_url: None,
         source: Source::YouTube { video_id: id.into() },
     };
-    let (out, skipped) = merge(vec![vec![t("v1"), t("v2")], vec![t("v1")]], 10, false, false);
+    let (out, skipped) = merge(
+        vec![vec![t("v1"), t("v2")], vec![t("v1")]],
+        10,
+        false,
+        false,
+        &std::collections::HashSet::new(),
+        false,
+    );
     assert_eq!(out.len(), 2);
     assert_eq!(skipped, 1);
 }

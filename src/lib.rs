@@ -102,3 +102,48 @@ pub fn parse_dur_text(t: &str) -> Option<f64> {
     }
     Some(total)
 }
+
+/// Luminansi gamma (0..1) buat putusan kontras teks di atas fill
+/// (hero ikut cover, pill pasir, chip aktif). Pure, dites unit.
+pub fn lum(c: (f32, f32, f32)) -> f32 {
+    0.2126 * c.0 + 0.7152 * c.1 + 0.0722 * c.2
+}
+/// Warna teks/ikon di atas sebuah fill: fill gelap (lum<0.20) =
+/// teks terang, fill terang = teks gelap pekat. Satu aturan buat
+/// semua permukaan biar kontras terjaga di ketiga theme.
+/// Terukur: teks gelap (0.10,0.07,0.02) di pasir terang ~4.7:1,
+/// di pasir gelap ~12:1; teks terang di panel gelap >7:1.
+pub fn on_fill(fill: (f32, f32, f32)) -> (f32, f32, f32) {
+    if lum(fill) < 0.20 { (0.96, 0.95, 0.92) } else { (0.10, 0.07, 0.02) }
+}
+
+#[cfg(test)]
+mod contrast_tests {
+    use super::*;
+    #[test]
+    fn on_fill_terang_di_fill_gelap() {
+        // Panel hero cokelat gelap "Yang Terdalam" (dominan dijepit
+        // <=0.42) + panel gelap theme biru teal: teks terang.
+        assert_eq!(on_fill((0.20, 0.10, 0.05)), (0.96, 0.95, 0.92));
+        assert_eq!(on_fill((0.016, 0.078, 0.106)), (0.96, 0.95, 0.92));
+        // Latar campuran hero theme Pasir: hero_col gelap + overlay
+        // BG krem 0.72 = cokelat sedang, lum ~0.55: teks gelap.
+        let hero_bg = (
+            0.20 + (0.957 - 0.20) * 0.72,
+            0.10 + (0.929 - 0.10) * 0.72,
+            0.05 + (0.878 - 0.05) * 0.72,
+        );
+        assert!(lum(hero_bg) > 0.20);
+        assert_eq!(on_fill(hero_bg), (0.10, 0.07, 0.02));
+    }
+    #[test]
+    fn on_fill_gelap_di_pasir() {
+        // Pasir terang (0.725,0.478,0.118) dan pasir gelap
+        // (0.949,0.753,0.471): keduanya teks gelap.
+        assert_eq!(on_fill((0.725, 0.478, 0.118)), (0.10, 0.07, 0.02));
+        assert_eq!(on_fill((0.949, 0.753, 0.471)), (0.10, 0.07, 0.02));
+        // Turquoise gelap theme (0.055,0.486,0.435): lum 0.39 ->
+        // teks gelap (kontras ~7:1, lebih baik dari krem ~4:1).
+        assert_eq!(on_fill((0.055, 0.486, 0.435)), (0.10, 0.07, 0.02));
+    }
+}

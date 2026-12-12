@@ -14,6 +14,67 @@
 
 use crate::innertube::Category;
 use crate::model::Track;
+use std::collections::HashSet;
+
+/// Batas durasi lagu normal: 10 menit (600 detik). Di atas itu
+/// kompilasi/ambience/study/sleep berjam-jam, bukan lagu — dibuang
+/// kecuali user memang minta longform (lihat `wants_longform`).
+pub const MAX_DUR_SEC: f64 = 600.0;
+/// Pola judul/artis ambience & kompilasi berjam-jam (huruf kecil,
+/// substring): "3 Hours of Chill Lofi", "Jazz Cafe Music",
+/// "Increase Brain Power", "Coffee Shop Ambience", dst.
+pub const LONG_PATTERNS: [&str; 18] = [
+    "ambience",
+    "ambient",
+    "study",
+    "sleep",
+    "brain power",
+    "brainpower",
+    "coffee shop",
+    "cafe music",
+    "deep focus",
+    "focus music",
+    "meditation",
+    "relaxing music",
+    "hours",
+    "hour",
+    "3 hours",
+    "2 hours",
+    "lofi beats to",
+    "chill lofi music for",
+];
+/// Kata yang menandakan user memang minta longform (di seed/genre
+/// atau mood Tidur): tidur/sleep/ambience/study/meditasi/berjam-jam.
+pub const LONG_WANTS: [&str; 9] = [
+    "tidur", "sleep", "ambience", "ambient", "study", "meditation", "jam", "hours",
+    "hour",
+];
+
+/// True kalau pilihan user memang minta longform: mood Tidur, atau
+/// seed/genre nyebut tidur/sleep/ambience/study/meditasi/berjam-jam.
+pub fn wants_longform(c: &Choices) -> bool {
+    if c.mood() == "Tidur" {
+        return true;
+    }
+    let s = format!("{} {}", c.seed, c.genre().unwrap_or("")).to_lowercase();
+    LONG_WANTS.iter().any(|w| s.contains(w))
+}
+
+/// True kalau judul/artis cocok pola ambience/kompilasi berjam-jam.
+pub fn is_ambience(title: &str, artist: &str) -> bool {
+    let s = format!("{title} {artist}").to_lowercase();
+    LONG_PATTERNS.iter().any(|p| s.contains(p))
+}
+
+/// True kalau lagu harus dibuang dari hasil Builder (bukan longform):
+/// durasi >10 menit, atau judul pola ambience. Durasi 0 = server
+/// tidak kirim, tidak bisa dinilai — lolos.
+pub fn is_too_long(t: &Track, allow_long: bool) -> bool {
+    if allow_long {
+        return false;
+    }
+    (t.duration_sec > MAX_DUR_SEC) || is_ambience(&t.title, &t.artist)
+}
 
 pub const MOODS: [&str; 8] = [
     "Santai", "Fokus", "Semangat", "Sedih", "Romantis", "Tidur", "Olahraga", "Bepergian",
@@ -169,6 +230,12 @@ pub fn build_queries(c: &Choices) -> Vec<String> {
     if !out.contains(&mood_only) {
         out.push(mood_only);
     }
+    // Kueri tambahan kalau hasil masih kurang (Cari lagi dari sumber
+    // lain, bukan isi lagu lama): mood populer.
+    let pop = format!("lagu {} populer", mood_word(c.mood()));
+    if !out.contains(&pop) {
+        out.push(pop);
+    }
     out
 }
 
@@ -205,14 +272,20 @@ pub fn is_filtered(title: &str, artist: &str, hide_explicit: bool, hide_video: b
 
 /// Gabung hasil dari beberapa sumber (urutan = prioritas):
 /// dedupe by Track::key, buang yang kena filter, buang lagu
-/// YouTube tanpa videoId, potong ke `count`. Balik (lagu,
-/// jumlah dilewati) — dilewati = duplikat + kena filter +
-/// tanpa videoId, dihitung dari semua sumber yang diperiksa.
+/// YouTube tanpa videoId, buang yang sudah ada di `exclude`
+/// (riwayat/antrean/disukai/playlist Builder sebelumnya — bukan
+/// lagu baru), buang yang terlalu panjang / pola ambience kecuali
+/// `allow_long`, potong ke `count`. Balik (lagu, jumlah dilewati)
+/// — dilewati = duplikat + kena filter + tanpa videoId + sudah
+/// dikenal + terlalu panjang, dihitung dari semua sumber yang
+/// diperiksa.
 pub fn merge(
     sources: Vec<Vec<Track>>,
     count: usize,
     hide_explicit: bool,
     hide_video: bool,
+    exclude: &HashSet<String>,
+    allow_long: bool,
 ) -> (Vec<Track>, usize) {
     let mut out: Vec<Track> = Vec::new();
     let mut skipped = 0usize;
@@ -220,6 +293,14 @@ pub fn merge(
         for t in src {
             let no_id = matches!(&t.source, crate::model::Source::YouTube { video_id } if video_id.is_empty());
             if no_id || is_filtered(&t.title, &t.artist, hide_explicit, hide_video) {
+                skipped += 1;
+                continue;
+            }
+            if exclude.contains(&t.key()) {
+                skipped += 1;
+                continue;
+            }
+            if is_too_long(t, allow_long) {
                 skipped += 1;
                 continue;
             }
@@ -322,13 +403,14 @@ mod tests {
     fn query_cadangan_tidak_dobel() {
         let c = Choices::default(); // Santai, Campur, Bebas, Sedang
         let q = build_queries(&c);
-        assert_eq!(q, vec!["lagu santai".to_string()]);
+        assert_eq!(q, vec!["lagu santai".to_string(), "lagu santai populer".to_string()]);
         let mut c2 = Choices::default();
         c2.era = 0; // 2010-an
         let q2 = build_queries(&c2);
         assert_eq!(q2[0], "lagu santai 2010s");
         assert_eq!(q2[1], "lagu santai");
-        assert_eq!(q2.len(), 2);
+        assert_eq!(q2[2], "lagu santai populer");
+        assert_eq!(q2.len(), 3);
     }
 
     #[test]
@@ -338,7 +420,7 @@ mod tests {
         let dup = track("A", "X", "v1", 200.0);
         let expl = track("C explicit", "Z", "v3", 100.0);
         let no_id = track("D", "W", "", 100.0);
-        let (out, skipped) = merge(vec![vec![a, b], vec![dup, expl, no_id]], 2, true, false);
+        let (out, skipped) = merge(vec![vec![a, b], vec![dup, expl, no_id]], 2, true, false, &HashSet::new(), false);
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].title, "A");
         assert_eq!(out[1].title, "B");
@@ -349,9 +431,53 @@ mod tests {
     #[test]
     fn merge_filter_mati_tidak_membuang() {
         let expl = track("C explicit", "Z", "v3", 100.0);
-        let (out, skipped) = merge(vec![vec![expl]], 10, false, false);
+        let (out, skipped) = merge(vec![vec![expl]], 10, false, false, &HashSet::new(), false);
         assert_eq!(out.len(), 1);
         assert_eq!(skipped, 0);
+    }
+
+    #[test]
+    fn merge_buang_panjang_ambience_dan_yang_sudah_dikenal() {
+        // Kasus laporan Mr Wan: Jazz Cafe 121mnt, Increase Brain
+        // Power 43mnt, 3 Hours Chill Lofi 183mnt — semuanya dibuang,
+        // lagu normal 3-4 menit lolos.
+        let long1 = track("Jazz Cafe Music - Coffee Shop Ambience for Work & Study", "Rainy Jazz Club", "v1", 7260.0);
+        let long2 = track("Increase Brain Power Enhance Intelligence", "Music Body and Spirit", "v2", 2608.0);
+        let long3 = track("3 Hours of Chill Lofi Music for DEEP Sleep or Study Session", "Lumosound", "v3", 11017.0);
+        let ok = track("Dunia Yang Nanti", "Raim Laode", "v4", 240.0);
+        let seen = track("To the Bone", "Pamungkas", "v5", 300.0);
+        let mut exclude = HashSet::new();
+        exclude.insert("yt:v5".to_string());
+        let (out, skipped) = merge(
+            vec![vec![long1, long2, long3, ok, seen]],
+            10, false, false, &exclude, false,
+        );
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].title, "Dunia Yang Nanti");
+        assert_eq!(skipped, 4);
+        // Longform memang diminta (mood Tidur): durasi + pola lolos.
+        let (out2, _) = merge(
+            vec![vec![track("Deep Sleep Ambience 8 Hours", "X", "v9", 28800.0)]],
+            10, false, false, &HashSet::new(), true,
+        );
+        assert_eq!(out2.len(), 1);
+        // Durasi 0 (server tidak kirim) tidak bisa dinilai — lolos.
+        let (out3, _) = merge(
+            vec![vec![track("Lagu Tanpa Durasi", "X", "v8", 0.0)]],
+            10, false, false, &HashSet::new(), false,
+        );
+        assert_eq!(out3.len(), 1);
+    }
+
+    #[test]
+    fn wants_longform_hanya_kalau_diminta() {
+        let mut c = Choices::default(); // Santai
+        assert!(!wants_longform(&c));
+        c.mood = 5; // Tidur
+        assert!(wants_longform(&c));
+        let mut c2 = Choices::default();
+        c2.seed = "sleep ambience 8 hours".into();
+        assert!(wants_longform(&c2));
     }
 
     #[test]

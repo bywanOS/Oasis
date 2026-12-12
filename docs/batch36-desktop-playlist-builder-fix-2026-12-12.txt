@@ -1,0 +1,123 @@
+Oasis v0.1.35 (APK) / desktop 0.1.36 — 2026-12-12
+====================================================
+Tiga revisi Mr Wan dalam satu versi (TIDAK publish, TIDAK install desktop):
+
+1) Playlist Builder — hasil sama kayak lagu yang dia putar sebelumnya
+   Laporan + screenshot Mr Wan 16:55 WIB: hasil 10 lagu total ±6j13mnt,
+   isinya Jazz Cafe Music 121 mnt, Increase Brain Power 43 mnt,
+   3 Hours Chill Lofi 183 mnt, dll.
+   Akar: tidak ada filter durasi & riwayat.
+   Fix APK (PlaylistBuilder.java + MainActivity.java) & desktop
+   (src/builder.rs + src/app/actions.rs):
+   - Buang lagu durasi >10 menit (MAX_DUR_SEC=600), kecuali user
+     memang minta longform (mood Tidur / seed mengandung
+     sleep/ambience/study/meditation/hour-long).
+   - Buang videoId yang sudah ada di riwayat / antrean / Lagu Disukai /
+     playlist Builder sebelumnya (APK: store.history + savedQueue +
+     downloads + semua playlists; desktop: antrean + semua playlist
+     lokal + seksi Riwayat Home).
+   - Tolak judul pola ambience/study/sleep/brain/hour/3 hours/
+     coffee shop ambience (18 pola), kecuali longform diminta.
+   - Total durasi dihitung dari durasi nyata hasil (sudah begitu,
+     sekarang hasilnya waras karena lagu panjang kebuang).
+   - Kalau hasil kurang: cari lagi dari sumber lain (radio seed 4-5
+     + query cadangan "populer"), JANGAN isi lagu lama.
+   - Hasil jujur: "X terlalu panjang (>10 mnt), Y sudah pernah
+     diputar/diantrean/disukai/playlist Builder, Z ambience/
+     kompilasi berjam-jam dilewati".
+   Bukti probe live VM (tests/probe_builder_live.rs, sudah dihapus):
+   query "lagu fokus lofi" 21 lagu mentah; Jazz Cafe 7269 dtk,
+   3 Hours Chill Lofi 11017 dtk, Lofi Rain 5738 dtk, Lofi Work Space
+   3622 dtk, Ambient Worship 1839 dtk, 1 Hour Relaxing Piano 3846 dtk
+   SEMUA kebuang; hasil akhir 10 lagu, 6 dilewati, total 2038 dtk
+   = ±34 menit (sebelumnya ±6j13mnt), lagu riwayat simulasi tidak
+   muncul di hasil.
+
+2) App shortcuts (screenshot launcher long-press Mr Wan)
+   Static shortcuts Android: Cari, Lagu yang disukai, Lagu yang
+   diunduh, Pustaka (shortcuts.xml + strings.xml + manifest
+   singleTop + meta-data android.app.shortcuts; MainActivity
+   onNewIntent/handleShortcutIntent -> navigate() jadi history
+   back/forward v30 tetap jalan; search fokus + keyboard).
+   "Hapus instalasi" bawaan sistem, tidak dibuat.
+   Bukti: res/xml/shortcuts.xml ada di dalam APK, meta-data
+   android.app.shortcuts ada di manifest APK (aapt2 dump xmltree).
+
+3) Ikon tanpa garis tepi
+   scripts/make-icon.py: outline draw dihapus, regenerasi
+   assets/oasis.ico / oasis-tray.ico / assets/logo-oasis.png +
+   mipmap launcher Android 48/72/96/144/192.
+   Bukti: edge-pixel check 4 sisi tengah = background gradient
+   gelap semua (tanpa stroke turquoise); preview
+   docs/icon-preview-v0135.png dicek visual, tanpa garis tepi.
+   (Catatan: script menimpa docs/icon-preview-batch13.png lama.)
+
+4) Kontras theme Pasir terang (screenshot Mr Wan)
+   Laporan: judul hero "Yang Terdalam" gelap di atas panel cokelat
+   gelap tidak terbaca; judul kartu Speed dial putih di atas cover
+   terang tidak terbaca (It Will Rain); teks sekunder hilang.
+   Akar: (a) panel hero/detail/artis SELALU gelap warna cover,
+   tapi judul pakai TEXT/MUTED theme (gelap di Pasir terang);
+   (b) fade kartu pakai BG theme — di theme gelap alpha 0,78 di
+   atas cover terang bikin judul putih hilang, di Pasir terang
+   fade krem + subtitle putih hilang; (c) subtitle kartu grid
+   desktop warna terang tetap (0.85,0.92,0.88) di atas fade krem;
+   (d) teks BG() krem di atas fill pasir (kontras cuma ~3,1:1
+   di Pasir terang) di semua pill/tombol pasir.
+   Fix APK (MainActivity.java + CoverColor.java):
+   - CoverColor.paper() baru (lerp 0,85 ke putih) buat judul utama;
+     paintCoverColor: tintTexts[0]=paper, sisanya light().
+   - Hero: judul+artis awal terang (0xFFE8F4F2 / 0xFFB9D6D2),
+     ditint applyCoverColor pas warna cover ketemu.
+   - squareCard: scrim bawah SELALU gelap pekat (0xFF01090C,
+     alpha 0,92 dari 30% tinggi) + judul putih + subtitle putih
+     80% — terbaca di cover apa pun, theme apa pun.
+   - Header detail playlist: judul/subtitle awal terang + tint.
+   - Halaman artis: bigName + nama/sub profil kanan ditint terang.
+   Fix desktop (src/lib.rs + src/app/mod.rs + src/app/draw.rs):
+   - Aturan tunggal di lib: lum() + on_fill() — fill gelap
+     (lum<0,20) = teks terang (0.96,0.95,0.92), fill terang =
+     teks gelap pekat (0.10,0.07,0.02). Terukur: teks gelap di
+     pasir terang ~4,7:1, di pasir gelap ~12:1, teks terang di
+     panel gelap >7:1.
+   - Hero: teks judul/artis + dot nonaktif dari luminansi latar
+     campuran (hero_col + overlay BG 0,72) — bukan INK theme.
+   - Fullscreen: judul/artis/lirik/kontrol/seek/status dari
+     latar cover digelapkan 0,55 (fs_ink/fs_dim).
+   - Kartu grid playlist: subtitle warna terang tetap -> dim().
+   - Semua teks/ikon BG() di atas fill SAND/TURQ (pill Putar,
+     Buat playlist, Login dengan Google, tombol cari/folder,
+     chip aktif, nomor wizard, ikon sidebar, dll) -> on_fill_c.
+   - Mood chips, player bar, sidebar: sudah INK/DIM di atas
+     PANEL/CARD — dicek, kontras benar di ketiga theme.
+   Bukti: unit test kontras baru (lib contrast_tests, 2 tes);
+   mock theme terang android/docs/preview-v0135-kontras-terang-mock.png
+   (MOCK, bukan screenshot device): hero cokelat + judul terang,
+   kartu scrim gelap + judul putih, chip turquoise gelap di krem,
+   sidebar/player bar gelap di krem, tombol pasir teks gelap.
+
+BUILD
+- APK: build.sh (aapt2/javac/d8/zipalign/apksigner) bersih,
+  versionCode 35 / versionName 0.1.35, signer sama CN=Oasis/O=Bywan/C=ID,
+  apksigner verify OK, 404.006 byte,
+  SHA-256 582d274a0a3c5c45e3d1c0cebb4ffdabb309e96dfab61d2677eb66c286f23623.
+  Manifest android/dist/update.json disiapkan v0.1.35 (TIDAK publish).
+- Desktop: gnullvm llvm-mingw + crt-static bersih (warning sisa:
+  romanize unreachable pattern + builder `fetched` tidak dibaca —
+  keduanya sudah ada sebelum batch ini), lib 37 lulus (35 + 2 kontras
+  baru) + core 26 lulus (host), exe 3.833.344 byte,
+  SHA-256 09d4392128d1a1eca32aa27da3dab941a6b86cc40cab201b07895770afd80aa4,
+  string "Versi 0.1.36" terbukti ada di exe.
+  Paket dist-next36/Oasis.exe + WebView2Loader.dll. TIDAK install.
+- Commit lokal (belum push): lihat git log.
+
+BELUM TERUJI (jujur, nunggu device Mr Wan)
+- APK: Builder Fokus hasil lagu segar durasi normal + total waras;
+  shortcuts long-press buka Cari/Disukai/Diunduh/Pustaka;
+  ikon tanpa garis tepi di launcher; kontras Pasir terang di
+  tablet/HP (hero "Yang Terdalam", kartu It Will Rain).
+- Desktop: tampilan theme Pasir terang di laptop (hero, kartu,
+  fullscreen, pill pasir); Builder desktop klik tiap langkah +
+  generate + Putar/Simpan/Cari lagi + Esc.
+- RAM generate Builder belum diukur; target Private <80 MB tetap
+  belum tercapai (batch 34: WS 97,6 / Private 116,4 MB).

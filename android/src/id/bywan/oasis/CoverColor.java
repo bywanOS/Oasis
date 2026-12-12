@@ -35,6 +35,13 @@ class CoverColor{
     static int light(int color){
         return lerp(color,0xFFFFFFFF,0.62f);
     }
+    // judul utama di atas panel cover: hampir putih (lerp 0,85),
+    // bukan light() 0,62 — di theme Pasir terang judul "Yang
+    // Terdalam" gelap (TEXT) di atas panel cokelat gelap tidak
+    // terbaca; light() pastel masih tipis buat judul besar.
+    static int paper(int color){
+        return lerp(color,0xFFFFFFFF,0.85f);
+    }
     static int lerp(int a,int b,float t){
         t=Math.max(0f,Math.min(1f,t));
         return Color.rgb(

@@ -484,6 +484,24 @@ impl App {
         let count = choices.count();
         let hide_explicit = self.hide_explicit;
         let hide_video = self.hide_video;
+        // v0.1.36: buang lagu yang sudah dikenal — antrean tersimpan,
+        // semua playlist lokal (disukai + Builder sebelumnya), dan
+        // seksi Riwayat server di Home. Bukan lagu baru = dibuang.
+        let mut exclude: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for t in &self.queue.tracks {
+            exclude.insert(t.key());
+        }
+        for pl in &self.playlists {
+            for t in &pl.tracks {
+                exclude.insert(t.key());
+            }
+        }
+        if let Some(sec) = self.home_sections.iter().find(|s| s.title.contains("Riwayat")) {
+            for t in &sec.songs {
+                exclude.insert(t.key());
+            }
+        }
+        let allow_long = oasis::builder::wants_longform(&choices);
         self.builder_busy = true;
         self.builder_note.clear();
         self.builder_requested = count;
@@ -496,13 +514,17 @@ impl App {
         self.spawn(move || {
             let mut notes: Vec<String> = Vec::new();
             let mut sources: Vec<Vec<Track>> = Vec::new();
+            let mut fetched = 0usize; // kueri build_queries yang sudah dicoba
+            let mut seed_tracks: Vec<Track> = Vec::new();
             match oasis::innertube::search(&queries[0]) {
                 Ok((tracks, _)) => sources.push(tracks),
                 Err(e) => notes.push(format!("pencarian utama gagal: {e}")),
             }
+            fetched = 1;
             if !choices.seed.is_empty() {
                 match oasis::innertube::search(&choices.seed) {
                     Ok((seeds, _)) => {
+                        seed_tracks = seeds.clone();
                         let mut used = 0;
                         for seed in seeds.iter().take(3) {
                             if used >= 2 {
@@ -546,14 +568,42 @@ impl App {
                         Ok((tracks, _)) => sources.push(tracks),
                         Err(e) => notes.push(format!("pencarian cadangan gagal: {e}")),
                     }
+                    fetched += 1;
                     let have2: usize = sources.iter().map(|s| s.len()).sum();
                     if have2 >= count {
                         break;
                     }
                 }
             }
-            let (tracks, skipped) =
-                oasis::builder::merge(sources, count, hide_explicit, hide_video);
+            let (mut tracks, mut skipped) =
+                oasis::builder::merge(sources, count, hide_explicit, hide_video, &exclude, allow_long);
+            // (5) Hasil masih kurang SESUDAH filter (banyak yang
+            // dibuang karena panjang/sudah dikenal): cari lagi dari
+            // sumber lain — kueri yang belum dicoba + radio benih
+            // ke-4/5 — lalu gabung ulang. Jangan isi lagu lama.
+            if tracks.len() < count {
+                let mut extra: Vec<Vec<Track>> = vec![tracks.clone()];
+                for q in queries.iter().skip(fetched) {
+                    match oasis::innertube::search(q) {
+                        Ok((t, _)) => extra.push(t),
+                        Err(e) => notes.push(format!("pencarian cadangan gagal: {e}")),
+                    }
+                }
+                for seed in seed_tracks.iter().skip(3).take(2) {
+                    let Source::YouTube { video_id } = &seed.source else {
+                        continue;
+                    };
+                    match oasis::innertube::radio(video_id) {
+                        Ok(t) => extra.push(t),
+                        Err(e) => notes.push(format!("radio {} gagal: {e}", seed.title)),
+                    }
+                }
+                let (t2, s2) = oasis::builder::merge(
+                    extra, count, hide_explicit, hide_video, &exclude, allow_long,
+                );
+                tracks = t2;
+                skipped += s2;
+            }
             let _ = tx.send(Msg::BuilderDone { tracks, requested: count, skipped, notes });
         });
     }

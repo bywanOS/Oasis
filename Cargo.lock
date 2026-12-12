@@ -898,7 +898,7 @@ dependencies = [
 
 [[package]]
 name = "oasis"
-version = "0.1.35"
+version = "0.1.36"
 dependencies = [
  "lofty",
  "rodio",

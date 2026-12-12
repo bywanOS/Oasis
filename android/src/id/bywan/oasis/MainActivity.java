@@ -68,7 +68,9 @@ public class MainActivity extends Activity {
     // Playlist Builder v34: wizard 6 langkah, generate dari Innertube asli.
     PlaylistBuilder builder=new PlaylistBuilder();
     int builderStep=0; // 0 mood, 1 genre+seed, 2 energi, 3 bahasa+era, 4 jumlah, 5 hasil
-    List<Track> builderResult=null; int builderSkipped=0; String builderError="";
+    List<Track> builderResult=null; int builderSkipped=0;
+    int builderSkippedLong=0, builderSkippedHistory=0, builderSkippedPattern=0;
+    String builderError="";
     boolean builderBusy=false; int builderGen=0; EditText builderSeedInput=null;
     void navigate(Route r){
         if(r.key().equals(history.get(histIdx).key())){ applyRoute(r); return; }
@@ -332,8 +334,16 @@ public class MainActivity extends Activity {
         int to=mode==0?base:mode==1?dark:BG;
         bg.setColors(new int[]{from,to});
         if(fade!=null) fade.setGrad(from,to);
-        if(tintTexts!=null) for(TextView t:tintTexts)
-            if(t!=null) t.setTextColor(CoverColor.light(base));
+        if(tintTexts!=null) for(int i=0;i<tintTexts.length;i++){
+            TextView t=tintTexts[i];
+            // tintTexts[0] = judul utama -> paper() hampir putih;
+            // sisanya (artis/subtitle) -> light(). Panel hero/detail/
+            // artis SELALU gelap (CoverColor.dark), jadi teks terang
+            // benar di ketiga theme — TEXT/MUTED theme terang gelap
+            // di atas panel cokelat gelap tidak terbaca (screenshot
+            // Mr Wan 2026-12-12, "Yang Terdalam").
+            if(t!=null) t.setTextColor(i==0?CoverColor.paper(base)
+                :CoverColor.light(base)); }
         if(tintOutlines!=null) for(View v:tintOutlines){
             if(v!=null&&v.getBackground() instanceof GradientDrawable)
                 ((GradientDrawable)v.getBackground())
@@ -597,6 +607,40 @@ public class MainActivity extends Activity {
         loadHome(); loadAccount();
         if(store.pref("auto_update",true)) Updater.check(this,false);
         handler.post(tick);
+        handleShortcutIntent(getIntent());
+    }
+    // App shortcuts v0.1.35 (long-press launcher): Cari, Lagu yang
+    // disukai, Lagu yang diunduh, Pustaka. Route yang sama dengan
+    // di dalam app, lewat navigate() supaya history back/forward
+    // v30 tetap jalan. "Hapus instalasi" bawaan sistem, bukan shortcut.
+    protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShortcutIntent(intent);
+    }
+    void handleShortcutIntent(Intent intent){
+        if(intent==null) return;
+        String sc=intent.getStringExtra("oasis_shortcut");
+        if(sc==null||sc.isEmpty()) return;
+        if(sc.equals("search")) focusSearch();
+        else if(sc.equals("liked"))
+            navigate(new Route("local","Lagu Disukai","Playlist lokal",null,null,null));
+        else if(sc.equals("downloads"))
+            navigate(new Route("local","Downloaded","Lagu offline",null,null,null));
+        else if(sc.equals("library")) navigateTab("Library");
+    }
+    void focusSearch(){
+        // Buka Home dulu (topbar search selalu ada), lalu fokus ke
+        // kotak cari + tampilkan keyboard.
+        navigateTab("Home");
+        if(searchBox==null) return;
+        searchBox.requestFocus();
+        handler.postDelayed(()->{
+            android.view.inputmethod.InputMethodManager imm=
+                (android.view.inputmethod.InputMethodManager)
+                getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+            if(imm!=null) imm.showSoftInput(searchBox,0);
+        },300);
     }
     // Sidebar lebar ala referensi Musa, identitas Oasis: logo+nama,
     // Home/Explore/Library/Profile ikon+label sebaris, Playlists list
@@ -1622,7 +1666,15 @@ public class MainActivity extends Activity {
         String honest=got>=want
             ?"Dapat "+got+" lagu yang diminta."
             :"Dapat "+got+" dari "+want+" yang diminta.";
-        if(builderSkipped>0)
+        // v0.1.35: rincian jujur kenapa lagu dilewati — total durasi
+        // dihitung dari durasi nyata hasil (totalDur), bukan estimasi.
+        if(builderSkippedLong>0||builderSkippedHistory>0||builderSkippedPattern>0){
+            List<String> parts=new ArrayList<>();
+            if(builderSkippedLong>0) parts.add(builderSkippedLong+" terlalu panjang (>10 mnt)");
+            if(builderSkippedHistory>0) parts.add(builderSkippedHistory+" sudah pernah diputar / di antrean / disukai / playlist Builder");
+            if(builderSkippedPattern>0) parts.add(builderSkippedPattern+" ambience/kompilasi berjam-jam");
+            honest+=" Dilewati: "+TextUtils.join(", ",parts)+"."; }
+        else if(builderSkipped>0)
             honest+=" "+builderSkipped+" lagu dilewati (filter / disembunyikan / tanpa video).";
         String dur=totalDur(builderResult);
         if(!dur.isEmpty()) honest+=" Total \u00b1"+dur+".";
@@ -1655,6 +1707,7 @@ public class MainActivity extends Activity {
     void runBuilderGenerate(boolean backup){
         builder.useBackup=backup;
         builderBusy=true; builderError=""; builderResult=null; builderSkipped=0;
+        builderSkippedLong=0; builderSkippedHistory=0; builderSkippedPattern=0;
         final int gen=++builderGen;
         renderBuilder();
         setStatus("Membuat playlist dari YouTube Music...");
@@ -1663,11 +1716,23 @@ public class MainActivity extends Activity {
             if(cats==null){
                 try{ cats=Innertube.categories(); categories=cats; }
                 catch(Exception ignored){} }
+            // v0.1.35: buang videoId yang sudah ada di riwayat putar,
+            // antrean tersimpan, Lagu Disukai, dan semua playlist lokal
+            // (termasuk playlist Builder sebelumnya) + unduhan.
+            Set<String> exclude=new HashSet<>();
+            for(Track t:store.history()) exclude.add(t.key());
+            for(Track t:store.savedQueue()) exclude.add(t.key());
+            for(Track t:store.downloads()) exclude.add(t.key());
+            for(List<Track> l:store.playlists().values())
+                for(Track t:l) exclude.add(t.key());
             PlaylistBuilder.Result r=builder.generate(cats,store.cookie(),
-                t->!filteredOut(t)&&!store.isHidden(t));
+                t->!filteredOut(t)&&!store.isHidden(t),exclude);
             runOnUiThread(()->{ if(gen!=builderGen) return;
                 builderBusy=false; builderResult=r.tracks;
                 builderSkipped=r.skipped;
+                builderSkippedLong=r.skippedLong;
+                builderSkippedHistory=r.skippedHistory;
+                builderSkippedPattern=r.skippedPattern;
                 builderError=r.tracks.isEmpty()
                     ?"Tidak dapat lagu dari YouTube Music. Coba ubah mood/genre atau Cari lagi."
                     :"";
@@ -1962,6 +2027,9 @@ public class MainActivity extends Activity {
             GradientDrawable.Orientation.TL_BR,
             new int[]{CoverColor.dark(CoverColor.FALLBACK),BG});
         hbg.setCornerRadius(dp(22)); header.setBackground(hbg);
+        // hfade dideklarasi di luar biar applyCoverColor sekali
+        // sesudah judul/subtitle dibuat (judul ikut ditint terang).
+        SmoothFade hfade=null;
         if(narrow()){
             // v31 hero detail HP FULL-BLEED: cover/kolase selebar hero
             // di atas, fade cover ke panel warna ikut cover tanpa
@@ -1973,14 +2041,13 @@ public class MainActivity extends Activity {
             FocalImageView civ=new FocalImageView(this); civ.biasX=0.5f;
             coverWrap.addView(civ,new FrameLayout.LayoutParams(-1,-1));
             loadCover(coverUrl,civ);
-            SmoothFade hfade=new SmoothFade(this,CoverColor.FALLBACK,
+            SmoothFade hfade2=new SmoothFade(this,CoverColor.FALLBACK,
                 false,0f,1f,0.55f,1f);
-            coverWrap.addView(hfade,new FrameLayout.LayoutParams(-1,-1));
+            coverWrap.addView(hfade2,new FrameLayout.LayoutParams(-1,-1));
             header.addView(coverWrap,new LinearLayout.LayoutParams(-1,dp(250)));
-            applyCoverColor(coverUrl,hbg,hfade,1,null,null);
+            hfade=hfade2;
         } else {
             header.setPadding(dp(24),dp(22),dp(24),dp(22));
-            applyCoverColor(coverUrl,hbg,null,2,null,null);
             header.addView(coverBox(coverUrl,208,18));
         }
         LinearLayout texts=new LinearLayout(this);
@@ -1990,16 +2057,19 @@ public class MainActivity extends Activity {
         if(narrow()) texts.setGravity(Gravity.CENTER_HORIZONTAL);
         TextView kindTv=tv(kind.toUpperCase(),12,TURQ,true);
         texts.addView(kindTv);
-        TextView ttl=tv(title,narrow()?28:36,TEXT,true);
+        // Judul/subtitle header detail AWALNYA terang (panel header
+        // gelap warna cover) + ditint applyCoverColor di bawah.
+        TextView ttl=tv(title,narrow()?28:36,0xFFE8F4F2,true);
         ttl.setMaxLines(2); ttl.setEllipsize(TextUtils.TruncateAt.END);
         ttl.setLineSpacing(0,0.98f);
         LinearLayout.LayoutParams ttlLp=new LinearLayout.LayoutParams(-2,-2);
         ttlLp.topMargin=dp(6); texts.addView(ttl,ttlLp);
+        TextView subTv=null;
         if(subtitle!=null&&!subtitle.isEmpty()){
-            TextView sub=tv(subtitle,15,MUTED,false);
-            sub.setMaxLines(2); sub.setEllipsize(TextUtils.TruncateAt.END);
+            subTv=tv(subtitle,15,0xFFB9D6D2,false);
+            subTv.setMaxLines(2); subTv.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-2,-2);
-            slp.topMargin=dp(8); texts.addView(sub,slp); }
+            slp.topMargin=dp(8); texts.addView(subTv,slp); }
         String meta=songs.size()+" lagu";
         String td=totalDur(songs);
         if(!td.isEmpty()) meta+="  ·  "+td;
@@ -2029,6 +2099,10 @@ public class MainActivity extends Activity {
         header.addView(texts,narrow()
             ?new LinearLayout.LayoutParams(-2,-2)
             :new LinearLayout.LayoutParams(0,-2,1));
+        // Panel + fade + judul/subtitle ikut warna cover (tint
+        // terang, panel selalu gelap) — satu panggilan saja.
+        applyCoverColor(coverUrl,hbg,hfade,narrow()?1:2,
+            new TextView[]{ttl,subTv},null);
         content.addView(header);
         // Toggle List/Card + isi. Pilihan kesimpan (detail_view).
         final boolean[] cardView={store.prefS("detail_view","list")
@@ -2430,7 +2504,11 @@ public class MainActivity extends Activity {
         loadCover(f.cover,iv);
         SmoothFade fade;
         LinearLayout texts=new LinearLayout(this); texts.setOrientation(LinearLayout.VERTICAL);
-        TextView artist; LinearLayout actions=null;
+        // Judul/artis hero AWALNYA terang (panel hero selalu gelap
+        // warna cover; TEXT/MUTED theme Pasir terang gelap = tidak
+        // terbaca sebelum bitmap datang). applyCoverColor menint
+        // ulang keduanya pas warna cover ketemu.
+        TextView title; TextView artist; LinearLayout actions=null;
         if(narrow()){
             // v31 hero HP FULL-BLEED selebar hero di atas (dulu cover
             // kotak 196 kecil tengah, band kosong kiri-kanan): crop
@@ -2446,10 +2524,10 @@ public class MainActivity extends Activity {
                 -1,dp(coverH),Gravity.TOP);
             layer.addView(fade,sfp);
             texts.setPadding(dp(20),dp(14),dp(20),dp(18));
-            TextView title=tv(f.title,22,TEXT,true);
+            title=tv(f.title,22,0xFFE8F4F2,true);
             title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(title);
-            artist=tv(f.artist,14,MUTED,false);
+            artist=tv(f.artist,14,0xFFB9D6D2,false);
             artist.setSingleLine(true); artist.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);
             ap.topMargin=dp(4); ap.bottomMargin=dp(14); texts.addView(artist,ap);
@@ -2467,10 +2545,10 @@ public class MainActivity extends Activity {
                 Gravity.END|Gravity.CENTER_VERTICAL));
             texts.setGravity(Gravity.CENTER_VERTICAL);
             texts.setPadding(dp(28),dp(24),dp(28),dp(24));
-            TextView title=tv(f.title,30,TEXT,true);
+            title=tv(f.title,30,0xFFE8F4F2,true);
             title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(title);
-            artist=tv(f.artist,16,MUTED,false);
+            artist=tv(f.artist,16,0xFFB9D6D2,false);
             artist.setSingleLine(true); artist.setEllipsize(TextUtils.TruncateAt.END);
             if(interactive&&f.artistId!=null&&!f.artistId.isEmpty())
                 artist.setOnClickListener(v->openArtist(f.artistId,f.artist,f.cover));
@@ -2507,7 +2585,7 @@ public class MainActivity extends Activity {
                 iv.applyMatrix(); });
         }
         applyCoverColor(f.cover,bg,fade,narrow()?1:0,
-            new TextView[]{artist},
+            new TextView[]{title,artist},
             actions!=null?new View[]{actions.getChildAt(1)}:null);
         layer.setTag(new View[]{cover,texts,fade});
         return layer;
@@ -2712,12 +2790,18 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(dp(size),-2);
         clp.rightMargin=dp(12); cell.setLayoutParams(clp);
         FrameLayout cover=coverBox(coverUrl,size,size,16);
-        View fade=new SmoothFade(this,BG,false,0f,0.78f,0.42f,1f);
+        // Scrim bawah kartu SELALU gelap pekat (bukan BG theme):
+        // theme gelap: fade BG gelap alpha 0,78 di atas cover
+        // terang ("It Will Rain") bikin judul putih tidak terbaca;
+        // theme Pasir: fade krem + subtitle putih hilang. Scrim
+        // 0,92 + judul/subtitle putih = terbaca di cover apa pun,
+        // theme apa pun. Fade dari 30% tinggi, bukan 42%.
+        View fade=new SmoothFade(this,0xFF01090C,false,0f,0.92f,0.30f,1f);
         cover.addView(fade,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout texts=new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.setPadding(dp(12),0,dp(6),dp(10));
-        TextView tt=tv(title,13,TEXT,true); tt.setSingleLine(true);
+        TextView tt=tv(title,13,0xFFFFFFFF,true); tt.setSingleLine(true);
         tt.setEllipsize(TextUtils.TruncateAt.END); texts.addView(tt);
         TextView ta=tv(sub,12,0xCCFFFFFF,false); ta.setSingleLine(true);
         ta.setEllipsize(TextUtils.TruncateAt.END); texts.addView(ta);
@@ -4693,7 +4777,6 @@ public class MainActivity extends Activity {
         SmoothFade tealWash=new SmoothFade(this,CoverColor.FALLBACK,
             true,0.4f,0f,0f,0.75f);
         hero.addView(tealWash,new FrameLayout.LayoutParams(-1,-1));
-        applyCoverColor(ap.cover,heroBg,heroFade,1,null,null);
         // wash ikut warna cover juga (tanpa gradasi panel)
         loadCoverBitmap(ap.cover,b->{
             int c=CoverColor.fromBitmap(b);
@@ -4707,10 +4790,15 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams chlp=new LinearLayout.LayoutParams(-2,-2);
             chlp.bottomMargin=dp(12); heroTexts.addView(chip,chlp);
         }
-        TextView bigName=tv(ap.name,wide?52:38,TEXT,true);
+        // Nama artis AWALNYA terang (hero cover gelap + fade bawah),
+        // ditint paper() pas warna cover ketemu (applyCoverColor
+        // di bawah, sekali saja).
+        TextView bigName=tv(ap.name,wide?52:38,0xFFE8F4F2,true);
         bigName.setMaxLines(2); bigName.setEllipsize(TextUtils.TruncateAt.END);
         bigName.setLineSpacing(0,0.95f);
         heroTexts.addView(bigName);
+        applyCoverColor(ap.cover,heroBg,heroFade,1,
+            new TextView[]{bigName},null);
         if(!ap.topSongs.isEmpty()){
             LinearLayout actions=new LinearLayout(this);
             actions.setGravity(Gravity.CENTER_VERTICAL);
@@ -4735,7 +4823,6 @@ public class MainActivity extends Activity {
             new int[]{CoverColor.dark(CoverColor.FALLBACK),BG});
         panelBg.setCornerRadius(dp(18));
         panel.setBackground(panelBg);
-        applyCoverColor(ap.cover,panelBg,null,2,null,null);
         panel.setPadding(dp(22),dp(18),dp(22),dp(18));
         if(wide){
             FrameLayout searchWrap=new FrameLayout(this);
@@ -4763,12 +4850,17 @@ public class MainActivity extends Activity {
         profile.addView(avatar,new LinearLayout.LayoutParams(dp(58),dp(58)));
         LinearLayout pTexts=new LinearLayout(this);
         pTexts.setOrientation(LinearLayout.VERTICAL); pTexts.setPadding(dp(14),0,0,0);
-        TextView pName=tv(ap.name,19,TEXT,true); pName.setSingleLine(true);
+        // Nama+sub profil di ATAS panel (zona gelap gradasi cover)
+        // -> AWALNYA terang, ditint applyCoverColor sesudah blok ini.
+        TextView pName=tv(ap.name,19,0xFFE8F4F2,true); pName.setSingleLine(true);
         pName.setEllipsize(TextUtils.TruncateAt.END); pTexts.addView(pName);
         String sub=!ap.monthly.isEmpty()?ap.monthly
             :!ap.subscribers.isEmpty()?ap.subscribers+" subscriber":"Artis";
-        pTexts.addView(tv(sub,12,MUTED,false));
+        TextView pSub=tv(sub,12,0xFFB9D6D2,false);
+        pTexts.addView(pSub);
         profile.addView(pTexts,new LinearLayout.LayoutParams(0,-2,1));
+        applyCoverColor(ap.cover,panelBg,null,2,
+            new TextView[]{pName,pSub},null);
         if(!ap.subscribers.isEmpty()){
             LinearLayout fol=pill(null,ap.subscribers,BG,TURQ,true);
             profile.addView(fol);

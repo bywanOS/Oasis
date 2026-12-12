@@ -70,9 +70,9 @@ def icon(size: int) -> Image.Image:
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, c - 1, c - 1],
                                            radius=c // 4, fill=255)
     img.paste(Image.fromarray(grad), (0, 0), mask)
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle([ss, ss, c - 1 - ss, c - 1 - ss], radius=c // 4,
-                        outline=(62, 214, 197, 46), width=2 * ss)
+    # v0.1.35 (revisi ikon Mr Wan): TANPA garis tepi/stroke —
+    # outline turquoise di sini dihapus, gelombang + titik pasir
+    # saja di atas background gelap.
     wave = WAVE_TINY if size <= 32 else WAVE_SMALL if size <= 48 else WAVE
     w = fit(wave, round(c * (0.84 if size <= 48 else 0.70)))
     img.alpha_composite(w, ((c - w.width) // 2, (c - w.height) // 2))

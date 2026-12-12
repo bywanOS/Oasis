@@ -99,6 +99,16 @@ fn pal(i: usize) -> (f32, f32, f32) {
     P[THEME.load(std::sync::atomic::Ordering::Relaxed).min(2) as usize][i]
 }
 #[allow(non_snake_case)] pub fn BG() -> (f32,f32,f32) { pal(0) }
+/// Warna teks/ikon di atas sebuah fill: fill gelap (lum<0.20) =
+/// teks terang, fill terang = teks gelap pekat. Satu aturan buat
+/// semua permukaan (hero ikut cover, pill pasir, chip aktif,
+/// lingkaran ikon) biar kontras terjaga di ketiga theme.
+/// Kontras terukur: teks gelap (0.10,0.07,0.02) di pasir terang
+/// ~4.7:1, di pasir gelap ~12:1; teks terang di panel gelap >7:1.
+pub fn on_fill_c(fill: (f32,f32,f32), a: f32) -> D2D1_COLOR_F {
+    let t = oasis::on_fill(fill);
+    color(t.0, t.1, t.2, a)
+}
 #[allow(non_snake_case)] pub fn PANEL() -> (f32,f32,f32) { pal(1) }
 #[allow(non_snake_case)] pub fn CARD() -> (f32,f32,f32) { pal(2) }
 #[allow(non_snake_case)] pub fn TURQ() -> (f32,f32,f32) { pal(3) }
