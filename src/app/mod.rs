@@ -253,6 +253,23 @@ pub enum Action {
     /// Klik di dalam panel melayang (bukan baris/tombol):
     /// ditelan, panel jangan ikut nutup.
     Noop,
+    /// Playlist Builder (batch 35): wizard 6 langkah di tab
+    /// Library, generate dari innertube asli.
+    BuilderOpen,
+    BuilderBack,
+    BuilderMood(u8),
+    BuilderSeedBox,
+    BuilderGenre(u8),
+    BuilderSkipSeed,
+    BuilderEnergy(u8),
+    BuilderLang(u8),
+    BuilderEra(u8),
+    BuilderCount(u8),
+    BuilderGenerate,
+    BuilderRegen,
+    BuilderPlay,
+    BuilderSave,
+    BuilderRow(usize),
 }
 
 pub struct Hit {
@@ -279,6 +296,11 @@ pub enum Msg {
     /// hasil basi (lagu/bahasa sudah ganti) dibuang.
     Translation { key: String, lang_label: String, result: Result<oasis::translate::TransResult, String> },
     Peaks { key: String, peaks: Vec<f32> },
+    /// Hasil generate Playlist Builder: lagu sudah didedupe +
+    /// difilter + dipotong; `skipped` = duplikat/filter/tanpa
+    /// videoId yang dilewati; `notes` = kegagalan per sumber
+    /// (jujur, ditampilkan apa adanya).
+    BuilderDone { tracks: Vec<Track>, requested: usize, skipped: usize, notes: Vec<String> },
 }
 
 pub struct App {
@@ -489,6 +511,24 @@ pub struct App {
     pub cache_status: String,
     pub peaks: Vec<f32>,
     pub peaks_key: String,
+    /// Playlist Builder (batch 35): wizard 6 langkah di tab
+    /// Library. Default = mock: Santai, genre skip, Sedang,
+    /// Campur, Bebas, 20 lagu.
+    pub builder_open: bool,
+    pub builder_mood: u8,
+    pub builder_seed: String,
+    pub builder_seed_focus: bool,
+    pub builder_genre: Option<u8>,
+    pub builder_energy: u8,
+    pub builder_lang: u8,
+    pub builder_era: u8,
+    pub builder_count: u8,
+    pub builder_busy: bool,
+    pub builder_results: Vec<Track>,
+    pub builder_skipped: usize,
+    pub builder_requested: usize,
+    pub builder_note: String,
+    pub builder_saved: Option<usize>,
 }
 
 pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
@@ -961,6 +1001,21 @@ pub fn run() {
             cache_status: String::new(),
             peaks: Vec::new(),
             peaks_key: String::new(),
+            builder_open: false,
+            builder_mood: 0,
+            builder_seed: String::new(),
+            builder_seed_focus: false,
+            builder_genre: None,
+            builder_energy: 1,
+            builder_lang: 2,
+            builder_era: 2,
+            builder_count: 1,
+            builder_busy: false,
+            builder_results: Vec::new(),
+            builder_skipped: 0,
+            builder_requested: 0,
+            builder_note: String::new(),
+            builder_saved: None,
         });
         let ptr = Box::into_raw(app);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
@@ -1438,6 +1493,18 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     app.search_text.push(ch);
                 }
                 let _ = InvalidateRect(hwnd, None, false);
+            } else if app.builder_open && app.builder_seed_focus {
+                // Kotak seed Playlist Builder (langkah 2).
+                if ch == '\u{8}' {
+                    app.builder_seed.pop();
+                } else if ch == '\u{16}' {
+                    if let Some(t) = paste_text() {
+                        app.builder_seed.push_str(t.trim());
+                    }
+                } else if ch >= ' ' && ch != '\u{7f}' && app.builder_seed.chars().count() < 64 {
+                    app.builder_seed.push(ch);
+                }
+                let _ = InvalidateRect(hwnd, None, false);
             } else if app.pl_focus && app.tab == Tab::Playlist {
                 if ch == '\u{8}' {
                     app.pl_name_text.pop();
@@ -1476,11 +1543,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 app.lyrics_jump_match(-1);
             } else if vk == VK_RETURN.0 && app.search_focus {
                 app.do_search();
+            } else if vk == VK_RETURN.0 && app.builder_seed_focus {
+                app.generate_builder(false);
             } else if vk == VK_RETURN.0 && app.pl_focus {
                 app.create_playlist();
             } else if vk == VK_BACK.0 && app.search_focus {
                 // WM_CHAR juga mengirim backspace; jangan dobel.
-            } else if vk == VK_SPACE.0 && !app.search_focus && !app.lyrics_search_focus && !app.pl_focus {
+            } else if vk == VK_SPACE.0 && !app.search_focus && !app.lyrics_search_focus && !app.pl_focus && !app.builder_seed_focus {
                 app.toggle_play();
             } else if vk == VK_RIGHT.0 && !app.search_focus && !app.lyrics_search_focus {
                 app.next_track(false);
@@ -1490,11 +1559,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 // Auto-hide (Mr Wan 23:03 WIB): Esc nutup SEMUA
                 // dropdown/popout/panel melayang sekali tekan;
                 // fullscreen keluar hanya kalau tidak ada yang
-                // melayang kebuka.
+                // melayang kebuka. Builder = halaman, Esc
+                // menutupnya balik ke daftar Library.
                 let floating = app.queue_open || app.sleep_menu || app.more_menu || app.output_menu
                     || app.add_menu.is_some() || app.auth_panel || app.translate_menu
-                    || app.np_menu || app.detail_menu || app.timeline_menu;
+                    || app.np_menu || app.detail_menu || app.timeline_menu || app.builder_open;
                 app.close_floating();
+                if app.builder_open {
+                    app.builder_open = false;
+                    app.builder_seed_focus = false;
+                }
                 if !floating && app.fullscreen {
                     app.fullscreen = false;
                 }
@@ -1505,6 +1579,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 }
                 app.search_focus = false;
                 app.pl_focus = false;
+                app.builder_seed_focus = false;
             }
             let _ = InvalidateRect(hwnd, None, false);
             LRESULT(0)

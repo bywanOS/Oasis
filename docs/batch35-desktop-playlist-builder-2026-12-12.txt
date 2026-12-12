@@ -1,0 +1,70 @@
+Batch 35 desktop Playlist Builder + versi 0.1.35 (2026-12-12)
+Port wizard 6 langkah dari android/docs/playlist-builder-prep.md
++ mock android/docs/preview-demo-playlist-builder-mock.png ke
+desktop (BUKAN 0.1.34 — batch 34 sudah terinstall tanpa builder).
+
+Yang dibuat (nyata, bukan mock):
+- Wizard di tab Library, tombol "Playlist Builder" di samping
+  "Buat": 1 mood (8 chip) → 2 genre/artis acuan (kotak ketik +
+  4 chip, boleh skip) → 3 energi (Slow/Sedang/Ngebut) → 4 bahasa
+  (Indo/Barat/Campur) + era (2010-an/2020-an/Bebas) → 5 jumlah
+  (10/20/30 + estimasi) → 6 hasil. Esc/Kembali balik ke Library.
+- Generate dari innertube asli (src/innertube.rs, baru):
+  search kueri gabungan + radio dari 1-2 lagu benih seed +
+  kategori mood server + kueri cadangan kalau masih kurang.
+  Dedupe by key, filter hide explicit/video (Settings), buang
+  tanpa videoId, potong ke jumlah diminta — logika murni di
+  src/builder.rs (dites unit).
+- Hasil: 4 lagu pertama + "+ N lagi • total ± (durasi nyata)",
+  catatan jujur "dapat X dari Y, N dilewati" + sebab per sumber
+  kalau ada yang gagal. Putar langsung (tanpa simpan), Simpan
+  jadi playlist lokal "Builder — <Mood> <Genre>" (tambah (2)
+  kalau tabrakan) lalu buka detailnya, Cari lagi (kueri cadangan
+  duluan). Simpan kedua kali = buka yang sudah disimpan.
+- Versi: Cargo.toml 0.1.35, assets/oasis.rc FILEVERSION/
+  PRODUCTVERSION 0,1,35,0, About/Settings sudah pakai
+  CARGO_PKG_VERSION jadi tampil 0.1.35 (string "Versi 0.1.35"
+  terbukti ada di exe).
+
+Temuan probe live VM 2026-12-12 (bukti, bukan klaim):
+- categories(): 40 kategori, "Santai" ketemu params-nya
+  (judul server "Semangat!" / "Olah Raga" dicocokkan lepas
+  tanda/spasi).
+- category_tracks(): halaman kategori berisi KARTU playlist
+  (musicTwoRowItem VL...), BUKAN lagu langsung — diambil lagu
+  dari 2 playlist pertama: 100 lagu buat "Santai".
+- radio(): respons /next berisi playlistPanelVideoRenderer,
+  bukan musicResponsiveListItemRenderer (APK collectItems juga
+  tidak menangani renderer ini) — parse_radio baru: 50 lagu
+  dari benih "Monolog" (Pamungkas).
+- search utama "lagu santai indonesia": 30 lagu.
+- Desktop TIDAK punya daftar "Tidak tertarik"/hidden kayak APK
+  (store.isHidden tidak ada di desktop) — filter builder cuma
+  hide explicit/video Settings; itu dicatat jujur di sini.
+
+Tes: lib 33 passed (25 lama + 8 builder baru), core 26 passed
+(23 lama + 3 baru: query/merge, nama unik/estimasi, parse_radio
+fixture). 1 ignored (probe_live_gtx, seperti biasa).
+Build gnullvm llvm-mingw crt-static bersih, kecuali 1 warning
+lama romanize.rs (pola 'à' duplikat, bukan dari batch ini).
+Exe 3842560 bytes SHA256 f77a14676224d86278be44b321c3047a23f437bb4d0e7a2769785da0c03d3d0e
+WebView2Loader.dll salinan identik dist-next34, 160880 bytes
+SHA256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+Paket dist-next35/ (exe + dll), TIDAK install ke laptop,
+TIDAK push (commit lokal saja).
+Catatan: rebuild ulang dari source yang sama sempat memberi hash
+exe berbeda (148290de… sebelum touch, f77a1467… sesudah) —
+build tidak deterministik penuh di VM ini; hash yang dilaporkan
+adalah hash file yang sekarang ada di dist-next35/.
+
+Belum teruji (jujur):
+- GUI builder di laptop Mr Wan (klik tiap langkah, generate
+  beneran, Putar, Simpan, Cari lagi, Esc) — belum ada screenshot
+  app asli; VM tidak bisa jalanin exe Windows.
+- RAM pas generate/muter hasil builder (target <80 MB tetap
+  belum tercapai di batch 34: WS 97.6 / Private 116.4).
+- Lagu hasil belum di-preflight satu-satu (sengaja, sesuai prep
+  doc: gagal saat diputar ditangani jalur normal PcmEngine).
+- Kategori mood yang judul servernya tidak cocok (mis. "Tidur"
+  tidak ada di 40 kategori server — langkah kategori dilewati
+  jujur, hasil tetap dari search + radio).

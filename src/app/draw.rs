@@ -1788,6 +1788,10 @@ impl App {
     }
 
     fn draw_playlist_tab(&mut self, x: f32, w: f32, h: f32) {
+        if self.builder_open {
+            self.draw_builder(x, w, h);
+            return;
+        }
         if let Some(open) = self.pl_open {
             if open < self.playlists.len() {
                 self.draw_playlist_detail(x, w, h, open);
@@ -1845,8 +1849,11 @@ impl App {
             self.draw_library_albums_artists(x, w, h);
             return;
         }
-        // Buat playlist: nama + tombol berlabel.
-        let box_r = rect(x + PAD, 168.0, x + w - PAD - 124.0, 212.0);
+        // Buat playlist: nama + tombol berlabel + Playlist Builder.
+        let buat_w = self.pill_w(true, "Buat");
+        let builder_w = self.pill_w(true, "Playlist Builder");
+        let box_r = rect(x + PAD, 168.0,
+                         (x + w - PAD - buat_w - 8.0 - builder_w - 8.0).max(x + PAD + 96.0), 212.0);
         self.rr(box_r, RADIUS, &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0)));
         if self.pl_focus {
             unsafe {
@@ -1871,10 +1878,14 @@ impl App {
             self.fill(rect(cx, box_r.top + 10.0, cx + 1.6, box_r.bottom - 10.0), &self.ink(1.0));
         }
         self.hit(box_r, Action::PlNameBox, None);
-        let create = rect(box_r.right + 8.0, 168.0, x + w - PAD, 212.0);
+        let create = rect(box_r.right + 8.0, 168.0, box_r.right + 8.0 + buat_w, 212.0);
         self.pill_btn(create, Some("plus"), "Buat",
                       color(SAND().0, SAND().1, SAND().2, 1.0),
                       color(BG().0, BG().1, BG().2, 1.0), Action::PlCreate);
+        let builder = rect(create.right + 8.0, 168.0, create.right + 8.0 + builder_w, 212.0);
+        self.pill_btn(builder, Some("music-notes"), "Playlist Builder",
+                      color(CARD().0, CARD().1, CARD().2, 1.0),
+                      color(TURQ().0, TURQ().1, TURQ().2, 1.0), Action::BuilderOpen);
         let top = 224.0;
         let bottom = h - NOWBAR_H - 16.0;
         if self.playlists.is_empty() {
@@ -1901,6 +1912,275 @@ impl App {
                     app.icon_btn(r.right - 24.0, cy, 36.0, "trash", 18.0, color(INK().0, INK().1, INK().2, 0.85), Action::PlDelete(i), "Hapus playlist");
                 }
                 y += ROW_H;
+            }
+        });
+    }
+
+    /// Kartu satu langkah wizard Playlist Builder: lingkaran
+    /// nomor pasir + judul + subjudul. Balik y konten di dalam
+    /// kartu.
+    fn builder_panel(&mut self, x: f32, y: f32, w: f32, h: f32, num: &str, title: &str, sub: &str) -> f32 {
+        let r = rect(x, y, x + w, y + h);
+        self.rr(r, RADIUS_LG, &self.brush(color(CARD().0, CARD().1, CARD().2, 0.75)));
+        self.grad_card(rect(r.left + 2.0, r.top + 2.0, r.right - 2.0, r.bottom - 2.0), RADIUS_LG, 0.3);
+        self.circle(r.left + 28.0, r.top + 30.0, 13.0, &self.brush(color(SAND().0, SAND().1, SAND().2, 1.0)));
+        self.text(num, &self.f13bc.clone(), rect(r.left + 15.0, r.top + 16.0, r.left + 41.0, r.top + 44.0),
+                  &self.brush(color(BG().0, BG().1, BG().2, 1.0)));
+        self.text(title, &self.f15b.clone(), rect(r.left + 48.0, r.top + 12.0, r.right - 12.0, r.top + 40.0), &self.ink(1.0));
+        self.text(sub, &self.f12.clone(), rect(r.left + 48.0, r.top + 38.0, r.right - 12.0, r.top + 58.0), &self.dim(1.0));
+        r.top + 66.0
+    }
+
+    /// Chip pilihan wizard: aktif = turquoise isi (teks gelap),
+    /// nonaktif = kartu + teks turquoise, sesuai mock.
+    fn builder_chip(&mut self, r: D2D_RECT_F, label: &str, active: bool, action: Action) {
+        self.rr(r, RADIUS, &self.brush(if active {
+            color(SAND().0, SAND().1, SAND().2, 1.0)
+        } else {
+            color(CARD().0, CARD().1, CARD().2, 1.0)
+        }));
+        if !active && self.hov(r) {
+            self.rr(r, RADIUS, &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.14)));
+        }
+        self.text(label, &self.f12c.clone(), r, &self.brush(if active {
+            color(BG().0, BG().1, BG().2, 1.0)
+        } else {
+            color(TURQ().0, TURQ().1, TURQ().2, 1.0)
+        }));
+        self.hit(r, action, None);
+    }
+
+    /// Baris opsi wizard (energi/jumlah): aktif = turquoise isi
+    /// + centang, sesuai mock.
+    fn builder_opt(&mut self, r: D2D_RECT_F, title: &str, desc: &str, active: bool, action: Action) {
+        self.rr(r, RADIUS, &self.brush(if active {
+            color(TURQ().0, TURQ().1, TURQ().2, 0.9)
+        } else {
+            color(CARD().0, CARD().1, CARD().2, 1.0)
+        }));
+        if !active && self.hov(r) {
+            self.rr(r, RADIUS, &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.10)));
+        }
+        let title_b = if active { self.brush(color(BG().0, BG().1, BG().2, 1.0)) } else { self.ink(1.0) };
+        let desc_b = if active { self.brush(color(BG().0, BG().1, BG().2, 0.85)) } else { self.dim(1.0) };
+        self.text(title, &self.f13b.clone(), rect(r.left + 16.0, r.top + 6.0, r.right - 40.0, r.top + 30.0), &title_b);
+        self.text(desc, &self.f12.clone(), rect(r.left + 16.0, r.top + 28.0, r.right - 40.0, r.bottom - 4.0), &desc_b);
+        if active {
+            self.icon("check", r.right - 22.0, (r.top + r.bottom) / 2.0, 18.0,
+                      color(BG().0, BG().1, BG().2, 1.0));
+        }
+        self.hit(r, action, None);
+    }
+
+    /// Playlist Builder: wizard 6 langkah sesuai mock
+    /// (mood → genre/artis → energi → bahasa/era → jumlah →
+    /// hasil). Dua kolom kalau konten cukup lebar, satu kolom
+    /// kalau sempit. Semua lagu hasil dari innertube asli;
+    /// panel hasil menampilkan angka jujur (dapat X dari Y).
+    fn draw_builder(&mut self, x: f32, w: f32, h: f32) {
+        let bw = self.pill_w(true, "Kembali");
+        let back = rect(x + PAD, 14.0, x + PAD + bw, 54.0);
+        self.pill_btn(back, Some("skip-back"), "Kembali",
+                      color(CARD().0, CARD().1, CARD().2, 1.0),
+                      color(INK().0, INK().1, INK().2, 1.0), Action::BuilderBack);
+        self.text("Playlist Builder", &self.f20b.clone(), rect(back.right + 12.0, 14.0, x + w - PAD, 50.0), &self.ink(1.0));
+        self.text("Jawab 5 pertanyaan, Oasis bikinin playlist-nya dari YouTube Music asli.",
+                  &self.f12.clone(), rect(x + PAD, 56.0, x + w - PAD, 78.0), &self.dim(1.0));
+        let top = 84.0;
+        let bottom = h - NOWBAR_H - 16.0;
+        // Tinggi panel (konten di dalamnya dihitung pas).
+        let ph: [f32; 6] = [252.0, 264.0, 266.0, 236.0, 266.0, 440.0];
+        let two_col = w >= 720.0;
+        let col_w = if two_col { (w - PAD * 2.0 - GAP) / 2.0 } else { w - PAD * 2.0 };
+        // (x, y, w, h) tiap panel relatif ke awal konten.
+        let mut pos: [(f32, f32, f32, f32); 6] = [(0.0, 0.0, 0.0, 0.0); 6];
+        let total_h: f32;
+        if two_col {
+            let rows = [ph[0].max(ph[1]), ph[2].max(ph[3]), ph[4].max(ph[5])];
+            let mut ry = 0.0;
+            for (row, rh) in rows.iter().enumerate() {
+                for col in 0..2 {
+                    let i = row * 2 + col;
+                    pos[i] = (PAD + col as f32 * (col_w + GAP), ry, col_w, ph[i]);
+                }
+                ry += rh + GAP;
+            }
+            total_h = ry - GAP + 16.0;
+        } else {
+            let mut ry = 0.0;
+            for (i, hgt) in ph.iter().enumerate() {
+                pos[i] = (PAD, ry, col_w, *hgt);
+                ry += hgt + GAP;
+            }
+            total_h = ry - GAP + 16.0;
+        }
+        let choices = self.builder_choices();
+        let summary = choices.summary();
+        let results = self.builder_results.clone();
+        let busy = self.builder_busy;
+        let note = self.builder_note.clone();
+        let saved = self.builder_saved.is_some();
+        let seed = self.builder_seed.clone();
+        let seed_focus = self.builder_seed_focus;
+        let mood = self.builder_mood;
+        let genre = self.builder_genre;
+        let energy = self.builder_energy;
+        let lang = self.builder_lang;
+        let era = self.builder_era;
+        let count_idx = self.builder_count;
+        let caret = self.caret_on;
+        self.scroll_list(x, w, top, bottom, total_h, &mut |app, y0| {
+            // Langkah 1: mood, grid 2 kolom.
+            let (px, py, pw, _) = pos[0];
+            let cy = app.builder_panel(x + px, y0 + py, pw, ph[0], "1", "Lagi ngapain / mood?", "Pilih satu — bisa diganti nanti");
+            let chip_w = (pw - PAD * 2.0 - 8.0) / 2.0;
+            for (i, m) in oasis::builder::MOODS.iter().enumerate() {
+                let cx = x + px + PAD + (i % 2) as f32 * (chip_w + 8.0);
+                let cy2 = cy + (i / 2) as f32 * 44.0;
+                app.builder_chip(rect(cx, cy2, cx + chip_w, cy2 + 36.0), m, mood as usize == i, Action::BuilderMood(i as u8));
+            }
+            // Langkah 2: genre/artis acuan, boleh skip.
+            let (px, py, pw, _) = pos[1];
+            let mut cy = app.builder_panel(x + px, y0 + py, pw, ph[1], "2", "Genre / artis acuan", "Boleh diketik, boleh skip");
+            let seed_r = rect(x + px + PAD, cy, x + px + pw - PAD, cy + 44.0);
+            app.rr(seed_r, RADIUS, &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)));
+            if seed_focus {
+                unsafe {
+                    let _ = app.target.DrawRoundedRectangle(
+                        &D2D1_ROUNDED_RECT { rect: seed_r, radiusX: RADIUS * app.radius_factor, radiusY: RADIUS * app.radius_factor },
+                        &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.9)),
+                        1.4,
+                        None,
+                    );
+                }
+            }
+            let shown = if seed.is_empty() { "Tulus, Hindia, Bruno Mars…".to_string() } else { seed.clone() };
+            let brush = if seed.is_empty() { app.dim(0.8) } else { app.ink(1.0) };
+            app.text(&shown, &app.f13.clone(), rect(seed_r.left + 16.0, seed_r.top, seed_r.right - 12.0, seed_r.bottom), &brush);
+            if seed_focus && caret {
+                let tw = app.text_w(&seed.clone(), &app.f13.clone());
+                let cxp = (seed_r.left + 16.0 + tw + 2.0).min(seed_r.right - 10.0);
+                app.fill(rect(cxp, seed_r.top + 10.0, cxp + 1.6, seed_r.bottom - 10.0), &app.ink(1.0));
+            }
+            app.hit(seed_r, Action::BuilderSeedBox, None);
+            cy += 52.0;
+            let mut gx = x + px + PAD;
+            for (i, g) in oasis::builder::GENRES.iter().enumerate() {
+                let cw = app.text_w(g, &app.f12.clone()) + 28.0;
+                app.builder_chip(rect(gx, cy, gx + cw, cy + 36.0), g, genre == Some(i as u8), Action::BuilderGenre(i as u8));
+                gx += cw + 8.0;
+            }
+            cy += 44.0;
+            app.text("Artis acuan dipakai sebagai benih,", &app.f12.clone(),
+                     rect(x + px + PAD, cy, x + px + pw - PAD, cy + 20.0), &app.dim(1.0));
+            app.text("bukan batas kaku.", &app.f12.clone(),
+                     rect(x + px + PAD, cy + 20.0, x + px + pw - PAD, cy + 40.0), &app.dim(1.0));
+            let skip_w = app.pill_w(false, "Skip →");
+            let skip_r = rect(x + px + PAD, cy + 44.0, x + px + PAD + skip_w, cy + 84.0);
+            app.pill_btn(skip_r, None, "Skip →",
+                         color(CARD().0, CARD().1, CARD().2, 1.0),
+                         color(TURQ().0, TURQ().1, TURQ().2, 1.0), Action::BuilderSkipSeed);
+            // Langkah 3: energi.
+            let (px, py, pw, _) = pos[2];
+            let mut cy = app.builder_panel(x + px, y0 + py, pw, ph[2], "3", "Energi lagunya?", "Ngatur tempo & suasana hasil");
+            for (i, (label, desc)) in oasis::builder::ENERGIES.iter().enumerate() {
+                app.builder_opt(rect(x + px + PAD, cy, x + px + pw - PAD, cy + 56.0), label, desc,
+                                energy as usize == i, Action::BuilderEnergy(i as u8));
+                cy += 64.0;
+            }
+            // Langkah 4: bahasa / era.
+            let (px, py, pw, _) = pos[3];
+            let mut cy = app.builder_panel(x + px, y0 + py, pw, ph[3], "4", "Bahasa / era", "Pilih yang cocok buat lu");
+            app.text("Bahasa", &app.f13b.clone(), rect(x + px + PAD, cy, x + px + pw - PAD, cy + 22.0),
+                     &app.brush(color(SAND().0, SAND().1, SAND().2, 1.0)));
+            cy += 24.0;
+            let mut gx = x + px + PAD;
+            for (i, l) in oasis::builder::LANGS.iter().enumerate() {
+                let cw = app.text_w(l, &app.f12.clone()) + 28.0;
+                app.builder_chip(rect(gx, cy, gx + cw, cy + 36.0), l, lang as usize == i, Action::BuilderLang(i as u8));
+                gx += cw + 8.0;
+            }
+            cy += 48.0;
+            app.text("Era", &app.f13b.clone(), rect(x + px + PAD, cy, x + px + pw - PAD, cy + 22.0),
+                     &app.brush(color(SAND().0, SAND().1, SAND().2, 1.0)));
+            cy += 24.0;
+            let mut gx = x + px + PAD;
+            for (i, e) in oasis::builder::ERAS.iter().enumerate() {
+                let cw = app.text_w(e, &app.f12.clone()) + 28.0;
+                app.builder_chip(rect(gx, cy, gx + cw, cy + 36.0), e, era as usize == i, Action::BuilderEra(i as u8));
+                gx += cw + 8.0;
+            }
+            cy += 48.0;
+            app.text("Campur + Bebas = paling gampang ketemu lagu.", &app.f12.clone(),
+                     rect(x + px + PAD, cy, x + px + pw - PAD, cy + 20.0), &app.dim(1.0));
+            // Langkah 5: jumlah.
+            let (px, py, pw, _) = pos[4];
+            let mut cy = app.builder_panel(x + px, y0 + py, pw, ph[4], "5", "Berapa lagu?", "Durasi kira-kira ikut dihitung");
+            for i in 0..3 {
+                let label = format!("{} lagu", oasis::builder::COUNTS[i]);
+                app.builder_opt(rect(x + px + PAD, cy, x + px + pw - PAD, cy + 56.0), &label,
+                                oasis::builder::COUNT_ESTIMATES[i], count_idx as usize == i,
+                                Action::BuilderCount(i as u8));
+                cy += 64.0;
+            }
+            // Langkah 6: hasil.
+            let (px, py, pw, _) = pos[5];
+            let cy = app.builder_panel(x + px, y0 + py, pw, ph[5], "6", "Hasil: playlist lokal", &summary);
+            if busy {
+                app.text("Membuat playlist…", &app.f13b.clone(),
+                         rect(x + px + PAD, cy, x + px + pw - PAD, cy + 26.0), &app.ink(1.0));
+                app.text("Search + radio + kategori YouTube Music lagi jalan.",
+                         &app.f12.clone(), rect(x + px + PAD, cy + 26.0, x + px + pw - PAD, cy + 48.0), &app.dim(1.0));
+            } else if results.is_empty() {
+                app.text("Belum ada hasil.", &app.f13b.clone(),
+                         rect(x + px + PAD, cy, x + px + pw - PAD, cy + 26.0), &app.ink(1.0));
+                app.text("Pilih jawaban di langkah 1–5, lalu klik Buat playlist.",
+                         &app.f12.clone(), rect(x + px + PAD, cy + 26.0, x + px + pw - PAD, cy + 48.0), &app.dim(1.0));
+                let bw2 = app.pill_w(true, "Buat playlist");
+                let br = rect(x + px + PAD, cy + 56.0, x + px + PAD + bw2, cy + 96.0);
+                app.pill_btn(br, Some("play"), "Buat playlist",
+                             color(SAND().0, SAND().1, SAND().2, 1.0),
+                             color(BG().0, BG().1, BG().2, 1.0), Action::BuilderGenerate);
+            } else {
+                let shown_n = results.len().min(4);
+                let mut ry = cy;
+                for (i, t) in results.iter().take(4).enumerate() {
+                    app.song_row(x + px, pw, ry, t, Action::BuilderRow(i), None, None);
+                    ry += ROW_H;
+                }
+                let total = oasis::builder::total_duration(&results);
+                let rest = results.len() - shown_n;
+                let more = if rest > 0 {
+                    format!("+ {rest} lagu lagi • total {}", oasis::builder::format_total(total, results.len()))
+                } else {
+                    format!("total {}", oasis::builder::format_total(total, results.len()))
+                };
+                app.text(&more, &app.f12.clone(), rect(x + px + PAD, ry + 4.0, x + px + pw - PAD, ry + 26.0), &app.dim(1.0));
+                ry += 32.0;
+                if !note.is_empty() {
+                    app.text(&note, &app.f11wrap.clone(),
+                             rect(x + px + PAD, ry, x + px + pw - PAD, ry + 34.0), &app.dim(1.0));
+                    ry += 40.0;
+                }
+                let play_w = app.pill_w(true, "Putar");
+                let save_label = if saved { "Lihat playlist" } else { "Simpan" };
+                let save_w = app.pill_w(false, save_label);
+                let regen_w = app.pill_w(false, "Cari lagi");
+                let mut bx = x + px + PAD;
+                let br = rect(bx, ry, bx + play_w, ry + 40.0);
+                app.pill_btn(br, Some("play"), "Putar",
+                             color(SAND().0, SAND().1, SAND().2, 1.0),
+                             color(BG().0, BG().1, BG().2, 1.0), Action::BuilderPlay);
+                bx += play_w + 8.0;
+                let br = rect(bx, ry, bx + save_w, ry + 40.0);
+                app.pill_btn(br, None, save_label,
+                             color(CARD().0, CARD().1, CARD().2, 1.0),
+                             color(TURQ().0, TURQ().1, TURQ().2, 1.0), Action::BuilderSave);
+                bx += save_w + 8.0;
+                let br = rect(bx, ry, bx + regen_w, ry + 40.0);
+                app.pill_btn(br, None, "Cari lagi",
+                             color(CARD().0, CARD().1, CARD().2, 1.0),
+                             color(INK().0, INK().1, INK().2, 1.0), Action::BuilderRegen);
             }
         });
     }

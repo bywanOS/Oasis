@@ -396,13 +396,20 @@ pub fn parse_player(data: &Value, client_name: &str) -> Result<StreamInfo, Strin
 }
 
 fn browse(browse_id: &str) -> Result<Value, String> {
-    let body = json!({
+    browse_params(browse_id, None)
+}
+
+fn browse_params(browse_id: &str, params: Option<&str>) -> Result<Value, String> {
+    let mut body = json!({
         "context": {"client": {
             "clientName": "WEB_REMIX", "clientVersion": WEB_REMIX_VER,
             "hl": "id", "gl": "ID", "utcOffsetMinutes": 420
         }},
         "browseId": browse_id
     });
+    if let Some(p) = params {
+        body["params"] = json!(p);
+    }
     let url = format!(
         "https://music.youtube.com/youtubei/v1/browse?key={WEB_REMIX_KEY}&prettyPrint=false"
     );
@@ -531,6 +538,244 @@ fn parse_playlist_card(item: &Value) -> Option<PlaylistCard> {
         subtitle: runs_text("/subtitle/runs").trim().to_string(),
         browse_id,
         cover_url,
+    })
+}
+
+/// Kategori mood/genre server (port APK Innertube.categories,
+/// dipakai Playlist Builder langkah kategori + Home chip).
+/// Judul + params halaman kategori itu; warna server tidak
+/// dipakai desktop.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Category {
+    pub title: String,
+    pub params: String,
+}
+
+pub fn categories() -> Result<Vec<Category>, String> {
+    let data = browse("FEmusic_moods_and_genres")?;
+    let mut out: Vec<Category> = Vec::new();
+    collect_categories(&data, &mut out);
+    if out.is_empty() {
+        if let Some(err) = data.pointer("/error/message").and_then(|v| v.as_str()) {
+            return Err(format!("YouTube Music menolak: {err}"));
+        }
+        return Err("Kategori kosong dari YouTube Music".into());
+    }
+    Ok(out)
+}
+
+fn collect_categories(v: &Value, out: &mut Vec<Category>) {
+    match v {
+        Value::Object(map) => {
+            if let Some(b) = map.get("musicNavigationButtonRenderer") {
+                let title = b
+                    .pointer("/buttonText/runs")
+                    .and_then(|r| r.as_array())
+                    .and_then(|a| a.first())
+                    .and_then(|r| r.get("text"))
+                    .and_then(|t| t.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let params = b
+                    .pointer("/clickCommand/browseEndpoint/params")
+                    .and_then(|p| p.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if !title.trim().is_empty() && !params.is_empty() {
+                    out.push(Category { title: title.trim().to_string(), params });
+                }
+            }
+            for child in map.values() {
+                collect_categories(child, out);
+            }
+        }
+        Value::Array(arr) => {
+            for child in arr {
+                collect_categories(child, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Lagu dari halaman kategori mood/genre server (port APK
+/// browseDetail FEmusic_moods_and_genres_category). Halaman
+/// kategori ternyata berisi KARTU playlist (musicTwoRowItem),
+/// bukan lagu langsung (probe VM 2026-12-12: "Santai" = 20+
+/// kartu VL... tanpa satu pun musicResponsiveListItem) — jadi
+/// ambil lagu dari 2 playlist pertama halaman itu lewat
+/// playlist_tracks. Kalau suatu kategori berisi lagu langsung,
+/// jalur parse_search dipakai.
+pub fn category_tracks(params: &str) -> Result<Vec<Track>, String> {
+    let data = browse_params("FEmusic_moods_and_genres_category", Some(params))?;
+    let direct = parse_search(&data);
+    if !direct.is_empty() {
+        return Ok(direct);
+    }
+    let mut cards: Vec<PlaylistCard> = Vec::new();
+    for s in parse_home(&data) {
+        for c in s.playlists {
+            if !cards.iter().any(|x| x.browse_id == c.browse_id) {
+                cards.push(c);
+            }
+        }
+    }
+    if cards.is_empty() {
+        if let Some(err) = data.pointer("/error/message").and_then(|v| v.as_str()) {
+            return Err(format!("YouTube Music menolak: {err}"));
+        }
+        return Err("Kategori ini kosong atau tidak kebuka".into());
+    }
+    let mut out: Vec<Track> = Vec::new();
+    let mut last_err = String::from("playlist kategori tidak kebuka");
+    for card in cards.iter().take(2) {
+        match playlist_tracks(&card.browse_id) {
+            Ok(mut t) => out.append(&mut t),
+            Err(e) => last_err = e,
+        }
+    }
+    if out.is_empty() {
+        return Err(format!("Kategori ini kosong: {last_err}"));
+    }
+    Ok(out)
+}
+
+/// Radio dari satu lagu benih (port APK Innertube.radio):
+/// POST /next playlistId RDAMVM+videoId, params wAEB,
+/// isAudioOnly. Respons /next berisi playlistPanelVideoRenderer
+/// (BUKAN musicResponsiveListItemRenderer seperti search), jadi
+/// diparse parse_radio — APK collectItems tidak menangani
+/// renderer ini, radio APK tidak pernah dapat item dari sini.
+pub fn radio(video_id: &str) -> Result<Vec<Track>, String> {
+    let body = json!({
+        "context": {"client": {
+            "clientName": "WEB_REMIX", "clientVersion": WEB_REMIX_VER,
+            "hl": "en", "gl": "ID", "utcOffsetMinutes": 420
+        }},
+        "videoId": video_id,
+        "playlistId": format!("RDAMVM{video_id}"),
+        "params": "wAEB",
+        "isAudioOnly": true
+    });
+    let url = format!(
+        "https://music.youtube.com/youtubei/v1/next?key={WEB_REMIX_KEY}&prettyPrint=false"
+    );
+    let data = post_json(
+        &url,
+        &body,
+        &[
+            ("User-Agent", UA_WEB),
+            ("Origin", "https://music.youtube.com"),
+            ("Referer", "https://music.youtube.com/"),
+            ("X-YouTube-Client-Name", "67"),
+            ("X-YouTube-Client-Version", WEB_REMIX_VER),
+        ],
+    )?;
+    let tracks = parse_radio(&data);
+    if tracks.is_empty() {
+        if let Some(err) = data.pointer("/error/message").and_then(|v| v.as_str()) {
+            return Err(format!("YouTube Music menolak: {err}"));
+        }
+        return Err("Radio kosong dari YouTube Music".into());
+    }
+    Ok(tracks)
+}
+
+/// Parse antrean radio /next: playlistPanelVideoRenderer.
+/// videoId di navigationEndpoint.watchEndpoint, judul di
+/// title.runs, "Artis • Album • Tahun" di longBylineText.runs,
+/// durasi di lengthText.runs.
+pub fn parse_radio(data: &Value) -> Vec<Track> {
+    let mut items: Vec<&Value> = Vec::new();
+    collect_radio_items(data, &mut items);
+    let mut out: Vec<Track> = Vec::new();
+    for item in items {
+        if let Some(t) = parse_radio_item(item) {
+            if !out.iter().any(|x: &Track| x.key() == t.key()) {
+                out.push(t);
+            }
+        }
+    }
+    out
+}
+
+fn collect_radio_items<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+    match v {
+        Value::Object(map) => {
+            if let Some(item) = map.get("playlistPanelVideoRenderer") {
+                out.push(item);
+            }
+            for child in map.values() {
+                collect_radio_items(child, out);
+            }
+        }
+        Value::Array(arr) => {
+            for child in arr {
+                collect_radio_items(child, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn parse_radio_item(item: &Value) -> Option<Track> {
+    let video_id = item
+        .pointer("/navigationEndpoint/watchEndpoint/videoId")
+        .and_then(|v| v.as_str())?
+        .to_string();
+    let runs_text = |path: &str| -> String {
+        item.pointer(path)
+            .and_then(|r| r.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|r| r.get("text").and_then(|t| t.as_str()))
+                    .collect::<String>()
+            })
+            .unwrap_or_default()
+    };
+    let title = runs_text("/title/runs");
+    if title.trim().is_empty() {
+        return None;
+    }
+    let joined = runs_text("/longBylineText/runs");
+    let sub: Vec<String> = joined
+        .split('•')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let mut artist = String::new();
+    let mut album = String::new();
+    let mut duration = 0f64;
+    for (i, part) in sub.iter().enumerate() {
+        let part = part.trim();
+        if let Some(d) = crate::parse_dur_text(part) {
+            duration = d;
+        } else if part.contains("pemutaran") || part.contains("views") || part.contains("plays") {
+            continue;
+        } else if i == 0 {
+            artist = part.to_string();
+        } else if album.is_empty() {
+            album = part.to_string();
+        }
+    }
+    if duration == 0.0 {
+        let len = runs_text("/lengthText/runs");
+        duration = crate::parse_dur_text(len.trim()).unwrap_or(0.0);
+    }
+    let cover_url = item
+        .pointer("/thumbnail/thumbnails")
+        .and_then(|t| t.as_array())
+        .and_then(|arr| arr.last())
+        .and_then(|t| t.get("url"))
+        .and_then(|u| u.as_str())
+        .map(|s| crate::cover_url_sized(s, 544));
+    Some(Track {
+        title: title.trim().to_string(),
+        artist,
+        album,
+        duration_sec: duration,
+        cover_url,
+        source: Source::YouTube { video_id },
     })
 }
 

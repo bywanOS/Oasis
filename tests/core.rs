@@ -574,3 +574,65 @@ fn pick_music_video_hanya_omv_dan_skor_terkecil() {
     assert_eq!(oasis::innertube::pick_music_video(&song, &hanya_atv), None);
     assert_eq!(oasis::innertube::pick_music_video(&song, &serde_json::json!({})), None);
 }
+
+#[test]
+fn builder_query_dan_merge_lewat_api_publik() {
+    use oasis::builder::{build_queries, merge, Choices};
+    use oasis::model::Source;
+    let mut c = Choices::default();
+    c.genre = Some(1);
+    c.lang = 0;
+    assert_eq!(build_queries(&c)[0], "lagu santai indie indonesia");
+    let t = |id: &str| Track {
+        title: id.into(),
+        artist: "A".into(),
+        album: String::new(),
+        duration_sec: 200.0,
+        cover_url: None,
+        source: Source::YouTube { video_id: id.into() },
+    };
+    let (out, skipped) = merge(vec![vec![t("v1"), t("v2")], vec![t("v1")]], 10, false, false);
+    assert_eq!(out.len(), 2);
+    assert_eq!(skipped, 1);
+}
+
+#[test]
+fn builder_nama_unik_dan_estimasi_total() {
+    use oasis::builder::{format_total, unique_name, Choices};
+    let mut c = Choices::default();
+    assert_eq!(c.default_name(), "Builder — Santai");
+    assert_eq!(
+        unique_name(&["Builder — Santai".to_string()], "Builder — Santai"),
+        "Builder — Santai (2)"
+    );
+    assert_eq!(format_total(4800.0, 20), "± 1 j 20 mnt");
+}
+
+#[test]
+fn radio_parse_panel_video_renderer() {
+    // Bentuk asli respons /next (probe VM 2026-12-12): antrean
+    // radio = playlistPanelVideoRenderer, bukan list item.
+    let data = serde_json::json!({"contents": [{"playlistPanelVideoRenderer": {
+        "title": {"runs": [{"text": "Monolog"}]},
+        "longBylineText": {"runs": [
+            {"text": "Pamungkas"}, {"text": " • "},
+            {"text": "Walk the Talk"}, {"text": " • "}, {"text": "2018"}]},
+        "thumbnail": {"thumbnails": [{"url": "https://x/y=w60-h60-l90-rj"}]},
+        "lengthText": {"runs": [{"text": "3:28"}]},
+        "navigationEndpoint": {"watchEndpoint": {"videoId": "w_0RyTy-GlA"}}
+    }}, {"playlistPanelVideoRenderer": {
+        "title": {"runs": [{"text": "Monolog"}]},
+        "longBylineText": {"runs": [{"text": "Pamungkas"}]},
+        "thumbnail": {"thumbnails": []},
+        "lengthText": {"runs": [{"text": "3:28"}]},
+        "navigationEndpoint": {"watchEndpoint": {"videoId": "w_0RyTy-GlA"}}
+    }}]});
+    let tracks = oasis::innertube::parse_radio(&data);
+    assert_eq!(tracks.len(), 1, "duplikat videoId sama didedupe");
+    assert_eq!(tracks[0].title, "Monolog");
+    assert_eq!(tracks[0].artist, "Pamungkas");
+    assert_eq!(tracks[0].album, "Walk the Talk");
+    assert!((tracks[0].duration_sec - 208.0).abs() < 0.01);
+    assert_eq!(tracks[0].source, Source::YouTube { video_id: "w_0RyTy-GlA".into() });
+    assert!(oasis::innertube::parse_radio(&serde_json::json!({})).is_empty());
+}

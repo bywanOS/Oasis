@@ -446,11 +446,168 @@ impl App {
     }
 
     /// Hide explicit/video APK: heuristik judul sama persis
-    /// (server tidak kirim flag ke daftar desktop).
+    /// (server tidak kirim flag ke daftar desktop). Logika di
+    /// builder.rs biar generate builder + tes pakai yang sama.
     pub fn filtered_out(&self, t: &Track) -> bool {
-        let s = format!("{} {}", t.title, t.artist).to_lowercase();
-        (self.hide_explicit && (s.contains("explicit") || t.title.contains("[E]")))
-            || (self.hide_video && (s.contains("official video") || s.contains("music video")))
+        oasis::builder::is_filtered(&t.title, &t.artist, self.hide_explicit, self.hide_video)
+    }
+
+    pub fn builder_choices(&self) -> oasis::builder::Choices {
+        oasis::builder::Choices {
+            mood: self.builder_mood,
+            seed: self.builder_seed.trim().to_string(),
+            genre: self.builder_genre,
+            energy: self.builder_energy,
+            lang: self.builder_lang,
+            era: self.builder_era,
+            count_idx: self.builder_count,
+        }
+    }
+
+    /// Playlist Builder: generate di background (prep doc):
+    /// 1) kueri utama search, 2) seed -> radio dari 1-2 lagu
+    /// benih, 3) lagu dari halaman kategori mood server,
+    /// 4) kueri cadangan kalau masih kurang. Gabung/dedupe/
+    /// filter/potong di builder.rs. Hasil kurang = jujur,
+    /// jangan diisi lagu asal biar angka pas.
+    pub fn generate_builder(&mut self, regen: bool) {
+        if self.builder_busy {
+            return;
+        }
+        let choices = self.builder_choices();
+        let mut queries = oasis::builder::build_queries(&choices);
+        if regen {
+            // "Cari lagi": kueri cadangan duluan, hasil bisa
+            // beda tanpa mengarang lagu.
+            queries.rotate_left(1);
+        }
+        let count = choices.count();
+        let hide_explicit = self.hide_explicit;
+        let hide_video = self.hide_video;
+        self.builder_busy = true;
+        self.builder_note.clear();
+        self.builder_requested = count;
+        self.builder_saved = None;
+        self.status = format!(
+            "Membuat playlist {}…",
+            choices.summary()
+        );
+        let tx = self.tx.clone();
+        self.spawn(move || {
+            let mut notes: Vec<String> = Vec::new();
+            let mut sources: Vec<Vec<Track>> = Vec::new();
+            match oasis::innertube::search(&queries[0]) {
+                Ok((tracks, _)) => sources.push(tracks),
+                Err(e) => notes.push(format!("pencarian utama gagal: {e}")),
+            }
+            if !choices.seed.is_empty() {
+                match oasis::innertube::search(&choices.seed) {
+                    Ok((seeds, _)) => {
+                        let mut used = 0;
+                        for seed in seeds.iter().take(3) {
+                            if used >= 2 {
+                                break;
+                            }
+                            let Source::YouTube { video_id } = &seed.source else {
+                                continue;
+                            };
+                            match oasis::innertube::radio(video_id) {
+                                Ok(tracks) => {
+                                    sources.push(tracks);
+                                    used += 1;
+                                }
+                                Err(e) => notes.push(format!("radio {} gagal: {e}", seed.title)),
+                            }
+                        }
+                        if used == 0 {
+                            notes.push("seed tidak ketemu lagunya di YouTube Music".into());
+                        }
+                    }
+                    Err(e) => notes.push(format!("cari seed gagal: {e}")),
+                }
+            }
+            match oasis::innertube::categories() {
+                Ok(cats) => {
+                    if let Some(params) =
+                        oasis::builder::category_params_for_mood(&cats, choices.mood())
+                    {
+                        match oasis::innertube::category_tracks(&params) {
+                            Ok(tracks) => sources.push(tracks),
+                            Err(e) => notes.push(format!("kategori mood gagal: {e}")),
+                        }
+                    }
+                }
+                Err(e) => notes.push(format!("daftar kategori gagal: {e}")),
+            }
+            let have: usize = sources.iter().map(|s| s.len()).sum();
+            if have < count {
+                for q in queries.iter().skip(1) {
+                    match oasis::innertube::search(q) {
+                        Ok((tracks, _)) => sources.push(tracks),
+                        Err(e) => notes.push(format!("pencarian cadangan gagal: {e}")),
+                    }
+                    let have2: usize = sources.iter().map(|s| s.len()).sum();
+                    if have2 >= count {
+                        break;
+                    }
+                }
+            }
+            let (tracks, skipped) =
+                oasis::builder::merge(sources, count, hide_explicit, hide_video);
+            let _ = tx.send(Msg::BuilderDone { tracks, requested: count, skipped, notes });
+        });
+    }
+
+    /// Putar hasil builder langsung (tanpa simpan dulu).
+    pub fn play_builder(&mut self) {
+        if self.builder_results.is_empty() {
+            self.status = "Belum ada hasil buat diputar. Klik Buat playlist dulu.".into();
+            return;
+        }
+        let list = self.builder_results.clone();
+        self.queue.set(list, 0);
+        self.play_current();
+    }
+
+    /// Simpan hasil builder jadi playlist lokal (nama default
+    /// "Builder — <Mood> <Genre>", tambah (2) kalau tabrakan),
+    /// lalu buka detailnya. Simpan kedua kali = buka yang sudah
+    /// disimpan, jangan mendobel playlist.
+    pub fn save_builder(&mut self) {
+        if self.builder_results.is_empty() {
+            self.status = "Belum ada hasil buat disimpan. Klik Buat playlist dulu.".into();
+            return;
+        }
+        if let Some(idx) = self.builder_saved {
+            if idx < self.playlists.len() {
+                self.pl_open = Some(idx);
+                self.builder_open = false;
+                self.builder_seed_focus = false;
+                self.list_scroll = 0.0;
+                self.status = format!(
+                    "Playlist \"{}\" sudah disimpan sebelumnya.",
+                    self.playlists[idx].name
+                );
+                return;
+            }
+        }
+        let base = self.builder_choices().default_name();
+        let existing: Vec<String> = self.playlists.iter().map(|p| p.name.clone()).collect();
+        let name = oasis::builder::unique_name(&existing, &base);
+        let mut pl = oasis::model::Playlist::new(name.clone());
+        for t in &self.builder_results {
+            pl.add(t.clone());
+        }
+        let n = pl.tracks.len();
+        self.playlists.push(pl);
+        let idx = self.playlists.len() - 1;
+        self.builder_saved = Some(idx);
+        self.save_settings();
+        self.status = format!("Playlist \"{name}\" disimpan: {n} lagu.");
+        self.pl_open = Some(idx);
+        self.builder_open = false;
+        self.builder_seed_focus = false;
+        self.list_scroll = 0.0;
     }
 
     pub fn on_action(&mut self, action: Action, r: D2D_RECT_F, x: f32) {
@@ -458,25 +615,32 @@ impl App {
             | Action::LyricsSearchNext | Action::LyricsSearchClear | Action::LyricsLine(_)) {
             self.lyrics_search_focus = false;
         }
+        if !matches!(action, Action::BuilderSeedBox) {
+            self.builder_seed_focus = false;
+        }
         match action {
             Action::Noop => {}
             Action::TabHome => {
                 self.tab = Tab::Home;
                 self.detail = None;
+                self.builder_open = false;
                 self.list_scroll = 0.0;
                 self.load_home();
             }
             Action::TabYt => {
                 self.tab = Tab::YouTube;
+                self.builder_open = false;
                 self.list_scroll = 0.0;
             }
             Action::TabPlaylist => {
                 self.tab = Tab::Playlist;
+                self.builder_open = false;
                 self.list_scroll = 0.0;
             }
             Action::TabPlaylistCreate => {
                 self.tab = Tab::Playlist;
                 self.pl_open = None;
+                self.builder_open = false;
                 self.list_scroll = 0.0;
                 self.pl_focus = true;
                 self.search_focus = false;
@@ -622,6 +786,47 @@ impl App {
                 self.pl_open = None;
                 self.list_scroll = 0.0;
             }
+            Action::BuilderOpen => {
+                self.builder_open = true;
+                self.list_scroll = 0.0;
+            }
+            Action::BuilderBack => {
+                self.builder_open = false;
+                self.list_scroll = 0.0;
+            }
+            Action::BuilderMood(i) => self.builder_mood = i.min(7),
+            Action::BuilderSeedBox => {
+                self.builder_seed_focus = true;
+                self.search_focus = false;
+                self.pl_focus = false;
+            }
+            Action::BuilderGenre(i) => {
+                // Klik genre yang sudah aktif = batalkan (skip).
+                self.builder_genre = if self.builder_genre == Some(i.min(3)) {
+                    None
+                } else {
+                    Some(i.min(3))
+                };
+            }
+            Action::BuilderSkipSeed => {
+                self.builder_seed.clear();
+                self.builder_genre = None;
+            }
+            Action::BuilderEnergy(i) => self.builder_energy = i.min(2),
+            Action::BuilderLang(i) => self.builder_lang = i.min(2),
+            Action::BuilderEra(i) => self.builder_era = i.min(2),
+            Action::BuilderCount(i) => self.builder_count = i.min(2),
+            Action::BuilderGenerate => self.generate_builder(false),
+            Action::BuilderRegen => self.generate_builder(true),
+            Action::BuilderPlay => self.play_builder(),
+            Action::BuilderSave => self.save_builder(),
+            Action::BuilderRow(idx) => {
+                if idx < self.builder_results.len() {
+                    let list = self.builder_results.clone();
+                    self.queue.set(list, idx);
+                    self.play_current();
+                }
+            }
             Action::TabLocal => {
                 self.tab = Tab::Local;
                 self.list_scroll = 0.0;
@@ -717,6 +922,7 @@ impl App {
             Action::TabHistory => {
                 self.tab = Tab::History;
                 self.detail = None;
+                self.builder_open = false;
                 if self.home_sections.is_empty() {
                     self.load_home();
                 }
@@ -965,6 +1171,7 @@ impl App {
             }
             Action::TabSettings => {
                 self.tab = Tab::Settings;
+                self.builder_open = false;
                 self.list_scroll = 0.0;
                 // Daftar output nyata dienumerasi pas Settings
                 // dibuka (TWS baru nyambung langsung kelihatan),
@@ -1626,6 +1833,30 @@ impl App {
                 Msg::SearchDone(Err(e)) => {
                     self.loading = false;
                     self.status = format!("Pencarian gagal: {e}");
+                }
+                Msg::BuilderDone { tracks, requested, skipped, notes } => {
+                    self.builder_busy = false;
+                    self.builder_saved = None;
+                    self.builder_results = tracks.clone();
+                    self.builder_skipped = skipped;
+                    self.builder_requested = requested;
+                    let got = tracks.len();
+                    let mut note = if got >= requested {
+                        format!("Dapat {got} lagu sesuai permintaan.")
+                    } else if got == 0 {
+                        "Tidak ada lagu yang ketemu. Coba ubah mood/genre, atau Cari lagi."
+                            .to_string()
+                    } else {
+                        format!(
+                            "Dapat {got} dari {requested} yang diminta, {skipped} dilewati (duplikat/filter)."
+                        )
+                    };
+                    if !notes.is_empty() {
+                        note.push_str(&format!(" Catatan: {}.", notes.join("; ")));
+                    }
+                    self.builder_note = note.clone();
+                    self.status = note;
+                    self.fetch_thumbs_for(&tracks);
                 }
                 Msg::StreamReady { key, gen, result } => {
                     if gen != self.play_gen {
