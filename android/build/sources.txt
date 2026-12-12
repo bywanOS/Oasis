@@ -10,4 +10,5 @@ src/id/bywan/oasis/CoverColor.java
 src/id/bywan/oasis/MainActivity.java
 src/id/bywan/oasis/Translate.java
 src/id/bywan/oasis/VideoEngine.java
+src/id/bywan/oasis/PlaylistBuilder.java
 build/gen/id/bywan/oasis/R.java

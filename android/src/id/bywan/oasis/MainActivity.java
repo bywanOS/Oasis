@@ -65,6 +65,11 @@ public class MainActivity extends Activity {
         new Route("tab","Home",null,null,null,null)));
     int histIdx=0; int navGen=0;
     LinearLayout backBtn=null, fwdBtn=null;
+    // Playlist Builder v34: wizard 6 langkah, generate dari Innertube asli.
+    PlaylistBuilder builder=new PlaylistBuilder();
+    int builderStep=0; // 0 mood, 1 genre+seed, 2 energi, 3 bahasa+era, 4 jumlah, 5 hasil
+    List<Track> builderResult=null; int builderSkipped=0; String builderError="";
+    boolean builderBusy=false; int builderGen=0; EditText builderSeedInput=null;
     void navigate(Route r){
         if(r.key().equals(history.get(histIdx).key())){ applyRoute(r); return; }
         while(history.size()>histIdx+1) history.remove(history.size()-1);
@@ -100,6 +105,7 @@ public class MainActivity extends Activity {
         else if(r.kind.equals("browse")) applyBrowse(r.a,r.b,r.c,r.d,r.e);
         else if(r.kind.equals("artist")) applyArtist(r.a,r.b,r.c);
         else if(r.kind.equals("local")) applyLocal(r.a,r.b);
+        else if(r.kind.equals("builder")){ tab="Detail"; updateNav(); renderBuilder(); }
         else if(r.kind.equals("tracks")){
             tab="Detail"; updateNav(); status.setText(r.a);
             content.removeAllViews(); sectionTitle(r.a);
@@ -656,6 +662,10 @@ public class MainActivity extends Activity {
             plus.setLayoutParams(new LinearLayout.LayoutParams(dp(36),dp(36)));
             plus.setOnClickListener(v->createPlaylistDialog());
             plHead.addView(plus);
+            LinearLayout bld=iconBtn("sparkles",MUTED,"Playlist Builder");
+            bld.setLayoutParams(new LinearLayout.LayoutParams(dp(36),dp(36)));
+            bld.setOnClickListener(v->startBuilder());
+            plHead.addView(bld);
             railView.addView(plHead);
         } else {
             LinearLayout plus=iconBtn("plus",MUTED,"Playlist baru");
@@ -664,6 +674,11 @@ public class MainActivity extends Activity {
             plp.gravity=Gravity.CENTER_HORIZONTAL; plus.setLayoutParams(plp);
             plus.setOnClickListener(v->createPlaylistDialog());
             railView.addView(plus);
+            LinearLayout bld=iconBtn("sparkles",MUTED,"Playlist Builder");
+            LinearLayout.LayoutParams bbp=new LinearLayout.LayoutParams(dp(48),dp(44));
+            bbp.gravity=Gravity.CENTER_HORIZONTAL; bld.setLayoutParams(bbp);
+            bld.setOnClickListener(v->startBuilder());
+            railView.addView(bld);
         }
         ScrollView plScroll=new ScrollView(this);
         plScroll.setVerticalScrollBarEnabled(false);
@@ -1439,6 +1454,239 @@ public class MainActivity extends Activity {
         if(total<=0) return "";
         if(total>=3600) return (total/3600)+" j "+((total%3600)/60)+" mnt";
         return Math.max(1,total/60)+" mnt"; }
+
+    // ---------- Playlist Builder v34 ----------
+    // Wizard 6 langkah (mood -> genre/artis acuan -> energi ->
+    // bahasa/era -> jumlah -> hasil). Semua pilihan bisa diubah sebelum
+    // generate; hasil bisa di-generate ulang (Cari lagi = kueri cadangan).
+    // Lagu 100% dari Innertube asli, jangan karang. Rute "builder" supaya
+    // back/forward history v30 tetap jalan.
+    void startBuilder(){
+        builder.reset(); builderStep=0; builderResult=null; builderError="";
+        builderBusy=false; builderSeedInput=null;
+        navigate(new Route("builder",null,null,null,null,null)); }
+    void saveBuilderSeed(){
+        if(builderSeedInput!=null)
+            builder.seedText=builderSeedInput.getText().toString().trim(); }
+    void builderChoiceRow(String[] opts,String current,boolean useIcon,
+            java.util.function.Consumer<String> pick){
+        LinearLayout row=new LinearLayout(this);
+        for(String o:opts){ boolean sel=o.equals(current);
+            LinearLayout p=pill(useIcon?categoryIcon(o):null,o,
+                sel?SAND:PANEL,sel?0xFF1A1206:TEXT,!sel);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
+            lp.rightMargin=dp(8); row.addView(p,lp);
+            p.setOnClickListener(v->{ saveBuilderSeed(); pick.accept(o);
+                renderBuilder(); }); }
+        content.addView(plainRow(row)); }
+    void renderBuilder(){
+        tab="Detail"; updateNav();
+        content.removeAllViews();
+        TextView h=tv("Playlist Builder",26,TEXT,true);
+        h.setPadding(0,dp(6),0,dp(2)); content.addView(h);
+        content.addView(tv("6 langkah \u00b7 lagu asli dari YouTube Music, bukan karangan",
+            13,MUTED,false));
+        // Indikator langkah: 6 titik stadium, aktif turquoise.
+        LinearLayout dots=new LinearLayout(this);
+        dots.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(-1,-2);
+        dlp.topMargin=dp(16); dlp.bottomMargin=dp(4); dots.setLayoutParams(dlp);
+        for(int i=0;i<6;i++){
+            View d=new View(this);
+            GradientDrawable g=new GradientDrawable();
+            g.setShape(GradientDrawable.RECTANGLE);
+            g.setCornerRadius(dp(4));
+            g.setColor(i<=builderStep?TURQ:CARD);
+            d.setBackground(g);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(
+                dp(i==builderStep?24:8),dp(8));
+            if(i>0) p.leftMargin=dp(8);
+            dots.addView(d,p); }
+        content.addView(dots);
+        String[] stepTitles={"1. Mood-nya apa?","2. Genre & artis acuan",
+            "3. Energinya gimana?","4. Bahasa & era",
+            "5. Berapa lagu?","6. Hasil"};
+        content.addView(tv(stepTitles[builderStep],19,TEXT,true));
+        if(builderStep==0){
+            content.addView(tv("Pilih suasana playlist yang mau dibuat.",
+                13,MUTED,false));
+            builderChoiceRow(PlaylistBuilder.MOODS,builder.mood,true,
+                o->builder.mood=o);
+        } else if(builderStep==1){
+            content.addView(tv("Genre (boleh kosong, nanti dicampur):",
+                13,MUTED,false));
+            String[] g2=new String[PlaylistBuilder.GENRES.length+1];
+            g2[0]="Bebas"; System.arraycopy(PlaylistBuilder.GENRES,0,g2,1,
+                PlaylistBuilder.GENRES.length);
+            builderChoiceRow(g2,builder.genre.isEmpty()?"Bebas":builder.genre,
+                false,o->builder.genre=o.equals("Bebas")?"":o);
+            content.addView(tv("Artis / lagu acuan (boleh kosong, dipakai sebagai benih radio):",
+                13,MUTED,false));
+            EditText seed=new EditText(this);
+            seed.setHint("mis. Hindia, Payung Teduh...");
+            seed.setText(builder.seedText);
+            seed.setTextColor(TEXT); seed.setHintTextColor(MUTED);
+            seed.setBackground(rounded(CARD,12));
+            seed.setPadding(dp(14),dp(12),dp(14),dp(12));
+            LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,-2);
+            slp.topMargin=dp(10); content.addView(seed,slp);
+            builderSeedInput=seed;
+        } else if(builderStep==2){
+            content.addView(tv("Tempo playlist-nya:",
+                13,MUTED,false));
+            builderChoiceRow(PlaylistBuilder.ENERGIS,builder.energi,false,
+                o->builder.energi=o);
+        } else if(builderStep==3){
+            content.addView(tv("Bahasa:",13,MUTED,false));
+            builderChoiceRow(PlaylistBuilder.BAHASAS,builder.bahasa,false,
+                o->builder.bahasa=o);
+            content.addView(tv("Era:",13,MUTED,false));
+            builderChoiceRow(PlaylistBuilder.ERAS,builder.era,false,
+                o->builder.era=o);
+        } else if(builderStep==4){
+            content.addView(tv("Jumlah lagu (durasi total dihitung dari lagu asli hasil generate):",
+                13,MUTED,false));
+            String[] counts={"10 lagu","20 lagu","30 lagu"};
+            String cur=builder.count+" lagu";
+            builderChoiceRow(counts,cur,false,
+                o->builder.count=Integer.parseInt(o.split(" ")[0]));
+            content.addView(tv("Ringkasan: "+builderSummary(),14,TEXT,false));
+        } else {
+            renderBuilderResult();
+        }
+        // Navigasi langkah (langkah hasil punya tombolnya sendiri)
+        if(builderStep<5){
+        LinearLayout nav=new LinearLayout(this);
+        LinearLayout.LayoutParams nlp=new LinearLayout.LayoutParams(-1,-2);
+        nlp.topMargin=dp(20); nav.setLayoutParams(nlp);
+        if(builderStep>0&&builderStep<5){
+            LinearLayout back=pill("chevron","Kembali",PANEL,TEXT,true);
+            back.setOnClickListener(v->{ saveBuilderSeed(); builderStep--;
+                renderBuilder(); });
+            nav.addView(back);
+        }
+        if(builderStep<4){
+            LinearLayout next=pill(null,builderStep==0?"Lanjut":"Lanjut",
+                builder.mood.isEmpty()&&builderStep==0?CARD:SAND,
+                builderStep==0&&builder.mood.isEmpty()?MUTED:0xFF1A1206,false);
+            LinearLayout.LayoutParams llp=new LinearLayout.LayoutParams(-2,-2);
+            llp.leftMargin=dp(12); next.setLayoutParams(llp);
+            next.setOnClickListener(v->{ saveBuilderSeed();
+                if(builderStep==0&&builder.mood.isEmpty()){
+                    toast("Pilih mood dulu"); return; }
+                builderStep++; renderBuilder(); });
+            nav.addView(next);
+        } else if(builderStep==4){
+            LinearLayout go=pill("sparkles","Buat playlist",SAND,0xFF1A1206,false);
+            LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(-2,-2);
+            glp.leftMargin=dp(12); go.setLayoutParams(glp);
+            go.setOnClickListener(v->{ saveBuilderSeed(); builderStep=5;
+                runBuilderGenerate(false); });
+            nav.addView(go);
+        }
+        content.addView(nav);
+        }
+    }
+    String builderSummary(){
+        StringBuilder sb=new StringBuilder();
+        sb.append(builder.mood.isEmpty()?"-":builder.mood);
+        if(!builder.genre.isEmpty()) sb.append(" \u00b7 ").append(builder.genre);
+        if(!builder.seedText.trim().isEmpty())
+            sb.append(" \u00b7 acuan: ").append(builder.seedText.trim());
+        sb.append(" \u00b7 ").append(builder.energi);
+        sb.append(" \u00b7 ").append(builder.bahasa);
+        sb.append(" \u00b7 ").append(builder.era);
+        sb.append(" \u00b7 ").append(builder.count).append(" lagu");
+        return sb.toString(); }
+    void renderBuilderResult(){
+        if(builderBusy){
+            content.addView(tv("Membuat playlist dari YouTube Music...",
+                15,MUTED,false));
+            return; }
+        if(builderError!=null&&!builderError.isEmpty()){
+            content.addView(tv(builderError,15,TEXT,false));
+            LinearLayout btns=new LinearLayout(this);
+            LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-1,-2);
+            blp.topMargin=dp(14); btns.setLayoutParams(blp);
+            LinearLayout retry=pill("refresh","Cari lagi",PANEL,TURQ,true);
+            retry.setOnClickListener(v->runBuilderGenerate(true));
+            btns.addView(retry);
+            LinearLayout edit=pill(null,"Ubah pilihan",PANEL,TEXT,true);
+            edit.setOnClickListener(v->{ builderStep=0; renderBuilder(); });
+            LinearLayout.LayoutParams elp=new LinearLayout.LayoutParams(-2,-2);
+            elp.leftMargin=dp(12); btns.addView(edit,elp);
+            content.addView(btns);
+            return; }
+        if(builderResult==null) return;
+        int got=builderResult.size(), want=builder.count;
+        String honest=got>=want
+            ?"Dapat "+got+" lagu yang diminta."
+            :"Dapat "+got+" dari "+want+" yang diminta.";
+        if(builderSkipped>0)
+            honest+=" "+builderSkipped+" lagu dilewati (filter / disembunyikan / tanpa video).";
+        String dur=totalDur(builderResult);
+        if(!dur.isEmpty()) honest+=" Total \u00b1"+dur+".";
+        content.addView(tv(honest,15,TEXT,false));
+        if(got>0){
+            LinearLayout btns=new LinearLayout(this);
+            LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-1,-2);
+            blp.topMargin=dp(14); btns.setLayoutParams(blp);
+            LinearLayout save=pill("play","Simpan & Putar",SAND,0xFF1A1206,false);
+            save.setOnClickListener(v->saveBuilderPlaylist());
+            btns.addView(save);
+            LinearLayout retry=pill("refresh","Cari lagi",PANEL,TURQ,true);
+            retry.setOnClickListener(v->runBuilderGenerate(true));
+            LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-2,-2);
+            rlp.leftMargin=dp(12); btns.addView(retry,rlp);
+            LinearLayout edit=pill(null,"Ubah pilihan",PANEL,TEXT,true);
+            edit.setOnClickListener(v->{ builderStep=0; renderBuilder(); });
+            LinearLayout.LayoutParams elp=new LinearLayout.LayoutParams(-2,-2);
+            elp.leftMargin=dp(12); btns.addView(edit,elp);
+            content.addView(btns);
+            sectionTitle(builder.defaultName());
+            addTrackRows(builderResult);
+        } else {
+            LinearLayout retry=pill("refresh","Cari lagi",PANEL,TURQ,true);
+            retry.setOnClickListener(v->runBuilderGenerate(true));
+            LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-2,-2);
+            rlp.topMargin=dp(14); content.addView(retry,rlp);
+        }
+    }
+    void runBuilderGenerate(boolean backup){
+        builder.useBackup=backup;
+        builderBusy=true; builderError=""; builderResult=null; builderSkipped=0;
+        final int gen=++builderGen;
+        renderBuilder();
+        setStatus("Membuat playlist dari YouTube Music...");
+        new Thread(()->{ try{
+            List<Innertube.Category> cats=categories;
+            if(cats==null){
+                try{ cats=Innertube.categories(); categories=cats; }
+                catch(Exception ignored){} }
+            PlaylistBuilder.Result r=builder.generate(cats,store.cookie(),
+                t->!filteredOut(t)&&!store.isHidden(t));
+            runOnUiThread(()->{ if(gen!=builderGen) return;
+                builderBusy=false; builderResult=r.tracks;
+                builderSkipped=r.skipped;
+                builderError=r.tracks.isEmpty()
+                    ?"Tidak dapat lagu dari YouTube Music. Coba ubah mood/genre atau Cari lagi."
+                    :"";
+                status.setText(builderResult.size()+" lagu dibuat");
+                renderBuilder(); });
+        }catch(Exception e){ runOnUiThread(()->{ if(gen!=builderGen) return;
+            builderBusy=false;
+            builderError="Gagal membuat: "+e.getMessage();
+            renderBuilder(); }); } }).start();
+    }
+    void saveBuilderPlaylist(){
+        if(builderResult==null||builderResult.isEmpty()) return;
+        Map<String,List<Track>> m=store.playlists();
+        String name=PlaylistBuilder.uniqueName(m,builder.defaultName());
+        m.put(name,new ArrayList<>(builderResult));
+        store.savePlaylists(m); refreshSidebarPlaylists();
+        navigate(new Route("local",name,"Playlist lokal",null,null,null));
+        play(new ArrayList<>(builderResult),0);
+    }
 
     // ---------- drag reorder 6 titik (v27) ----------
     // Akar v26 tidak berfungsi: handler queue memanggil rebuildQueue()
@@ -2706,10 +2954,16 @@ public class MainActivity extends Activity {
                 eslp.topMargin=dp(6); empty.addView(es,eslp);
                 content.addView(empty);
             }
+            LinearLayout addRow=new LinearLayout(this);
             LinearLayout add=pill("plus","Playlist baru",PANEL,TURQ,true);
             add.setOnClickListener(v->createPlaylistDialog());
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
-            lp.topMargin=dp(16); content.addView(add,lp);
+            lp.topMargin=dp(16); addRow.addView(add,lp);
+            LinearLayout bld=pill("sparkles","Playlist Builder",PANEL,TURQ,true);
+            bld.setOnClickListener(v->startBuilder());
+            LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-2,-2);
+            blp.topMargin=dp(16); blp.leftMargin=dp(12); addRow.addView(bld,blp);
+            content.addView(addRow);
         }
         if(libFilter.equals("Album")){
             Map<String,List<Track>> albums=new LinkedHashMap<>();
