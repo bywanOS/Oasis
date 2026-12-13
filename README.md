@@ -9,8 +9,8 @@ I used before measured 358 MB WorkingSet / 676 MB private on my laptop just
 to play songs — way too heavy for an app whose only job is that. So I built
 my own: Rust + Win32/Direct2D, no heavy framework, no WebView running all
 the time. My target is under 80 MB of RAM while playing. That's a target,
-not a claim — the last number I measured on my own laptop: ~129 MB Private
-with a song paused (0.1.48). Still above target, and I'm still chasing it.
+not a claim — the last number I measured on my own laptop: 148.9 → 173.3 MB Private
+while running (0.1.50). Still above target, and I'm still chasing it.
 
 I picked the name **Oasis** on December 10, 2026, together with the
 Nomad–Caravan–Oasis trio. The full form is my own words: **Open Audio
@@ -35,13 +35,17 @@ Oasis.
 
 ### Video
 
-A live screen recording (Home → play a song → seek the timeline →
-List/Card → tray flyout, 30–60 seconds) will be recorded on my laptop
-during the 0.1.49 install. No recording exists yet — I don't fake one.
+Live screen recording from my laptop, 42 seconds, 0.1.50: Home → play a
+song → seek the timeline → List/Card → slide the cards → hide/show Now
+Playing.
+
+<video src="https://raw.githubusercontent.com/bywanOS/Oasis/main/docs/rec50.mp4" controls width="640"></video>
+
+[Watch the 0.1.50 recording](docs/rec50.mp4)
 
 ## Download
 
-- **Windows:** [Oasis.exe v0.1.48](https://bywan.my.id/oasis/Oasis.exe) —
+- **Windows:** [Oasis.exe v0.1.50](https://bywan.my.id/oasis/Oasis.exe) —
   portable, no install needed. `WebView2Loader.dll` must sit next to the
   exe (it's only used for the login window, then it shuts down). Later
   updates come straight from inside the app (Settings → Check for
@@ -97,12 +101,18 @@ Output: `target/x86_64-pc-windows-gnu/release/Oasis.exe`.
 
 - Innertube is YouTube Music's private interface, not an official API. It
   can change any time and playback can break until the app is updated.
-- RAM while playing is still above the 80 MB target (last measured ~129 MB
-  Private). I'm still working on it.
+- RAM while playing is still above the 80 MB target (last measured 148.9 → 173.3 MB
+  Private on 0.1.50). I'm still working on it.
 - Video/MV mode on desktop doesn't play video yet — still a dimmed cover
   + an honest status. On Android the MV plays.
 - The seek timeline on Windows sometimes didn't show up or respond in
-  some layouts — I'm fixing that in 0.1.49.
+  some layouts — fixed in 0.1.49.
+- Scrolling the Now Playing panel with the mouse wheel doesn't work yet
+  (0.1.50).
+- Picking List in the List/Card switch doesn't change the view yet
+  (0.1.50).
+- Dragging a card may start playing the song instead of just sliding it
+  (0.1.50 — still being checked).
 - Without login, songs that need an account/age/premium can be refused by
   YouTube.
 
