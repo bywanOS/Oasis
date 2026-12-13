@@ -1,99 +1,111 @@
 # Oasis — Open Audio Streaming & Internal Songs
 
+> Read in Indonesian: [README.id.md](README.id.md)
+
 ![Oasis](https://bywan.my.id/oasis/img/logo-oasis.png)
 
-Gw bikin Oasis karena gw butuh music player yang ringan. Player yang gw pakai
-sebelumnya keukur 358 MB WorkingSet / 676 MB private di laptop gw cuma buat
-muter lagu — kegedean buat app yang kerjaannya cuma itu. Jadi gw bangun
-sendiri: Rust + Win32/Direct2D, tanpa framework berat, tanpa WebView yang
-nyala terus. Target gw RAM di bawah 80 MB pas muter lagu. Itu target, bukan
-klaim — angka terakhir yang gw ukur di laptop gw sendiri: Private ~129 MB
-pas lagu dijeda (0.1.48). Masih di atas target, dan gw masih ngejar itu.
+I built Oasis because I needed a music player that stays light. The player
+I used before measured 358 MB WorkingSet / 676 MB private on my laptop just
+to play songs — way too heavy for an app whose only job is that. So I built
+my own: Rust + Win32/Direct2D, no heavy framework, no WebView running all
+the time. My target is under 80 MB of RAM while playing. That's a target,
+not a claim — the last number I measured on my own laptop: ~129 MB Private
+with a song paused (0.1.48). Still above target, and I'm still chasing it.
 
-Nama **Oasis** gw pilih 10 Desember 2026, bareng trio Nomad–Caravan–Oasis.
-Kepanjangannya dari kata-kata gw sendiri: **Open Audio Streaming &
-Internal Songs**. Identitas visualnya Oasis sendiri — teal malam, turquoise,
-pasir — bukan merah-hitam branding gw yang lain. Logonya gelombang resonansi
-turquoise, ring gelombang itu huruf O-nya Oasis.
+I picked the name **Oasis** on December 10, 2026, together with the
+Nomad–Caravan–Oasis trio. The full form is my own words: **Open Audio
+Streaming & Internal Songs**. Its visual identity belongs to Oasis alone —
+dark teal night, turquoise, sand — not the red-black branding of my other
+work. The logo is a turquoise resonance wave; the wave ring is the O of
+Oasis.
 
-## Tampilan
+## Screenshots
 
 ### Windows
 
-![Home Windows — screenshot asli di laptop gw](https://bywan.my.id/oasis/img/desktop-home.png)
+![Home on Windows — real screenshot from my laptop](https://bywan.my.id/oasis/img/desktop-home.png)
 
-![Browse Windows — screenshot asli di laptop gw](https://bywan.my.id/oasis/img/desktop-browse.png)
+![Browse on Windows — real screenshot from my laptop](https://bywan.my.id/oasis/img/desktop-browse.png)
 
-![Flyout tray Windows — screenshot asli di laptop gw](https://bywan.my.id/oasis/img/desktop-flyout.png)
+![Tray flyout on Windows — real screenshot from my laptop](https://bywan.my.id/oasis/img/desktop-flyout.png)
 
 ### Android
 
-![Home Android — mock pratinjau, bukan screenshot perangkat](https://bywan.my.id/oasis/img/apk-home-mock.png)
+![Home on Android — mock preview, not a device screenshot](https://bywan.my.id/oasis/img/apk-home-mock.png)
+
+### Video
+
+A live screen recording (Home → play a song → seek the timeline →
+List/Card → tray flyout, 30–60 seconds) will be recorded on my laptop
+during the 0.1.49 install. No recording exists yet — I don't fake one.
 
 ## Download
 
 - **Windows:** [Oasis.exe v0.1.48](https://bywan.my.id/oasis/Oasis.exe) —
-  portable, nggak perlu install. `WebView2Loader.dll` harus ada di samping
-  exe (cuma dipakai pas jendela login, abis itu mati). Update berikutnya
-  bisa langsung dari dalam app (Settings → Check for updates).
+  portable, no install needed. `WebView2Loader.dll` must sit next to the
+  exe (it's only used for the login window, then it shuts down). Later
+  updates come straight from inside the app (Settings → Check for
+  updates).
 - **Android:** [Oasis.apk v0.1.44](https://bywan.my.id/oasis/Oasis.apk) —
-  in-app update dari versi pertama.
-- **Halaman intro:** [bywan.my.id/oasis](https://bywan.my.id/oasis/)
+  in-app update since the first version.
+- **Intro page:** [bywan.my.id/oasis](https://bywan.my.id/oasis/)
 
-## Yang bisa Oasis lakuin
+## What Oasis can do
 
-- **YouTube Music** — search + streaming langsung, tanpa login pun jalan.
-  Login YouTube itu opsional dan simpel kayak Resona: klik Login, jendela
-  Google kebuka, login kayak biasa, beres. Tanpa Client ID, tanpa Google
-  Cloud. Mode tamu tetap full fitur. Sesi login gw simpan terenkripsi
-  (DPAPI) di laptop, logout langsung hapus.
-- **Lagu lokal** — buka folder/file, drag-drop, mp3/flac/ogg/wav/m4a/aac
-  plus metadata + cover.
-- **Lirik sinkron** per baris, auto-scroll, plus terjemahan (9 bahasa) dan
-  cari lirik manual kalau liriknya nggak ketemu.
-- **Home personal** kalau login (50 lagu + 11 playlist di akun gw), atau
-  rekomendasi umum kalau mode tamu.
-- **List/Card** — Home dan halaman detail bisa ganti tampilan list
-  (baris bernomor) atau grid kartu kotak 1:1. Klik kartu langsung play,
-  nggak ada ikon play nempel di kartu.
-- **Timeline seek 4 gaya** — Garis solid, Gelombang, Garis-garis,
-  Gelombang mengalir. Waveform-nya dari puncak PCM asli, bukan karangan.
-- **Flyout tray** — klik kiri ikon tray, muncul mini player di atas
-  taskbar: cover, judul, timeline, repeat/prev/play/next/heart.
-- **Antrean** — drag buat urut ulang, repeat off/all/one, shuffle,
-  Radio + autoplay kalau antrean habis, sleep timer.
-- **Download offline** — lagu bisa diunduh dan diputar tanpa internet.
-- **SMTC asli** — judul/artis/cover/posisi kebaca overlay Windows dan
-  media keys.
-- **In-app update** — Windows dan Android sama-sama bisa update dari
-  dalam app, versi dibandingin pakai versionCode, hash diverifikasi
-  sebelum dipasang.
+- **YouTube Music** — search + direct streaming, works without login too.
+  YouTube login is optional and simple, like Resona: click Login, the
+  Google window opens, sign in like normal, done. No Client ID, no Google
+  Cloud. Guest mode is fully featured. I store the login session encrypted
+  (DPAPI) on the laptop; logging out deletes it.
+- **Local songs** — open folders/files, drag-and-drop, mp3/flac/ogg/wav/
+  m4a/aac with metadata + embedded cover.
+- **Synced lyrics** line by line, auto-scroll, plus translation (9
+  languages) and manual lyric search when lyrics aren't found.
+- **Personal Home** when logged in (50 songs + 11 playlists on my
+  account), or general recommendations in guest mode.
+- **List/Card** — Home and detail pages switch between a numbered-row
+  list and a 1:1 square-card grid. Clicking a card plays it directly —
+  no play icon stuck on the cards.
+- **Seek timeline in 4 styles** — solid Line, Wave, Bars, Flowing Wave.
+  The waveform comes from real PCM peaks, not made up.
+- **Tray flyout** — left-click the tray icon and a mini player pops up
+  above the taskbar: cover, title, timeline, repeat/prev/play/next/heart.
+- **Queue** — drag to reorder, repeat off/all/one, shuffle, Radio +
+  autoplay when the queue runs out, sleep timer.
+- **Offline downloads** — songs can be downloaded and played without
+  internet.
+- **Real SMTC** — title/artist/cover/position show up in the Windows
+  overlay and media keys.
+- **In-app updates** — Windows and Android both update from inside the
+  app; versions are compared by versionCode and hashes are verified
+  before installing.
 
-## Cara jalanin
+## Running it
 
-Jalanin `Oasis.exe` (Windows) — nggak perlu install.
+Run `Oasis.exe` (Windows) — no install needed.
 
-Build dari source (cross-compile dari Linux):
+Build from source (cross-compile from Linux):
 
 ```
 cargo test
 cargo build --release --target x86_64-pc-windows-gnu --bin Oasis
 ```
 
-Hasilnya: `target/x86_64-pc-windows-gnu/release/Oasis.exe`.
+Output: `target/x86_64-pc-windows-gnu/release/Oasis.exe`.
 
-## Batasan jujur
+## Honest limits
 
-- Innertube itu antarmuka privat YouTube Music, bukan API resmi. Bisa
-  berubah sewaktu-waktu dan playback bisa putus sampai app diperbarui.
-- RAM pas muter lagu masih di atas target 80 MB (terakhir ~129 MB
-  Private). Lagi gw kejar.
-- Mode Video/MV di desktop belum memutar video — masih cover samar
-  + status jujur. Di Android MV-nya jalan.
-- Seek timeline di Windows sempat nggak aktif/muncul di beberapa layout
-  — lagi gw perbaiki di 0.1.49.
-- Tanpa login, lagu yang butuh akun/umur/premium bisa ditolak YouTube.
+- Innertube is YouTube Music's private interface, not an official API. It
+  can change any time and playback can break until the app is updated.
+- RAM while playing is still above the 80 MB target (last measured ~129 MB
+  Private). I'm still working on it.
+- Video/MV mode on desktop doesn't play video yet — still a dimmed cover
+  + an honest status. On Android the MV plays.
+- The seek timeline on Windows sometimes didn't show up or respond in
+  some layouts — I'm fixing that in 0.1.49.
+- Without login, songs that need an account/age/premium can be refused by
+  YouTube.
 
-## Kredit
+## Credits
 
-Lihat `CREDITS.md`.
+See `CREDITS.md`.
