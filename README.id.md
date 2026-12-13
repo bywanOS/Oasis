@@ -9,8 +9,8 @@ sebelumnya keukur 358 MB WorkingSet / 676 MB private di laptop gw cuma buat
 muter lagu — kegedean buat app yang kerjaannya cuma itu. Jadi gw bangun
 sendiri: Rust + Win32/Direct2D, tanpa framework berat, tanpa WebView yang
 nyala terus. Target gw RAM di bawah 80 MB pas muter lagu. Itu target, bukan
-klaim — angka terakhir yang gw ukur di laptop gw sendiri: Private ~129 MB
-pas lagu dijeda (0.1.48). Masih di atas target, dan gw masih ngejar itu.
+klaim — angka terakhir yang gw ukur di laptop gw sendiri: Private 148,9 → 173,3 MB
+pas jalan (0.1.50). Masih di atas target, dan gw masih ngejar itu.
 
 Nama **Oasis** gw pilih 10 Desember 2026, bareng trio Nomad–Caravan–Oasis.
 Kepanjangannya dari kata-kata gw sendiri: **Open Audio Streaming &
@@ -34,13 +34,16 @@ turquoise, ring gelombang itu huruf O-nya Oasis.
 
 ### Video
 
-Rekaman layar live (Home → putar lagu → seek timeline → List/Card →
-flyout tray, 30–60 detik) bakal gw rekam di laptop gw pas install 0.1.49.
-Belum ada rekamannya — gw nggak bikin-bikin.
+Rekaman layar live dari laptop gw, 42 detik, 0.1.50: Home → putar lagu →
+seek timeline → List/Card → geser kartu → sembunyiin/munculin Now Playing.
+
+<video src="https://raw.githubusercontent.com/bywanOS/Oasis/main/docs/rec50.mp4" controls width="640"></video>
+
+[Tonton rekaman 0.1.50](docs/rec50.mp4)
 
 ## Download
 
-- **Windows:** [Oasis.exe v0.1.48](https://bywan.my.id/oasis/Oasis.exe) —
+- **Windows:** [Oasis.exe v0.1.50](https://bywan.my.id/oasis/Oasis.exe) —
   portable, nggak perlu install. `WebView2Loader.dll` harus ada di samping
   exe (cuma dipakai pas jendela login, abis itu mati). Update berikutnya
   bisa langsung dari dalam app (Settings → Check for updates).
@@ -94,12 +97,16 @@ Hasilnya: `target/x86_64-pc-windows-gnu/release/Oasis.exe`.
 
 - Innertube itu antarmuka privat YouTube Music, bukan API resmi. Bisa
   berubah sewaktu-waktu dan playback bisa putus sampai app diperbarui.
-- RAM pas muter lagu masih di atas target 80 MB (terakhir ~129 MB
-  Private). Lagi gw kejar.
+- RAM pas muter lagu masih di atas target 80 MB (terakhir Private 148,9 → 173,3 MB
+  di 0.1.50). Lagi gw kejar.
 - Mode Video/MV di desktop belum memutar video — masih cover samar
   + status jujur. Di Android MV-nya jalan.
 - Seek timeline di Windows sempat nggak aktif/muncul di beberapa layout
-  — lagi gw perbaiki di 0.1.49.
+  — sudah diperbaiki di 0.1.49.
+- Scroll panel Now Playing pakai wheel belum jalan (0.1.50).
+- Pilih List di saklar List/Card belum ganti tampilan (0.1.50).
+- Drag kartu diduga malah nge-play lagu, bukan cuma geser (0.1.50,
+  masih dicek).
 - Tanpa login, lagu yang butuh akun/umur/premium bisa ditolak YouTube.
 
 ## Kredit
