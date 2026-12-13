@@ -1,0 +1,88 @@
+Oasis APK v0.1.40 — Home rapat ke atas + ikon Logout pintu-panah
+================================================================
+Tanggal: 2026-12-13 WIB (VM). Build VM saja — TIDAK install, TIDAK push,
+TIDAK publish (update.json siap di android/dist/update.json, belum
+diunggah ke bywan.my.id). Desktop TIDAK disentuh sesi ini (perbaikan
+desktop yang sama urusan sesi desktop; hasil akhir wajib identik:
+Home rapat ke atas + Logout log-out di keduanya).
+
+Screenshot user (~/workspace/user/media_library/image/image-ef661cea.png,
+188x597): sidebar, Home pill aktif di bawah ruang kosong besar, Logout
+di bawah pakai ikon HEADSET, "Antrean 22" di bawahnya.
+Ukur piksel screenshot: tepi atas sidebar y~4, tepi atas pill Home y~52
+(~48px kosong di screenshot). "Antrean 22" membuktikan screenshot itu
+aplikasi DESKTOP (APK tidak pernah menggambar teks Antrean di rail) —
+dan akar headset-nya ketemu di desktop: src/app/draw.rs:715,721,
+tombol Login/Logout rail desktop pakai self.icon("headphones", ...) /
+pill_btn(..., Some("headphones"), "Logout"/"Login", ...). Itu bug
+desktop; sesi desktop yang memperbaikinya. Tugas sesi ini: pastikan
+kedua perbaikan itu JUGA masuk APK v0.1.40, identik hasilnya.
+
+Perubahan APK (MainActivity.java, fillRail, saja + manifest)
+------------------------------------------------------------
+1. Home naik ke atas: ruang kosong di atas Home 46dp -> 16dp.
+   - railView padding atas dp(20) -> dp(8)
+   - brand row bottomMargin dp(26) -> dp(8)
+   - Brand row (logo gelombang + "Oasis" + toggle half-square, 44dp)
+     TETAP — yang dipangkas ruang kosongnya, bukan identitas.
+   - Tepi atas sidebar -> tepi atas Home: 90dp -> 60dp. Berlaku mode
+     lebar (236dp) maupun ciut (76dp): padding + margin yang sama
+     dipakai kedua mode.
+2. Ikon Logout = Lucide log-out (pintu + panah keluar), stroke 2 round.
+   Audit APK: TIDAK ADA satu pun PEMAKAIAN ikon headphones/headset di
+   android/ (grep: satu-satunya kemunculan kata "headphones" adalah
+   komentar larangan v0.1.40 yang baru ditambahkan). Semua jalur
+   login/logout APK sudah pakai
+   nama ikon "logout"/"login" -> ic_logout.xml / ic_login.xml:
+   - fillRail avatar fallback (baris 781, saat login tanpa foto/nama)
+   - bottom nav sempit (baris 1021)
+   - Settings actionRow via settingIcon() (baris 4470-4471, 4747, 4849)
+   Generator tools/make-icons.py memetakan "logout" -> Lucide "log-out";
+   regenerasi 74 ikon 2026-12-13 menghasilkan NOL diff pada
+   ic_logout.xml/ic_login.xml (file sudah sama persis dengan upstream
+   Lucide). Komentar pengunci ditambah di fillRail: headset HANYA buat
+   audio/musik, jangan pernah dipakai buat login/logout.
+   Jadi di APK tidak ada kode ikon yang diganti — yang dibuktikan adalah
+   APK hasil build BENAR-BENAR membawa vector pintu-panah itu (lihat
+   Bukti di bawah). Kalau APK di device Mr Wan masih menampilkan
+   headset, itu APK lama pra-v5 di device-nya; update ke v0.1.40
+   (versionCode naik 39->40, in-app update jalan) yang membawa ikon
+   benar. Jangan klaim sudah terlihat benar di device sebelum Mr Wan
+   update + cek sendiri.
+
+Bukti (Receipts, Please)
+------------------------
+- Build: ./build.sh sukses, apksigner verify OK (Signer #1 CN=Oasis,
+  O=Bywan, C=ID; cert SHA-256 25117c834a334c5c7887792b50dbeec2235005
+  858914654522567cc5a7fbf8d1).
+- aapt2 dump badging: package id.bywan.oasis versionCode='40'
+  versionName='0.1.40'.
+- aapt2 dump xmltree dist/Oasis.apk --file res/drawable/ic_logout.xml:
+  path "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" (pintu),
+  "M16,17 L21,12 L16,7" (kepala panah), "M21,12 L9,12" (batang panah),
+  stroke 2, round cap/join. ic_login.xml = log-in cerminannya.
+- SHA-256 dist/Oasis.apk:
+  e67a8a4d280b3db7c23f30728ff94a82485a26dbb8d7c3ed439be64c56eb7d9e
+  Ukuran 449304 byte (sama persis dengan v0.1.39 — wajar: yang berubah
+  cuma dua konstanta dp + komentar; jumlah instruksi dex tidak berubah,
+  hash beda membuktikan artefak baru).
+- Preview mock (SKEMATIK, bukan screenshot device):
+  android/docs/preview-v40-sidebar-home-logout-mock.png — before/after
+  sidebar + callout glyph log-out. Home top terukur di mock: 90dp ->
+  60dp, sesuai hitungan kode.
+
+Manifest (TIDAK publish)
+-------------------------
+android/dist/update.json v0.1.40, versionCode 40, sha256 + size di atas.
+Belum diunggah ke bywan.my.id/oasis/update.json — nunggu ACC Mr Wan.
+
+Belum teruji di device
+----------------------
+- Tampilan nyata di tablet/HP Mr Wan (Home rapat + Logout pintu-panah)
+  BELUM terlihat — mock bukan bukti tampilan. Perlu install v0.1.40
+  di device + screenshot sidebar.
+- In-app update 39 -> 40 belum dicoba (cek versi, unduh, verifikasi
+  hash, installer) — manifest siap, belum publish.
+- Paritas desktop: perbaikan desktop (draw.rs headphones -> log-out
+  + gap Home) dikerjakan sesi lain; samakan hasil akhirnya sebelum
+  lapor selesai ke Mr Wan.

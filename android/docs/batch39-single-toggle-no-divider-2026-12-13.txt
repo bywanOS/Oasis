@@ -1,0 +1,102 @@
+Oasis APK v0.1.39 — SATU toggle sidebar + garis divider dihapus total
+================================================================
+Tanggal: 2026-12-13 WIB (VM). Build VM saja — TIDAK install, TIDAK push,
+TIDAK publish (update.json siap, belum diunggah ke bywan.my.id).
+Desktop TIDAK disentuh (tugas ini APK saja; divider desktop urusan sesi lain).
+
+Masalah
+-------
+v0.1.38: di mode CIUT (76dp) ada DUA toggle half-square di satu layar —
+atas di brand row (◨ "Lebarkan sidebar") dan bawah di atas Settings
+(◧ "Sembunyikan sidebar"). Satu layar tidak boleh ada dua tombol
+fungsi sama. Tambahan user: garis divider sidebar juga tidak perlu —
+hapus total, bukan cuma toggle-nya.
+
+Perubahan (MainActivity.java saja)
+----------------------------------
+1. Tombol kedua DIHAPUS: blok `if(icons){ hide=iconBtn("half_collapse",
+   "Sembunyikan sidebar") -> setSidebarMode(2) }` di fillRail() dibuang.
+   Sisa SATU toggle di brand row atas, satu cabang per keadaan (cuma
+   satu yang ter-render dalam satu waktu):
+   - mode 0 lebar: half_collapse ◧ "Ciutkan sidebar" -> setSidebarMode(1)
+   - mode 1 ciut:  half_expand  ◨ "Lebarkan sidebar" -> setSidebarMode(0)
+   Ikon tetap vector ic_half_collapse/ic_half_expand (bukan emoji),
+   ukuran optis 22dp, warna MUTED — tidak ada token baru.
+2. Garis divider DIHAPUS TOTAL: di APK tidak ada View garis eksplisit;
+   garis pemisah yang kelihatan adalah langkah warna PANEL (rail) vs BG
+   (konten). buildRail() sekarang `setBackgroundColor(BG)` — rail pakai
+   warna latar yang sama dengan konten, jadi sidebar dan konten tanpa
+   garis pemisah yang kelihatan di ketiga theme. Sidebar tetap terbaca
+   dari isinya (logo/nav/playlist); token PANEL sendiri tetap dipakai
+   tempat lain (mis. player bar), tidak dihapus.
+3. Resize tetap jalan — area tepi TAK TERLIHAT (baru, buildEdgeDrag() +
+   layoutEdgeDrag()): View transparan 16dp di perbatasan rail|konten
+   (8dp ke tiap sisi), TANPA background/garis/glyph, full height, hanya
+   mode lebar (bukan sempit <700dp, bukan mode sembunyi). Posisi ikut
+   lebar rail tiap frame (animator setSidebarMode + drag MOVE).
+   - Seret horizontal = lebar rail ikut jari (0..236dp), lepas = snap:
+     <38dp sembunyi total, <156dp ciut 76dp, sisanya lebar 236dp.
+   - Ketuk tanpa geser (<4dp, pola yang sama dengan klik pembatas
+     desktop) = BUKAN toggle, tidak terjadi apa-apa.
+   - Sembunyi total sekarang cuma lewat seret tepi kiri jauh. Zona ini
+     cuma menutupi padding mati (rail kanan 10/18dp + konten kiri 20dp),
+     jadi tidak menelan tombol/kartu. ContentDescription + tooltip
+     "Seret untuk mengatur lebar sidebar" (aksesibilitas; tidak tampil
+     sebagai garis/teks di layar).
+4. Edge handle TIDAK berubah (bukan duplikat): cuma ada saat sidebar
+   sembunyi total (mode 2), saat toggle atas tidak ada — itu
+   satu-satunya cara buka (klik/hover/swipe kanan -> mode 1).
+5. setSidebarMode(): animator update/end ikut memanggil layoutEdgeDrag()
+   supaya zona drag mengikuti lebar rail selama animasi 240ms.
+6. Versi: AndroidManifest.xml versionCode 38 -> 39,
+   versionName 0.1.38 -> 0.1.39. About baca PackageInfo (tidak hardcode).
+
+Audit duplikat satu layar (layar utama lebar, hasil grep + baca kode)
+---------------------------------------------------------------------
+- Toggle sidebar: SATU (brand row). Edge handle hanya mode 2.
+  Tidak ada lagi dua tombol fungsi sama di layar utama.
+- Login/Logout: SATU per layout — rail bawah (lebar) ATAU bottom nav
+  (sempit); entri di halaman Profile itu halaman lain, bukan layar
+  utama (pola lama, tidak diubah).
+- Playlist baru / Playlist Builder (+ / sparkles): satu cabang per mode
+  rail (lebar vs ciut, cuma satu ter-render); entri di halaman Library
+  itu halaman lain.
+- Back/forward topbar: fungsi beda (mundur/maju history v30).
+- Play: player bar + fullscreen + notifikasi = permukaan beda (standar),
+  bukan dua tombol di satu layar.
+- Chevron lain tidak berubah (back/forward, dropdown, baris Settings,
+  tombol "Kembali" Playlist Builder).
+
+Build + verifikasi
+------------------
+- ./build.sh (android/) lolos, 05:29 WIB (javac warning lama yang sama:
+  bootstrap class path + deprecated API, bukan dari perubahan ini).
+- apksigner verify --verbose: Verifies, v2 true, v3 true, 1 signer
+  CN=Oasis, O=Bywan, C=ID, exit 0. (v1 false = bawaan build ini.)
+- aapt2 dump badging: package id.bywan.oasis versionCode 39
+  versionName 0.1.39.
+- classes.dex diperiksa: string baru "Seret untuk mengatur lebar
+  sidebar" ADA; literal "Sembunyikan sidebar" TIDAK ADA (sisa
+  "Sembunyikan lagu ini dari Home" v21 tidak terkait, tidak diubah).
+- dist/Oasis.apk: 449.304 byte (kebetulan SAMA dengan v0.1.38 —
+  ukuran dex tidak berubah; SHA beda, jadi isi terbukti beda),
+  SHA-256 2694c4c9dbb2566f7ca6527f4801d725dec8865cf1b97f884091e3abb24e72f8
+- dist/update.json: versionCode 39 / 0.1.39 + sha/size di atas, SIAP —
+  TIDAK publish (belum diunggah ke mana pun).
+- Preview: android/docs/preview-v39-single-toggle-mock.png (1560x1400,
+  matriks 3 state x 3 theme). MOCK, bukan screenshot aplikasi —
+  garis putus-putus di mock HANYA anotasi area drag, bukan UI app.
+  Rasa drag/snap + hilangnya garis di device Mr Wan BELUM teruji
+  (menunggu ACC + instal).
+
+Catatan jujur / batas
+---------------------
+- Sembunyi total sekarang HANYA lewat seret tepi (tidak ada tombol
+  terlihat). Kalau Mr Wan merasa tidak ketemu, opsi cadangan: kembalikan
+  sebagai long-press toggle atas, atau entri di Settings — jangan
+  tambah tombol kedua tanpa ACC dia.
+- Rail = BG berarti di semua theme sidebar tidak lagi punya panel
+  sendiri; kalau dia merasa sidebar "hilang", itu konsekuensi langsung
+  dari perintah hapus garis divider — dilaporkan apa adanya.
+- Drag/snap, animasi 240ms, dan posisi zona drag belum diuji di device
+  (VM tidak ada emulator/tablet); klaim di atas sebatas kode + build.

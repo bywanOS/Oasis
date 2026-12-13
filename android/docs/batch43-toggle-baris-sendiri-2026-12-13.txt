@@ -1,0 +1,93 @@
+Oasis APK v0.1.43 — REVERT toggle ciut ke baris sendiri di bawah logo
+================================================================
+Tanggal: 2026-12-13 WIB (VM). Build VM saja — TIDAK install, TIDAK push,
+TIDAK publish (update.json siap di android/dist/update.json, belum diunggah
+ke bywan.my.id). Desktop TIDAK disentuh sesi ini (tugas ini APK saja;
+desktop 0.1.43 tetap toggle sebaris logo).
+
+Masalah
+-------
+v0.1.42 memindah toggle ◨/◧ mode ciut jadi SEBARIS dengan logo Oasis
+(logo 32dp + toggle ringkas 24dp, satu baris rapat, brand 40dp).
+Mr Wan bilang posisi toggle di APK sebelumnya UDAH PAS, jangan dipindah.
+Perintah: kembalikan toggle APK ke posisi semula seperti v0.1.41 ke
+bawah — toggle di baris sendiri di bawah logo Oasis.
+
+Perubahan (MainActivity.java fillRail() saja + manifest)
+--------------------------------------------------------
+1. Mode ciut (sidebarMode==1) brand KEMBALI VERTIKAL, persis geometri
+   v0.1.41 (direkonstruksi dari doc batch42 + mock v42 "sebelum",
+   karena git HEAD masih di v0.1.35 dan tidak menyimpan v0.1.42):
+   - brand.setOrientation(VERTICAL), gravity CENTER_HORIZONTAL
+   - logo gelombang 40dp di atas (tengah)
+   - toggle iconBtn("half_expand", MUTED, "Lebarkan sidebar") 44x36dp
+     di baris sendiri di bawah logo, topMargin 6dp, gravity tengah
+   - brand ciut 82dp (40 + 6 + 36); Home/nav/playlist ikut turun
+     ~42dp ke posisi semula (padding atas rail 8dp + bottomMargin
+     brand 8dp TIDAK berubah)
+   - target sentuh toggle kembali 44x36dp (v0.1.42 sempat 24x40dp,
+     lebar 24dp di bawah standar 44)
+2. Mode lebar TIDAK berubah: logo 40dp + "Oasis" + toggle iconBtn
+   half_collapse 44dp, satu baris — sudah sebaris sejak dulu.
+3. Komentar v0.1.42 di fillRail() diganti komentar v0.1.43 (revert),
+   komentar v0.1.40 diluruskan (brand row 44dp itu mode lebar; mode
+   ciut 82dp lagi sejak revert ini).
+4. AndroidManifest.xml: versionCode 42 -> 43, versionName 0.1.42 -> 0.1.43.
+
+YANG SENGAJA TIDAK DIUBAH (diperiksa, dipertahankan)
+----------------------------------------------------
+- Nav aktif TANPA blok besar (v0.1.42): updateNav() tetap
+  item.setBackground(null) — aktif cukup ikon + teks TURQ + tebal.
+  Berlaku sidebar lebar/ciut + bottom nav sempit, semua theme.
+  Satu-satunya rounded(CARD,16) yang tersisa di file adalah komentar
+  + drag antrean sementara + choiceRow dialog (bukan nav).
+- Penanda aktif playlist sidebar (v0.1.42): field curLocal, nama TURQ+
+  tebal mode lebar, garis tepi TURQ 1dp di thumb mode ciut — utuh.
+- Toggle mode sembunyi total (edge handle), edge drag resize, divider
+  yang sudah dihapus (v0.1.39), satu-toggle-per-layar — utuh.
+- Desktop (src/ Rust, Cargo.toml, dsb): TIDAK disentuh sama sekali.
+  Catatan: git status sudah menunjukkan file desktop modified SEBELUM
+  sesi ini mulai (dari sesi paralel lain) — bukan oleh sesi ini.
+
+Bukti (Receipts, Please)
+------------------------
+- Build: ./build.sh sukses, 15:22 WIB (javac warning lama yang sama:
+  bootstrap class path + deprecated API, bukan dari perubahan ini).
+- apksigner verify --verbose: Verifies, v2 true, v3 true, 1 signer
+  CN=Oasis, O=Bywan, C=ID, exit 0. (v1 false = bawaan build ini.)
+  (Catatan: apksigner butuh java di PATH — panggil dengan
+  PATH="<jdk>/bin:$PATH", export JAVA_HOME saja sempat tidak tembus
+  ke subshell apksigner.)
+- aapt2 dump badging: package id.bywan.oasis versionCode='43'
+  versionName='0.1.43'.
+- Source: string "half_expand\",MUTED,18" + "dp(24),dp(40)" + "icons?32:40"
+  (kode toggle sebaris v0.1.42) TIDAK ADA lagi di MainActivity.java;
+  blok revert v0.1.43 ada di fillRail() (brand VERTICAL, logo 40dp,
+  toggle 44x36 topMargin 6).
+- SHA-256 dist/Oasis.apk:
+  2a6597d49a696653dabffb0ccae8d82ce986e1dc4134520b3b4160abd619acce
+  Ukuran 449380 byte (sama dengan v0.1.42 — wajar: perubahan kecil,
+  jumlah instruksi dex nyaris sama; hash beda membuktikan artefak baru).
+- Preview mock (SKEMATIK, bukan screenshot device):
+  android/docs/preview-v43-toggle-baris-sendiri-mock.png +
+  android/docs/preview-v43-toggle-baris-sendiri-mock.py — ciut SEBELUM
+  v0.1.42 (sebaris) vs SESUDAH v0.1.43 (baris sendiri) + lebar SESUDAH
+  (tidak berubah) + bottom nav SESUDAH (tanpa blok). Skrip memverifikasi
+  12 titik piksel SEBELUM anotasi, semua PASS (logo TURQ, toggle kiri
+  terisi MUTED, bawah toggle = BG, baris Home = BG tanpa balon, ikon
+  Home = TURQ). Dua perbaikan mock selama sesi: titik sampel busur logo
+  40dp digeser y=20 -> 24px (pita busur s=80px ada di 22-26px, diprobe
+  langsung) + judul baris 1 dipendekkan dua kali sampai tidak tabrakan.
+
+Manifest (TIDAK publish)
+-------------------------
+android/dist/update.json v0.1.43, versionCode 43, sha256 + size di atas.
+Belum diunggah ke bywan.my.id/oasis/update.json — nunggu ACC Mr Wan.
+
+Belum teruji di device
+----------------------
+- Tampilan nyata di MatePad/HP: toggle ciut di baris sendiri di bawah
+  logo (brand 82dp), Home turun ke posisi semula, mode lebar tetap
+  sebaris, nav aktif tetap tanpa blok (lebar/ciut/bottom nav).
+- In-app update 42 -> 43 (atau 39 -> 43 langsung).
+- Ketiga theme (teal gelap / gelap netral / terang) di device.

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Half-square "sidebar ciut/sembunyi" (U+25E8 ◨): persegi outline +
+     separuh kanan penuh. Digambar sendiri (vector), BUKAN emoji/teks.
+     Oasis v0.1.38: toggle sidebar — tampil saat sidebar CIUT atau
+     SEMBUNYI (edge handle), klik = buka / lebarkan. Cerminan
+     ic_half_collapse: kotak 4..20, stroke 2 rounded; isi inset 1
+     (tepi dalam outline, sejajar desktop half_square v0.1.39).
+     Isi putih, di-tint setColorFilter sama seperti ikon lain,
+     kontras ikut token MUTED/TURQ di semua theme. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M18,5 h-6 v14 h6 a1,1 0 0 1 1,-1 v-12 a1,1 0 0 1 -1,-1 Z"
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#00000000" android:strokeWidth="0"/>
+    <path android:pathData="M5,4 h14 a1,1 0 0 1 1,1 v14 a1,1 0 0 1 -1,1 h-14 a1,1 0 0 1 -1,-1 v-14 a1,1 0 0 1 1,-1 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</vector>

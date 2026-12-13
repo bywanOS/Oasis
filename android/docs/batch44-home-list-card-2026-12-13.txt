@@ -1,0 +1,129 @@
+Oasis APK v0.1.44 — Toggle List/Card di HOME + audit ikon play di card
+================================================================
+Tanggal: 2026-12-13 WIB (VM). Build VM saja — TIDAK install, TIDAK push,
+TIDAK publish (update.json siap di android/dist/update.json, belum diunggah
+ke bywan.my.id). Desktop TIDAK disentuh sesi ini (tugas ini APK saja).
+Screenshot user 17:13 WIB tidak ikut terlampir ke tugas ini, jadi yang
+dikerjakan adalah perintah tertulisnya: toggle List/Card Home + audit
+ikon play card. Kalau screenshot itu menunjukkan hal lain di Home,
+perlu diverifikasi ulang dari gambarnya.
+
+Temuan awal (dicek dulu, bukan diasumsikan)
+--------------------------------------------
+- Home BELUM punya toggle List/Card. Yang punya sejak v26 (detail_view)
+  hanya halaman detail playlist/album/podcast/kategori + playlist lokal
+  (renderTrackDetail, dropdown v31). Home selama ini: quick picks grid
+  kompak 3 kolom buatan sendiri + semua seksi server dirender revealRow
+  horizontal satu baris (renderSections) — seksi masih slide doang,
+  pola yang sama dengan keluhan v26 di halaman detail.
+- Audit ikon play di card: NOL tersisa sebelum sesi ini. squareCard
+  punya parameter showPlay tapi tidak pernah digambar di badan fungsi
+  (songCard kirim true, sisanya false — dead param). Satu-satunya
+  ic_play di APK: player bar (transport, MainActivity:1428 +
+  PlayerService notifikasi) dan pill "Putar"/"Putar semua"/
+  "Simpan & Putar" (tombol aksi, bukan card). artistCard/albumCard/
+  addBrowseGrid/addTrackGrid juga tidak menggambar ikon play.
+
+Perubahan (MainActivity.java saja + manifest)
+----------------------------------------------
+1. Toggle List/Card Home (pref baru "home_view", default "card" =
+   tampilan lama, jadi yang tidak mengganti apa-apa tetap melihat
+   Home seperti sebelumnya):
+   - Dropdown v31 yang sama dengan detail_view (tombol label aktif +
+     chevron, popout OasisDialog auto-hide klik luar/Back, pilihan
+     persisten caller) di baris sapaan Home, kanan atas, sebaris
+     greeting — TIDAK nambah baris baru, Home tetap rapat (greeting
+     padding atas dp(6) seperti dulu).
+   - Pilih List/Card -> simpan pref -> render() (refresh Home polos,
+     tanpa push history v30).
+2. Quick picks ikut toggle: List = addDetailRows (baris bernomor:
+   nomor + cover 52 + judul/artis + durasi + menu titik-tiga, klik
+   baris = play); Card = addTrackGrid (grid multi-baris kartu kotak
+   1:1, kolom ikut lebar konten detailCols, gap 12). Grid kompak
+   3 kolom buatan sendiri di renderHome dihapus — satu pola dengan
+   halaman detail v26. (Catatan: long-press quick picks hilang,
+   diganti tombol menu titik-tiga di baris List; di Card, menu lagu
+   tetap lewat klik kartu = play seperti kartu lain.)
+3. renderSections (Home, satu-satunya pemanggil dengan home=true):
+   lagu seksi ikut toggle (addTrackGrid / addDetailRows); playlist/
+   artis selalu addBrowseGrid vertikal (pola detail v26). revealRow
+   horizontal satu baris di Home DIBUANG. Filter lagu/artis yang
+   disembunyikan + cap 20 kartu playlist/artis per seksi tetap.
+   renderSections baca home_view ulang tiap renderHome supaya
+   pilihan baru langsung berlaku di semua seksi (personal + generik).
+4. TIDAK ikut toggle: hero carousel, chips mood, speed dial (strip
+   horizontal pin/riwayat/disukai tetap revealRow — itu dial, bukan
+   seksi), subtitle mode tamu/personal.
+5. Audit ikon play: parameter showPlay dihapus dari squareCard +
+   4 call site (songCard, addBrowseGrid, albumCard; renderSections
+   sudah tidak memanggil squareCard langsung lagi). Komentar di
+   squareCard mencatat hasil audit v44. Tidak ada perubahan visual
+   dari penghapusan ini (tidak ada yang digambar sebelumnya).
+6. AndroidManifest.xml: versionCode 43 -> 44, versionName 0.1.43
+   -> 0.1.44.
+
+YANG SENGAJA TIDAK DIUBAH (diperiksa, dipertahankan)
+----------------------------------------------------
+- Toggle sidebar mode ciut v0.1.43 (brand VERTIKAL: logo 40dp atas,
+  toggle 44x36dp baris sendiri di bawahnya) — fillRail() tidak
+  disentuh; mode lebar sebaris tidak berubah.
+- Nav aktif TANPA blok besar (v0.1.42): updateNav() tetap
+  item.setBackground(null) — aktif cukup ikon + teks TURQ + tebal.
+- Timeline Garis solid (v0.1.41): SeekView style 0 tidak disentuh.
+- Repeat-one "1" tanpa lingkaran (v0.1.41): repeatIcon() tetap
+  "repeat_one" untuk repeat==2, drawable ic_repeat_one tidak disentuh.
+- Home rapat (v0.1.40): tidak ada baris/padding baru di Home;
+  toggle menempati baris sapaan yang sudah ada.
+- Logout pintu-panah (v0.1.40): "headphones" hanya muncul sebagai
+  komentar larangan; semua jalur login/logout tetap "login"/"logout".
+- Desktop (src/ Rust, Cargo.toml, dsb): TIDAK disentuh sama sekali.
+  Catatan: git status sudah menunjukkan file desktop + AGENTS.md
+  modified SEBELUM sesi ini mulai (dari sesi paralel lain) — bukan
+  oleh sesi ini. Sesi ini tidak commit/push apa pun.
+
+Bukti (Receipts, Please)
+------------------------
+- Build: ./build.sh sukses, 17:2x WIB (javac warning lama yang sama:
+  bootstrap class path + deprecated API, bukan dari perubahan ini).
+- apksigner verify --verbose: Verifies, v2 true, v3 true, 1 signer
+  CN=Oasis, O=Bywan, C=ID. (v1 false = bawaan build ini.)
+- aapt2 dump badging: package id.bywan.oasis versionCode='44'
+  versionName='0.1.44'.
+- Source: string "home_view" ada di renderHome (default "card") +
+  renderSections; "showPlay" tidak ada lagi di kode kecuali komentar
+  audit; "revealRow(" di Home tinggal speed dial (1 call site) +
+  definisi; ic_play hanya player bar/notifikasi + pill Putar.
+- SHA-256 dist/Oasis.apk:
+  43486251442946f1abc8d7e7d6d4196010cbd6dbe40a68f8f2abe14f85c8e170
+  Ukuran 449380 byte (sama dengan v0.1.42/v0.1.43 — wajar: perubahan
+  kecil, jumlah instruksi dex nyaris sama; hash beda membuktikan
+  artefak baru).
+- Preview mock (SKEMATIK, bukan screenshot device):
+  android/docs/preview-v44-home-list-card-mock.png +
+  android/docs/preview-v44-home-list-card-mock.py — panel A LIST
+  (baris bernomor) vs panel B CARD (grid 3 kolom kartu kotak 1:1)
+  + anotasi. Skrip memverifikasi 7 titik piksel SEBELUM anotasi,
+  semua PASS (border dropdown TURQ di kedua panel, baris List bg
+  PANEL + cover terisi, cover grid Card terisi, fade bawah kartu
+  gelap pekat, gap antar kartu = BG). Dua perbaikan mock selama
+  sesi: kanvas 1180 -> 1520px (konten Card menabrak anotasi) +
+  judul panel B dipendekkan + anotasi digeser naik (2 baris
+  terpotong).
+
+Manifest (TIDAK publish)
+-------------------------
+android/dist/update.json v0.1.44, versionCode 44, sha256 + size di atas.
+Belum diunggah ke bywan.my.id/oasis/update.json — nunggu ACC Mr Wan.
+
+Belum teruji di device
+----------------------
+- Tampilan nyata di MatePad/HP: dropdown List/Card di baris sapaan
+  Home, List bernomor rapi (quick picks + tiap seksi), Card grid
+  multi-baris kartu kotak 1:1 rapi, pilihan persisten sesudah
+  tutup/buka app, seksi panjang di Card tidak terasa kepanjangan
+  (semua lagu seksi kini dirender vertikal, bukan slide horizontal).
+- In-app update 43 -> 44.
+- Perilaku di layar sempit (<700dp, bottom nav): kolom grid ikut
+  detailCols/contentWidthDp seperti halaman detail, belum dilihat
+  nyata.
+- Ketiga theme (teal gelap / gelap netral / terang) di device.

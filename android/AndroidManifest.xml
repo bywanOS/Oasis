@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="id.bywan.oasis" android:versionCode="44" android:versionName="0.1.44">
+    <!-- Audit Huawei AppGallery v0.1.36: SEMUA permission di bawah dipakai
+         beneran (INTERNET streaming, FOREGROUND_SERVICE+MEDIA_PLAYBACK
+         + WAKE_LOCK PlayerService, POST_NOTIFICATIONS, READ_MEDIA_AUDIO /
+         READ_EXTERNAL_STORAGE<=32 file lokal, REQUEST_INSTALL_PACKAGES
+         Updater in-app update). Tidak ada permission nganggur yang bisa
+         dicopot. Penyebab utama warning Huawei "Ancaman terdeteksi" BUKAN
+         permission: APK self-signed (CN=Oasis, bukan signing Play/
+         AppGallery) + sideload di luar AppGallery + REQUEST_INSTALL_PACKAGES.
+         Warning tidak bisa hilang total tanpa publish resmi ke AppGallery /
+         Play Store. targetSdk 34 (platform android-34 satu-satunya di VM);
+         naik ke 35 butuh platform 35 + uji ulang, dicatat bukan diklaim. -->
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+    <application android:label="Oasis" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
+        <activity android:name=".MainActivity" android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- App shortcuts v0.1.35: long-press launcher. "Hapus
+                 instalasi" bawaan sistem, tidak dibuat di sini. -->
+            <meta-data android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+        <service android:name=".PlayerService" android:exported="false"
+            android:foregroundServiceType="mediaPlayback"/>
+        <provider android:name=".ApkProvider" android:authorities="id.bywan.oasis.files"
+            android:exported="false" android:grantUriPermissions="true"/>
+    </application>
+</manifest>

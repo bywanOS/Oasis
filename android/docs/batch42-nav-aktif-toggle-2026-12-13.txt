@@ -1,0 +1,133 @@
+Oasis APK v0.1.42 — Penanda aktif nav tanpa blok + toggle ciut sebaris logo
+================================================================
+Tanggal: 2026-12-13 WIB (VM). Build VM saja — TIDAK install, TIDAK push,
+TIDAK publish (update.json siap di android/dist/update.json, belum diunggah
+ke bywan.my.id). Desktop TIDAK disentuh sesi ini (tugas ini APK saja).
+Mencakup v0.1.41 yang belum sempat rilis (dist masih 0.1.39 saat tugas
+mulai): in-app update berikutnya 39 -> 42 langsung membawa v40 + v41 + v42.
+
+Masalah
+-------
+1. Screenshot Mr Wan: item Home aktif tampil sebagai kotak/balon besar teal
+   membulat — "nggk enak banget lihatnya". Minta diubah jadi halus: TANPA
+   blok besar, cukup ikon + teks turquoise (atau pill tipis yang menempel
+   rapi, bukan kotak tebal).
+2. Tambahan user ke batch yang sama: yang dia protes itu POSISI toggle
+   ◨/◧, bukan cuma bentuknya. Di screenshot toggle ada di baris sendiri
+   di bawah logo Oasis, makan tempat. Minta dipindah SEBARIS dengan logo
+   Oasis di baris atas sidebar (logo kiri, toggle kanan, satu baris rapat),
+   jangan baris sendiri di bawah logo. Berlaku semua mode sidebar.
+
+Akar
+-----
+1. updateNav() (MainActivity.java): item aktif digambar
+   item.setBackground(rounded(CARD,16)) — rounded rect warna CARD selebar
+   baris nav (lebar: 200dp; ciut: 56dp; bottom nav: selebar item). Di atas
+   BG #01090C, CARD #09222C terbaca sebagai balon teal besar. Label aktif
+   malah TEXT (putih), bukan turquoise — jadi blok itu satu-satunya penanda
+   yang menonjol.
+2. fillRail(): mode ciut (sidebarMode==1) brand dibuat VERTIKAL
+   (logo 40dp atas, toggle 44x36dp di bawahnya + topMargin 6) — toggle
+   memang di baris sendiri. Mode lebar sudah sebaris dari dulu
+   (logo+Oasis+toggle 44dp satu baris). Catatan: mock v0.1.41 sengaja
+   membiarkan toggle ciut di atas karena ikon Home di tengah bertabrakan
+   dengan toggle kalau ditempel — bentrok itu yang dipecahkan di sini
+   dengan mengecilkan logo + toggle ringkas (lihat Perubahan 5).
+
+Perubahan (MainActivity.java saja + manifest)
+----------------------------------------------
+1. updateNav(): item.setBackground(null) SELALU — tidak ada lagi blok CARD
+   di item aktif mana pun. Aktif = ikon TURQ + teks TURQ + tebal;
+   nonaktif = ikon MUTED + teks MUTED + normal. Satu-satunya perubahan
+   perilaku selain background: warna label aktif TEXT -> TURQ (sesuai
+   permintaan "ikon + teks turquoise").
+2. Baris playlist sidebar (refreshSidebarPlaylists) sebelumnya TIDAK PUNYA
+   penanda aktif sama sekali — sekarang dapat penanda ringan yang sama,
+   SATU per mode, tanpa blok: mode lebar = nama playlist TURQ + tebal;
+   mode ciut (tanpa label) = garis tepi TURQ 1dp di thumb 40dp (stroke
+   pada drawable rounded yang sudah ada: heartBox SAND / coverBox CARD /
+   phBox CARD). Tiga cabang thumb disatukan dulu ke satu View thumb
+   supaya stroke cukup ditulis sekali.
+3. Field baru String curLocal — playlist lokal yang sedang dibuka.
+   Di-set renderLocalPlaylist (jalur ini juga dipanggil LANGSUNG dari
+   kartu Library "Lagu Disukai"/"Downloaded", bukan cuma lewat applyRoute),
+   dibersihkan applyRoute untuk rute bukan-local, dan refreshSidebarPlaylists()
+   dipanggil di akhir applyRoute (semua rute: tab/search/browse/artist/
+   local/builder/tracks, termasuk back/forward) + di akhir
+   renderLocalPlaylist (jalur langsung dari kartu Library).
+4. Toggle mode ciut SEBARIS logo: brand selalu horizontal
+   (CENTER_VERTICAL). Logo ciut 40dp -> 32dp, toggle baru LinearLayout
+   ringkas 24dp lebar x 40dp tinggi, ikon half_expand 18dp (dulu iconBtn
+   44x44 ikon 22). 32+24 = 56dp = lebar konten ciut persis (76-10-10),
+   tanpa tabrakan. Mode lebar tidak berubah (logo 40 + Oasis + toggle
+   iconBtn 44dp). Mode sembunyi total tidak punya sidebar — tidak ada
+   yang diubah (edge handle tetap).
+5. AndroidManifest.xml: versionCode 41 -> 42, versionName 0.1.41 -> 0.1.42.
+
+Audit penanda aktif lain (diperiksa, SENGAJA tidak diubah)
+----------------------------------------------------------
+- Chip filter Library (Semua/Playlist/Album/Artis): aktif = pill SAND
+  isi — pill kecil menempel isi, pola chip standar, bukan blok baris.
+- Toggle List/Card halaman detail: aktif = pill SAND — sama, pill kecil.
+- Baris opsi dialog Settings (choiceRow: kualitas/theme/timeline/sleep):
+  aktif = bg CARD + ikon check — baris opsi di dalam dialog/panel, bukan
+  nav; penanda utamanya check, bg CARD adalah permukaan panel itu sendiri.
+- Baris lagu yang sedang diputar (song row / queue): bg CARD vs PANEL —
+  highlight baris di daftar, pola standar, bukan nav.
+- Baris lagu saat drag antrean: bg CARD + stroke TURQ 2dp SEMENTARA
+  selama drag saja (affordance drag, bukan penanda aktif menetap).
+- Item Login/Logout (sidebar bawah + bottom nav): aksi, bukan tab —
+  tidak punya state aktif, tidak diubah.
+- "Riwayat" (Terakhir diputar): seksi di halaman Library/Profile, bukan
+  item nav — tidak ada penanda nav yang perlu diubah.
+- Theme: TURQ ada di ketiga theme (teal gelap #3ED6C5, gelap netral
+  #3ED6C5, terang #0E7C6F) — penanda baru konsisten di semua theme.
+  Warna identitas tidak berubah (turquoise/pasir/blue-teal).
+
+Trade-off (jujur)
+-----------------
+- Target sentuh toggle ciut mengecil 44x36dp -> 24x40dp (lebar 24dp,
+  di bawah standar sentuh 44dp) demi satu baris rapat sesuai permintaan
+  eksplisit Mr Wan. Perluasan sidebar masih bisa lewat seret tepi
+  (edge drag zone 16dp di perbatasan rail|konten) dan tombol tidak
+  hilang — tetap ada, hanya lebih ramping. Kalau di device terasa
+  susah disentuh, opsi balik: logo 28dp + toggle 28dp (tetap 56dp).
+- Baris brand ciut 82dp -> 40dp: Home naik ~42dp (tambahan dari v0.1.40).
+
+Bukti (Receipts, Please)
+------------------------
+- Build: ./build.sh sukses, apksigner verify OK (Signer #1 CN=Oasis,
+  O=Bywan, C=ID; cert SHA-256 25117c834a334c5c7887792b50dbeec2235005
+  858914654522567cc5a7fbf8d1).
+- aapt2 dump badging: package id.bywan.oasis versionCode='42'
+  versionName='0.1.42'.
+- Field baru terbukti masuk dex: javap MainActivity -> "String curLocal";
+  5 referensi curLocal di classes.dex.
+- Source: updateNav() sekarang item.setBackground(null); satu-satunya
+  rounded(CARD,16) yang tersisa di file adalah komentar v0.1.42 + drag
+  antrean sementara + choiceRow dialog (lihat Audit di atas).
+- SHA-256 dist/Oasis.apk:
+  ca28e78d1a02e14f0900651a5dafbfdaee156693319990c5c72bf56441634654
+  Ukuran 449380 byte (sama dengan v0.1.41 — wajar: perubahan kecil,
+  jumlah instruksi dex nyaris sama; hash beda membuktikan artefak baru).
+- Preview mock (SKEMATIK, bukan screenshot device):
+  android/docs/preview-v42-nav-aktif-toggle-mock.png +
+  android/docs/preview-v42-nav-aktif-toggle-mock.py — sebelum/sesudah
+  sidebar lebar + ciut + bottom nav sempit. Skrip memverifikasi 13 titik
+  piksel SEBELUM anotasi, semua PASS (pill SEBELUM = CARD, baris SESUDAH
+  = BG/PANEL, ikon SESUDAH = TURQ, toggle ciut sebaris di y yang sama
+  dengan logo, bawah brand SESUDAH = BG).
+
+Manifest (TIDAK publish)
+-------------------------
+android/dist/update.json v0.1.42, versionCode 42, sha256 + size di atas.
+Belum diunggah ke bywan.my.id/oasis/update.json — nunggu ACC Mr Wan.
+
+Belum teruji di device
+----------------------
+- Tampilan nyata di MatePad/HP: Home aktif tanpa blok (lebar/ciut/
+  bottom nav), nama playlist aktif turquoise, thumb playlist ciut
+  garis tepi turquoise, toggle ciut sebaris logo + masih gampang
+  disentuh (lebar 24dp) dan masih bisa melebarkan sidebar.
+- In-app update 39 -> 42 langsung (v40+v41+v42 sekaligus).
+- Ketiga theme (teal gelap / gelap netral / terang) di device.

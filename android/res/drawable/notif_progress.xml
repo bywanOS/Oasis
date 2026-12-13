@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="rectangle">
+            <corners android:radius="2dp"/>
+            <solid android:color="#55FFFFFF"/>
+            <size android:height="4dp"/>
+        </shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <clip>
+            <shape android:shape="rectangle">
+                <corners android:radius="2dp"/>
+                <!-- v0.1.41: progress Garis notifikasi turquoise penuh,
+                     sama kayak progress Garis di app (dulu pasir
+                     #F2C078, beda dari SeekView TURQ #3ED6C5). -->
+                <solid android:color="#3ED6C5"/>
+                <size android:height="4dp"/>
+            </shape>
+        </clip>
+    </item>
+</layer-list>

@@ -1,0 +1,154 @@
+Oasis APK v0.1.41 — Timeline Garis SOLID + repeat-one angka "1" polos
+================================================================
+Tanggal: 2026-12-13 WIB (VM). Build VM saja — TIDAK install, TIDAK push,
+TIDAK publish (update.json siap, belum diunggah ke bywan.my.id).
+Desktop TIDAK disentuh (tugas ini APK saja).
+Mencakup v0.1.40 yang belum sempat rilis (dist masih 0.1.39 saat tugas
+mulai, update.json sempat 0.1.40 dari sesi paralel): in-app update
+berikutnya 39 -> 41 langsung membawa perubahan v40 + v41.
+
+Masalah
+-------
+1. Screenshot Mr Wan: timeline gaya Garis terbaca putus-putus (dash
+   kecil-kecil, posisi 0:13, titik turquoise) — "timeline garis masa
+   gini". Garis harusnya satu garis solid kontinu.
+2. Tambahan user ke batch yang sama: indikator repeat-one = angka "1"
+   polos di tengah saja, TANPA lingkaran/bulat di sekelilingnya.
+   Sebelumnya repeat-one bahkan tidak punya ikon sendiri: repeat
+   semua (1) dan repeat satu lagu (2) sama-sama ic_repeat, cuma
+   dibedakan warna turquoise — tidak bisa dibedakan sekilas.
+
+Akar (GarIs)
+------------
+Kode lama SeekView style 0 menggambar track + progress sebagai DUA
+drawLine terpisah (stroke 4dp, cap ROUND) dengan paint field yang
+dipakai bergantian gaya lain (STROKE di drawFlow, FILL di waveform)
+tanpa pernah di-reset di cabang Garis. Di atas kertas itu solid,
+tapi di layar yang Mr Wan lihat hasilnya terbaca putus-putus — dua
+segmen garis + state paint bersama adalah kombinasi yang rapuh.
+Perbaikan: Garis sekarang SATU round-rect track + SATU round-rect
+progress (fill, bukan stroke), jadi tidak ada lagi dua segmen /
+efek stroke yang bisa terbelah.
+
+Perubahan
+---------
+MainActivity.java — SeekView.onDraw style 0 (Garis):
+1. Track: SATU drawRoundRect penuh (x dp6..w-dp6), tinggi 4dp,
+   radius 2dp, warna 0xFF2A4A52. Progress: SATU drawRoundRect dari
+   ujung kiri sampai posisi, tinggi 4dp SAMA, radius 2dp SAMA,
+   warna TURQ penuh (0xFF3ED6C5). Tebal konsisten, ujung rounded.
+2. paint di-reset eksplisit tiap gambar: setStyle(FILL),
+   setStrokeWidth(0), setPathEffect(null) — kebal terhadap state
+   sisa dari gaya Gelombang / Gelombang mengalir.
+3. Thumb: lingkaran SAND (0xFFF2C078) bulat, radius 6dp (8dp saat
+   drag), di ujung progress — sama seperti sebelumnya, dipertahankan.
+4. Progress minimum satu pill 4dp di posisi 0 (ujung rounded lama
+   juga berupa titik), jadi di awal lagu tetap kelihatan titik awal.
+5. Deskripsi picker: "Garis lurus + titik pasir" -> "Garis solid
+   kontinu + titik pasir".
+6. Drag/seek tidak berubah: preview posisi + waktu, seek sekali pas
+   lepas (aturan v15/v16 dikunci).
+
+MainActivity.java — repeat-one:
+7. Drawable baru res/drawable/ic_repeat_one.xml = Lucide repeat-1
+   (ISC, v0.469.0, diverifikasi dari sumber lucide-react lokal):
+   4 path panah IDENTIK dengan ic_repeat + path "1" polos
+   M11 10h1v4 di tengah. NOL path circle/ellipse/rect — tidak ada
+   lingkaran di sekitar angka 1. File dihasilkan ulang lewat
+   tools/make-icons.py (75 ikon, 74 lain NOL diff) — file tulisan
+   tangan pertama diganti hasil generator agar kanonis; aturan
+   "TANPA lingkaran" dicatat sebagai komentar di make-icons.py
+   (mapping "repeat_one": "repeat-1") + AGENTS.md + doc ini.
+8. Helper repeatIcon() / updateRepeatIcons() (guard shownRepeat
+   biar setImageResource tidak diulang tiap tick refreshBar):
+   repeat==2 -> ic_repeat_one, repeat 0/1 -> ic_repeat; warna
+   aktif TURQ / mati MUTED; contentDescription ikut state
+   ("Ulang satu lagu" / "Ulang semua" / "Ulang").
+9. Dipakai di: tombol repeat player bar (field baru barRepeatBtn),
+   tombol repeat fullscreen Now Playing (field baru npRepeat),
+   refreshBar() (jadi toggle dari notifikasi/service ikut
+   ke-update di kedua tombol; panggilan tanpa guard barRepeat
+   supaya mode sempit — tanpa tombol repeat di bar — tetap
+   update ikon fullscreen). Klik bar/fullscreen tetap siklus
+   0->1->2 + toast "Repeat mati/semua/satu lagu" (tidak berubah).
+
+PlayerService.java — notifikasi:
+10. cardView expanded: btn_repeat di-set per state —
+    repeat==2 -> ic_repeat_one, sisanya ic_repeat (layout cuma
+    bisa satu src statis). Warna tetap: aktif turquoise, mati
+    putih redup.
+11. Garis notifikasi: notif_progress.xml progress #F2C078 (pasir)
+    -> #3ED6C5 (turquoise), biar progress Garis di notifikasi sama
+    dengan progress Garis di app (dulu beda warna). Background
+    tetap #55FFFFFF, tinggi 4dp, radius 2dp (token v11, tidak
+    diubah). Gaya Gelombang/Garis-garis/Gelombang mengalir di
+    notifikasi tetap bitmap waveBitmap (tidak disentuh).
+
+Audit 4 gaya timeline (baca kode, bukan klaim)
+----------------------------------------------
+- Garis (0): SOLID — round-rect track + progress, tebal 4dp rata,
+  progress turquoise penuh, thumb pasir bulat. (DIUBAH v41.)
+- Gelombang (1): bar simetris dari puncak PCM nyata, played
+  turquoise / belum dark, tinggi min 3dp, radius 2dp. Bar adalah
+  desain waveform, bukan garis putus — TIDAK diubah.
+- Garis-garis (2): bar naik dari bawah, puncak PCM nyata.
+  SATU-SATUNYA gaya yang boleh berbilah — TIDAK diubah.
+- Gelombang mengalir (3): 4 pita transparan berlapis + garis
+  tengah 1dp + thumb pasir; envelope dihaluskan 2 pass, fase
+  ikut pacing BPM/energi. TIDAK diubah.
+- Berlaku di player bar + fullscreen + notifikasi (bitmap/display
+  saja) + preview picker Settings — semua lewat SeekView /
+  waveBitmap yang sama; picker preview Garis ikut solid karena
+  satu onDraw.
+- Mock panah repeat di preview adalah gambar PIL sederhana
+  (busur), BUKAN vektor Lucide asli — ikon beneran di APK adalah
+  vector repeat-1 (5 path, tanpa circle).
+
+Versi: AndroidManifest.xml versionCode 40 -> 41,
+versionName 0.1.40 -> 0.1.41. About baca PackageInfo (tidak hardcode).
+
+Build + verifikasi
+------------------
+- ./build.sh (android/) lolos (javac warning lama yang sama:
+  bootstrap class path + deprecated API, bukan dari perubahan ini).
+- apksigner verify --verbose: Verifies, v2 true, v3 true, 1 signer
+  CN=Oasis, O=Bywan, C=ID, exit 0. (v1 false = bawaan build ini.)
+- aapt2 dump badging: package id.bywan.oasis versionCode 41
+  versionName 0.1.41.
+- APK berisi res/drawable/ic_repeat_one.xml; dex berisi string
+  "repeat_one", "ic_repeat_one", "Ulang satu lagu",
+  "Garis solid kontinu + titik pasir".
+- aapt2 dump xmltree notif_progress.xml: progress #ff3ed6c5.
+- ic_repeat_one.xml hasil generator: 0 path circle/ellipse/rect,
+  path "1" M11 10h1v4 ADA; 74 ikon lain nol diff sesudah regen.
+- dist/Oasis.apk: 449.380 byte,
+  SHA-256 6da6d257c1eb8272096b3619e39356b45d4050f5c97941b0ccaa16a8b380decb
+- dist/update.json: versionCode 41 / 0.1.41 + sha/size di atas, SIAP —
+  TIDAK publish (belum diunggah ke mana pun).
+- Preview: android/docs/preview-v41-timeline-garis-repeat-one-mock.png
+  (1600x1560, 1 halaman matriks: A. Garis sebelum-vs-sesudah di
+  0:13; B. audit 4 gaya di f=0,35 + f=0,70; C. repeat semua vs
+  repeat-one vs varian lingkaran yang DITOLAK). MOCK, bukan
+  screenshot aplikasi.
+
+Catatan jujur / batas
+---------------------
+- Screenshot asli Mr Wan tidak ada di workspace — perbaikan dibuat
+  dari deskripsi parent ("dash kecil, 0:13, titik turquoise") +
+  audit kode. Akar pastinya di device (apakah benar dua drawLine
+  yang terbelah, atau gaya lain yang aktif) TIDAK bisa dipastikan
+  dari VM; yang bisa dipastikan: implementasi Garis sekarang satu
+  fill kontinu per segmen, tanpa celah yang bisa terbelah.
+- Tampilan nyata Garis solid + ikon repeat-one di device Mr Wan
+  BELUM teruji (VM tidak ada emulator/tablet); klaim di atas
+  sebatas kode + build + mock. Verdict + in-app update 39->41
+  menunggu ACC + instal.
+- npRepeat menunjuk view fullscreen terakhir; kalau fullscreen
+  ditutup, updateRepeatIcons menyentuh view yang sudah lepas —
+  tidak berbahaya (cuma setImageResource), dan showNowPlaying
+  berikutnya mengisi ulang field. Tidak dibersihkan eksplisit
+  karena tidak ada hook tutup tunggal yang aman disentuh batch ini.
+- File APK v0.1.40 di dist/ sudah tertimpa build v41 (dist hanya
+  menyimpan satu Oasis.apk); v40 tidak pernah publish, isinya
+  tetap ada di source + doc batch40 + update.json lama tercatat
+  di doc ini (sha v40: e67a8a4d280b3db7c23f30728ff94a82485a26dbb8d7c3ed439be64c56eb7d9e, 449.304 byte).

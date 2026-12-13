@@ -1,0 +1,14 @@
+/target
+dist/
+dist-next*/
+android/build/
+android/dist/
+android/*.keystore
+*.keystore
+*.apk
+*.exe
+*.dll
+__pycache__/
+*.pyc
+auth.bin
+.DS_Store

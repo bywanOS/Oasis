@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Half-square "sidebar terbuka" (U+25E7 ◧): persegi outline + separuh
+     kiri penuh. Digambar sendiri (vector), BUKAN emoji/teks. Oasis v0.1.38:
+     toggle sidebar — tampil saat sidebar TERBUKA (lebar/ciut), klik = ciut /
+     sembunyi. Kotak 4..20 (16 unit, sejajar massa optis ikon filled lain
+     spt play), stroke 2 rounded; isi inset 1 (tepi dalam outline, sejajar
+     desktop half_square v0.1.39) supaya bingkai kotak tetap terbaca di
+     keempat sisi. Isi putih, di-tint setColorFilter sama seperti ikon
+     lain, jadi kontras ikut token MUTED/TURQ di semua theme. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M6,5 h6 v14 h-6 a1,1 0 0 1 -1,-1 v-12 a1,1 0 0 1 1,-1 Z"
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#00000000" android:strokeWidth="0"/>
+    <path android:pathData="M5,4 h14 a1,1 0 0 1 1,1 v14 a1,1 0 0 1 -1,1 h-14 a1,1 0 0 1 -1,-1 v-14 a1,1 0 0 1 1,-1 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</vector>

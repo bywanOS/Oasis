@@ -1,0 +1,68 @@
+Oasis APK v0.1.38 — toggle sidebar half-square (ganti chevron < >)
+================================================================
+Tanggal: 2026-12-13 WIB (VM). Build VM saja — TIDAK install, TIDAK push,
+TIDAK publish (update.json siap, belum diunggah ke bywan.my.id).
+
+Perubahan
+---------
+1. Ikon baru digambar sendiri (vector drawable, BUKAN emoji/teks):
+   - res/drawable/ic_half_collapse.xml = ◧ persegi outline + separuh
+     KIRI penuh (tampil saat sidebar TERBUKA, klik = ciut/sembunyi).
+   - res/drawable/ic_half_expand.xml = ◨ persegi outline + separuh
+     KANAN penuh (tampil saat sidebar CIUT/SEMBUNYI, klik = buka/lebarkan).
+   - Geometri: grid 24, kotak 4..20, stroke 2 rounded (Lucide v5, sama
+     seperti ikon lain), isi inset 1 = tepi dalam outline supaya bingkai
+     kotak tetap terbaca di keempat sisi. Sejajar desktop half_square
+     (src/app/draw.rs, v0.1.39, inset 0.75) — satu bahasa visual.
+   - Ukuran optis: toggle rail 22dp (iconBtn standar, box sentuh 44),
+     edge handle 18dp — sama seperti ikon lain, tidak ada token baru.
+   - Warna: ikut setColorFilter yang sudah ada (MUTED toggle rail,
+     TURQ edge handle), jadi kontras ikut theme, tanpa warna hardcode.
+2. MainActivity.java — 4 titik, semua state sidebar_mode:
+   - mode 0 lebar, brand row: chevron rotasi 180 -> half_collapse,
+     "Ciutkan sidebar" -> setSidebarMode(1). (Rotasi dihapus.)
+   - mode 1 ciut, brand row: chevron -> half_expand,
+     "Lebarkan sidebar" -> setSidebarMode(0).
+   - mode 1 ciut, tombol bawah: chevron rotasi 180 -> half_collapse,
+     "Sembunyikan sidebar" -> setSidebarMode(2). (Rotasi dihapus.)
+     Alasan: tombol ini aksinya MENGURANGI sidebar (seperti Ciutkan),
+     bukan membuka — ◧ = "sidebar tampil, kurangi/hilangkan",
+     ◨ = "sidebar tidak tampil penuh, kembalikan". Satu makna satu ikon
+     per arah aksi; pemetaan state sama dengan desktop
+     sidebar_half_square (terbuka=Left, ciut/sembunyi=Right, dites unit).
+   - mode 2 sembunyi, edge handle: chevron TURQ 18 -> half_expand,
+     "Munculkan sidebar" (klik/hover/swipe kanan -> mode 1, tidak diubah).
+   - Komentar blok sidebar diperbarui (pegangan half-square + aturan ◧/◨).
+3. TIDAK berubah (chevron dipertahankan, bukan toggle sidebar):
+   back/forward topbar, chevron-down dropdown, chevron baris Settings,
+   pill "Kembali" Playlist Builder.
+4. Versi: AndroidManifest.xml versionCode 37 -> 38,
+   versionName 0.1.37 -> 0.1.38. About baca PackageInfo (tidak hardcode).
+
+Kontras (dihitung, WCAG rasio luminansi)
+-----------------------------------------
+MUTED di PANEL (toggle rail): teal 8.30:1, gelap 6.58:1, pasir 3.80:1.
+MUTED di CARD: 7.29 / 5.94 / 5.01. TURQ di CARD (edge handle):
+9.11 / 9.18 / 5.08. Semua >= 3:1 (ambang grafis non-teks WCAG).
+Catatan jujur: pasir MUTED-di-PANEL 3.80:1 paling lemah — tapi itu
+token yang SAMA dipakai semua ikon nav sidebar di theme terang,
+bukan regresi dari perubahan ini.
+
+Build + verifikasi
+------------------
+- ./build.sh (android/) lolos, 22:54 WIB.
+- apksigner verify --verbose: Verifies, v2 true, v3 true, 1 signer
+  CN=Oasis, O=Bywan, C=ID, exit 0. (v1 false = bawaan build ini.)
+- aapt2 dump badging: package id.bywan.oasis versionCode 38
+  versionName 0.1.38.
+- APK berisi res/drawable/ic_half_collapse.xml + ic_half_expand.xml
+  (ic_chevron.xml tetap ada — masih dipakai tempat lain).
+- dist/Oasis.apk: 449.304 byte,
+  SHA-256 9bb20f411127d95d00e9420557290a9678008b3680c3d9e2754ae1f2dffc1052
+- dist/update.json: versionCode 38 / 0.1.38 + sha/size di atas, SIAP —
+  TIDAK publish (belum diunggah ke mana pun).
+- Preview: android/docs/preview-v38-half-square-mock.png (1560x1260,
+  matriks 3 state x 3 theme). MOCK, bukan screenshot aplikasi —
+  rasa/ukuran di device Mr Wan BELUM teruji (menunggu ACC + instal).
+- Desktop TIDAK disentuh (tugas ini APK saja; desktop sudah punya
+  half_square sendiri di working tree v0.1.39, sesi lain).
