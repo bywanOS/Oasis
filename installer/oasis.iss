@@ -15,9 +15,10 @@
 ;   elevasi — di folder per-user ini updater BISA menulis, jadi update
 ;   in-app tetap jalan. (Program Files butuh admin dan updater akan gagal
 ;   menulis di sana — itu sebabnya Mr Wan memilih per-user.)
-; - Lokasi install live sekarang C:\Users\Pongo\Oasis — installer ini
+; - Lokasi install live terakhir E:\01. TITIPAN ALWAN\Oasis (Oasis
+;   di-uninstall dari laptop 2026-12-16 00:44 WIB) — installer ini
 ;   TIDAK memindahkan install lama otomatis; user pilih folder di wizard
-;   (bisa tetap C:\Users\Pongo\Oasis atau pindah ke per-user default).
+;   (bisa tetap di situ atau pindah ke per-user default).
 ; - Installer ini TIDAK menghapus file lain di folder tujuan: file .bak
 ;   updater (Oasis.exe.bak, .bak-batch53-pre54, dsb.) dan settings di
 ;   %APPDATA%\Oasis (settings.json, auth.bin, cache) DIBIARKAN apa adanya.
@@ -50,6 +51,12 @@ AppUpdatesURL={#MyAppURL}
 VersionInfoVersion=0.1.54.0
 VersionInfoDescription=Oasis 0.1.54 Setup
 VersionInfoCopyright=Bywan
+; --- Ikon ---
+; oasis.ico = logo resmi Oasis (7 cincin turquoise + dot pasir, dari
+; artboard 50 project Inkscape; 256/48/32/16, ukuran kecil disederhanakan
+; 2-3 cincin biar kebaca di Explorer). Dipakai file installer ini,
+; uninstaller, ikon Add/Remove Programs, dan shortcut Start/Desktop.
+SetupIconFile=oasis.ico
 
 ; --- Lokasi install ---
 ; Per-user tanpa admin (keputusan Mr Wan 2026-12-15 22:31 WIB).
@@ -80,29 +87,38 @@ CloseApplications=yes
 RestartApplications=no
 ; Jangan pernah menimpa file user di folder tujuan selain file app ini.
 ; (Inno secara default tidak menghapus file yang tidak dikenalnya.)
-UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayIcon={app}\oasis.ico
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
-Name: "indonesian"; MessagesFile: "compiler:Languages\Indonesian.isl"
+; Indonesian.isl TIDAK ikut bawaan Inno Setup — file ini (terjemahan
+; komunitas, issrc Unofficial, 6.5.0+) harus ada di samping oasis.iss.
+; Kalau file hilang, build gagal "Couldn't open include file".
+Name: "indonesian"; MessagesFile: "Indonesian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "startmenuicon"; Description: "Buat shortcut di Start menu"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checked
+Name: "startmenuicon"; Description: "Buat shortcut di Start menu"; GroupDescription: "{cm:AdditionalIcons}"
+; (Tanpa Flags: task default-nya tercentang. "checked" BUKAN flag valid
+; di [Tasks] — ISCC menolaknya "unknown flag". "unchecked" yang valid.)
 
 [Files]
 ; --- File app 0.1.54 (dist-next54, hash terverifikasi) ---
 Source: "{#MySrcDir}\Oasis.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySrcDir}\oasis-updater.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySrcDir}\WebView2Loader.dll"; DestDir: "{app}"; Flags: ignoreversion
+; oasis.ico ikut diinstall supaya shortcut Start/Desktop + Add/Remove
+; Programs menampilkan logo (Oasis.exe sendiri belum punya ikon embed).
+Source: "oasis.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; update-desktop.json TIDAK ikut diinstall: itu manifest server
 ; (https://bywan.my.id/oasis/update-desktop.json), bukan file app.
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startmenuicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\oasis.ico"; Tasks: startmenuicon
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"; Tasks: startmenuicon
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\oasis.ico"; Tasks: desktopicon
 
 [Run]
-Name: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent unchecked
+; (Parameter di [Run] adalah Filename, bukan Name — "Name" ditolak ISCC.)
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent unchecked
