@@ -22,6 +22,15 @@ Isi (stroke, viewBox 24x24, stroke-width 2, round cap + round join):
   render SEMUA ikon fill="none" stroke-width 2 (createLucideIcon),
   jadi play/pause/skip-back/skip-forward outline. heart-fill
   TETAP isi penuh (itu STATE disukai, bukan gaya ikon).
+  DIKEMBALIKAN 0.1.56 fix batch 5 ITEM 6 (Mr Wan 14:01 WIB,
+  gambar image-1264fa4e.png): transport WAJIB SOLID lagi —
+  batch 3 yang bikin hollow DITOLAK ("pause sekarang dua kotak
+  outline, harusnya dua batang solid; play segitiga solid; skip
+  segitiga+batang solid"). Geometri TETAP path Lucide yang sama
+  (polygon/rect/line verbatim v0.469.0), cuma cara gambarnya
+  diisi penuh: polygon -> polygon isi, rect -> rect-fill,
+  line skip (stroke 2) -> batang isi lebar 2 (x-1..x+1).
+  Ikon lain TETAP stroke sesuai desain — jangan ubah mask lain.
 - CUSTOM persis mock OASIS-REFIX.svg (BUKAN Lucide — tidak ketemu di
   lucide-react v0.469.0, jangan diklaim Lucide):
   view-card = 2 rect 7x7 atas + garis "M3 18H21" + panah
@@ -54,8 +63,8 @@ cap) + lingkaran di tiap simpul (round join); rect outline rounded.
 Arc (A/a) + kubik (C/c) diratakan jadi polyline; circle stroke =
 cincin tengah di r; dot = cakram isi radius r+1 unit (ellipsis:
 lingkaran r=1 + stroke 2 = cakram r=2); polygon/rect-fill/fill-path
-= isi penuh (HANYA heart-fill — transport sudah stroke sejak
-fix batch 3).
+= isi penuh (heart-fill + transport SOLID fix batch 5 — transport
+sudah stroke sejak fix batch 3, kembali SOLID di fix batch 5).
 
 Jalankan: python3 scripts/make-lucide-view-icons.py
 Cek:     python3 scripts/make-lucide-view-icons.py --check  (bbox alpha>40)
@@ -430,19 +439,27 @@ ICONS = {
     "heart-outline": [("path", HEART_D)],
     # heart-fill = path heart yang sama, diisi penuh.
     "heart-fill": [("fill-path", HEART_D)],
-    # Lucide play: segitiga STROKE (outline, fill none,
-    # stroke 2 round) — 0.1.56 fix batch 3: dulu polygon isi
-    # penuh (aturan APK v5), Mr Wan 04:35 WIB minta konsisten
-    # stroke kayak shuffle/list-music/quote/speaker. Path
-    # verbatim lucide-react v0.469.0, "M6 3 20 12 6 21Z".
-    "play": [("path", "M6 3 20 12 6 21Z")],
-    # Lucide pause: 2 rect STROKE (dulu rect-fill isi penuh).
-    "pause": [("rect", 14, 4, 4, 16, 1), ("rect", 6, 4, 4, 16, 1)],
-    # Lucide skip-back: segitiga STROKE + garis x=5 (dulu
-    # polygon isi penuh). Geometri verbatim v0.469.0.
-    "skip-back": [("path", "M19 20 9 12 19 4Z"), ("line", 5, 19, 5, 5)],
-    # Lucide skip-forward: segitiga STROKE + garis x=19.
-    "skip-forward": [("path", "M5 4 15 12 5 20Z"), ("line", 19, 5, 19, 19)],
+    # Lucide play: segitiga SOLID (isi penuh, fill=currentColor,
+    # stroke none) — 0.1.56 fix batch 5 ITEM 6 (Mr Wan 14:01 WIB,
+    # gambar image-1264fa4e.png): batch 3 yang bikin stroke
+    # DITOLAK, kembali SOLID kayak APK v5. Polygon verbatim
+    # lucide-react v0.469.0, points "6 3 20 12 6 21 6 3".
+    "play": [("polygon", "6 3 20 12 6 21 6 3")],
+    # Lucide pause: 2 batang SOLID (rect-fill, dulu rect STROKE
+    # sejak fix batch 3). Rect verbatim v0.469.0: x=14/6, y=4,
+    # w=4, h=16, rx=1.
+    "pause": [("rect-fill", 14, 4, 4, 16, 1), ("rect-fill", 6, 4, 4, 16, 1)],
+    # Lucide skip-back: segitiga SOLID + batang SOLID. Polygon
+    # verbatim v0.469.0 "19 20 9 12 19 4 19 20"; line x=5 y5..19
+    # (stroke 2) jadi batang isi x=4..6, y=5..19 (lebar 2 unit,
+    # tengah di x=5 — sama persis kayak garis stroke-nya).
+    "skip-back": [("polygon", "19 20 9 12 19 4 19 20"),
+                  ("rect-fill", 4, 5, 2, 14, 0)],
+    # Lucide skip-forward: segitiga SOLID + batang SOLID. Polygon
+    # verbatim v0.469.0 "5 4 15 12 5 20 5 4"; line x=19 y5..19
+    # (stroke 2) jadi batang isi x=18..20, y=5..19.
+    "skip-forward": [("polygon", "5 4 15 12 5 20 5 4"),
+                     ("rect-fill", 18, 5, 2, 14, 0)],
     # Lucide eye-off (0.1.56 fix batch 3, pill hero "Tidak
     # tertarik"): 4 path verbatim lucide-react v0.469.0.
     "eye-off": [
