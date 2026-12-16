@@ -205,6 +205,79 @@ impl App {
             unsafe { self.target.PopLayer() };
         }
     }
+    /// Bitmap di-clip lingkaran (fix batch 5 item 2, pola
+    /// clip ellipse vinyl fullscreen): foto artis tetap
+    /// bulat walau bitmap-nya persegi — cover_fill sendiri
+    /// center-crop ke kotak, clip yang membulatkan.
+    fn cover_circle(&self, bmp: &ID2D1Bitmap, cx: f32, cy: f32, rad: f32, opacity: f32) {
+        let clipped = {
+            use windows::Win32::Graphics::Direct2D::{
+                D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_LAYER_OPTIONS_NONE, D2D1_LAYER_PARAMETERS,
+            };
+            unsafe {
+                match self.factory.CreateEllipseGeometry(&D2D1_ELLIPSE {
+                    point: D2D_POINT_2F { x: cx, y: cy },
+                    radiusX: rad,
+                    radiusY: rad,
+                }) {
+                    Ok(geom) => match self.target.CreateLayer(None) {
+                        Ok(layer) => {
+                            let params = D2D1_LAYER_PARAMETERS {
+                                contentBounds: rect(cx - rad, cy - rad, cx + rad, cy + rad),
+                                geometricMask: std::mem::ManuallyDrop::new(Some(
+                                    windows::core::Interface::cast(&geom).unwrap(),
+                                )),
+                                maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                                maskTransform:
+                                    windows::Foundation::Numerics::Matrix3x2::identity(),
+                                opacity: 1.0,
+                                opacityBrush: std::mem::ManuallyDrop::new(None),
+                                layerOptions: D2D1_LAYER_OPTIONS_NONE,
+                            };
+                            self.target.PushLayer(&params, &layer);
+                            true
+                        }
+                        Err(_) => false,
+                    },
+                    Err(_) => false,
+                }
+            }
+        };
+        self.cover_fill(bmp, rect(cx - rad, cy - rad, cx + rad, cy + rad), opacity);
+        if clipped {
+            unsafe { self.target.PopLayer() };
+        }
+    }
+    /// Foto artis di dalam lingkaran (fix batch 5 item 2):
+    /// balik true kalau foto kegambar. URL dari
+    /// `artist_thumbs` (resolve search B1 / halaman artis B2,
+    /// lihat `innertube::artist_thumb`); bitmap dari cache
+    /// thumb yang sudah ada (tier kecil 160/96, pola baris
+    /// lagu) atau di-fetch lewat `fetch_thumb_urls` dan
+    /// digambar frame berikut. Belum ada / tidak ada foto =
+    /// false — pemanggil tetap gambar inisial huruf
+    /// (fallback jujur, bukan foto karangan).
+    fn artist_photo(&mut self, name: &str, cx: f32, cy: f32, rad: f32, alpha: f32) -> bool {
+        let key = oasis::artist_thumbs::key_of(name);
+        let Some(url) = self.artist_thumbs.get(&key).cloned().flatten() else {
+            return false;
+        };
+        let sized = oasis::avatar_url_sized(&url, 160);
+        if let Some(bmp) = self
+            .thumbs_big
+            .get(&sized)
+            .flatten()
+            .or_else(|| self.thumbs.get(&sized).flatten())
+        {
+            self.cover_circle(&bmp, cx, cy, rad, alpha);
+            return true;
+        }
+        if !self.thumb_fetching.contains(&sized) {
+            self.thumb_fetching.insert(sized.clone());
+            self.fetch_thumb_urls(vec![(sized.clone(), sized)], false);
+        }
+        false
+    }
     /// Clip rounded rect (cover full-bleed hero tidak boleh
     /// nongol di sudut panel). Balik true kalau layer kepasang,
     /// wajib PopLayer sesudahnya.
@@ -2064,8 +2137,10 @@ impl App {
     /// mengecilkan DIAMETER, bukan lebar — tidak pernah
     /// gepeng/ellipse. Tanpa parallax (APK v25: peel HANYA
     /// buat kartu cover kotak, avatar/chip plain). Foto artis
-    /// tidak ada di data Home (server tidak kirim) — pakai
-    /// inisial turquoise pola Library, jangan karang URL.
+    /// dari server (fix batch 5 item 2: resolve search B1 /
+    /// halaman artis B2, cache per nama — lihat
+    /// `innertube::artist_thumb`); inisial huruf cuma
+    /// fallback kalau foto belum ke-load / tidak ada.
     /// Klik kartu = halaman artis (ArtistCard). Kembalian:
     /// y + 112 + GAP — total_h draw_home WAJIB pakai rumus
     /// sama.
@@ -2120,18 +2195,23 @@ impl App {
                 dd / 2.0,
                 &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0 * alpha)),
             );
-            let initial = name
-                .chars()
-                .next()
-                .unwrap_or('?')
-                .to_string()
-                .to_uppercase();
-            self.text(
-                &initial,
-                &self.f15bc.clone(),
-                rect(ccx - dd / 2.0, ccy - 16.0, ccx + dd / 2.0, ccy + 16.0),
-                &self.brush(color(TURQ().0, TURQ().1, TURQ().2, alpha)),
-            );
+            // Foto artis (fix batch 5 item 2); kalau belum
+            // ke-load / server tidak kirim foto, inisial
+            // huruf turquoise pola Library.
+            if !self.artist_photo(name, ccx, ccy, dd / 2.0, alpha) {
+                let initial = name
+                    .chars()
+                    .next()
+                    .unwrap_or('?')
+                    .to_string()
+                    .to_uppercase();
+                self.text(
+                    &initial,
+                    &self.f15bc.clone(),
+                    rect(ccx - dd / 2.0, ccy - 16.0, ccx + dd / 2.0, ccy + 16.0),
+                    &self.brush(color(TURQ().0, TURQ().1, TURQ().2, alpha)),
+                );
+            }
             self.text(
                 name,
                 &self.f12c.clone(),
@@ -3658,6 +3738,10 @@ impl App {
         // total_h + strip di bawah. Disematkan: judul 36 +
         // strip + GAP (Card = strip, List = baris).
         self.home_artists = self.home_artists_ranked(&sections);
+        // Foto artis (fix batch 5 item 2): resolve nama yang
+        // belum ada di cache — sekali per nama, worker
+        // sekuensial, gagal = dead sesi ini.
+        self.maybe_fetch_artist_thumbs();
         if !self.pinned_home.is_empty() {
             total_h +=
                 36.0 + if card_mode {
@@ -4635,8 +4719,10 @@ impl App {
     /// link "Lihat artis" header Home): baris lingkaran +
     /// nama, pola baris artis Library
     /// (draw_library_albums_artists). Isi = home_artists
-    /// yang sudah ada (maks 8 nama, tanpa thumbnail/browse
-    /// ID — server tidak kirim, jangan karang). Klik baris
+    /// yang sudah ada (maks 8 nama); foto dari
+    /// `artist_thumbs` yang sama kayak strip Home (fix
+    /// batch 5 item 2), inisial huruf fallback kalau foto
+    /// belum ke-load / tidak ada. Klik baris
     /// = ArtistCard(i) SAMA PERSIS kayak lingkaran strip
     /// Home (nama saja -> open_artist_by_name). Tanpa
     /// hitungan lagu per artis: datanya tidak ada, jangan
@@ -4697,14 +4783,18 @@ impl App {
                         20.0,
                         &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
                     );
-                    let initial: String =
-                        name.chars().take(1).collect::<String>().to_uppercase();
-                    app.text(
-                        &initial,
-                        &app.f13bc.clone(),
-                        rect(cx - 20.0, cy - 14.0, cx + 20.0, cy + 14.0),
-                        &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
-                    );
+                    // Foto artis (fix batch 5 item 2); kalau
+                    // belum ke-load / tidak ada, inisial huruf.
+                    if !app.artist_photo(name, cx, cy, 20.0, 1.0) {
+                        let initial: String =
+                            name.chars().take(1).collect::<String>().to_uppercase();
+                        app.text(
+                            &initial,
+                            &app.f13bc.clone(),
+                            rect(cx - 20.0, cy - 14.0, cx + 20.0, cy + 14.0),
+                            &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
+                        );
+                    }
                     app.text(
                         name,
                         &app.f13b.clone(),

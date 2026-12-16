@@ -482,6 +482,55 @@ impl App {
         });
     }
 
+    /// Thumbnail artis Home + Semua artis (fix batch 5 item 2):
+    /// resolve nama -> (browseId, cover_url) SEKALI per nama.
+    /// Cache disk `artist-thumbs.json` dimuat sekali ke memori;
+    /// nama yang hilang di-resolve SATU worker sekuensial
+    /// (search B1, cadangan halaman artis B2 — lihat
+    /// `innertube::artist_thumb`), hasilnya masuk memori +
+    /// cache disk. Nama gagal = dead sesi ini (jangan hantam
+    /// server tiap frame — draw_home jalan tiap frame).
+    /// Dipanggil pas draw_home sesudah home_artists dihitung.
+    pub fn maybe_fetch_artist_thumbs(&mut self) {
+        if !self.artist_thumbs_disk_loaded {
+            self.artist_thumbs_disk_loaded = true;
+            for e in oasis::artist_thumbs::load_entries_at(&oasis::artist_thumbs::cache_path())
+            {
+                self.artist_thumbs.insert(e.key, e.cover_url);
+            }
+        }
+        let missing: Vec<String> = self
+            .home_artists
+            .iter()
+            .filter(|n| {
+                let key = oasis::artist_thumbs::key_of(n);
+                !self.artist_thumbs.contains_key(&key)
+                    && !self.artist_thumb_fetching.contains(&key)
+                    && !self.artist_thumb_dead.contains(&key)
+            })
+            .map(|n| n.clone())
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        for n in &missing {
+            self.artist_thumb_fetching
+                .insert(oasis::artist_thumbs::key_of(n));
+        }
+        let tx = self.tx.clone();
+        self.spawn(move || {
+            let mut done = Vec::new();
+            let mut failed = Vec::new();
+            for name in missing {
+                match oasis::innertube::artist_thumb(&name) {
+                    Ok(t) => done.push(t),
+                    Err(_) => failed.push(name),
+                }
+            }
+            let _ = tx.send(Msg::ArtistThumbs { done, failed });
+        });
+    }
+
     /// About the artist panel kanan (revisi Resona 0.1.47):
     /// muat halaman artis lagu yang sedang diputar (sekali
     /// per lagu, cuma pas panel kanan kelihatan w>=1080).
@@ -4520,6 +4569,30 @@ impl App {
                         } else {
                             self.thumbs.insert(key, bmp);
                         }
+                    }
+                }
+                Msg::ArtistThumbs { done, failed } => {
+                    // Resolve thumbnail artis selesai: masuk
+                    // memori + cache disk (termasuk cover None =
+                    // server tidak kirim foto, jangan resolve
+                    // ulang tiap sesi). Gagal = dead sesi ini.
+                    for t in done {
+                        self.artist_thumb_fetching
+                            .remove(&oasis::artist_thumbs::key_of(&t.name));
+                        oasis::artist_thumbs::cache(
+                            &t.name,
+                            &t.browse_id,
+                            t.cover_url.clone(),
+                        );
+                        self.artist_thumbs.insert(
+                            oasis::artist_thumbs::key_of(&t.name),
+                            t.cover_url,
+                        );
+                    }
+                    for n in failed {
+                        let key = oasis::artist_thumbs::key_of(&n);
+                        self.artist_thumb_fetching.remove(&key);
+                        self.artist_thumb_dead.insert(key);
                     }
                 }
                 Msg::AuthDone(Ok(session)) => {

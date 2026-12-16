@@ -1,3 +1,4 @@
+pub mod artist_thumbs;
 pub mod auth;
 pub mod builder;
 pub mod cache;
@@ -69,6 +70,71 @@ pub fn cover_url_sized(url: &str, size: u32) -> String {
         }
     }
     url.to_string()
+}
+
+/// URL avatar artis persegi (fix batch 5 item 2): sama
+/// kayak `cover_url_sized`, tapi segmen `-p` (photo)
+/// WAJIB dipertahankan — tanpa `-p` server mengembalikan
+/// 224x126, bukan kotak (terbukti probe 2026-12-16:
+/// `=w224-h224-l90-rj` -> 224x126, `=w224-h224-p-l90-rj`
+/// -> 224x224). Segmen lain (`-l90-rj`, `-c-k-no`)
+/// ikut dipertahankan apa adanya.
+pub fn avatar_url_sized(url: &str, size: u32) -> String {
+    if let Some(eq) = url.rfind('=') {
+        let tail = &url[eq + 1..];
+        let parts: Vec<&str> = tail.split('-').collect();
+        if !parts.is_empty() {
+            let first = parts[0];
+            let mut owned: Vec<String> = parts.iter().map(|s| s.to_string()).collect();
+            if first.starts_with('w')
+                && first[1..].chars().next().is_some_and(|c| c.is_ascii_digit())
+            {
+                owned[0] = format!("w{size}");
+                if parts.len() > 1
+                    && parts[1].starts_with('h')
+                    && parts[1][1..]
+                        .chars()
+                        .next()
+                        .is_some_and(|c| c.is_ascii_digit())
+                {
+                    owned[1] = format!("h{size}");
+                }
+                return format!("{}={}", &url[..eq], owned.join("-"));
+            }
+            if first.starts_with('s')
+                && first[1..].chars().next().is_some_and(|c| c.is_ascii_digit())
+            {
+                owned[0] = format!("s{size}");
+                return format!("{}={}", &url[..eq], owned.join("-"));
+            }
+        }
+    }
+    cover_url_sized(url, size)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn avatar_url_sized_pertahankan_p_dan_segmen_lain() {
+        assert_eq!(
+            avatar_url_sized(
+                "https://yt3.googleusercontent.com/x=w120-h120-p-l90-rj",
+                224
+            ),
+            "https://yt3.googleusercontent.com/x=w224-h224-p-l90-rj"
+        );
+        assert_eq!(
+            avatar_url_sized("https://yt3.googleusercontent.com/x=s176-c-k-no", 160),
+            "https://yt3.googleusercontent.com/x=s160-c-k-no"
+        );
+        // Tanpa pola ukuran = apa adanya (fallback cover).
+        assert_eq!(
+            avatar_url_sized("https://example.com/a.jpg", 160),
+            "https://example.com/a.jpg"
+        );
+    }
 }
 
 pub fn urlencode(s: &str) -> String {
