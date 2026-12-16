@@ -484,6 +484,63 @@ pub fn rail_tab_strip(content_left: f32, top: f32, bottom: f32) -> (f32, f32, f3
     )
 }
 
+/// Slot kanan baris lagu (0.1.56 fix batch 5, item 8):
+/// durasi + tombol "+" (+ "x" + gagang drag), dipakai
+/// `song_row` di semua halaman list (Search/Home/Detail/
+/// Playlist/Lokal/Antrean). TIDAK ADA slot indikator playing
+/// di antara "+" dan durasi: dulu ikon "pause" stroke digambar
+/// di px = r.right-76 (drag: r.right-116), menumpuk ~9px ke
+/// kotak "+" (r.right-110..r.right-74) dan di 16px terbaca
+/// sebagai dua kotak kosong "+□□" di baris yang diputar
+/// (mask Lucide pause = 2 rect STROKE, tengahnya kosong).
+/// Penanda baris diputar cukup tint turquoise + judul
+/// turquoise (aturan "penanda aktif SATU saja") — status
+/// play/pause tetap kelihatan di player bar.
+pub struct SongRowRight {
+    pub dur_l: f32,
+    pub dur_r: f32,
+    pub add_cx: Option<f32>,
+    pub remove_cx: Option<f32>,
+    pub drag_cx: Option<f32>,
+}
+
+pub fn song_row_right(
+    r_right: f32,
+    has_add: bool,
+    has_remove: bool,
+    has_drag: bool,
+) -> SongRowRight {
+    let (dur_l, dur_r) = if has_drag {
+        (r_right - 96.0, r_right - 40.0)
+    } else {
+        (r_right - 68.0, r_right - 14.0)
+    };
+    let mut bx = r_right - 92.0;
+    if has_drag {
+        bx -= 40.0;
+    }
+    let add_cx = if has_add {
+        let c = bx;
+        bx -= 40.0;
+        Some(c)
+    } else {
+        None
+    };
+    let remove_cx = if has_remove {
+        let c = bx;
+        Some(c)
+    } else {
+        None
+    };
+    SongRowRight {
+        dur_l,
+        dur_r,
+        add_cx,
+        remove_cx,
+        drag_cx: if has_drag { Some(r_right - 30.0) } else { None },
+    }
+}
+
 /// Layout baris 1 header panel lirik (0.1.56 fix batch 3,
 /// Mr Wan 04:35 WIB — header "padat", judul "Lirik" ketimpa
 /// pill "Cari lirik manual"): judul kiri + pill manual +
@@ -1690,6 +1747,47 @@ mod contrast_tests {
         assert_eq!(rr - rl, 22.0);
         assert_eq!(80.0 - rr, TAB_STRIP_PAD);
         assert_eq!(46.0 - rail_tab_strip(46.0, 8.0, 661.0).2, TAB_STRIP_PAD);
+    }
+
+    #[test]
+    fn song_row_right_tanpa_indikator_pause_tofu() {
+        // 0.1.56 fix batch 5, item 8 ("Indie Berulang",
+        // baris "Menari-nari" yang diputar tampil "+□□"):
+        // kolom "+" baris playing HARUS identik dengan baris
+        // lain — tidak ada glyph tambahan di antara tombol "+"
+        // dan durasi. Dulu ikon "pause" stroke digambar di
+        // px = r.right-76, menumpuk ke kotak "+" dan di 16px
+        // terbaca dua kotak kosong (mask pause = 2 rect
+        // STROKE, tengah kosong). Sekarang slot kanan cuma
+        // durasi + "+" (+ "x" + gagang drag), tanpa slot
+        // indikator — struct SongRowRight memang tidak punya
+        // field untuk itu.
+        // Detail playlist: add saja (r_right 1000).
+        let s = song_row_right(1000.0, true, false, false);
+        assert_eq!((s.dur_l, s.dur_r), (932.0, 986.0));
+        assert_eq!(s.add_cx, Some(908.0));
+        assert_eq!(s.remove_cx, None);
+        assert_eq!(s.drag_cx, None);
+        // Kotak "+" 36px (tengah 908 -> 890..926) tidak
+        // menyentuh durasi (mulai 932): celah 6px bersih.
+        assert_eq!(s.add_cx.unwrap() + 18.0, 926.0);
+        assert!(s.dur_l - (s.add_cx.unwrap() + 18.0) >= 6.0);
+        // Nilai px lama (r.right-76 = 924) jatuh DI DALAM
+        // kotak "+" (890..926) — bukti kenapa dulu "+□□"
+        // nempel ke "+": glyph pause menumpuk tombol.
+        assert!((908.0 - 18.0..=908.0 + 18.0).contains(&924.0));
+        // Playlist lokal (drag): "+" geser 40, durasi geser.
+        let d = song_row_right(1000.0, false, true, true);
+        assert_eq!((d.dur_l, d.dur_r), (904.0, 960.0));
+        assert_eq!(d.remove_cx, Some(868.0));
+        assert_eq!(d.drag_cx, Some(970.0));
+        assert!(d.dur_l - (d.remove_cx.unwrap() + 18.0) >= 0.0);
+        // Home List / Search (add saja, tanpa drag/remove):
+        // "+" dan durasi sama persis dengan detail — kolom
+        // "+" konsisten antar halaman.
+        let h = song_row_right(800.0, true, false, false);
+        assert_eq!(h.add_cx, Some(708.0));
+        assert_eq!((h.dur_l, h.dur_r), (732.0, 786.0));
     }
 
     #[test]
