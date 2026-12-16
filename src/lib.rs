@@ -1936,6 +1936,7 @@ mod contrast_tests {
         assert_eq!(content_main_x(false, false, 176.0), 192.0);
     }
 
+    #[test]
     fn song_row_right_tanpa_indikator_pause_tofu() {
         // 0.1.56 fix batch 5, item 8 ("Indie Berulang",
         // baris "Menari-nari" yang diputar tampil "+□□"):
@@ -2062,21 +2063,24 @@ mod contrast_tests {
         ] {
             assert_eq!(m.len(), 9216, "mask bukan 96x96: {name}");
         }
-        assert_eq!(bbox(play), (20, 8, 65, 81));
-        assert_eq!(bbox(skip_back), (16, 12, 65, 73));
-        assert_eq!(bbox(skip_fwd), (16, 12, 65, 73));
-        // Pause: _rect generator diperbaiki jadi stroke tengah
-        // (dulu outline PIL ke dalam — rect 4 lebar tertutup
-        // penuh jadi bar solid). Bbox baru (20,12,57,73); slit
-        // di tengah tiap bar (x=32 dan x=64, y=48) harus kosong.
-        assert_eq!(bbox(pause), (20, 12, 57, 73));
+        assert_eq!(bbox(play), (24, 12, 56, 72));
+        assert_eq!(bbox(skip_back), (16, 16, 61, 64));
+        assert_eq!(bbox(skip_fwd), (20, 16, 61, 64));
+        // Pause SOLID (fix batch 5 ITEM 6): 2 bar isi penuh
+        // (dulu 2 rect STROKE, tengah kosong). Bbox baru
+        // (24,16,49,65); tengah tiap bar (x=32 dan x=64,
+        // y=48) harus penuh; celah antar bar (x=48) kosong.
+        assert_eq!(bbox(pause), (24, 16, 49, 65));
         assert_eq!(bbox(eye_off), (3, 4, 90, 89));
         assert_eq!(bbox(grip), (28, 12, 41, 73));
-        assert!(play[48 * 96 + 48] < 40, "play masih isi penuh");
-        assert!(skip_back[48 * 96 + 48] < 40, "skip-back masih isi penuh");
-        assert!(skip_fwd[48 * 96 + 48] < 40, "skip-forward masih isi penuh");
-        assert!(pause[48 * 96 + 32] < 40, "pause bar kiri masih isi penuh");
-        assert!(pause[48 * 96 + 64] < 40, "pause bar kanan masih isi penuh");
+        // Transport SOLID (fix batch 5 ITEM 6): tengah
+        // segitiga play/skip + kedua bar pause HARUS penuh.
+        assert!(play[48 * 96 + 48] > 200, "play tidak isi penuh");
+        assert!(skip_back[48 * 96 + 48] > 200, "skip-back tidak isi penuh");
+        assert!(skip_fwd[48 * 96 + 48] > 200, "skip-forward tidak isi penuh");
+        assert!(pause[48 * 96 + 32] > 200, "pause bar kiri tidak isi penuh");
+        assert!(pause[48 * 96 + 64] > 200, "pause bar kanan tidak isi penuh");
+        assert!(pause[48 * 96 + 48] < 40, "pause celah antar bar harus kosong");
         assert!(heart_fill[48 * 96 + 48] > 200, "heart-fill tidak penuh");
     }
 

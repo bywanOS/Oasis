@@ -1217,21 +1217,20 @@ pub fn icon_bbox(name: &str) -> (f32, f32, f32, f32) {
         "search" => (8.0, 8.0, 81.0, 81.0),
         "moon" => (8.0, 8.0, 81.0, 80.0),
         "music" => (8.0, 8.0, 81.0, 81.0),
-        // 0.1.56 fix batch 3: _rect generator diperbaiki jadi
-        // stroke tengah (dulu outline PIL ke dalam — pause 4
-        // lebar tertutup penuh jadi solid). Bbox baru --check.
-        "pause" => (20.0, 12.0, 57.0, 73.0),
-        // 0.1.56 fix batch 3: play/skip STROKE (dulu isi
-        // penuh) — bbox baru dari --check generator.
-        "play" => (20.0, 8.0, 65.0, 81.0),
+        // 0.1.56 fix batch 5 ITEM 6: pause SOLID (2 bar isi
+        // penuh, dulu 2 rect STROKE). Bbox baru --check.
+        "pause" => (24.0, 16.0, 49.0, 65.0),
+        // 0.1.56 fix batch 5 ITEM 6: play/skip SOLID (isi
+        // penuh, dulu STROKE) — bbox baru dari --check generator.
+        "play" => (24.0, 12.0, 56.0, 72.0),
         "plus" => (16.0, 16.0, 65.0, 65.0),
         "quote" => (8.0, 8.0, 81.0, 81.0),
         "repeat" => (8.0, 4.0, 81.0, 89.0),
         "repeat-1" => (8.0, 4.0, 81.0, 89.0),
         "share" => (12.0, 4.0, 73.0, 89.0),
         "shuffle" => (4.0, 4.0, 89.0, 89.0),
-        "skip-back" => (16.0, 12.0, 65.0, 73.0),
-        "skip-forward" => (16.0, 12.0, 65.0, 73.0),
+        "skip-back" => (16.0, 16.0, 61.0, 64.0),
+        "skip-forward" => (20.0, 16.0, 61.0, 64.0),
         "volume-2" => (4.0, 11.0, 88.0, 74.0),
         "volume-x" => (4.0, 11.0, 89.0, 74.0),
         "picture-in-picture-2" => (4.0, 12.0, 89.0, 73.0),
