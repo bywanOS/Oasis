@@ -4565,17 +4565,14 @@ impl App {
     /// karang angka — subjudul cuma jumlah artis (nyata).
     fn draw_all_artists(&mut self, x: f32, w: f32, h: f32) {
         let names = self.home_artists.clone();
-        let bw = self.pill_w(true, "Kembali");
-        let back = rect(x + PAD, 14.0, x + PAD + bw, 54.0);
-        self.pill_btn(
-            back,
-            Some("arrow-left"),
-            "Kembali",
-            color(CARD().0, CARD().1, CARD().2, 1.0),
-            color(INK().0, INK().1, INK().2, 1.0),
-            Action::DetailBack,
-        );
-        let top = 72.0;
+        // 0.1.56 fix batch 5 ITEM 3 (Mr Wan 14:01 WIB,
+        // gambar image-559ad015.png): pill "← Kembali" DIHAPUS
+        // — duplikat window back (pill titlebar arrow-left,
+        // Action::NavBack). Halaman ini selalu masuk lewat
+        // nav.push(Route::AllArtists), jadi history back
+        // selalu ada (tes nav: semua_artis_punya_history_back).
+        // Judul naik ke y=14 (tempat pill lama), bukan 72.
+        let top = 14.0;
         let bottom = h - NOWBAR_H - 16.0;
         self.text(
             "Semua artis",
@@ -9037,8 +9034,11 @@ impl App {
             "Mode putar",
         );
         // Kanan: queue (list-music = QueueToggle, buka expanded
-        // queue), lirik (quote, DIPERTAHANKAN ukuran optik 24),
-        // speaker + slider volume, titik-tiga, fullscreen.
+        // queue), lirik (quote, ukuran optik 20 SAMA kayak
+        // ikon bar lain — fix batch 5 ITEM 9, Mr Wan 14:09 WIB:
+        // dulu 24, kelihatan lebih besar dari shuffle /
+        // list-music / speaker di sebelahnya), speaker +
+        // slider volume, titik-tiga, fullscreen.
         let queue_c = if self.queue_expanded {
             color(TURQ().0, TURQ().1, TURQ().2, 1.0)
         } else {
@@ -9064,7 +9064,7 @@ impl App {
             cy,
             40.0,
             "quote",
-            24.0,
+            20.0,
             lyrics_c,
             Action::LyricsToggle,
             "Lirik",
@@ -9395,14 +9395,20 @@ impl App {
         // playlist" + "Antrean" DIHAPUS dari menu — duplikat
         // tombol list-plus + list-music di player bar (aksi
         // AddCurrent + QueueToggle tetap jalan dari bar).
-        // Sisa: Sleep timer, Mini player, Fullscreen.
-        let rows: [(&str, &str, Action); 3] = [
+        // 0.1.56 fix batch 5 ITEM 5 (Mr Wan 14:01 WIB,
+        // gambar image-ff0d0a56.png): "Fullscreen" DIHAPUS
+        // dari menu — duplikat tombol fullscreen player bar
+        // (ikon maximize, Action::FullscreenToggle). Menu
+        // tinggal 2 baris: Sleep timer + Mini player.
+        // "Tambah ke playlist" + "Antrean" TETAP dibuang
+        // (batch 3) — jangan kembalikan. Tinggi menu dari
+        // oasis::more_menu_h(2) = 104 (dulu 148 buat 3 baris).
+        let rows: [(&str, &str, Action); 2] = [
             ("moon", "Sleep timer", Action::SleepMenu),
             ("picture-in-picture-2", "Mini player", Action::MiniToggle),
-            ("maximize", "Fullscreen", Action::FullscreenToggle),
         ];
         let mw = 240.0;
-        let mh = 16.0 + rows.len() as f32 * 44.0;
+        let mh = oasis::more_menu_h(rows.len());
         let r = rect(
             w - mw - 16.0,
             ch - NOWBAR_H - 16.0 - mh,

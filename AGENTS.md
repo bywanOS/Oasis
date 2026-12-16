@@ -143,8 +143,12 @@
   tepi kanan PAD (= cover kiri), box ikon 36, gap 8 satu
   token, slider volume 96, semua tengah vertikal cy sama
   kontrol tengah. Ikon lirik quotes DIPERTAHANKAN (ACC
-  18:02) ukuran optik 23 (glyph 80x59/96 lebih pendek
-  dari speaker 87x78/96) biar rata sebelah volume 20.
+  18:02) ukuran optik 20 SAMA kayak ikon bar lain (fix
+  batch 5 ITEM 9, Mr Wan 14:09 WIB: dulu 24, kelihatan
+  lebih besar dari shuffle/list-music/speaker; klaim lama
+  "optik 23, glyph 80x59" SALAH — mask Lucide quote
+  terukur 81x81, sama penuh kayak ikon lain, jadi 24
+  cuma bikin 20% lebih besar).
 - Play/seek anti-ngebug (Mr Wan 18:06 WIB): drag timeline =
   preview posisi saja, seek beneran SEKALI pas mouse dilepas
   (seek_commit); engine meng-coalesce Seek/Volume basi. Semua
