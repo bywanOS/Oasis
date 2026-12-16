@@ -1861,6 +1861,10 @@ impl App {
             if vis_w <= 0.0 {
                 continue;
             }
+            // v0.1.56 fix batch 5 ITEM 7: label hilang total
+            // saat kartu menyempit jadi celah (peel_label_alpha),
+            // bukan serpihan teks di celah.
+            let label_a = oasis::peel_label_alpha(vis_w, card_w);
             let r = rect(rt.0, rt.1, rt.2, rt.3);
             if r.bottom <= top || r.top >= bottom {
                 continue;
@@ -1927,33 +1931,47 @@ impl App {
                     (1.0, BG(), 0.0),
                 ],
             );
+            // v0.1.56 fix batch 5 ITEM 7: scrim bawah zona
+            // label — gradasi diagonal saja meninggalkan
+            // kanan-bawah terlalu terang, teks cover ("JADI
+            // DUA") tabrakan sama label. Scrim vertikal
+            // 56px (zona label) menutupi teks cover di bawah
+            // label, label jadi satu-satunya teks terbaca.
+            // Diagonal di atas tetap (desain tidak berubah).
+            self.grad_diag(
+                r,
+                RADIUS,
+                (r.left, r.bottom),
+                (r.left, r.bottom - 56.0),
+                &[
+                    (0.0, BG(), 0.70 * alpha),
+                    (0.55, BG(), 0.22 * alpha),
+                    (1.0, BG(), 0.0),
+                ],
+            );
+            // Label di-clip ke rect kartu (peel_label_rects)
+            // dan dikali label_a: hilang di celah sempit,
+            // penuh di kartu terungkap.
+            let (title_r, artist_r) = oasis::peel_label_rects(rt);
             let title_b = if is_cur {
-                self.brush(color(TURQ().0, TURQ().1, TURQ().2, alpha))
+                self.brush(color(TURQ().0, TURQ().1, TURQ().2, alpha * label_a))
             } else {
-                self.brush(color(INK().0, INK().1, INK().2, alpha))
+                self.brush(color(INK().0, INK().1, INK().2, alpha * label_a))
             };
-            self.text(
-                &t.title,
-                &self.f13b.clone(),
-                rect(
-                    r.left + 12.0,
-                    r.bottom - 56.0,
-                    r.right - 12.0,
-                    r.bottom - 32.0,
-                ),
-                &title_b,
-            );
-            self.text(
-                &t.artist,
-                &self.f12.clone(),
-                rect(
-                    r.left + 12.0,
-                    r.bottom - 32.0,
-                    r.right - 12.0,
-                    r.bottom - 12.0,
-                ),
-                &self.brush(color(DIM().0, DIM().1, DIM().2, alpha)),
-            );
+            if label_a > 0.0 {
+                self.text(
+                    &t.title,
+                    &self.f13b.clone(),
+                    rect(title_r.0, title_r.1, title_r.2, title_r.3),
+                    &title_b,
+                );
+                self.text(
+                    &t.artist,
+                    &self.f12.clone(),
+                    rect(artist_r.0, artist_r.1, artist_r.2, artist_r.3),
+                    &self.brush(color(DIM().0, DIM().1, DIM().2, alpha * label_a)),
+                );
+            }
             self.hit(r, act(i), None);
         }
         if clipped {
@@ -4045,6 +4063,10 @@ impl App {
                         let cy0 = y;
                         let (rt, cvt, vis_w, alpha) = oasis::peel_rects(cx0, cy0, card_w, x + PAD, x + w - PAD, shift);
                         if vis_w <= 0.0 { continue; }
+                        // v0.1.56 fix batch 5 ITEM 7: label hilang
+                        // total saat kartu menyempit jadi celah
+                        // (peel_label_alpha), bukan serpihan teks.
+                        let label_a = oasis::peel_label_alpha(vis_w, card_w);
                         if cy0 + card_h > top && cy0 < bottom {
                             let r = rect(rt.0, rt.1, rt.2, rt.3);
                             app.rr(r, RADIUS, &app.brush(color(CARD().0, CARD().1, CARD().2, 0.65 * alpha)));
@@ -4074,12 +4096,23 @@ impl App {
                                   (0.82, BG(), 0.10 * alpha), (1.0, BG(), 0.0)]);
                             app.glow_corner(r, RADIUS, r.left, r.bottom,
                                 (r.right - r.left) * 0.7, SAND(), 0.10 * alpha);
+                            // v0.1.56 fix batch 5 ITEM 7: scrim bawah
+                            // zona label (56px) — diagonal saja
+                            // meninggalkan kanan-bawah terlalu
+                            // terang, teks cover tabrakan sama label.
+                            app.grad_diag(r, RADIUS, (r.left, r.bottom), (r.left, r.bottom - 56.0),
+                                &[(0.0, BG(), 0.70 * alpha), (0.55, BG(), 0.22 * alpha), (1.0, BG(), 0.0)]);
                             // v0.1.46 (APK v10): ikon play di kartu
                             // DIBUANG — klik kartu = buka detail
                             // (HomeCard). Judul dilebarkan penuh
                             // (dulu cov.right-52 buat lingkaran play).
-                            app.text(&card.title, &app.f13b.clone(), rect(r.left + 12.0, r.bottom - 56.0, r.right - 12.0, r.bottom - 32.0), &app.brush(color(INK().0, INK().1, INK().2, alpha)));
-                            app.text(&card.subtitle, &app.f12.clone(), rect(r.left + 12.0, r.bottom - 32.0, r.right - 12.0, r.bottom - 12.0), &app.brush(color(DIM().0, DIM().1, DIM().2, alpha)));
+                            // Label di-clip ke rect kartu
+                            // (peel_label_rects) dan dikali label_a.
+                            let (title_r, artist_r) = oasis::peel_label_rects(rt);
+                            if label_a > 0.0 {
+                                app.text(&card.title, &app.f13b.clone(), rect(title_r.0, title_r.1, title_r.2, title_r.3), &app.brush(color(INK().0, INK().1, INK().2, alpha * label_a)));
+                                app.text(&card.subtitle, &app.f12.clone(), rect(artist_r.0, artist_r.1, artist_r.2, artist_r.3), &app.brush(color(DIM().0, DIM().1, DIM().2, alpha * label_a)));
+                            }
                             // 0.1.56 fix batch 4 (ITEM C, audit
                             // tooltip): TANPA tooltip "Lihat isi
                             // playlist" — strip kartu satu baris di
@@ -6974,6 +7007,7 @@ impl App {
         idx: usize,
         alpha: f32,
         shift: f32,
+        label_a: f32,
     ) {
         let cov = rect(r.left + shift, r.top, r.right + shift, r.bottom);
         let cc = self.push_rounded_clip(r, RADIUS);
@@ -7010,17 +7044,23 @@ impl App {
                 &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.12 * alpha)),
             );
         }
-        self.text(
-            &cat.title,
-            &self.f13b.clone(),
-            rect(
-                r.left,
-                r.bottom + 6.0,
-                r.right,
-                r.bottom + oasis::CATEGORY_LABEL_H,
-            ),
-            &self.brush(color(INK().0, INK().1, INK().2, alpha)),
-        );
+        // v0.1.56 fix batch 5 ITEM 7: label di bawah cover
+        // (bukan di atas cover, jadi tidak butuh scrim) —
+        // tapi tetap dikali label_a: hilang di celah sempit,
+        // bukan serpihan teks di bawah celah cover.
+        if label_a > 0.0 {
+            self.text(
+                &cat.title,
+                &self.f13b.clone(),
+                rect(
+                    r.left,
+                    r.bottom + 6.0,
+                    r.right,
+                    r.bottom + oasis::CATEGORY_LABEL_H,
+                ),
+                &self.brush(color(INK().0, INK().1, INK().2, alpha * label_a)),
+            );
+        }
         self.hit(
             rect(r.left, r.top, r.right, r.bottom + oasis::CATEGORY_LABEL_H),
             Action::CatOpen(idx),
@@ -7231,6 +7271,7 @@ impl App {
                             i,
                             1.0,
                             0.0,
+                            1.0,
                         );
                     }
                 } else {
@@ -7286,7 +7327,10 @@ impl App {
                         if vis_w <= 0.0 {
                             continue;
                         }
-                        self.draw_category_card(rect(rt.0, rt.1, rt.2, rt.3), cat, i, alpha, shift);
+                        // v0.1.56 fix batch 5 ITEM 7: label hilang
+                        // total saat kartu menyempit jadi celah.
+                        let label_a = oasis::peel_label_alpha(vis_w, card);
+                        self.draw_category_card(rect(rt.0, rt.1, rt.2, rt.3), cat, i, alpha, shift, label_a);
                         // Hit tetap selebar kartu penuh (didaftar
                         // sesudah, menang atas hit kecil di dalam
                         // draw_category_card).

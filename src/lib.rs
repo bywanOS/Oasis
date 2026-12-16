@@ -995,6 +995,37 @@ pub fn peel_rects(
     )
 }
 
+/// Alpha label kartu strip peel (v0.1.56 fix batch 5, ITEM 7):
+/// label (judul/artis) HILANG total saat kartu menyempit jadi
+/// celah di tepi, baru muncul saat kartu cukup terungkap —
+/// pola APK v25 (teks hero padam di reveal 32%, masuk dari
+/// 42%): label yang tertinggal di celah cuma jadi serpihan
+/// teks ("ijau", "alam") yang tabrakan sama teks cover +
+/// kartu tetangga. Ambang: 0 di bawah 45% kelihatan, penuh
+/// di 80%, smoothstep di antaranya. Pure.
+pub fn peel_label_alpha(vis_w: f32, card_w: f32) -> f32 {
+    if card_w <= 0.0 {
+        return 0.0;
+    }
+    let frac = (vis_w / card_w).clamp(0.0, 1.0);
+    let t = ((frac - 0.45) / 0.35).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Rect label (judul + artis) kartu lagu strip peel, di dalam
+/// rect kartu: judul 12px dari tepi, 56..32px dari bawah;
+/// artis 32..12px dari bawah. Dipakai draw_song_strip +
+/// strip playlist — label TIDAK BOLEH keluar dari kartu yang
+/// menyempit (DrawText CLIP memotong ke rect ini). Pure.
+pub fn peel_label_rects(
+    card: (f32, f32, f32, f32),
+) -> ((f32, f32, f32, f32), (f32, f32, f32, f32)) {
+    (
+        (card.0 + 12.0, card.3 - 56.0, card.2 - 12.0, card.3 - 32.0),
+        (card.0 + 12.0, card.3 - 32.0, card.2 - 12.0, card.3 - 12.0),
+    )
+}
+
 /// ScrollCraft (v0.1.54, Mr Wan 04:28 WIB: "belum ada
 /// scroll effect cuy, sliding card-card lagu nya pake
 /// scrollcraft"): efek scroll ala APK buat strip lagu —
@@ -1954,6 +1985,82 @@ mod contrast_tests {
         assert_eq!(r1.0 - r0.0, 192.0);
         assert_eq!(r1.2 - r1.0, r0.2 - r0.0); // lebar sama
         assert_eq!(r1.3 - r1.1, r0.3 - r0.1); // tinggi sama
+    }
+
+    #[test]
+    fn peel_label_alpha_hilang_di_celah_muncul_di_kartu_penuh() {
+        // v0.1.56 fix batch 5 ITEM 7: celah sempit = label
+        // hilang total (bukan serpihan teks "ijau"/"alam");
+        // kartu cukup terungkap = label penuh.
+        assert_eq!(peel_label_alpha(0.0, 180.0), 0.0);
+        assert_eq!(peel_label_alpha(20.0, 180.0), 0.0);
+        assert_eq!(peel_label_alpha(81.0, 180.0), 0.0); // 45%
+        // Transisi: sebagian, bukan lompat 0 -> 1.
+        let mid = peel_label_alpha(108.0, 180.0); // 60%
+        assert!(mid > 0.0 && mid < 1.0, "mid={mid}");
+        // Hampir penuh: label penuh.
+        assert_eq!(peel_label_alpha(144.0, 180.0), 1.0); // 80%
+        assert_eq!(peel_label_alpha(180.0, 180.0), 1.0);
+        assert_eq!(peel_label_alpha(0.0, 0.0), 0.0);
+    }
+
+    #[test]
+    fn peel_strip_rects_disjoint_gap_tetap() {
+        // v0.1.56 fix batch 5 ITEM 7: strip 6 kartu di
+        // beberapa posisi scroll — rect layout kartu
+        // bersebelahan TIDAK PERNAH overlap: jaraknya tetap
+        // GAP, lebar/tinggi sama (peel cuma memotong
+        // kelihatan, bukan menggeser layout).
+        let card_w = 180.0;
+        let gap = 12.0;
+        for scroll in [0.0, 50.0, 115.0, 192.0, 300.0, 500.0] {
+            let mut prev: Option<(f32, f32, f32, f32)> = None;
+            for i in 0..6 {
+                let left = 100.0 + i as f32 * (card_w + gap) - scroll;
+                let (r, _, vis, _) = peel_rects(left, 100.0, card_w, 100.0, 900.0, 0.0);
+                // Lebar/tinggi layout tetap walau menyempit kelihatan.
+                assert_eq!(r.2 - r.0, card_w, "scroll={scroll} i={i}");
+                assert_eq!(r.3 - r.1, card_w, "scroll={scroll} i={i}");
+                if vis > 0.0 {
+                    if let Some(p) = prev {
+                        // Disjoint: kartu ini mulai tepat GAP
+                        // sesudah kartu sebelumnya berakhir.
+                        assert!(
+                            (r.0 - p.2 - gap).abs() < 0.001,
+                            "scroll={scroll} r0={} p2={}",
+                            r.0,
+                            p.2
+                        );
+                        assert!(r.0 >= p.2, "overlap scroll={scroll}");
+                    }
+                    prev = Some(r);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn peel_label_rects_di_dalam_kartu() {
+        // v0.1.56 fix batch 5 ITEM 7: label tidak boleh
+        // keluar dari kartu yang menyempit — rect judul +
+        // artis selalu di dalam rect kartu (DrawText CLIP
+        // memotong ke rect ini, bukan ke rect strip).
+        for left in [-150.0, 10.0, 200.0, 880.0] {
+            let (r, _, _, _) = peel_rects(left, 100.0, 180.0, 100.0, 900.0, 0.0);
+            let (title, artist) = peel_label_rects(r);
+            for lr in [title, artist] {
+                assert!(
+                    lr.0 >= r.0 && lr.2 <= r.2,
+                    "label x keluar kartu: {lr:?} vs {r:?}"
+                );
+                assert!(
+                    lr.1 >= r.1 && lr.3 <= r.3,
+                    "label y keluar kartu: {lr:?} vs {r:?}"
+                );
+            }
+            // Judul di atas artis, tidak tumpang tindih.
+            assert!(title.3 <= artist.1);
+        }
     }
 
     #[test]
