@@ -2239,13 +2239,15 @@ impl App {
                 self.strip_drag_dx = 0.0;
             }
             Action::StripLeft(kind) => {
-                let (_, view, step) = self.strip_geom(kind);
-                let step = (view - 40.0).max(step);
+                // v0.1.56 fix batch 7 (R3-c): SATU kartu per
+                // klik (step dari strip_geom) — dulu satu klik
+                // melompat view-40 ~= 4 kartu dalam 300ms,
+                // mata cuma melihat lompatan, bukan singkap.
+                let (_, _, step) = self.strip_geom(kind);
                 self.strip_anim_start(kind, self.strip_scroll(kind) - step);
             }
             Action::StripRight(kind) => {
-                let (_, view, step) = self.strip_geom(kind);
-                let step = (view - 40.0).max(step);
+                let (_, _, step) = self.strip_geom(kind);
                 self.strip_anim_start(kind, self.strip_scroll(kind) + step);
             }
             Action::QueueJump(i) => {
@@ -2578,7 +2580,7 @@ impl App {
                 }
             }
             Action::BrowseCatLeft => {
-                // v0.1.50: pill slide ANIMASI 300ms easeOut,
+                // v0.1.50: pill slide ANIMASI (600ms easeInOut, fix batch 7),
                 // bukan lompatan kayak dulu.
                 let step = (self.browse_cat_view - 40.0).max(192.0);
                 self.strip_anim_start(StripKind::BrowseCat, self.browse_cat_scroll - step);
@@ -2592,7 +2594,7 @@ impl App {
                 self.list_scroll = 0.0;
             }
             Action::ArtistAlbumsLeft => {
-                // v0.1.50: pill slide ANIMASI 300ms easeOut.
+                // v0.1.50: pill slide ANIMASI (600ms easeInOut, fix batch 7).
                 let step = (self.artist_albums_view - 40.0).max(132.0);
                 self.strip_anim_start(StripKind::ArtistAlbums, self.artist_albums_scroll - step);
             }
@@ -3422,13 +3424,27 @@ impl App {
     }
 
     /// Scroll horizontal strip (trackpad WM_MOUSEHWHEEL /
-    /// Shift+wheel, v0.1.52): strip di bawah kursor digeser
-    /// langsung (kontinu, tanpa snap — snap cuma pas lepas
-    /// drag). Di luar strip = diam. Delta + = geser kanan.
+    /// wheel, v0.1.52): strip di bawah kursor digeser.
+    /// v0.1.56 fix batch 7 (R3-d): dulu `strip_set_scroll`
+    /// langsung = lompat instan 60px/notch tanpa animasi;
+    /// sekarang tiap notch dianimasikan STRIP_WHEEL_ANIM_MS
+    /// (300ms, easeInOutCubic) lewat strip_anim_start_dur.
+    /// Notch baru yang datang sebelum animasi lama selesai
+    /// me-RE-TARGET dari target animasi lama (bukan dari
+    /// scroll sekarang) — jarak notch-notche menumpuk mulus,
+    /// bukan terpotong tiap notch. Di luar strip = diam.
+    /// Delta + = geser kanan (sama kayak dulu).
     pub fn strip_wheel_h(&mut self, delta: f32, x: f32, y: f32) {
         if let Some(kind) = self.strip_at(x, y) {
-            let cur = self.strip_scroll(kind);
-            self.strip_set_scroll(kind, cur + delta / 2.0);
+            let base = match self.strip_anim {
+                Some((k, _, to, _)) if k == kind => to,
+                _ => self.strip_scroll(kind),
+            };
+            self.strip_anim_start_dur(
+                kind,
+                base + delta / 2.0,
+                oasis::STRIP_WHEEL_ANIM_MS,
+            );
         }
     }
 
@@ -3723,15 +3739,24 @@ impl App {
             let _ = tx.send(Msg::ImportDone { name, result });
         });
     }
-    /// Mulai animasi slide strip ke target (300ms easeOut).
-    /// Target sama (di bawah 0,5px) = langsung set, tanpa anim.
+    /// Mulai animasi slide strip ke target (600ms easeInOut,
+    /// v0.1.56 fix batch 7, R3-a/R3-b). Target sama (di bawah
+    /// 0,5px) = langsung set, tanpa anim.
     pub fn strip_anim_start(&mut self, kind: StripKind, target: f32) {
+        self.strip_anim_start_dur(kind, target, oasis::STRIP_ANIM_MS);
+    }
+    /// Sama kayak strip_anim_start, dengan durasi sendiri —
+    /// wheel pakai STRIP_WHEEL_ANIM_MS (300ms per notch,
+    /// v0.1.56 fix batch 7, R3-d). Tick membaca durasi dari
+    /// field strip_anim_dur_ms.
+    pub fn strip_anim_start_dur(&mut self, kind: StripKind, target: f32, dur_ms: u128) {
         let from = self.strip_scroll(kind);
         let target = target.clamp(0.0, self.strip_max(kind));
         if (target - from).abs() < 0.5 {
             self.strip_set_scroll(kind, target);
             return;
         }
+        self.strip_anim_dur_ms = dur_ms;
         self.strip_anim = Some((kind, from, target, std::time::Instant::now()));
     }
     /// Drag strip jalan: scroll = awal - geser jari (geser
@@ -4003,18 +4028,21 @@ impl App {
         }
         let hero_animating = self.hero_prev.is_some();
         // Animasi slide strip (v0.1.50): tick majukan scroll
-        // pakai easeOutCubic sampai 300ms, lalu mendarat pas.
-        // Timer 16ms selama animasi (pola hero), bukan 250ms.
+        // pakai easeInOutCubic sampai durasi animasi (600ms
+        // pill/snap, 300ms wheel — v0.1.56 fix batch 7,
+        // R3-a/R3-b/R3-d), lalu mendarat pas. Timer 16ms
+        // selama animasi (pola hero), bukan 250ms.
         let mut strip_animating = false;
         if let Some((kind, from, to, start)) = self.strip_anim {
             let el = start.elapsed().as_millis();
-            if el >= oasis::STRIP_ANIM_MS {
+            let dur = self.strip_anim_dur_ms;
+            if el >= dur {
                 self.strip_set_scroll(kind, to);
                 self.strip_anim = None;
             } else {
                 self.strip_set_scroll(
                     kind,
-                    oasis::strip_anim_pos(from, to, el, oasis::STRIP_ANIM_MS),
+                    oasis::strip_anim_pos(from, to, el, dur),
                 );
                 strip_animating = true;
             }

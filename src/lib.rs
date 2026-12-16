@@ -1079,20 +1079,64 @@ pub fn strip_snap(scroll: f32, step: f32, max: f32) -> f32 {
     ((scroll / step).round() * step).clamp(0.0, max.max(0.0))
 }
 
-/// Durasi animasi slide strip (ms): pill + snap sesudah drag.
-/// Sama kayak hero (300ms, easeInOut di hero; strip pakai
-/// easeOutCubic — keluar cepat, mendarat halus).
-pub const STRIP_ANIM_MS: u128 = 300;
+/// Peek permanen strip (v0.1.56 fix batch 7, R2-a):
+/// lebar kartu berikutnya yang SELALU terpotong kelihatan
+/// di tepi kanan strip saat posisi diam — isyarat visual
+/// "strip ini bisa digeser" ala video referensi Resona.
+/// Sebelum batch 7, N kartu penuh mengisi view secara
+/// persis (4x191+3x12 = 800 = view), jadi di posisi diam
+/// tidak ada satu pun kartu setengah kelihatan.
+///
+/// `strip_card_w(view, cols)` = lebar kartu strip supaya
+/// celah peek-nya persis STRIP_PEEK_W: lebar isi efektif
+/// = view - PEEK - GAP (PEEK buat kartu berikutnya yang
+/// terpotong + satu GAP sebelum kartu itu), lalu dibagi
+/// rata per kolom dengan rumus card_w yang sama. Contoh
+/// view 800, 4 kolom: (800-48-12-3*12)/4 = 176; 4 kartu
+/// menempati 0..740, kartu ke-5 mulai di 752, jadi yang
+/// kelihatan di tepi kanan = 800-752 = 48 px persis.
+/// Pure.
+pub const STRIP_PEEK_W: f32 = 48.0;
 
-/// Posisi animasi strip (v0.1.50): easeOutCubic
-/// 1-(1-t)^3, t = elapsed/dur dijepit 0..1. Selesai persis
+pub fn strip_card_w(view: f32, cols: usize) -> f32 {
+    let cols = cols.max(1) as f32;
+    ((view - STRIP_PEEK_W - 12.0 - (cols - 1.0) * 12.0) / cols).max(0.0)
+}
+
+/// Durasi animasi slide strip (ms): pill + snap sesudah drag.
+/// v0.1.56 fix batch 7 (R3-a): 300 -> 600 — 300ms terlalu
+/// singkat buat mata membaca singkap (chevron lama melompat
+/// ~4 kartu dalam 300ms); 600ms + easeInOutCubic bikin satu
+/// kartu masuk dari celah sempat terbaca. Wheel pakai durasi
+/// sendiri yang lebih pendek (STRIP_WHEEL_ANIM_MS).
+pub const STRIP_ANIM_MS: u128 = 600;
+
+/// Durasi animasi wheel strip per notch (ms, v0.1.56 fix
+/// batch 7, R3-d): wheel dulu lompat instan 0ms; sekarang
+/// tiap notch dianimasikan 300ms (retarget kalau notch baru
+/// datang sebelum animasi lama selesai).
+pub const STRIP_WHEEL_ANIM_MS: u128 = 300;
+
+/// Posisi animasi strip (v0.1.50): easeInOutCubic
+/// (v0.1.56 fix batch 7: dulu easeOutCubic — lihat R3-b di
+/// atas). t = elapsed/dur dijepit 0..1. Selesai persis
 /// di `to` (t=1 -> 1,0). Bukan lompatan, bukan linear.
+/// v0.1.56 fix batch 7 (R3-b): easeOutCubic -> easeInOutCubic
+/// — easeOut lama menyelesaikan 70% jarak dalam 100ms
+/// pertama (mata cuma melihat lompatan); easeInOut menempuh
+/// 50% jarak di ~50% waktu, jadi kartu tepi sempat tinggal
+/// di zona singkap dan gerakannya terbaca.
 pub fn strip_anim_pos(from: f32, to: f32, elapsed_ms: u128, dur_ms: u128) -> f32 {
     if dur_ms == 0 || elapsed_ms >= dur_ms {
         return to;
     }
     let t = elapsed_ms as f32 / dur_ms as f32;
-    from + (to - from) * (1.0 - (1.0 - t).powi(3))
+    let e = if t < 0.5 {
+        4.0 * t * t * t
+    } else {
+        1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+    };
+    from + (to - from) * e
 }
 
 /// Efek peel kartu strip ala APK (v0.1.50, revealRow APK
@@ -1118,10 +1162,13 @@ pub fn strip_card_reveal(
 /// Geser parallax cover di dalam kartu strip (v0.1.50,
 /// APK: cover bergerak beda laju dari bingkai pas drag).
 /// `drag_dx` = geser jari sejak drag mulai (px, + = kanan).
-/// Cover bergeser berlawanan 12% (maks +-16px), dipotong
+/// Cover bergeser berlawanan 12% (maks +-20px, v0.1.56 fix
+/// batch 7 penguat sekunder dari +-16 — Resona tidak
+/// mengandalkan parallax, tapi sedikit lebih besar bikin
+/// cover terungkap lebih kebaca pas drag), dipotong
 /// clip kartu — terungkap, bukan gepeng. Pas tidak drag = 0.
 pub fn strip_cover_parallax(drag_dx: f32) -> f32 {
-    (-drag_dx * 0.12).clamp(-16.0, 16.0)
+    (-drag_dx * 0.12).clamp(-20.0, 20.0)
 }
 
 /// Geometri peel NYINGKAP kartu kotak (v0.1.56 fix batch 4,
@@ -2173,16 +2220,59 @@ mod contrast_tests {
     }
 
     #[test]
-    fn strip_anim_ease_out_mendarat_pas() {
-        // v0.1.50: 300ms easeOutCubic — awal cepat, mendarat
-        // halus; t=0 di `from`, t>=dur persis `to`.
-        assert_eq!(strip_anim_pos(0.0, 192.0, 0, 300), 0.0);
-        assert_eq!(strip_anim_pos(0.0, 192.0, 300, 300), 192.0);
-        assert_eq!(strip_anim_pos(0.0, 192.0, 999, 300), 192.0);
-        // Setengah jalan sudah > setengah jarak (ease-out).
-        let mid = strip_anim_pos(0.0, 192.0, 150, 300);
-        assert!(mid > 96.0 && mid < 192.0, "mid={mid}");
-        assert_eq!(STRIP_ANIM_MS, 300);
+    fn strip_anim_ease_in_out_mendarat_pas() {
+        // v0.1.56 fix batch 7 (R3-a/R3-b): 600ms easeInOutCubic
+        // (dulu 300ms easeOutCubic — 70% jarak dalam 100ms
+        // pertama, mata cuma melihat lompatan). t=0 di `from`,
+        // t>=dur persis `to`; setengah waktu = setengah jarak.
+        assert_eq!(strip_anim_pos(0.0, 192.0, 0, 600), 0.0);
+        assert_eq!(strip_anim_pos(0.0, 192.0, 600, 600), 192.0);
+        assert_eq!(strip_anim_pos(0.0, 192.0, 999, 600), 192.0);
+        let mid = strip_anim_pos(0.0, 192.0, 300, 600);
+        assert!((mid - 96.0).abs() < 0.001, "mid={mid}");
+        // EaseInOut simetris: 25% waktu = 6,25% jarak,
+        // 75% waktu = 93,75% jarak (bukan front-loaded).
+        let q1 = strip_anim_pos(0.0, 192.0, 150, 600);
+        assert!((q1 - 12.0).abs() < 0.001, "q1={q1}");
+        let q3 = strip_anim_pos(0.0, 192.0, 450, 600);
+        assert!((q3 - 180.0).abs() < 0.001, "q3={q3}");
+        assert_eq!(STRIP_ANIM_MS, 600);
+        assert_eq!(STRIP_WHEEL_ANIM_MS, 300);
+    }
+
+    #[test]
+    fn strip_peek_kartu_berikutnya_terpotong_48px() {
+        // v0.1.56 fix batch 7 (R2-a): di posisi diam (scroll 0)
+        // kartu berikutnya SELALU terpotong STRIP_PEEK_W di tepi
+        // kanan — dulu N kartu penuh mengisi view persis, jadi
+        // tidak ada kartu setengah kelihatan sama sekali.
+        // view 800 (window 1312, S1), 4 kolom: card 176, step
+        // 188; kartu ke-5 mulai di 4*188 = 752, kelihatan 48.
+        assert_eq!(STRIP_PEEK_W, 48.0);
+        let cw = strip_card_w(800.0, 4);
+        assert!((cw - 176.0).abs() < 0.001, "cw={cw}");
+        let step = cw + 12.0;
+        let next_left = 4.0 * step;
+        let (vis, _) = strip_card_reveal(next_left, cw, 0.0, 800.0);
+        assert!((vis - 48.0).abs() < 0.001, "vis={vis}");
+        // Kartu terakhir tetap bisa dicapai: 8 lagu, total
+        // 8*188-12 = 1492, max 692; di max, kartu terakhir
+        // berakhir persis di tepi kanan (tanpa ruang mati).
+        let total = 8.0 * step - 12.0;
+        let max = (total - 800.0).max(0.0);
+        assert!((max - 692.0).abs() < 0.001, "max={max}");
+        let last_left = 7.0 * step - max;
+        assert!((last_left + cw - 800.0).abs() < 0.001, "last_right={}", last_left + cw);
+        // Snap tetap ke batas kartu (bukan tengah kartu).
+        assert_eq!(strip_snap(100.0, step, max), step);
+        assert_eq!(strip_snap(700.0, step, max), max);
+        // Playlist 3 kolom, view 800: card 238,67, step 250,67;
+        // kartu ke-4 mulai di 752, kelihatan 48 juga.
+        let pcw = strip_card_w(800.0, 3);
+        assert!((pcw - 238.666_67).abs() < 0.01, "pcw={pcw}");
+        let pstep = pcw + 12.0;
+        let (pvis, _) = strip_card_reveal(3.0 * pstep, pcw, 0.0, 800.0);
+        assert!((pvis - 48.0).abs() < 0.01, "pvis={pvis}");
     }
 
     #[test]
@@ -2195,11 +2285,12 @@ mod contrast_tests {
         assert_eq!(v, 90.0);
         assert!((a - 0.725).abs() < 0.001, "alpha={a}");
         assert_eq!(strip_card_reveal(950.0, 180.0, 100.0, 900.0), (0.0, 0.45));
-        // Parallax cover: lawan arah drag 12%, dijepit +-16.
+        // Parallax cover: lawan arah drag 12%, dijepit +-20
+        // (v0.1.56 fix batch 7: +-16 -> +-20, penguat sekunder).
         assert_eq!(strip_cover_parallax(0.0), 0.0);
         assert_eq!(strip_cover_parallax(100.0), -12.0);
         assert_eq!(strip_cover_parallax(-100.0), 12.0);
-        assert_eq!(strip_cover_parallax(500.0), -16.0);
+        assert_eq!(strip_cover_parallax(500.0), -20.0);
     }
 
     #[test]

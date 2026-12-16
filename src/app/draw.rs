@@ -1902,9 +1902,10 @@ impl App {
     /// seksi lagu Card = SATU baris horizontal yang bisa
     /// di-drag/swipe kayak APK (bukan grid vertikal diam
     /// 0.1.46-0.1.50). Mekanisme sama persis kayak strip
-    /// playlist 0.1.50: drag ikut jari, lepas = snap 300ms
-    /// easeOutCubic, peel NYINGKAP berbasis lebar 0,45->1,0
-    /// + parallax cover ±16 di dalam clip (peel_rects,
+    /// playlist 0.1.50: drag ikut jari, lepas = snap 600ms
+    /// easeInOutCubic (fix batch 7, dulu 300ms easeOutCubic),
+    /// peel NYINGKAP berbasis lebar 0,45->1,0
+    /// + parallax cover ±20 di dalam clip (peel_rects,
     /// v0.1.56 fix batch 4, spek §10 + APK v6/v7: tinggi/gap
     /// tetap, cover terungkap bukan di-scale; ScrollCraft
     /// 0.1.54 dicabut di strip ini), klik (|dx|<6)
@@ -3659,17 +3660,22 @@ impl App {
             .unwrap_or(0);
         let first = &sections[first_idx];
         let grid_n = first.songs.len().min(8);
-        let grid_rows = (grid_n + 1) / 2;
         let quick_n = first.songs.len().saturating_sub(8).min(10);
         // v0.1.46 Card: grid lagu kotak 1:1 (kolom ikut lebar
         // konten, kartu min 180 — rumus lib card_cols, sama
         // kayak detail Card). 0.1.56: Home CAP 4 KOLOM (mock
         // OASIS-REFIX.svg: 4 kartu di S1/S2/S3) — detail tetap
         // maks 5, cuma Home yang di-cap. Kartu fluid ikut
-        // konten: S1 ~191, S2 ~261, S3 ~289 di window 1312.
-        let card_mode = self.detail_view == 1;
+        // konten: S1 ~176, S2 ~246, S3 ~274 di window 1312.
+        // v0.1.56 fix batch 7 (R2-a): lebar kartu strip pakai
+        // strip_card_w — selalu sisakan peek ~48px kartu
+        // berikutnya di tepi kanan (dulu 4 kartu penuh mengisi
+        // view persis, tidak ada kartu terpotong saat diam).
+        // v0.1.56 fix batch 7 (R1-a): seksi lagu Home SELALU
+        // strip, lepas dari detail_view — `card_mode` dihapus;
+        // total_h di bawah selalu pakai tinggi strip.
         let card_cols = oasis::card_cols(w, 180.0, 4);
-        let card_w = oasis::card_w(w, card_cols);
+        let card_w = oasis::strip_card_w(w - PAD * 2.0, card_cols);
         // 0.1.56: judul seksi pertama server di atas strip
         // (36px, sama kayak judul seksi lain) — teks judul
         // server, BUKAN "LaguCard" (itu label kerja mock).
@@ -3686,25 +3692,14 @@ impl App {
         // dengan y yang digambar di bawah, kalau tidak scroll
         // kepotong/kelebihan satu strip.
         let song_strip_h = |n: usize| if n > 0 { card_w + GAP } else { 0.0 };
-        let mut total_h = if card_mode {
-            44.0 + first_title_h
-                + song_strip_h(grid_n)
-                + 16.0
-                + 212.0
-                + 16.0
-                + 40.0
-                + song_strip_h(quick_n)
-                + featured_h
-        } else {
-            44.0 + first_title_h
-                + grid_rows as f32 * 64.0
-                + 16.0
-                + 212.0
-                + 16.0
-                + 40.0
-                + quick_n as f32 * ROW_H
-                + featured_h
-        };
+        let mut total_h = 44.0 + first_title_h
+            + song_strip_h(grid_n)
+            + 16.0
+            + 212.0
+            + 16.0
+            + 40.0
+            + song_strip_h(quick_n)
+            + featured_h;
         for (si, sec) in sections.iter().enumerate() {
             if si == first_idx {
                 continue;
@@ -3712,7 +3707,9 @@ impl App {
             // Grid kartu playlist seksi (sudah kartu sejak dulu,
             // tidak berubah di kedua mode): kolom min 250, maks 4.
             let pcols = (((w - PAD * 2.0 + GAP) / (250.0 + GAP)).floor() as usize).clamp(2, 4);
-            let pcard_w = (w - PAD * 2.0 - (pcols - 1) as f32 * GAP) / pcols as f32;
+            // v0.1.56 fix batch 7 (R2-a): kartu playlist juga
+            // pakai strip_card_w — peek ~48px di tepi kanan.
+            let pcard_w = oasis::strip_card_w(w - PAD * 2.0, pcols);
             // v0.1.50: playlist seksi = SATU baris strip
             // horizontal (bukan grid pgrid baris) — kartu bisa
             // di-slide kayak APK (StripDrag HomeSec).
@@ -3722,11 +3719,7 @@ impl App {
                 pcard_w + GAP
             };
             total_h +=
-                36.0 + if card_mode {
-                    song_strip_h(sec.songs.len())
-                } else {
-                    sec.songs.len() as f32 * ROW_H
-                } + strip_h
+                36.0 + song_strip_h(sec.songs.len()) + strip_h
                     + GAP;
         }
         // v0.1.52: artis rekomendasi dihitung dari seksi yang
@@ -3740,11 +3733,7 @@ impl App {
         self.maybe_fetch_artist_thumbs();
         if !self.pinned_home.is_empty() {
             total_h +=
-                36.0 + if card_mode {
-                    card_w + GAP
-                } else {
-                    self.pinned_home.len() as f32 * ROW_H
-                } + GAP;
+                36.0 + card_w + GAP + GAP;
         }
         if !self.home_artists.is_empty() {
             total_h += 36.0 + (112.0 + GAP) + GAP;
@@ -3961,64 +3950,42 @@ impl App {
                 }
                 y += 36.0;
             }
-            // Grid lagu pertama (v0.1.51): Card = STRIP
-            // horizontal (bukan grid diam) — kartu lagu bisa
-            // di-slide kayak APK, perintah Mr Wan 21:44 WIB.
-            // List = grid 2 kolom lama utuh.
-            if app.detail_view == 1 {
-                if grid_n > 0 {
-                    y = app.draw_song_strip(x, w, y, top, bottom, &first.songs[..grid_n], 1000, card_w, |i| Action::HomeSong(first_idx, i));
-                }
-                y += 16.0;
-            } else {
-                let col_w = (w - PAD * 2.0 - GAP) / 2.0;
-                for i in 0..grid_n {
-                    let t = &first.songs[i];
-                    let gx = x + PAD + (i % 2) as f32 * (col_w + GAP);
-                    let gy = y + (i / 2) as f32 * 64.0;
-                    if gy + 56.0 > top && gy < bottom {
-                        let r = rect(gx, gy, gx + col_w, gy + 56.0);
-                        app.rr(r, RADIUS, &app.brush(color(CARD().0, CARD().1, CARD().2, 0.65)));
-                        app.grad_card(rect(r.left + 2.0, r.top + 2.0, r.right - 2.0, r.bottom - 2.0), RADIUS, 0.38);
-                        if app.hov(r) {
-                            app.rr(r, RADIUS, &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.12)));
-                        }
-                        let th = rect(r.left + 6.0, r.top + 6.0, r.left + 50.0, r.bottom - 6.0);
-                        app.rr(th, RADIUS_SM, &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)));
-                        match app.thumbs.get(&t.key()).flatten() {
-                            Some(bmp) => app.cover_rounded(&bmp, th, 1.0, RADIUS_SM),
-                            None => app.icon("music", (th.left + th.right) / 2.0, (th.top + th.bottom) / 2.0, 22.0, color(DIM().0, DIM().1, DIM().2, 0.8)),
-                        }
-                        app.text(&t.title, &app.f13b.clone(), rect(th.right + 12.0, r.top + 6.0, r.right - 12.0, r.top + 28.0), &app.ink(1.0));
-                        app.text(&t.artist, &app.f12.clone(), rect(th.right + 12.0, r.top + 28.0, r.right - 12.0, r.bottom - 6.0), &app.dim(1.0));
-                        app.hit(r, Action::HomeSong(first_idx, i), None);
-                    }
-                }
-                y += grid_rows as f32 * 64.0 + 16.0;
+            // Grid lagu pertama (v0.1.51): STRIP horizontal
+            // (bukan grid diam) — kartu lagu bisa di-slide
+            // kayak APK, perintah Mr Wan 21:44 WIB.
+            // v0.1.56 fix batch 7 (R1-a): SELALU strip, lepas
+            // dari detail_view — di mode List (default) Mix
+            // lagu dulu grid 2 kolom statis yang TIDAK BISA
+            // digeser sama sekali (akar #1 investigasi: efek
+            // sliding "belum kerasa" karena harfiah tidak ada).
+            // detail_view tetap mengatur halaman detail/
+            // playlist (tempat ia memang dirancang).
+            // KONSEKUENSI yang wajib dicatat: tombol toggle
+            // Card/List di baris cari Home sesudah ini TIDAK
+            // LAGI mengubah tampilan seksi lagu Home (tetap
+            // strip); toggle tetap jalan buat halaman detail.
+            // Tombol + (AddMenu) baris lagu List juga hilang
+            // di Home — di strip, klik kartu langsung play
+            // (pola APK v10); tambah ke playlist tetap lewat
+            // menu lagu di halaman detail / player bar.
+            if grid_n > 0 {
+                y = app.draw_song_strip(x, w, y, top, bottom, &first.songs[..grid_n], 1000, card_w, |i| Action::HomeSong(first_idx, i));
             }
+            y += 16.0;
             // Quick picks.
             app.text("Quick picks", &app.f15b.clone(), rect(x + PAD, y, x + w - PAD - 90.0, y + 32.0), &app.ink(1.0));
             let pa = rect(x + w - PAD - 84.0, y, x + w - PAD, y + 32.0);
             app.text("Putar semua", &app.f12c.clone(), pa, &app.dim(1.0));
             app.hit(pa, Action::QuickPlayAll, None);
             y += 40.0;
-            // Quick picks (v0.1.51): Card = strip horizontal
-            // (bukan grid diam), sama kayak grid pertama.
-            // List = baris bernomor lama.
-            // Tombol + (AddMenu) cuma ada di List — di Card
+            // Quick picks (v0.1.51): strip horizontal, sama
+            // kayak grid pertama.
+            // v0.1.56 fix batch 7 (R1-a): SELALU strip, lepas
+            // dari detail_view (alasan sama kayak Mix lagu).
+            // Tombol + (AddMenu) cuma ada di List — di strip
             // klik kartu langsung play, sesuai APK v10.
-            if app.detail_view == 1 {
-                if quick_n > 0 {
-                    y = app.draw_song_strip(x, w, y, top, bottom, &first.songs[8..8 + quick_n], 1001, card_w, |i| Action::HomeSong(first_idx, 8 + i));
-                }
-            } else {
-                for i in 0..quick_n {
-                    let t = &first.songs[8 + i];
-                    if y + ROW_H > top && y < bottom {
-                        app.song_row(x, w, y, t, Action::HomeSong(first_idx, 8 + i), Some(Action::AddMenu(2, first_idx, 8 + i)), None, None);
-                    }
-                    y += ROW_H;
-                }
+            if quick_n > 0 {
+                y = app.draw_song_strip(x, w, y, top, bottom, &first.songs[8..8 + quick_n], 1001, card_w, |i| Action::HomeSong(first_idx, 8 + i));
             }
             // Kartu Featured besar (revisi Resona 0.1.47):
             // playlist pertama server (judul/cover asli) +
@@ -4059,25 +4026,16 @@ impl App {
                 y += 212.0;
             }
             // v0.1.52: "Disematkan" — lagu yang di-pin dari
-            // menu lagu (Pin to Home), klik = putar. Card =
-            // strip horizontal (id 1002), List = baris
-            // bernomor + ⋮ (kind 5 = pinned_home).
+            // menu lagu (Pin to Home), klik = putar.
+            // v0.1.56 fix batch 7 (R1-a): SELALU strip
+            // (id 1002), lepas dari detail_view.
             if !app.pinned_home.is_empty() {
                 if y + 36.0 > top && y < bottom {
                     app.text("Disematkan", &app.f15b.clone(), rect(x + PAD, y, x + w - PAD, y + 32.0), &app.ink(1.0));
                 }
                 y += 36.0;
-                if app.detail_view == 1 {
-                    let pinned = app.pinned_home.clone();
-                    y = app.draw_song_strip(x, w, y, top, bottom, &pinned, 1002, card_w, |i| Action::PinnedSong(i));
-                } else {
-                    for (i, t) in app.pinned_home.clone().iter().enumerate() {
-                        if y + ROW_H > top && y < bottom {
-                            app.song_row(x, w, y, t, Action::PinnedSong(i), Some(Action::AddMenu(5, i, 0)), None, None);
-                        }
-                        y += ROW_H;
-                    }
-                }
+                let pinned = app.pinned_home.clone();
+                y = app.draw_song_strip(x, w, y, top, bottom, &pinned, 1002, card_w, |i| Action::PinnedSong(i));
                 y += GAP;
             }
             // v0.1.52: "Recommended artists" — artis yang
@@ -4131,20 +4089,12 @@ impl App {
                     app.text(&section.title, &app.f15b.clone(), rect(x + PAD, y, x + w - PAD, y + 32.0), &app.ink(1.0));
                 }
                 y += 36.0;
-                // Lagu seksi (v0.1.51): Card = strip horizontal
-                // (bukan grid diam) — sama kayak grid pertama.
-                // List = baris lama.
-                if app.detail_view == 1 {
-                    if !section.songs.is_empty() {
-                        y = app.draw_song_strip(x, w, y, top, bottom, &section.songs, si, card_w, |i| Action::HomeSong(si, i));
-                    }
-                } else {
-                    for (i, t) in section.songs.iter().enumerate() {
-                        if y + ROW_H > top && y < bottom {
-                            app.song_row(x, w, y, t, Action::HomeSong(si, i), Some(Action::AddMenu(2, si, i)), None, None);
-                        }
-                        y += ROW_H;
-                    }
+                // Lagu seksi (v0.1.51): strip horizontal,
+                // sama kayak grid pertama.
+                // v0.1.56 fix batch 7 (R1-a): SELALU strip,
+                // lepas dari detail_view.
+                if !section.songs.is_empty() {
+                    y = app.draw_song_strip(x, w, y, top, bottom, &section.songs, si, card_w, |i| Action::HomeSong(si, i));
                 }
                 // Strip horizontal playlist (v0.1.50, Mr Wan
                 // 21:44 WIB): SATU baris, kartu bisa di-drag/
@@ -4155,7 +4105,12 @@ impl App {
                 // fade di dalam. Lagu seksi di atas tetap
                 // grid/baris vertikal (bukan kartu cover).
                 let cols = (((w - PAD * 2.0 + GAP) / (250.0 + GAP)).floor() as usize).clamp(2, 4);
-                let card_w = (w - PAD * 2.0 - (cols - 1) as f32 * GAP) / cols as f32;
+                // v0.1.56 fix batch 7 (R2-a): kartu playlist
+                // juga pakai strip_card_w — peek ~48px kartu
+                // berikutnya di tepi kanan (rumus SAMA dengan
+                // pcard_w di total_h di atas, supaya scroll
+                // tidak kepotong/kelebihan satu strip).
+                let card_w = oasis::strip_card_w(w - PAD * 2.0, cols);
                 let card_h = card_w; // cover kotak utuh + teks fade di dalam
                 if !section.playlists.is_empty() {
                     let kind = StripKind::HomeSec(si);
@@ -4571,7 +4526,7 @@ impl App {
                 // Strip horizontal + pill slide (revisi Resona
                 // 0.1.47 + 17:41/17:42): geser per viewport,
                 // pill cuma pas bisa scroll, redup default.
-                // v0.1.50: + drag/swipe, animasi snap 300ms,
+                // v0.1.50: + drag/swipe, animasi snap 600ms (fix batch 7),
                 // peel (fade + parallax cover) kayak APK.
                 let kind = StripKind::ArtistAlbums;
                 let card = 132.0f32;
@@ -7399,7 +7354,7 @@ impl App {
                     }
                 } else {
                     // Strip kategori (v0.1.50): drag/swipe +
-                    // animasi snap 300ms + peel (fade + parallax)
+                    // animasi snap 600ms (fix batch 7) + peel (fade + parallax)
                     // kayak APK — bukan lompatan instan lagi.
                     // Drag hit didaftar sesudah kartu (menang pas
                     // tekan), pill sesudah drag (menang di zona

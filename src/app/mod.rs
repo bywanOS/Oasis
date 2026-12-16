@@ -487,7 +487,8 @@ pub enum Action {
     /// tanpa geser (< 6px) = klik kartu di bawahnya.
     StripDrag(StripKind),
     /// Pill slide < > strip (v0.1.50): sekarang ANIMASI
-    /// 300ms easeOut, bukan lompatan kayak dulu.
+    /// 600ms easeInOut 1 kartu (fix batch 7, dulu 300ms
+    /// easeOut ~4 kartu), bukan lompatan kayak dulu.
     StripLeft(StripKind),
     StripRight(StripKind),
     /// Antrean di panel kanan (v0.1.50, Mr Wan 21:53 WIB):
@@ -872,8 +873,14 @@ pub struct App {
     /// mulai). Lepas = snap animasi (strip_anim).
     pub strip_drag: Option<(StripKind, f32, f32)>,
     /// Animasi slide strip: (strip, dari, ke, mulai). Tick
-    /// 16ms selama animasi (pola hero), 300ms easeOutCubic.
+    /// 16ms selama animasi (pola hero), 600ms easeInOutCubic
+    /// (v0.1.56 fix batch 7, R3-a/R3-b).
     pub strip_anim: Option<(StripKind, f32, f32, std::time::Instant)>,
+    /// Durasi animasi strip yang sedang jalan (ms) — pill/
+    /// snap pakai STRIP_ANIM_MS (600), wheel pakai
+    /// STRIP_WHEEL_ANIM_MS (300) per notch (v0.1.56 fix
+    /// batch 7, R3-d). Tick membaca field ini, bukan konstanta.
+    pub strip_anim_dur_ms: u128,
     /// Geser jari strip saat ini (px, + = kanan) buat
     /// parallax cover (strip_cover_parallax). 0 pas tidak drag.
     pub strip_drag_dx: f32,
@@ -1748,6 +1755,7 @@ pub fn run() {
             queue_collapsed: !settings.queue_expanded,
             strip_drag: None,
             strip_anim: None,
+            strip_anim_dur_ms: oasis::STRIP_ANIM_MS,
             strip_drag_dx: 0.0,
             home_strip_scroll: std::collections::HashMap::new(),
             home_strip_geom: std::collections::HashMap::new(),
@@ -2577,10 +2585,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             let _ = ScreenToClient(hwnd, &mut pt);
             let x = pt.x as f32 / app.scale;
             let y = pt.y as f32 / app.scale;
-            // v0.1.52: Shift+wheel = scroll horizontal
-            // (konvensi Windows) — strip di bawah kursor
-            // yang digeser, bukan list vertikal.
-            if (wparam.0 & 4) != 0 {
+            // v0.1.56 fix batch 7 (R3-d): cek strip DULU —
+            // kalau kursor di atas strip horizontal, wheel
+            // BIASA (tanpa Shift) geser strip itu (bukan
+            // halaman); Shift tetap didukung sebagai alias
+            // (konvensi Windows lama, v0.1.52). Kursor di luar
+            // strip = wheel tetap scroll halaman seperti dulu.
+            if app.strip_at(x, y).is_some() || (wparam.0 & 4) != 0 {
                 app.strip_wheel_h(delta, x, y);
             } else if (app.add_menu.is_some() || app.bulk_add.is_some())
                 && app
