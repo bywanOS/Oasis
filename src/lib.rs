@@ -484,6 +484,44 @@ pub fn rail_tab_strip(content_left: f32, top: f32, bottom: f32) -> (f32, f32, f3
     )
 }
 
+/// Lebar slot tab tepi (fix batch 5, ITEM 1 + ITEM 4): sliver CARD
+/// 22px, setinggi penuh panel — SAMA dengan lebar strip lama, tapi
+/// sekarang menempati SLOT LAYOUT SENDIRI di tepi, bukan overlay
+/// di atas konten. Di kedua sisi slot ada gap TAB_STRIP_PAD (16):
+/// sisi konten 16, sisi luar (tepi window / panel tetangga) 16.
+pub const TAB_SLOT_W: f32 = 22.0;
+
+/// Tepi kanan konten saat tab NP tersembunyi (fix batch 5, ITEM 1
+/// + ITEM 4): konten BERAKHIR di `tab_left - PAD`, bukan di `w-8`.
+/// w=1312 -> 1250 (= w-62: tepi window 8 + gap 16 + tab 22 +
+/// gap 16). Tab NP (np_tab_strip) tetap di tempatnya
+/// (w-46..w-24) — yang berubah adalah konten yang mengalah,
+/// bukan tab yang digeser. Teks halaman artis (About/Wikipedia)
+/// maks `content_right - PAD` = 1234, 32px sebelum tab.
+pub fn np_tab_content_right(w: f32) -> f32 {
+    w - 8.0 - TAB_STRIP_PAD - TAB_SLOT_W - TAB_STRIP_PAD
+}
+
+/// main_x konten (fix batch 5, ITEM 1 + ITEM 4): tepi kiri konten
+/// = panel rail + slot tab (kalau ada) + gap.
+/// - rail sembunyi: 46 (slot tab 8..30 + gap 16 — sudah benar
+///   sejak batch 3, tidak berubah);
+/// - rail ciut: 126 = 8 + 64 + 16 + 22 + 16 (dulu 80 — tab
+///   42..64 menimpa ikon rail yang berpusat di x=40, span 30..50,
+///   dan panel rail 8..72);
+/// - rail lebar: 8 + rail_w + 8 (tanpa tab, tidak berubah).
+/// `rail_tab_strip(main_x)` yang sudah ada otomatis menaruh tab
+/// di slot itu (tepi kanan tab = main_x - PAD).
+pub fn content_main_x(layout_hidden: bool, collapsed: bool, rail_w: f32) -> f32 {
+    if layout_hidden {
+        8.0 + TAB_SLOT_W + TAB_STRIP_PAD
+    } else if collapsed {
+        8.0 + rail_w + TAB_STRIP_PAD + TAB_SLOT_W + TAB_STRIP_PAD
+    } else {
+        8.0 + rail_w + 8.0
+    }
+}
+
 /// Layout baris 1 header panel lirik (0.1.56 fix batch 3,
 /// Mr Wan 04:35 WIB — header "padat", judul "Lirik" ketimpa
 /// pill "Cari lirik manual"): judul kiri + pill manual +
@@ -1698,6 +1736,50 @@ mod contrast_tests {
         assert_eq!(rr - rl, 22.0);
         assert_eq!(80.0 - rr, TAB_STRIP_PAD);
         assert_eq!(46.0 - rail_tab_strip(46.0, 8.0, 661.0).2, TAB_STRIP_PAD);
+    }
+
+    #[test]
+    fn tab_sliver_slot_layout_sendiri_bukan_overlay() {
+        // ITEM 1 + ITEM 4, fix batch 5 (Mr Wan 14:01 WIB):
+        // tab = sliver CARD 22px setinggi penuh panel di SLOT
+        // LAYOUT SENDIRI — konten berakhir / mulai di luar slot
+        // + gap 16 di kedua sisi; rect tab dan rect konten DISJOINT.
+        // --- NP tersembunyi, w=1312 (live) ---
+        let (tl, tt, tr, tb) = np_tab_strip(1312.0, 761.0, 84.0);
+        let cr = np_tab_content_right(1312.0);
+        assert_eq!((tl, tr), (1266.0, 1288.0));
+        assert_eq!(cr, 1250.0);
+        assert_eq!(tr - tl, TAB_SLOT_W);
+        assert_eq!(tb - tt, 653.0); // tinggi panel penuh 8..661
+        assert_eq!(tl - cr, TAB_STRIP_PAD); // gap konten -> tab
+        assert_eq!(1312.0 - 8.0 - tr, TAB_STRIP_PAD); // gap tab -> tepi
+        // Teks halaman artis maks x+w-PAD = cr-16 = 1234: 32px
+        // sebelum tab (dulu teks jalan sampai 1288 = di bawah tab).
+        assert_eq!(cr - 16.0, 1234.0);
+        assert!(cr - 16.0 < tl);
+        // --- NP tersembunyi, w=1920 ---
+        let (tl, _, tr, _) = np_tab_strip(1920.0, 1040.0, 84.0);
+        assert_eq!(np_tab_content_right(1920.0), 1858.0);
+        assert_eq!(tl - np_tab_content_right(1920.0), TAB_STRIP_PAD);
+        assert_eq!(1920.0 - 8.0 - tr, TAB_STRIP_PAD);
+        // --- Rail ciut 64: main_x 126, tab 88..110 ---
+        assert_eq!(content_main_x(false, true, 64.0), 126.0);
+        let (sl, st, sr, sb) = rail_tab_strip(126.0, 8.0, 661.0);
+        assert_eq!((sl, sr), (88.0, 110.0));
+        assert_eq!((st, sb), (8.0, 661.0));
+        // Disjoint dari panel rail (8..72) + gap 16, dan dari
+        // konten (126..) + gap 16 — kiri/kanan sama kayak NP.
+        assert_eq!(sl - (8.0 + 64.0), TAB_STRIP_PAD);
+        assert_eq!(126.0 - sr, TAB_STRIP_PAD);
+        // Ikon rail berpusat x=40 span 30..50: 38px sebelum tab
+        // (dulu tab 42..64 menimpa ikon 8px).
+        assert!(50.0 < sl);
+        assert_eq!(sl - 50.0, 38.0);
+        // --- Rail sembunyi: tidak berubah (46, tab 8..30) ---
+        assert_eq!(content_main_x(true, false, 0.0), 46.0);
+        assert_eq!(rail_tab_strip(46.0, 8.0, 661.0), (8.0, 8.0, 30.0, 661.0));
+        // --- Rail lebar 176: tanpa tab, tidak berubah ---
+        assert_eq!(content_main_x(false, false, 176.0), 192.0);
     }
 
     #[test]

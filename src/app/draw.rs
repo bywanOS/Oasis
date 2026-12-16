@@ -618,17 +618,23 @@ impl App {
         } else {
             0.0
         };
-        // 0.1.56 fix batch 3 (Mr Wan 04:35 WIB): rail sembunyi
-        // = konten mulai di 46, bukan 16 — tab strip 22px di
-        // x 8..30 + gap PAD (16) ke panel konten. Dulu konten
-        // mulai di 16 sehingga strip menumpuk 14px ke dalam
-        // panel (kolom tab nempel konten tanpa gap).
-        let main_x = if self.layout_hidden {
-            8.0 + 22.0 + oasis::TAB_STRIP_PAD
+        // Fix batch 5 ITEM 1+4 (Mr Wan 14:01 WIB): main_x dari
+        // oasis::content_main_x — rail ciut = 126 (panel rail 64 +
+        // gap 16 + slot tab 22 + gap 16), dulu 80 sehingga tab
+        // 42..64 menimpa ikon rail (pusat x=40, span 30..50).
+        // Rail sembunyi tetap 46, rail lebar tetap 8+rail_w+8.
+        let main_x = oasis::content_main_x(self.layout_hidden, self.layout_collapsed, rail_w);
+        // NP tersembunyi (w>=1080): konten berakhir di
+        // np_tab_content_right (w-62) — slot tab 22px + gap 16 di
+        // kedua sisi; dulu konten sampai w-8 sehingga teks halaman
+        // artis (About/Wikipedia, sampai x+w-PAD) jalan di bawah
+        // tab 1266..1288. Panel konten (bg di bawah) ikut menyempit.
+        let content_right = if w >= 1080.0 && self.np_hidden {
+            oasis::np_tab_content_right(w)
         } else {
-            8.0 + rail_w + 8.0
+            w - 8.0
         };
-        let list_w = (w - main_x - right_w - 8.0).max(280.0);
+        let list_w = (content_right - main_x - right_w).max(280.0);
         // Rounded kelihatan (Mr Wan 16:26): radius panel RADIUS_LG.
         // v0.1.43: GARIS TEPI PANEL DIBUANG TOTAL (Mr Wan 2026-12-13,
         // "satu-satu ngilanginnya") — panel cuma isi warna, tanpa
@@ -659,8 +665,43 @@ impl App {
                 &self.brush(color(PANEL().0, PANEL().1, PANEL().2, 1.0)),
             );
         }
+        // Fix batch 5 ITEM 1+4: konten clip ke areanya sendiri.
+        // Sidebar ciut ter-clip ke panel rail (8..8+rail_w), konten
+        // ter-clip ke panel konten (main_x..main_x+list_w) saat slot
+        // tab NP ada — supaya konten yang menggambar sampai tepi
+        // panel tidak bisa bocor ke bawah tab walau rect-nya sudah
+        // mengalah. Clip di-pop langsung sesudah gambar; tab digambar
+        // sesudahnya (draw_dividers / blok NP di bawah) di luar clip.
+        let sidebar_clipped = if self.layout_collapsed && !self.layout_hidden {
+            unsafe {
+                self.target.PushAxisAlignedClip(
+                    &rect(8.0, 8.0, 8.0 + rail_w, ch - NOWBAR_H - 16.0),
+                    windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                );
+            }
+            true
+        } else {
+            false
+        };
         self.draw_sidebar(ch);
+        if sidebar_clipped {
+            unsafe { self.target.PopAxisAlignedClip() };
+        }
+        let main_clipped = if w >= 1080.0 && self.np_hidden {
+            unsafe {
+                self.target.PushAxisAlignedClip(
+                    &rect(main_x, 8.0, main_x + list_w, ch - NOWBAR_H - 16.0),
+                    windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                );
+            }
+            true
+        } else {
+            false
+        };
         self.draw_main(main_x, list_w, ch);
+        if main_clipped {
+            unsafe { self.target.PopAxisAlignedClip() };
+        }
         if right_w > 0.0 {
             if self.lyrics_open {
                 self.draw_lyrics(w - right_w, right_w - 8.0, ch);
@@ -694,6 +735,10 @@ impl App {
         // ch-NOWBAR_H-16.0, sama kayak rect panel), lebar 22
         // di tepi kanan (w-46..w-24 — fix batch 3: diinset
         // PAD 16 dari tepi panel w-8, dulu w-30..w-8 flush).
+        // Fix batch 5 ITEM 1+4: tab ini SLOT LAYOUT SENDIRI —
+        // konten sudah berakhir di np_tab_content_right (w-62)
+        // + ter-clip ke panelnya, jadi tab tidak lagi menggambar
+        // di atas teks (About/Wikipedia) seperti sebelumnya.
         // Ukur mock SVG (layer now-playing-panel): strip 22,7 lebar, setinggi panel
         // penuh, rx 11,8, chevron 18px di tengah vertikal.
         // Chevron = tombol showing: klik sekali = NP nongol
@@ -9235,6 +9280,11 @@ impl App {
             // main_x - PAD (16), gap satu token ke konten.
             // Dulu strip dipusat di divider (rcx +- 11)
             // sehingga menumpuk 7px ke dalam panel konten.
+            // Fix batch 5 ITEM 1+4: main_x pas ciut sekarang
+            // 126 (content_main_x) — tab 88..110 di SLOT
+            // SENDIRI antara panel rail (8..72) dan konten,
+            // gap 16 di kedua sisi; dulu main_x 80 bikin tab
+            // 42..64 menimpa ikon rail (pusat x=40, span 30..50).
             // Hit = DividerRail: mousedown mulai drag-resize,
             // lepas tanpa geser < 4px = lebarkan rail
             // (divider_click_toggles sekarang true juga pas
