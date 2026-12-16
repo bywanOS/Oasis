@@ -1,0 +1,23 @@
+Oasis 0.1.56 fix batch 6 — run log (VM, 2026-12-16)
+
+== baseline (commit 15c10f3, sebelum ubah) ==
+cargo test --offline: lib 138 passed 1 ignored, helper 2, core 26, 0 failed
+
+== sesudah ubah ==
+test nav::tests::back6_history_ada_mundur_biasa ... ok
+test nav::tests::back6_history_kosong_detail_terbuka_tutup_overlay ... ok
+test nav::tests::back6_history_kosong_artis_terbuka_tutup_overlay ... ok
+test nav::tests::back6_window_back_aktif_kalau_history_atau_overlay ... ok
+test nav::tests::back6_history_kosong_tanpa_overlay_noop ... ok
+test result: ok. 143 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+== build ==
+cargo build --offline --release --target x86_64-pc-windows-gnullvm — Finished release in 5m 33s (4 warning bin + 1 warning lib, semua pre-existing)
+-rwxrwx--- 2 root nogroup 4345856 Dec 16 13:04 target/x86_64-pc-windows-gnullvm/release/Oasis.exe
+65d517d89d0487e51f051eda29dff3ad180faab290e449420f4cc47ca6092201  target/x86_64-pc-windows-gnullvm/release/Oasis.exe
+version resource (dari biner, VS_FIXEDFILEINFO): 0.1.56.0

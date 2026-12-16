@@ -997,11 +997,17 @@ impl App {
         // (audit §32 — pill 32px di strip atas ketutup pill
         // Nomad, bukan input beneran). Disabled = alpha 0,35
         // jujur (APK v30), bukan hilang.
+        // 0.1.56 fix batch 6 (keputusan Mr Wan 2026-12-16
+        // 19:46 WIB): window back aktif juga saat history
+        // kosong tapi overlay artis/detail/semua-artis
+        // terbuka (fallback pill in-page yang dihapus pindah
+        // ke sini) — `can_go_back()`, bukan `nav.can_back()`
+        // mentah.
         let (nb, nf) = oasis::nav_btn_rects(self.rail_w());
         for (rt, can, name, act, tip) in [
             (
                 nb,
-                self.nav.can_back(),
+                self.can_go_back(),
                 "arrow-left",
                 Action::NavBack,
                 "Kembali",
@@ -2371,7 +2377,9 @@ impl App {
         match self.tab {
             Tab::Home => {
                 // Halaman artis menimpa Home (v0.1.47, port APK
-                // v8); Kembali = history back, Home tab menutup.
+                // v8); Kembali = window back (history, atau
+                // tutup overlay kalau history kosong — fix
+                // batch 6), Home tab menutup.
                 if self.artist_page.is_some() {
                     self.draw_artist(x, w, h);
                 } else if self.artist_loading {
@@ -4391,17 +4399,15 @@ impl App {
         let Some(page) = self.artist_page.clone() else {
             return;
         };
-        let bw = self.pill_w(true, "Kembali");
-        let back = rect(x + PAD, 14.0, x + PAD + bw, 54.0);
-        self.pill_btn(
-            back,
-            Some("arrow-left"),
-            "Kembali",
-            color(CARD().0, CARD().1, CARD().2, 1.0),
-            color(INK().0, INK().1, INK().2, 1.0),
-            Action::DetailBack,
-        );
-        let top = 72.0;
+        // 0.1.56 fix batch 6 ITEM 1 (keputusan Mr Wan
+        // 2026-12-16 19:46 WIB): pill "← Kembali" DIHAPUS —
+        // duplikat window back (pill titlebar arrow-left,
+        // Action::NavBack); fallback tutup-halamannya sudah
+        // pindah ke `go_back()` (tutup overlay kalau history
+        // kosong). Hero + konten naik ke y=14 (tempat pill
+        // lama), bukan 72 — pola yang sama kayak
+        // draw_all_artists batch 5.
+        let top = 14.0;
         let bottom = h - NOWBAR_H - 16.0;
         // Hero: cover 160 kotak kiri.
         let cov = rect(x + PAD, top, x + PAD + 160.0, top + 160.0);
@@ -4803,17 +4809,14 @@ impl App {
             Some(d) => (d.title.clone(), d.tracks.clone()),
             None => return,
         };
-        // Header: kembali (label jelas) + judul + Putar semua.
-        let bw = self.pill_w(true, "Kembali");
-        let back = rect(x + PAD, 14.0, x + PAD + bw, 54.0);
-        self.pill_btn(
-            back,
-            Some("arrow-left"),
-            "Kembali",
-            color(CARD().0, CARD().1, CARD().2, 1.0),
-            color(INK().0, INK().1, INK().2, 1.0),
-            Action::DetailBack,
-        );
+        // 0.1.56 fix batch 6 ITEM 1 (keputusan Mr Wan
+        // 2026-12-16 19:46 WIB): pill "← Kembali" DIHAPUS —
+        // duplikat window back (pill titlebar arrow-left,
+        // Action::NavBack); fallback tutup-halamannya sudah
+        // pindah ke `go_back()`. Judul ke x+PAD (tempat pill
+        // lama); "Putar semua"/dropdown/menu dihitung dari
+        // kanan, jangan digeser.
+        // Header: judul + Putar semua.
         // v0.1.50: lebar "Putar semua" DIUKUR dulu (pw2) —
         // judul + dropdown dihitung dari pw2 ASLI, bukan
         // asumsi 148px: kalau pill >148 dropdown lama menimpa
@@ -4825,7 +4828,7 @@ impl App {
             &title,
             &self.f15b.clone(),
             rect(
-                back.right + 12.0,
+                x + PAD,
                 14.0,
                 x + w - PAD - pw2 - 8.0 - 104.0 - 8.0 - 36.0 - 8.0,
                 50.0,

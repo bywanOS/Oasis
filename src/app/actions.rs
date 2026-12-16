@@ -311,9 +311,49 @@ impl App {
         }
     }
 
+    /// Overlay (detail / halaman artis / daftar semua artis)
+    /// sedang terbuka dan bisa ditutup tombol kembali — logika
+    /// murni di `oasis::nav::overlay_open` (dites unit), di
+    /// sini tinggal meneruskan tiga flag `App` yang sama
+    /// dipakai `draw_main` buat milih halaman yang menimpa Home.
+    pub fn overlay_open(&self) -> bool {
+        oasis::nav::overlay_open(
+            self.detail.is_some(),
+            self.artist_page.is_some(),
+            self.all_artists_open,
+        )
+    }
+
+    /// Window back (pill titlebar) aktif kalau history bisa
+    /// mundur ATAU ada overlay yang bisa ditutup (0.1.56 fix
+    /// batch 6, keputusan Mr Wan 2026-12-16 19:46 WIB).
+    /// Logika murni di `oasis::nav::can_go_back` (dites unit).
+    pub fn can_go_back(&self) -> bool {
+        oasis::nav::can_go_back(self.nav.can_back(), self.overlay_open())
+    }
+
     pub fn go_back(&mut self) {
-        if let Some(route) = self.nav.back().cloned() {
-            self.apply_route(route);
+        // 0.1.56 fix batch 6 (keputusan Mr Wan 2026-12-16
+        // 19:46 WIB): fallback pill "← Kembali" halaman
+        // artis/detail (`Action::DetailBack` v0.1.46) PINDAH
+        // ke window back (`Action::NavBack`). History ada =
+        // mundur biasa; history kosong + overlay terbuka =
+        // tutup overlay saja, SAMA PERSIS kayak fallback lama
+        // (4 baris state, tidak lebih, tidak kurang); history
+        // kosong + tidak ada overlay = no-op.
+        match oasis::nav::back_step(self.nav.can_back(), self.overlay_open()) {
+            oasis::nav::BackStep::History => {
+                if let Some(route) = self.nav.back().cloned() {
+                    self.apply_route(route);
+                }
+            }
+            oasis::nav::BackStep::CloseOverlay => {
+                self.detail = None;
+                self.artist_page = None;
+                self.all_artists_open = false;
+                self.list_scroll = 0.0;
+            }
+            oasis::nav::BackStep::Noop => {}
         }
     }
 
@@ -1631,18 +1671,6 @@ impl App {
                         self.queue.set(list, 0);
                         self.play_current();
                     }
-                }
-            }
-            Action::DetailBack => {
-                // v0.1.46: tombol kembali = history back (kalau
-                // ada); kalau tidak ada, tutup detail saja.
-                if self.nav.can_back() {
-                    self.go_back();
-                } else {
-                    self.detail = None;
-                    self.artist_page = None;
-                    self.all_artists_open = false;
-                    self.list_scroll = 0.0;
                 }
             }
             Action::AddMenu(kind, a, b) => {

@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="560" viewBox="0 0 1040 560">
+<rect width="1040" height="560" fill="#04141b"/>
+<text x="20" y="24" fill="#e8f4f2" font-size="17" font-family="sans-serif" font-weight="bold">Oasis 0.1.56 fix batch 6 — mock header SEBELUM vs SESUDAH (dari konstanta draw.rs, bukan screenshot)</text>
+<text x="20" y="52" fill="#e8f4f2" font-size="15" font-family="sans-serif" font-weight="bold">draw_artist SEBELUM — pill (16,14), top=72</text>
+<rect x="29.9" y="68.7" width="68.2" height="24.8" rx="6" fill="#123038" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="35.9" y="85.1" fill="#e8f4f2" font-size="11" font-family="sans-serif">pill ← Kembali</text>
+<text x="92.1" y="85.1" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">pill hapus</text>
+<rect x="29.9" y="104.6" width="99.2" height="99.2" rx="6" fill="#0e2b33" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="35.9" y="158.2" fill="#e8f4f2" font-size="11" font-family="sans-serif">hero cover 160×160</text>
+<text x="123.1" y="158.2" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top=72</text>
+<rect x="139.0" y="107.1" width="315.0" height="22.3" rx="6" fill="#123038" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="145.0" y="122.3" fill="#e8f4f2" font-size="11" font-family="sans-serif">nama artis (f20b)</text>
+<text x="448.0" y="122.3" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top+4</text>
+<rect x="139.0" y="130.7" width="315.0" height="12.4" rx="6" fill="#123038" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="145.0" y="140.9" fill="#e8f4f2" font-size="11" font-family="sans-serif">stats</text>
+<text x="448.0" y="140.9" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top+42</text>
+<rect x="139.0" y="145.6" width="315.0" height="37.2" rx="6" fill="#123038" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="145.0" y="168.2" fill="#e8f4f2" font-size="11" font-family="sans-serif">deskripsi (3 baris)</text>
+<text x="448.0" y="168.2" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top+66</text>
+<rect x="139.0" y="184.0" width="228.2" height="24.8" rx="6" fill="#3a2f14" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="145.0" y="200.4" fill="#e8f4f2" font-size="11" font-family="sans-serif">[Putar] [Acak] [Radio]</text>
+<text x="361.2" y="200.4" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top+128</text>
+<rect x="29.9" y="218.7" width="476.2" height="19.8" rx="6" fill="#0b1e24" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="35.9" y="232.6" fill="#e8f4f2" font-size="11" font-family="sans-serif">Lagu Teratas (list_top)</text>
+<text x="500.1" y="232.6" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top+184</text>
+<text x="540" y="52" fill="#e8f4f2" font-size="15" font-family="sans-serif" font-weight="bold">draw_artist SESUDAH — pill hilang, top=14, hero naik 58px</text>
+<rect x="549.9" y="68.7" width="99.2" height="99.2" rx="6" fill="#0e2b33" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="555.9" y="122.3" fill="#e8f4f2" font-size="11" font-family="sans-serif">hero cover 160×160</text>
+<text x="643.1" y="122.3" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top=14</text>
+<rect x="659.0" y="71.2" width="315.0" height="22.3" rx="6" fill="#123038" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="665.0" y="86.3" fill="#e8f4f2" font-size="11" font-family="sans-serif">nama artis (f20b)</text>
+<text x="968.0" y="86.3" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top+4</text>
+<rect x="659.0" y="94.7" width="315.0" height="12.4" rx="6" fill="#123038" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="665.0" y="104.9" fill="#e8f4f2" font-size="11" font-family="sans-serif">stats</text>
+<text x="968.0" y="104.9" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top+42</text>
+<rect x="659.0" y="109.6" width="315.0" height="37.2" rx="6" fill="#123038" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="665.0" y="132.2" fill="#e8f4f2" font-size="11" font-family="sans-serif">deskripsi (3 baris)</text>
+<text x="968.0" y="132.2" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top+66</text>
+<rect x="659.0" y="148.0" width="228.2" height="24.8" rx="6" fill="#3a2f14" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="665.0" y="164.4" fill="#e8f4f2" font-size="11" font-family="sans-serif">[Putar] [Acak] [Radio]</text>
+<text x="881.2" y="164.4" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top+128</text>
+<rect x="549.9" y="182.8" width="476.2" height="19.8" rx="6" fill="#0b1e24" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="555.9" y="196.7" fill="#e8f4f2" font-size="11" font-family="sans-serif">Lagu Teratas (list_top)</text>
+<text x="1020.1" y="196.7" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top+184</text>
+<text x="20" y="322" fill="#e8f4f2" font-size="15" font-family="sans-serif" font-weight="bold">draw_detail SEBELUM — judul x=back.right+12</text>
+<rect x="29.9" y="338.7" width="68.2" height="24.8" rx="6" fill="#123038" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="35.9" y="355.1" fill="#e8f4f2" font-size="11" font-family="sans-serif">pill ← Kembali</text>
+<text x="92.1" y="355.1" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">pill hapus</text>
+<rect x="105.6" y="338.7" width="212.0" height="22.3" rx="6" fill="#123038" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="111.6" y="353.8" fill="#e8f4f2" font-size="11" font-family="sans-serif">judul playlist (f15b)</text>
+<text x="311.6" y="353.8" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">x=back.right+12</text>
+<rect x="322.6" y="338.7" width="22.3" height="22.3" rx="6" fill="#0e2b33" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="328.6" y="353.8" fill="#e8f4f2" font-size="11" font-family="sans-serif">⋮ menu</text>
+<text x="338.9" y="353.8" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">kanan, tetap</text>
+<rect x="349.8" y="338.7" width="64.5" height="22.3" rx="6" fill="#0e2b33" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="355.8" y="353.8" fill="#e8f4f2" font-size="11" font-family="sans-serif">dropdown List/Card</text>
+<text x="408.3" y="353.8" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">kanan, tetap</text>
+<rect x="419.3" y="338.7" width="86.8" height="24.8" rx="6" fill="#3a2f14" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="425.3" y="355.1" fill="#e8f4f2" font-size="11" font-family="sans-serif">[▶ Putar semua]</text>
+<text x="500.1" y="355.1" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">kanan, tetap</text>
+<rect x="29.9" y="366.0" width="476.2" height="5.0" rx="6" fill="#0e2b33" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="35.9" y="372.4" fill="#e8f4f2" font-size="11" font-family="sans-serif">gradasi cover (58..66)</text>
+<text x="500.1" y="372.4" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">tetap</text>
+<rect x="29.9" y="374.6" width="476.2" height="133.9" rx="6" fill="#0b1e24" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="35.9" y="445.6" fill="#e8f4f2" font-size="11" font-family="sans-serif">daftar lagu (top=72)</text>
+<text x="500.1" y="445.6" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top=72, tetap</text>
+<text x="540" y="322" fill="#e8f4f2" font-size="15" font-family="sans-serif" font-weight="bold">draw_detail SESUDAH — judul x=x+PAD=16, kanan tetap</text>
+<rect x="549.9" y="338.7" width="287.7" height="22.3" rx="6" fill="#123038" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="555.9" y="353.8" fill="#e8f4f2" font-size="11" font-family="sans-serif">judul playlist (f15b)</text>
+<text x="831.6" y="353.8" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">x=x+PAD</text>
+<rect x="842.6" y="338.7" width="22.3" height="22.3" rx="6" fill="#0e2b33" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="848.6" y="353.8" fill="#e8f4f2" font-size="11" font-family="sans-serif">⋮ menu</text>
+<text x="858.9" y="353.8" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">kanan, tetap</text>
+<rect x="869.8" y="338.7" width="64.5" height="22.3" rx="6" fill="#0e2b33" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="875.8" y="353.8" fill="#e8f4f2" font-size="11" font-family="sans-serif">dropdown List/Card</text>
+<text x="928.3" y="353.8" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">kanan, tetap</text>
+<rect x="939.3" y="338.7" width="86.8" height="24.8" rx="6" fill="#3a2f14" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="945.3" y="355.1" fill="#e8f4f2" font-size="11" font-family="sans-serif">[▶ Putar semua]</text>
+<text x="1020.1" y="355.1" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">kanan, tetap</text>
+<rect x="549.9" y="366.0" width="476.2" height="5.0" rx="6" fill="#0e2b33" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="555.9" y="372.4" fill="#e8f4f2" font-size="11" font-family="sans-serif">gradasi cover (58..66)</text>
+<text x="1020.1" y="372.4" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">tetap</text>
+<rect x="549.9" y="374.6" width="476.2" height="133.9" rx="6" fill="#0b1e24" stroke="#2dd4bf" stroke-opacity="0.45"/>
+<text x="555.9" y="445.6" fill="#e8f4f2" font-size="11" font-family="sans-serif">daftar lagu (top=72)</text>
+<text x="1020.1" y="445.6" fill="#7dd3c8" font-size="10" font-family="sans-serif" text-anchor="end">top=72, tetap</text>
+<text x="20" y="548" fill="#7dd3c8" font-size="11" font-family="sans-serif">Lebar pill bw/pw2 ilustratif (pill_w diukur runtime dari font); yang diuji: posisi y/x dari konstanta kode. Window back titlebar (arrow-left, NavBack) menggantikan kedua pill.</text>
+</svg>

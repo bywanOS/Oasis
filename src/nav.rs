@@ -115,6 +115,54 @@ impl NavHistory {
     }
 }
 
+/// Langkah tombol kembali (0.1.56 fix batch 6, keputusan Mr Wan
+/// 2026-12-16 19:46 WIB): pill "← Kembali" in-page halaman
+/// artis/detail dihapus, fungsinya PINDAH ke window back (pill
+/// titlebar, `Action::NavBack`). Logika murni di sini biar satu
+/// tempat + dites unit di VM Linux (`App` butuh Win32, tidak
+/// bisa dites di sini); `App::go_back` / `App::can_go_back`
+/// tinggal memanggilnya.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackStep {
+    /// History ada: mundur satu rute (`apply_route`).
+    History,
+    /// History kosong tapi overlay terbuka: tutup overlay
+    /// saja — SAMA PERSIS kayak fallback `DetailBack` lama
+    /// (v0.1.46): `detail`/`artist_page`/`all_artists_open`
+    /// dibersihkan + `list_scroll = 0.0`.
+    CloseOverlay,
+    /// History kosong + tidak ada overlay: tidak terjadi
+    /// apa-apa (no-op).
+    Noop,
+}
+
+/// Overlay (detail / halaman artis / daftar semua artis) sedang
+/// terbuka dan bisa ditutup tombol kembali. Tiga flag `App` yang
+/// sama dipakai `draw_main` buat milih halaman yang menimpa Home.
+pub fn overlay_open(detail: bool, artist_page: bool, all_artists_open: bool) -> bool {
+    detail || artist_page || all_artists_open
+}
+
+/// Satu keputusan buat `go_back`: history menang atas overlay
+/// (detail di atas halaman artis = back ke rute sebelumnya,
+/// `apply_route` yang membersihkan overlay-nya).
+pub fn back_step(can_back: bool, overlay_is_open: bool) -> BackStep {
+    if can_back {
+        BackStep::History
+    } else if overlay_is_open {
+        BackStep::CloseOverlay
+    } else {
+        BackStep::Noop
+    }
+}
+
+/// Window back (pill titlebar) aktif kalau history bisa mundur
+/// ATAU ada overlay yang bisa ditutup — kondisi enable yang sama
+/// dipakai `draw` + dites di bawah.
+pub fn can_go_back(can_back: bool, overlay_is_open: bool) -> bool {
+    can_back || overlay_is_open
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,5 +263,58 @@ mod tests {
         assert_eq!(h.len(), 2, "klik ulang link sama bukan entri baru");
         assert_eq!(h.back(), Some(&Route::Home));
         assert_eq!(h.forward(), Some(&Route::AllArtists));
+    }
+
+    // 0.1.56 fix batch 6 (keputusan Mr Wan 2026-12-16 19:46
+    // WIB): fallback pill "← Kembali" artis/detail PINDAH ke
+    // window back. (a) history ada = mundur biasa, overlay
+    // tidak mengubah itu.
+    #[test]
+    fn back6_history_ada_mundur_biasa() {
+        assert_eq!(back_step(true, false), BackStep::History);
+        assert_eq!(
+            back_step(true, true),
+            BackStep::History,
+            "history menang: detail di atas halaman artis pun back ke rute sebelumnya"
+        );
+        assert!(can_go_back(true, false));
+        assert!(can_go_back(true, true));
+    }
+
+    // (b) history kosong + halaman artis terbuka = tutup overlay.
+    #[test]
+    fn back6_history_kosong_artis_terbuka_tutup_overlay() {
+        assert!(overlay_open(false, true, false), "artist_page saja = overlay");
+        assert_eq!(back_step(false, true), BackStep::CloseOverlay);
+        assert!(can_go_back(false, true), "window back aktif saat fallback berlaku");
+    }
+
+    // (c) history kosong + detail terbuka = tutup overlay.
+    #[test]
+    fn back6_history_kosong_detail_terbuka_tutup_overlay() {
+        assert!(overlay_open(true, false, false), "detail saja = overlay");
+        assert!(overlay_open(false, false, true), "all_artists saja = overlay");
+        assert!(overlay_open(true, true, true));
+        assert_eq!(back_step(false, true), BackStep::CloseOverlay);
+        assert!(can_go_back(false, true));
+    }
+
+    // (d) history kosong + tidak ada overlay = no-op, window
+    // back tetap disabled (Home polos, tidak ada yang ditutup).
+    #[test]
+    fn back6_history_kosong_tanpa_overlay_noop() {
+        assert!(!overlay_open(false, false, false));
+        assert_eq!(back_step(false, false), BackStep::Noop);
+        assert!(!can_go_back(false, false));
+    }
+
+    // (e) kondisi enable window back = SATU tempat
+    // (can_go_back): semua kombinasi can_back x overlay.
+    #[test]
+    fn back6_window_back_aktif_kalau_history_atau_overlay() {
+        assert!(can_go_back(true, false));
+        assert!(can_go_back(false, true));
+        assert!(can_go_back(true, true));
+        assert!(!can_go_back(false, false));
     }
 }

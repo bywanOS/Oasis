@@ -218,7 +218,6 @@ pub enum Action {
     HomeCard(usize, usize),
     DetailRow(usize),
     DetailPlayAll,
-    DetailBack,
     /// Tombol + di baris lagu: (jenis daftar, a, b).
     /// 0=search idx, 1=lokal idx, 2=home seksi+idx, 3=detail idx.
     AddMenu(u8, usize, usize),
