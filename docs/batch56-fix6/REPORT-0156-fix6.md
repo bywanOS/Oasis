@@ -174,3 +174,15 @@ kode.
 5. **Tidak ada perubahan di luar item ini:** versi, ikon, RAM, stream,
    dan file sesi lain (`src/lyrics.rs`, `.gitignore`, `README.md`,
    `android/*`, `stash@{0}`) tidak disentuh. `cargo fmt` tidak dijalankan.
+
+---
+
+## 8. Verifikasi koordinator (independen, 2026-12-16 20:0x WIB)
+
+Koordinator memverifikasi sendiri, bukan meneruskan klaim worker mentah:
+
+- **Tes (dijalankan ulang koordinator di worktree bersih `3a984dd`):** lib **143 passed + 1 ignored** (5 tes `back6_*` semua ok), helper 2, core 26, **0 gagal** — sama dengan log worker.
+- **Exe:** SHA-256 dihitung ulang koordinator = **`65d517d89d0487e51f051eda29dff3ad180faab290e449420f4cc47ca6092201`**, 4.345.856 byte; `cargo build --release` ulang: cargo menyatakan artefak fresh terhadap tree bersih ini (tidak ada perubahan sumber sejak build worker). Version resource dibaca ulang koordinator dari biner: FileVersion/ProductVersion **0.1.56.0**.
+- **Kode (dibaca diff-nya):** `go_back()` match `BackStep` dengan 4 baris fallback sama persis; `DetailBack` nol pemakaian kode (tinggal 2 komentar historis); `draw_artist` top 72→14; `draw_detail` judul `back.right+12` → `x+PAD`, kanan tidak digeser; window back `can_go_back()` di `draw.rs:1010`. Audit pill Kembali dikonfirmasi lewat grep: tersisa window back + PlBack + BuilderBack + Queue "‹ Kembali" + tooltip lirik.
+- **Repo bersama:** tree utama tidak disentuh; `stash@{0}` utuh; worktree fix5-* tidak dihapus. Log worker dipindah ke `docs/batch56-fix6/run-fix6.log` (semula di root worktree).
+- **Catatan koordinator:** klaim worker §7 poin 3 diterima — fallback hampir tidak pernah kena di jalur UI normal (hampir semua jalan masuk overlay nge-push history dulu); jangan klaim ke Mr Wan bahwa dulu window back "selalu disabled" tiap buka artis/detail.
