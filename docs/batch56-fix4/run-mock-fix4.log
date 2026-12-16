@@ -1,0 +1,13 @@
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix4/mock-fix4-peel.png (1000, 1928)
+piksel SESUDAH scroll120 kartu0 top (90,y+2): (16, 42, 53) (harus cover, bukan BG (1, 9, 12))
+piksel SEBELUM scroll120 kartu0 top (90,y+2): (1, 9, 12) (harus BG (1, 9, 12))
+piksel SESUDAH kartu0 tepi kanan x: 120 (harus 119-120, vis 60px, PIL inklusif +1)
+piksel SEBELUM kartu0 tepi kanan x: 104 (harus ~103-104, vis ~44px, menyempit karena skala)
+CEK GEOMETRI:
+ - scroll     0: SESUDAH tinggi 180 gap 192 tetap, cover 180+shift +0.0
+ - scroll    60: SESUDAH tinggi 180 gap 192 tetap, cover 180+shift +7.2
+ - scroll   120: SESUDAH tinggi 180 gap 192 tetap, cover 180+shift +14.4
+ - scroll   192: SESUDAH tinggi 180 gap 192 tetap, cover 180+shift +16.0
+ - scroll 120: kartu 0 vis 60px alpha 0.6333 (SESUDAH)
+ - scroll 120: SEBELUM kartu 0 skala 0.82 turun 12.0px tinggi 147.6 alpha 0.4117
+CEK PIKSEL: PASS (4/4)

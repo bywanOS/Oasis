@@ -1,0 +1,163 @@
+Cannot overwrite variable HOME because it is read-only or constant.
+At C:\Users\Pongo\cleanup54.ps1:2 char:1
++ $home = 'C:\Users\Pongo'
++ ~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : WriteError: (HOME:String) [], SessionStateUnauthorizedAccessException
+    + FullyQualifiedErrorId : VariableNotWritable
+ 
+removed pre54.ps1
+removed install54.ps1
+removed launch54.ps1
+removed do54.ps1
+removed do54l.ps1
+removed ram54.ps1
+removed cleanup54.ps1
+removed oasis-shot.py
+removed oasis-act.py
+removed oasis-ram.py
+removed oasis-seq54.py
+removed oasis-rec54.py
+removed oasis-verify54.py
+removed oasis-verify54b.py
+removed oasis-verify54c.py
+removed oasis-verify54d.py
+removed oasis-verify54e.py
+removed oasis-verify54f.py
+removed oasis-verify54g.py
+removed oasis-verify54h.py
+removed oasis-verify54i.py
+removed oasis-verify54.log
+removed oasis-verify54b.log
+removed oasis-verify54c.log
+removed oasis-verify54d.log
+removed oasis-verify54e.log
+removed oasis-verify54f.log
+removed oasis-verify54g.log
+removed oasis-verify54h.log
+removed oasis-verify54i.log
+removed home54.bmp
+removed mode54-1.bmp
+removed mode54-2.bmp
+removed mode54-3.bmp
+removed mode54-4.bmp
+removed mode54b-1.bmp
+removed mode54b-2.bmp
+removed mode54b-3.bmp
+removed mode54b-4.bmp
+removed queue54.bmp
+removed queue54-scroll.bmp
+removed nphide54.bmp
+removed npshow54.bmp
+removed nphide54b.bmp
+removed npshow54b.bmp
+removed seek54.bmp
+removed seek54-drag.bmp
+removed seek54b.bmp
+removed seek54b-2.bmp
+removed resume54.bmp
+removed menu54.bmp
+removed menu54-closed.bmp
+removed menu54b.bmp
+removed menu54c.bmp
+removed settings54.bmp
+removed settings54-scroll.bmp
+removed settings54-scroll2.bmp
+removed settings54-scroll3.bmp
+removed settings54-scroll4.bmp
+removed settings54-scroll5.bmp
+removed fullscreen54.bmp
+removed fs-exit54.bmp
+removed mini54.bmp
+removed restored54.bmp
+removed now54.bmp
+removed final54.bmp
+removed rec54.mp4
+removed rec54.log
+--- leftover .ps1/.py/.bmp/.log in home (should be none of mine) ---
+analyze_madinah.py
+click-mono-run.ps1
+click-mono.ps1
+copy-shot.ps1
+copylink52.bmp
+cursor-install-20261213-test.log
+dots52.bmp
+edit-sidecar-A.ps1
+edit-sidecar-B.ps1
+edit-sidecar-C.ps1
+enum-all.ps1
+enum-cutrec.ps1
+enum-only-run.ps1
+enum-only.ps1
+enum-windows.ps1
+enum2.ps1
+fb-backup-src.ps1
+fb-build.ps1
+fb-edit-sidecar.ps1
+fb-install.ps1
+fb-launch-editor.ps1
+fb-launch-pill.ps1
+fb-ram.ps1
+fb-restore-sidecar.ps1
+fb-verify-src.ps1
+fix-view-run.ps1
+fix-view.ps1
+home48b.bmp
+hwheel52.bmp
+inspect_jabal.py
+inspect_madinah.py
+install-new.ps1
+launch-A.ps1
+launch-A2.ps1
+launch-B.ps1
+launch-C.ps1
+launch-editor.ps1
+launch-pill.ps1
+menuclose52.bmp
+move-loop.ps1
+oasis-seq52.py
+oasis-trayfind.py
+plmenu52.bmp
+pre-t.ps1
+probe-install.ps1
+probe-mono.ps1
+probe-ramfix.ps1
+qclose2-52.bmp
+qcover52.bmp
+quit-cutrec.ps1
+quit-ramfix.ps1
+ram-fix-backup-src.ps1
+ram-fix-build.ps1
+ram-fix-check-helpers.ps1
+ram-fix-clear-topmost-run.ps1
+ram-fix-clear-topmost.ps1
+ram-fix-edit-sidecar.ps1
+ram-fix-export-check.ps1
+ram-fix-install.ps1
+ram-fix-launch-editor.ps1
+ram-fix-launch-pill.ps1
+ram-fix-ram.ps1
+ram-fix-restore-sidecar.ps1
+ram-fix-thumbs.ps1
+ram-fix-verify-src.ps1
+recordly-assets-probe.ps1
+recordly-assets-probe2.ps1
+recordly-assets-probe3.ps1
+render_jabal.py
+render_pov_kampung.py
+render_pov_kampung2.py
+restore-editor.ps1
+restore-run.ps1
+restore-sidecar.ps1
+scroll2-52.bmp
+scroll52.bmp
+shot-mono-run.ps1
+shot-mono.ps1
+test_cams.py
+topmost.ps1
+winrect.ps1
+--- conhost/powershell/cmd SessionId 1 (sesudah) ---
+conhost.exe 20100 parent=20068
+conhost.exe 31124 parent=39668
+conhost.exe 7372 parent=42440
+OASIS-RUNNING id=66716 session=1 start=12/14/2026 05:23:00
+CLEANUP-54-DONE

@@ -1,0 +1,97 @@
+# Oasis desktop 0.1.39 — install senyap laptop Mr Wan
+2026-12-13 11:48 WIB ACC gas (chat) -> install 11:50-12:16 WIB.
+Runbook: docs/batch39/RUNBOOK-INSTALL-39.md (jalankan dari foreground,
+SSH sempat 403 dari background preparation — dari subagent ini jalan normal).
+
+## Paket (VM, JANGAN rebuild)
+- dist-next39/Oasis.exe 3.947.008 byte
+  SHA-256 ca4e4e6978978531cfc54b962fa70c5f845a95045a8c45ecce705ca617076605
+- dist-next39/WebView2Loader.dll 160.880 byte
+  SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+- Helper baru sesi ini: docs/batch39/oasis-act.py (klik/drag + shot satu
+  proses pythonw, biar 1 schtasks per state, bukan 2).
+
+## Keadaan sebelum install
+- Oasis 0.1.38 PID 30576 sesi 1, Path C:\Users\Pongo\Oasis\Oasis.exe
+  (BUKAN %APPDATA%\Oasis — runbook langkah 1 sempat salah duga lokasi;
+  settings/auth tetap di C:\Users\Pongo\AppData\Roaming\Oasis\).
+- Exe hash 9dead541..., auth.bin e0b05642..., settings.json ee96b6e6...
+- conhost sesi 1: 20100/27620/31124.
+- Lagu jalan: "3 Hours of Chill Lofi Music..." antrean 22.
+
+## Install
+- Staging scp ke C:\Users\Pongo\Oasis.exe.new39 + .dll.new39; hash staging
+  cocok VM (ca4e4e69... / 86545b66...).
+- taskkill /F PID 30576 -> proses mati.
+- Backup: Oasis.exe.bak-batch38-pre39 + WebView2Loader.dll.bak-batch38-pre39.
+- Move .new39 -> Oasis.exe + WebView2Loader.dll; hash terinstall cocok VM.
+- Launch GUI langsung via schtasks /IT (task BARU OasisLaunch39, ST 11:52,
+  dihapus sesudah jalan). Proses baru PID 36908 sesi 1, start 11:52:00,
+  hash tetap ca4e4e69...
+
+## Verifikasi (screenshot asli PrintWindow, bukan mock)
+- home39.png — "Selamat siang, Alwan Faiq" + "Home personal · Alwan Faiq",
+  hero Somebody's Pleasure fade tanpa seam, antrean 22,
+  "Home personal: 50 lagu + 11 playlist dari akunmu".
+- Toggle ◧ lebar terukur piksel: glyph center (215,63), rail ~218px
+  (bukan 176 default runbook — ukur dari screenshot, jangan kira-kira).
+- collapsed39.png — klik toggle (215,63) -> rail ciut 64px ikon saja,
+  toggle ◨ center terukur (51,63), divider handle (75,374).
+- wide39.png — klik toggle (51,63) -> balik lebar, toggle ◧ lagi.
+- hidden39.png — drag pembatas (237,374) -> (20,374) -> sidebar SEMBUNYI
+  total, konten melebar penuh; edge handle ◨ terukur (12,374),
+  tooltip "Klik = buka sidebar, geser = atur lebar, klik dua kali = r...".
+- reopened39.png — klik edge handle (12,374) SEKALI: MASIH SEMBUNYI
+  (screenshot sama layoutnya). Klik KEDUA (12,374) -> reopened39b.png
+  (identik sha256 dengan collapsed39.png): sidebar CIUT 64px, BUKAN lebar.
+  Temuan: dari sembunyi, edge handle butuh 2 klik untuk sampai ciut
+  (klik pertama tidak terlihat efeknya / mungkin dimakan tooltip);
+  "balik keadaan semula" di runbook TIDAK terbukti — yang terbukti:
+  sembunyi -> ciut, lalu toggle -> lebar.
+- final39.png — klik toggle (51,63) dari ciut -> lebar penuh kembali,
+  ◧ di (215,63), Home personal utuh.
+- playing39.png — sesudah install antrean restore PAUSE di 0:00
+  (tombol ▶, posisi 0:00 di semua shot ~20 mnt). Klik play (655,740)
+  -> ikon jadi ⏸ + tooltip "Pause" + status rail "Memutar 3 Hours of
+  Chill Lofi Music for DEEP Sleep or Study..." — lagu jalan lagi.
+  Posisi masih 0:00 di shot 1,5 dtk sesudah klik (baru mulai/buffering).
+
+## RAM (Get-Process, laptop)
+- Pause 0:00: WS 34,8 MB / Private 119,0 MB.
+- Sesudah tekan play: WS 48,0 MB / Private 119,9 MB.
+- Target Private <80 MB TETAP TIDAK TERCAPAI.
+
+## Login + senyap + cursor
+- auth.bin hash TIDAK BERUBAH: e0b05642...
+  (sebelum = sesudah install = sesudah semua uji).
+- settings.json berubah wajar (7cf82c4b... sesudah uji toggle — layout_hidden
+  persisten).
+- conhost sesi 1 sesudah = persis 3 yang sama seperti sebelum
+  (20100/27620/31124). Satu conhost transien sempat muncul dari perintah
+  SSH sendiri, hilang sesudah perintah selesai — bukan jendela di layar.
+- Cursor fisik TIDAK disentuh — klik/drag PostMessage, screenshot
+  PrintWindow, semua helper pythonw / schtasks sesi 1.
+- Semua schtasks Oasis*39 dihapus (Launch39, Shot39a, Act39b-h),
+  file staging/helper/.bmp di laptop dibersihkan. App dibiarkan jalan
+  + lagu jalan (PID 36908 sesi 1, Responding True).
+
+## Yang belum teruji
+- Klik pembatas = toggle (klaim batch 39) — tidak diuji terpisah di sesi
+  ini; yang teruji: toggle ◧/◨, drag jauh kiri -> sembunyi, edge handle
+  2 klik -> ciut, toggle -> lebar.
+- Posisi lagu maju terus setelah play (baru 1,5 dtk di shot terakhir).
+- RAM Private <80 MB.
+- In-app update ke 0.1.39 (manifest APK v0.1.38 live; desktop tidak
+  punya updater — install manual ini).
+
+## Pelajaran
+1. Lokasi exe laptop = C:\Users\Pongo\Oasis\, bukan %APPDATA%\Oasis.
+   Cek Path proses dulu sebelum asumsi lokasi.
+2. Geometri toggle/pembatas WAJIB ukur piksel dari screenshot nyata
+   (rail aktual ~218px, bukan 176 default; toggle cy 63, bukan 24).
+3. schtasks /Run pada task ONCE yang sudah jalan = no-op (batch 38);
+   task BARU tiap aksi.
+4. Shot pertama via schtasks sempat lambat (~1 mnt PrintWindow) — tunggu
+   cukup sebelum scp; file muncul belakangan, bukan gagal.
+5. SSH pertama gagal "Host key verification failed" — pakai
+   StrictHostKeyChecking=accept-new (host key berubah / known_hosts baru).

@@ -1,0 +1,9 @@
+== fix batch 2 Oasis 0.1.56 — VM only, 2026-12-16 ~04:25-04:35 WIB ==
+baseline: cargo test --lib --tests => lib 100 passed + 1 ignored, helper 2, core 42, 0 failed
+baseline exe: 4.275.712 B, sha256 e6ec4e263e3c5c5987ddaa663b13f9a91b51e86325fb4d381f0b2ad528e9cb3e
+  version resource (parser /tmp/vercheck.py, VS_FIXEDFILEINFO sig 0xFEEF04BD): FileVersion 0.1.55.0, ProductVersion 0.1.55.0
+wine before: Xvfb :99, fresh settings, window 1312x801 => wine-fix2-s1-before.png ("Good evening, Alwan", Home empty state, no strips render)
+after fix: cargo test --lib --tests => lib 101 passed + 1 ignored, helper 2, core 42, 0 failed
+after exe: cargo build --release --target x86_64-pc-windows-gnullvm => 4.275.200 B, sha256 39c0bdaebea0e8b1115c0f26c1600ccb13c4adff78a0ed94c67c0c0007428f84
+  version resource (same parser): FileVersion 0.1.56.0, ProductVersion 0.1.56.0
+wine after: Xvfb :99, fresh settings, window 1312x801 => wine-fix2-s1-after.png ("Good evening", subtitle unchanged)

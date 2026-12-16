@@ -1,0 +1,72 @@
+# Oasis 0.1.52 — toggle sidebar tidak ketemu (Mr Wan 2026-12-14 02:19 WIB)
+"◧◨ toggle gini nya mana..? install aja langsung ke windows gw dulu biar cepett.."
+TIDAK install, TIDAK publish, TIDAK push — menunggu ACC (perintah tugas).
+
+## 1. Fakta live: 0.1.51 SUDAH terinstall, toggle ADA tapi terlalu samar
+- SSH KONEK_OK (ALWAN@100.121.88.3 via proxyconnect.py, key id_ed25519).
+- Oasis 0.1.51 JALAN PID 155852 sesi 1, start 2026-12-14 01:06 WIB, hash
+  terinstall 427B2876...CD4E = hash paket VM dist-next51. Jadi bukan
+  "belum keinstall" — toggle-nya memang susah dilihat.
+- Screenshot live PrintWindow (pythonw sesi 1, tanpa gerak cursor fisik,
+  tanpa console tertinggal; schtasks OasisShot52 dibuat lalu DIHAPUS):
+  docs/batch52/shot52.png (1312x801) + crop titlebar
+  docs/batch52/titlebar-toggle-0151.png.
+
+## 2. Di mana toggle itu (posisi persis)
+- Titlebar, SEBARIS logo Oasis, di ujung kanan rail: cx = tepi kanan rail
+  - 20 = 238, cy = 20 (tengah titlebar 40px), hit 28x28, x 224-252, y 6-34.
+- Bentuknya BUKAN lagi ◧◨ (half-square, pensiun di 0.1.50) — sekarang
+  PANAH chevron ‹ (rail terbuka, klik = ciutkan) / › (rail ciut/sembunyi,
+  klik = buka lagi), sesuai perintah Mr Wan 21:51 WIB "pakai panah kayak
+  Resona". Dia nyari glyph ◧◨ lama — itu sebab pertama tidak ketemu.
+- Sebab kedua: alpha default 0,35 (perintah dia sendiri 21:44 WIB
+  "samar, minim contrast"). Bukti piksel di screenshot live: stroke
+  chevron cuma (34,87,83) di atas panel (18,18,22) — di zoom 3x masih
+  kebaca, di ukuran 1x (jendela 1312px) hampir menyatu panel. Di crop
+  titlebar 3x, chevron ‹ kelihatan di x~238, tapi tipis.
+- Rail saat screenshot: LEBAR 250px (nav Home/Browse/Library/History
+  + Your Library tampil penuh), jadi toggle ada di posisi terbuka (‹).
+  Kalau rail ciut/sembunyi total, toggle pindah: › di tepi kanan rail
+  64px, atau hilang total diganti edge handle tepi kiri.
+
+## 3. Perbaikan 0.1.52 (SATU perubahan saja)
+- src/lib.rs sidebar_toggle_faint_alpha: default (0,35, 0,0) -> (0,55, 0,0),
+  hover (0,85, 0,08) -> (0,9, 0,08). Tetap samar (di bawah kontras penuh
+  1,0), bukan balik ke kontras. Komentar + tes unit diperbarui
+  (toggle_titlebar_faint_bukan_kontras: default 0,5-0,7).
+- src/app/draw.rs: komentar alpha 0,35 -> 0,55.
+- Cargo.toml sudah 0.1.52 di working tree (bump sudah ada sebelum tugas
+  ini); updater test sudah mengharapkan 0.1.52/52. Tidak ada bump baru.
+- TIDAK diubah: posisi/bentuk/ukuran toggle, edge handle (tetap 0,9),
+  divider, gear+Login titlebar, Queue, strip lagu, seek, RAM.
+
+## 4. Bukti build VM
+- cargo test --offline: lib 94 passed / 1 ignored, updater 2 passed,
+  core 43 passed, 0 failed.
+- cargo build --offline --release --target x86_64-pc-windows-gnullvm
+  (llvm-mingw + -lunwind + crt-static): 0 error, 4 warning lama,
+  selesai 2m 26s. strings exe: "Versi 0.1.52" ada, "0.1.51" nol.
+- dist-next52/: Oasis.exe 4.173.824 byte SHA
+  5de2ff18c39fbf4adeceba6887c326ef375f2794d082b164a4ffa24f90e2cef9
+  (beda dari 0.1.51 427b2876...); oasis-updater.exe 456.704 byte SHA
+  cdf1b21238c4d559fd7b7869da265f2db4eaadf8b3eb0ee58dcd517fffea54ac;
+  WebView2Loader.dll sama (86545b66...). update-desktop.json
+  versionCode 52, hash/size cocok. Manifest live TIDAK disentuh
+  (masih 0.1.50 — publish 0.1.51 masih tertunda browser device).
+- Mock perbandingan docs/batch52/preview-v0152-toggle.png (SEBELUM =
+  crop live 0.1.51 asli alpha 0,35; SESUDAH = simulasi alpha 0,55
+  digambar ulang di atas crop live, dilabel simulasi — BUKAN screenshot
+  app 0.1.52). Chevron 0,55 jelas lebih terang.
+
+## 5. Yang belum teruji (jujur)
+- Tampilan 0,55 di app jalan BELUM dilihat — mock di atas simulasi
+  piksel, bukan bukti live. Perlu install + screenshot ulang.
+- Catatan untuk parent: Mr Wan bilang "install aja langsung ke windows
+  gw dulu biar cepett.." — tugas ini melarang install sebelum ACC.
+  Parent yang putuskan: gas install 0.1.52 langsung, atau tanya dulu.
+  Kalau gas, pola install batch 48/50/51 (scp *.new52 -> hash -> backup
+  .bak-batch51-pre52 -> move -> launch schtasks sesi 1 -> verifikasi
+  toggle di screenshot + RAM).
+- Sisa terbuka dari batch 51: publish 0.1.51 (browser device sempat
+  tidak tersedia), RAM Private 110,7 -> 141,0 MB (target <80 MB),
+  drag divider panel <300px belum teruji manual.

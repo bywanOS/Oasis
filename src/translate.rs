@@ -180,7 +180,10 @@ fn http_get_json(url: &str) -> Result<Value, String> {
     let agent = crate::http_agent();
     let mut resp = agent
         .get(url)
-        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Oasis")
+        .header(
+            "User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Oasis",
+        )
         .call()
         .map_err(|e| format!("jaringan: {e}"))?;
     let status = resp.status().as_u16();

@@ -1,0 +1,12 @@
+0.0 WINDOW rect=(-1606,135,-294,936) 1312x801
+1.1 ESC tutup-menu-lama
+2.2 CLICK more-menu (1131,740)
+3.4 SAVED C:\Users\Pongo\menu54c.bmp PrintWindow=1 1312x801
+3.5 CLICK fullscreen (1150,672)
+4.8 SAVED C:\Users\Pongo\fullscreen54.bmp PrintWindow=1 1312x801
+4.8 ESC keluar-fullscreen
+5.9 SAVED C:\Users\Pongo\fs-exit54.bmp PrintWindow=1 1312x801
+6.0 CLICK more-menu-2 (1131,740)
+7.3 CLICK mini-player (1150,626)
+8.5 SAVED C:\Users\Pongo\mini54.bmp PrintWindow=1 460x168
+8.5 DONE

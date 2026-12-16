@@ -59,7 +59,9 @@ impl HttpRangeReader {
                 cr.rsplit('/')
                     .next()
                     .and_then(|s| s.trim().parse::<u64>().ok())
-                    .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "panjang stream tidak diketahui"))?
+                    .ok_or_else(|| {
+                        io::Error::new(io::ErrorKind::InvalidData, "panjang stream tidak diketahui")
+                    })?
             }
         };
         Ok(Self {
@@ -198,8 +200,8 @@ impl Read for HttpRangeReader {
             }
             return Ok(0);
         }
-        let in_chunk = self.pos >= self.chunk_start
-            && self.pos < self.chunk_start + self.chunk.len() as u64;
+        let in_chunk =
+            self.pos >= self.chunk_start && self.pos < self.chunk_start + self.chunk.len() as u64;
         if !in_chunk {
             self.fill()?;
         }

@@ -1,0 +1,264 @@
+# Oasis desktop 0.1.47 — gap APK->desktop + revisi struktur Resona
+2026-12-13. Build VM saja — TIDAK install ke laptop, TIDAK publish
+manifest, TIDAK push git. Versi 0.1.47 karena 0.1.46 sudah dipakai
+sesi paralel (Home List/Card + hapus ikon play di card, sudah di
+tree — TIDAK ditulis ulang, dibangun di atasnya).
+
+## Bukti build
+- cargo test --lib --offline: 74 passed, 0 failed, 1 ignored.
+- cargo test --test core --offline: 43 passed, 0 failed.
+- Build gnullvm llvm-mingw + crt-static:
+  RUSTFLAGS="-C link-arg=-lunwind -C target-feature=+crt-static"
+  cargo build --offline --release --target x86_64-pc-windows-gnullvm
+  — 0 error. Warning sisa: 1 lib (romanize pola duplikat, lama) +
+  6 bin (parens mod.rs:1841, fetched tidak dibaca actions.rs:1109,
+  SearchPill/search_pill_w tidak terpakai — semua lama, bukan
+  dari batch ini).
+- dist-next47/: Oasis.exe 4.149.760 byte
+  SHA-256 f25c09efa9a3461f57059d3271cf5c18f7b77ad47dbb82a047a3b9ff4c9d597d
+  WebView2Loader.dll 160.880 byte SHA 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+  oasis-updater.exe 456.704 byte SHA 47497fd58afffdf6e3dfbb70a1cd5e6aa931b2269acc06c9f1a190fca35e6042
+  update-desktop.json contoh (versionCode 47, hash/ukuran cocok
+  exe baru) — JANGAN publish, manifest live tetap 0.1.46.
+- Preview mock (MOCK, bukan screenshot live):
+  docs/preview-v0147-resona-home.py -> docs/preview-v0147-resona-home.png
+  (1600x1120). Cek piksel lolos: cover Featured 1:1 (196px),
+  kartu Quick picks 1:1 (4 kartu, 271px), cover Now Playing 1:1
+  (224px), NOL piksel pasir di zona kanan-bawah kartu (tanpa ikon
+  play), slide pill default redup alpha 0.28, hover terang 0.85.
+
+## Gap APK->desktop — per gap
+1. Home List/Card toggle — SELESAI (sesi paralel, di tree).
+   detail_view persisten settings.json, dropdown header Home +
+   detail; dist-next46 sudah berisi ini.
+2. Hapus ikon play di kartu playlist Home — SELESAI (sesi paralel).
+   Grep: nol `icon("play"` tersisa di src/app/draw.rs (transport
+   player bar/fullscreen/mini + hero Play pill + "Putar semua"
+   tetap, sengaja).
+3. Search bar ke konten — SELESAI. draw_titlebar: pill search
+   DIBUANG total. draw_home: kotak cari y 72..116, lebar penuh
+   minus tombol "Cari" 52px, input beneran + caret + outline
+   turquoise fokus + placeholder "Cari lagu, artis, album…",
+   Action::SearchBox/SearchGo, Ctrl+K fokus (WM_KEYDOWN +
+   SearchPill -> Home + fokus + list_scroll=0), WM_CHAR terima
+   ketik saat search_focus di Home/Jelajah. Di bawah titlebar
+   jadi tidak ketutup pill Nomad lagi.
+4. Foto akun — SELESAI. account_photo (auth.rs, sudah disimpan)
+   digambar: sidebar mode lebar 34px lingkaran di kiri baris
+   Login/Logout, rail ciut 30px rounded, Settings > ACCOUNT
+   44px lingkaran; fallback inisial di lingkaran CARD (tanpa
+   foto = huruf pertama account_name, bukan karangan).
+5. Explore cover kategori — SELESAI. draw_search_local lama
+   (8 kategori hardcode + cover pinjam Home + kartu 0,72)
+   DIBUANG. Sekarang kategori server (Msg::CategoriesDone,
+   load_categories sekali per sesi), cover asli per kategori
+   via innertube::category_cover (playlist pertama halaman
+   kategori, lazy + cache explore_covers, None = gradient
+   jujur), kartu SQUARE 1:1, klik = CatOpen -> detail kategori.
+6. Back/forward history — SELESAI (port APK v30). src/nav.rs:
+   Route enum + NavHistory (maks 60, rute baru potong forward,
+   rute identik tidak didobel). Chevron di titlebar kiri konten
+   (nav_btn_rects, 2 lingkaran 28px, disabled alpha 0,35 jujur,
+   hit HTCLIENT). Semua navigasi lewat push route (TabHome/
+   TabYt/TabPlaylist/TabLocal/TabHistory/TabSettings, HomeCard,
+   LikedSongs/Downloads, Search, Detail, Artist); apply_route
+   pulihkan tanpa push.
+7. Drag 6-titik reorder — SELESAI (port APK v27). Antrean:
+   grip 6 titik manual (2x3, r1.8) di kanan tiap baris
+   draw_queue_panel, Action::QueueDrag, garis sisip turquoise,
+   Queue::move_to (lagu sedang putar tetap, shuffle aman),
+   persisten via save_settings. Playlist lokal: song_row
+   parameter drag, Action::PlDrag, Playlist::move_track,
+   persisten. Card mode tanpa grip (reorder di List saja).
+   Tes core baru: antrean_drag_pindah_lagu_sedang_putar_tetap,
+   antrean_drag_shuffle_posisi_tetap_benar,
+   playlist_lokal_drag_pindah_urutan_persisten.
+8. Tidak tertarik — SELESAI (port APK v21). src/hidden.rs:
+   is_hidden (kunci yt:video_id, artis case-insensitive
+   comma-separated) + filter_home. Menu lagu: "Tidak tertarik
+   (lagu ini)" + "Jangan tampilkan artis ini"; hero: pill teks
+   "Tidak tertarik" di samping Shuffle. Filter HANYA permukaan
+   Home (hero/quick picks/seksi/kartu artis Home) — search/
+   Library/halaman artis tetap tampil. Persisten settings.json
+   (hidden_tracks/hidden_artists/hidden_track_names display).
+   Undo di Settings > REKOMENDASI ("Tampilkan lagi" per item).
+9. Cari lirik manual — SELESAI (port APK v28). src/lrclib.rs:
+   search_candidates (LRCLIB /api/search, synced dulu lalu
+   durasi terdekat, maks 8, preview 2 baris tanpa tag waktu)
+   + fetch_by_id (/api/get/{id}) + fetch_lyrics_mapped
+   (mapping dulu, fallback otomatis). Dialog floating
+   draw_lyric_candidates: 8 kandidat (judul — artis, album •
+   durasi • Sinkron/Polos, preview), klik = LyricPick,
+   "Hapus pilihan manual" = LyricPickClear. Mapping per lagu
+   settings.json lyric_mappings (kunci lagu -> id LRCLIB).
+   Tombol di header lirik + empty-state CTA.
+10. Artist page — SELESAI (port APK v8). innertube::artist_page
+    + parse_artist_page (musicImmersiveHeaderRenderer, nama/
+    deskripsi/cover, stats hanya kalau server kirim, top songs
+    maks 10, album MPRE, dites fixture) + artist_search
+    (browseId UC, cocok nama persis dulu). draw_artist: cover
+    160px, nama besar, chip stats, deskripsi maks 3 baris,
+    Putar/Acak/Radio, Lagu Teratas, strip Album (scroll +
+    slide pill). Masuk dari nama artis hero + menu "Lihat artis".
+    Data nyata saja — plays/tanggal rilis tidak ada di Track,
+    jadi Credits tetap baris asli (Judul/Artis/Album/Durasi/
+    Sumber), tidak dikarang.
+11. Radio — SELESAI. Tombol "Putar radio" di menu lagu
+    (TrackRadio) + Radio di halaman artis (ArtistRadio).
+    innertube::radio() sudah ada, sekarang dipakai.
+    Autoplay habis antrean: settings autoplay (default true,
+    toggle Settings > PLAYBACK), next_track(auto) habis =
+    radio dari lagu YouTube terakhir (mode auto: append ke
+    ujung antrean, posisi sekarang tidak terganggu —
+    Queue::append); lokal/off = status jujur "Antrean habis."
+12. Download offline desktop — SELESAI. src/downloads.rs:
+    DownloadedTrack + downloads_dir (%APPDATA%\Oasis\
+    downloads) + file_name_for + verify_on_disk (ada,
+    non-kosong, ukuran == tercatat, >=64 KiB) + verify_size
+    (tolak <64 KiB; wajib == Content-Length kalau server
+    kirim) + download_track (.part -> verifikasi -> rename
+    atomik, gagal = file dihapus, SHA-256 tercatat) +
+    clear_downloads/total_bytes/fmt_bytes. Alur: menu lagu
+    "Download" -> innertube::stream_url -> worker download ->
+    Msg::DownloadDone (dedup per video_id, simpan). Library:
+    kartu Downloaded hitungan + ukuran nyata, klik = halaman
+    detail Downloaded (hanya file terverifikasi di disk).
+    Putar offline = PlayLocal. Settings > STORAGE: jumlah +
+    ukuran nyata + tombol "Hapus semua" (DownloadsClear).
+    Tes lib: download_track round-trip + verify_size.
+13. MV mode Video — BELUM. Mode Video ada (np_mode 3,
+    find_music_video, video_quality tersimpan) tapi decode
+    Media Foundation belum dikerjakan: fullscreen Video masih
+    latar cover samar + status jujur "decode samar desktop
+    belum, latar cover samar dulu". JANGAN klaim MV jalan.
+
+## Revisi Resona 0.1.47 — per poin
+1. Sidebar kiri — SELESAI. Nav diganti Home/Browse/Library/
+   History. "Your Library" (mode lebar): Liked songs,
+   Downloads (punya penanda aktif + halaman nyata),
+   Lokal tetap (file lokal harus tetap terjangkau).
+   Kotak cari kecil 36px mode lebar (bukan input kedua —
+   klik = SidebarSearch -> fokus kotak cari konten Home).
+   Recents mode lebar: lagu asli dari seksi "Riwayat" Home,
+   maks 5 ikut tinggi window, sembunyi kalau kosong.
+2. Konten tengah — SELESAI. Sapaan Inggris ikut jam WIB +
+   nama depan akun ("Good afternoon, Alwan", 5-11 pagi,
+   12-17 siang, selebihnya malam; tamu = "Alwan"). Chips
+   mood Inggris 7 label verbatim referensi (Feel good,
+   Relax, Commute, Energize, Sad, Romance, Party) + kueri
+   cari masing-masing. Quick picks: header "Quick picks"
+   (dulu "Riak cepat"), baris 2 kolom + grid kartu 1:1.
+   Kartu Featured 212px: playlist PERTAMA server
+   (featured_playlist(), judul/cover/subtitle asli — BUKAN
+   "Indo Indie On Repeat" karangan; tidak ada playlist =
+   kartu tidak digambar), Play/Shuffle = FeatCardPlay/
+   FeatCardShuffle (aksi SENDIRI, bukan hero — hero Play/
+   Shuffle tetap FeaturedPlay/FeaturedShuffle; tabrakan
+   nama ini ketahuan dari warning unreachable pattern
+   pas build Windows lalu dipisah).
+3. Panel kanan Now Playing — SELESAI. Cover 1:1 (anggaran
+   tinggi dipotong 170px buat About), judul/artis, share/
+   heart (LikeCurrent ditambah di samping share — hati
+   fill pasir kalau disukai), Next in queue (sudah ada),
+   About the artist DATA SERVER (np_artist via artist_search
+   + artist_page, hanya kalau lebar >=1080: foto 44px
+   lingkaran, nama + stats " • ", bio wrap maks 170px;
+   tanpa stats = teks jujur "Info pendengar tidak dikirim
+   server."; loading = "Memuat info artis…"). Credits:
+   hanya data asli track (Judul/Artis/Album/Durasi/Sumber);
+   plays/tanggal rilis TIDAK ADA di Track — tidak dikarang.
+4. Browse — SELESAI. draw_search_local diganti: header
+   "Browse" + toggle "Show all"/"Show less" kanan; mode
+   strip (default): kartu kategori 180px 1:1 satu baris
+   horizontal + slide pill di tepi; mode grid: grid 4
+   kolom kartu 1:1. Strip Album halaman artis juga
+   horizontal-scroll + pill. Scroll dicatat
+   (browse_cat_scroll/total/view, artist_albums_*).
+5. Settings berkelompok — SELESAI. draw_settings ditulis
+   ulang jadi 11 seksi (total_h dihitung 3268 + 60/baris
+   Rekomendasi): NOTIFICATIONS (1 baris, teks jujur SMTC
+   — tanpa toggle palsu), APPEARANCE (6: Theme DROPDOWN
+   "Biru teal Oasis/Gelap netral/Pasir terang" ->
+   ThemeMenu, Sudut rounded segmented, Carousel hero,
+   Keep screen on, Timeline seek dropdown), PLAYBACK (7:
+   Crossfade toggle + SLIDER Crossfade 0-12 dtk drag
+   Action::Crossfade, step 0.5, kirim Cmd::SetCrossfadeSecs
+   ke engine — fade lama hardcode 1.2 dtk jadi default
+   settings crossfade_secs 1.2, Shuffle, Repeat, Autoplay,
+   Hide explicit, Hide video), AUDIO QUALITY (5: Streaming
+   DROPDOWN Hemat/Standar/Tinggi -> QualityMenu, Download
+   state nyata, Kualitas video MV segmented, Output suara,
+   Volume), EQUALIZER (1 baris teks jujur "Belum bisa di
+   desktop…" — tanpa slider palsu), CONTENT (1: Library
+   tabs), LYRICS (8: isi lama utuh), WINDOWS (3: Rail ciut,
+   Lebar panel, Tutup masuk tray), STORAGE (2: Clear cache
+   + Remove all downloads nyata), ACCOUNT (3: Akun + foto
+   44px + Update aplikasi 120px Check for updates),
+   ABOUT (3: logo + versi + licenses + path settings).
+   + REKOMENDASI khas Oasis (undo Tidak tertarik, di luar
+   daftar 11 Resona). Toggle tetap TURQ (hijau Oasis,
+   bukan hijau Resona). Dropdown Theme/Streaming =
+   draw_theme_menu/draw_quality_menu (floating auto-hide
+   klik luar/Esc, pola timeline_menu, tanda aktif centang
+   pasir + label turquoise). Semua kontrol lama dipindah,
+   bukan diduplikasi: seksi lama Umum/Tampilan/Layout/
+   Audio/Playback/Kualitas audio/Akun & update dibubarkan.
+
+## Slide pill (17:41 + koreksi 17:42)
+SELESAI desktop. draw_slide_pill (draw.rs): pill vertikal
+gelap rounded 36x72 radius 18, chevron putih digambar
+polyline 2 segmen (tanpa mask ikon — tidak ada mask
+chevron polos), melayang di tepi kiri/kanan seksi.
+DEFAULT redup/transparan (bg alpha 0.28, chevron 0.55);
+HOVER terang (bg 0.85, chevron 1.0) — koreksi 17:42,
+bukan stay nyala. Muncul hanya kalau seksi bisa scroll
+ke arah itu (kiri kalau scroll > 0, kanan kalau scroll
+< maks). Diterapkan: strip Browse (BrowseCatLeft/Right),
+strip Album halaman artis (ArtistAlbumsLeft/Right).
+BELUM APK: android/src/id/bywan/oasis/MainActivity.java
+(5192 baris) dicek — chevron hanya ada buat nav/back-
+forward, dropdown, dan baris; TIDAK ADA pill slide
+melayang di seksi horizontal. Implementasi APK (Java, UI
+beda) = kerja sesi APK, bukan batch desktop ini.
+
+## Yang TIDAK berubah (tetap seperti sebelumnya)
+- Divider gelombang tetap dilarang; nav aktif tanpa blok
+  besar (ikon+teks turquoise saja); toggle sebaris logo;
+  timeline Garis kapsul solid 4px; repeat-one ikon
+  repeat-once "1" polos tanpa lingkaran; flyout tray;
+  updater 0.1.45 (manifest terpisah, helper sama).
+- Identitas Oasis biru-teal (TURQ/SAND), bukan clone warna
+  Resona; tidak ada merah-hitam Bywan di UI.
+- Ikon: mask Phosphor yang tidak ada (radio/user/eye-slash/
+  chevron polos) TIDAK digambar tangan — label teks yang
+  membawa makna (aturan project). Percobaan ambil SVG
+  Phosphor fill dari raw.githubusercontent.com gagal
+  (tidak ada konten terekstrak) dan TIDAK diulang.
+
+## Bug ketemu + diperbaiki selama build Windows
+(tes lib/core tidak mencakup kode Windows-only)
+- Action FeaturedPlay/FeaturedShuffle terdefinisi DUA KALI
+  di mod.rs (211-212 lama + 360-361 tambahan Resona) ->
+  E0428 + match non-exhaustive. Duplikat dihapus.
+- Nav chevron titlebar: nav_btn_rects kembalikan tuple
+  (f32,f32,f32,f32), bukan D2D_RECT_F -> konversi rect()
+  di loop draw_titlebar.
+- fetch_thumb_urls private di actions.rs, dipanggil dari
+  draw.rs (5 situs) -> dijadikan pub.
+- Arm FeaturedPlay/FeaturedShuffle ganda di on_action
+  (1624 hero vs 1988 kartu Featured, yang kedua
+  unreachable — tombol Play kartu Featured akan menjalankan
+  aksi hero). Dipisah: kartu Featured sekarang pakai aksi
+  baru FeatCardPlay/FeatCardShuffle (mod.rs + actions.rs +
+  draw.rs); hero tetap FeaturedPlay/FeaturedShuffle.
+
+## Belum teruji (jujur)
+- Tampilan nyata di laptop Mr Wan (exe Windows tidak bisa
+  jalan di VM Linux): semua klaim visual di atas = kode +
+  mock, bukan screenshot live. Perlu: install 0.1.47 di
+  laptop (nanti, ACC dia), cek sapaan/chips/Featured/
+  slide pill hover/Settings baru + RAM pas muter lagu
+  (target <80 MB).
+- APK slide pill (di atas) + MV decode (gap 13).
+- Foto akun tergantung respons account_menu server
+  (sudah terbukti di APK v31; desktop pakai jalur sama).

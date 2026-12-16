@@ -1,0 +1,2 @@
+task scheduled 06:16 : "C:\Users\Pongo\AppData\Local\Programs\Python\Python312\pythonw.exe" C:\Users\Pongo\oasis-rec54.py
+done

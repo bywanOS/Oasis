@@ -1,0 +1,153 @@
+== before: /tmp/peel-before/Oasis.exe
+window id: 10485763
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix4/wine-fix4-peel-before.png 1400x900
+== after: /home/hatch/workspace/music-player-bywan/target/x86_64-pc-windows-gnullvm/release/Oasis.exe
+window id: 10485763
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix4/wine-fix4-peel-after.png 1400x900
+== selesai
+
+== RINGKASAN ITEM A fix batch 4 (efek slide nyingkap/peel) ==
+Tanggal: 2026-12-16 05:09-05:35 WIB. Versi tetap 0.1.56 (Cargo.toml tidak diubah).
+Kerja di VM saja. TIDAK install/publish, TIDAK SSH laptop, TIDAK sentuh cursor.
+antislop active: during (session override). Receipts, Please mode KAWAL.
+
+== AUDIT vs video referensi (frame demi frame, fps=2, 47 frame) ==
+Video 7e5b1e4ae8dcb4721bf90afa445391cf7679dbd5a478a2457873001d17c0346b.mp4,
+strip "New albums for you", frame f008/f010/f012 (tengah-drag) vs f016 (diam):
+- Kartu tepi cuma menyempit LEBAR (terpotong viewport): f012 kartu kiri
+  "Biar Kita..." celah ~60px, f010 kartu kanan "Masa L..." celah tepi.
+- TINGGI semua kartu sama (y 297..560 di frame 1280x832), tidak ada yang
+  turun/mengecil vertikal. Gap antar kartu tetap. Judul terpotong
+  di tepi ("ar Kita...", "Cinta Ini Mer...") — teks ikut terpotong clip.
+- DRIFT yang ditemukan di desktop: 3 strip kotak Home memakai
+  ScrollCraft 0.1.54 (skala seragam 0,82 + turun 12px di tepi) — itu
+  mengecilkan TINGGI juga + menggeser kartu ke bawah, dan cover ikut
+  mengecil (di-scale), bertentangan dengan APK v6 ("tinggi/gap tetap,
+  cover TERPOTONG wadah, BUKAN di-scale/gepeng") + spek §10.
+- Yang SUDAH benar dan dipertahankan: width reveal via axis clip strip,
+  fade alpha 0,45->1,0 (strip_card_reveal), parallax cover +-16
+  (strip_cover_parallax), snap 300ms easeOutCubic (strip_snap/
+  strip_anim_pos), drag per piksel (strip_drag_to: scroll = awal - dx),
+  wheel kontinu tanpa snap (strip_wheel_h), chevron via strip_anim_start.
+  Semua penggerak mengubah SATU nilai scroll yang sama -> matematika
+  peel yang sama. Pill slide tidak diubah.
+
+== PERUBAHAN (per file; nomor baris = SESUDAH cargo fmt, lihat insiden di bawah) ==
+src/lib.rs:
+- peel_rects() baru (~lib.rs:944): pure helper, kembalian (rect kartu,
+  rect cover, lebar kelihatan, alpha). Rect kartu = rect layout penuh
+  (tidak di-scale, tidak turun); cover selebar kartu penuh + shift
+  parallax (terungkap, bukan gepeng). Memakai strip_card_reveal.
+- Tes unit baru peel_rects_lebar_tepi_vs_tengah_tinggi_gap_tetap_cover_clip
+  (~lib.rs:1886): tengah penuh (vis 180, alpha 1,0); setengah keluar kiri
+  (rect tetap 180x180, vis 90, alpha 0,725, cover tetap 180px + shift -12);
+  celah kanan 20px (alpha 0,45+0,55*20/180); di luar (vis 0, alpha 0,45);
+  gap tetap 192px antar kartu.
+src/app/draw.rs (3 situs; ScrollCraft dicabut, diganti peel_rects):
+- draw_song_strip (~:1860): strip lagu Home id 1000/1001/semua seksi
+  (grid pertama + quick picks + seksi lagu). Card/cover/teks/gradasi
+  digambar di rect layout penuh; hit tetap selebar kartu penuh.
+  Doc header diperbarui (~:1795).
+- Strip playlist HomeSec (~:4040): sama, termasuk glow_corner + teks.
+- Strip kategori Browse (~:7270, draw_search_local tab YouTube):
+  draw_category_card dipanggil dengan rect layout penuh (bukan rs
+  yang di-scale); label di bawah kartu ikut rect penuh; hit penuh.
+TIDAK diubah (sengaja, di luar cakupan / aturan lama):
+- Strip avatar artis lingkaran (~:2046, scrollcraft tetap): diameter
+  mengecil itu BENAR per APK v24; peel HANYA kartu kotak (APK v25).
+- Strip album artis (~:4447, scrollcraft tetap): halaman detail, bukan
+  Home — dicatat sebagai drift yang sama di luar cakupan, jangan
+  diperbaiki diam-diam.
+- Chips mood/filter, baris lirik, halaman detail vertikal: tidak disentuh.
+- draw_seek_style (timeline), tooltip/glyph draw_lyrics/antrean: tidak disentuh.
+- AGENTS.md: tidak disentuh.
+- Catatan: TIDAK ada baris "Mix" terpisah di desktop Home (grep "Mix"
+  di draw.rs kosong) — strip Mix di video = strip lagu pertama
+  (draw_song_strip id 1000, judul seksi dari server). Semua strip lagu
+  Home lewat draw_song_strip yang sama.
+
+== TES ==
+cargo test --lib --tests (final, 2026-12-16 ~05:3x WIB):
+  lib 118 passed + 1 ignored, helper 2 passed, core 42 passed, 0 failed.
+  (Baseline sebelum edit: lib 104+1, helper 2, core 42. Kenaikan lib
+  +14 = 1 tes peel saya + 13 tes worker peaks yang berjalan paralel
+  di repo yang sama — lihat insiden fmt/peaks di bawah.)
+  Tes peel: contrast_tests::peel_rects_lebar_tepi_vs_tengah_tinggi_gap_tetap_cover_clip ... ok
+  Warning: 1 unused import Duration di src/bin/oasis-updater.rs — pre-existing,
+  bukan dari edit ini.
+
+== BUILD WINDOWS ==
+- Linker gnullvm tidak ketemu di PATH default (x86_64-w64-mingw32-clang
+  not found); solusinya PATH += ~/workspace/.tools/llvm-mingw/bin
+  (toolchain yang dipakai fix batch 3). BUKAN perubahan kode.
+- cargo build --release --target x86_64-pc-windows-gnullvm => OK, exit 0.
+  Oasis.exe 4.307.968 byte,
+  SHA-256 a112a99d8288f7bd76194c62b7e73eb19a09d001b9f63d225ea0ceb946f525a1.
+  4 warning build: semuanya pre-existing (romanize.rs, mod.rs, actions.rs).
+- BEFORE (pembanding Wine): fix batch 3 final,
+  target/.../release/Oasis.exe lama 4.294.144 byte,
+  SHA b568c1953fcd8153d0b5c8734cc4757e3a714470d3275e45be3ce40aed9a8ef2
+  (disalin ke /tmp/peel-before/Oasis.exe sebelum rebuild).
+- CATATAN: binary "after" ini dibangun dari tree yang juga berisi
+  edit worker peaks (src/peaks.rs baru + actions.rs/engine.rs/lib.rs
+  yang dia ubah 22:15-22:17 WIB) — jadi hash ini BUKAN murni ITEM A.
+  Koordinator: rebuild sesudah peaks selesai kalau mau hash murni.
+
+== WINE (Xvfb :99, xwd+convert; jendela diminta 1312x801 via xdotool,
+   tangkapan = root 1400x900) ==
+- wine-fix4-peel-before.png + wine-fix4-peel-after.png (1400x900, root):
+  KEDUANYA empty state yang sama — "Mata airnya lagi kering /
+  Rekomendasi belum kebuka. Cek koneksi, lalu coba lagi." + sidebar
+  "Home gagal dimuat. Jaringan: native-tls: OS Error -2146762480".
+  Layout/sidebar/NP/bottom bar identik, tidak ada regresi visual.
+  SESUAI dugaan tugas: konten Home asli TIDAK ke-load di Wine
+  (tanpa Schannel/TLS) -> strip TIDAK tampil, efek peel TIDAK BISA
+  dibuktikan dari Wine. Yang terbukti dari Wine: app jalan di
+  before+after, empty state sama, tidak crash.
+  (Perbedaan kecil: status kiri-bawah before "Home gagal dimuat..."
+  vs after "Mengecek update..." — state transien, bukan regresi.)
+
+== MOCK ANIMASI (bukti geometri visual) ==
+- mock-fix4-peel.py + mock-fix4-peel.png (1000x1928) + run-mock-fix4.log.
+  Rumus SAMA dengan lib.rs (strip_card_reveal/scrollcraft/peel_rects),
+  token PAD 16/GAP 12/RADIUS 14, kartu 180, step 192, view 880.
+  8 panel: SEBELUM vs SESUDAH x scroll 0/60/120 (tengah-drag)/192 (akhir snap).
+  CEK GEOMETRI (assert di script): SESUDAH tinggi 180 + gap 192 tetap di
+  semua scroll; cover 180 + shift +0,0/+7,2/+14,4/+16,0; scroll 120 kartu 0
+  vis 60px alpha 0,6333; SEBELUM kartu 0 skala 0,82 turun 12px tinggi
+  147,6 alpha 0,4117.
+  CEK PIKSEL: PASS 4/4 — SESUDAH kartu tepi nempel atas strip (90,y+2)=cover
+  (16,42,53); SEBELUM (90,y+2)=BG; SESUDAH tepi kanan kartu 0 x=120
+  (vis 60px); SEBELUM x=104 (vis ~44px, menyempit karena skala).
+
+== INSIDEN — cargo fmt memformat ulang SELURUH crate (WAJIB DIBACA KOORDINATOR) ==
+- Apa: 2026-12-16 ~05:13 WIB saya menjalankan `cargo fmt -- src/app/draw.rs`
+  bermaksud cek format HANYA file itu. Perintah itu ternyata memformat
+  SELURUH crate: SEMUA file .rs di src/ ditulis ulang (mtime serentak
+  22:13:17 UTC), draw.rs 6031 -> 10334 baris, lib.rs 1782 -> 1994 baris
+  (sesudah fmt + edit saya). Perubahan whitespace-only (rustfmt default,
+  max_width 100): pemenggalan baris panjang + blok else multi-baris.
+  Fungsional: tes tetap hijau, build Windows OK — tapi diff vs tree
+  kerja sebelum fmt membengkak (draw.rs vs HEAD: 3979 -> ~9706 baris).
+- Pemulihan yang DICOBA dan GAGAL: cari blob pra-fmt di git — `git fsck
+  --lost-found` + scan 1843 blob: TIDAK ADA blob berisi draw.rs versi
+  kerja (cuma HEAD v0.1.35/0.1.36 + blob lama); tidak ada backup file
+  di VM (satu-satunya copy repo). `cargo fmt` tidak reversibel.
+  Saya TIDAK mencoba "un-format" heuristik (hasil tidak akan sama persis
+  dengan aslinya dan berisiko merusak kode). Tree saat ini = hasil fmt +
+  edit saya + edit worker peaks di atasnya; SEMUA fungsional.
+- Dampak ke worker lain: worker peaks (§11) mulai menulis src/peaks.rs
+  (22:16), lib.rs (22:15), engine.rs (22:17), actions.rs (22:17) SETELAH
+  fmt — editnya mendarat di atas tree terformat, tidak ada konten yang
+  hilang. TAPI: worker lain yang memegang teks eksak pra-fmt (mis. untuk
+  edit/patch) akan kena mismatch. Koordinator harap kabari semua worker
+  batch 4 bahwa tree src/ sudah terformat ulang 05:13 WIB.
+- Pelajaran: jangan pernah jalankan `cargo fmt` (tanpa --check) di repo
+  ini; repo TIDAK memakai rustfmt (gaya baris panjang disengaja).
+
+== YANG BELUM TERBUKTI (jujur) ==
+- Efek peel di konten Home ASLI (drag langsung di strip lagu/playlist/
+  kategori + klik chevron + wheel) — butuh laptop Mr Wan (Wine tidak
+  bisa load konten; mock + unit test hanya membuktikan geometri).
+- Rasa drag/animasi snap 300ms di mata (bukan cuma angka).
+- Verifikasi live S1/S2/S3 + RAM: bukan cakupan ITEM A.

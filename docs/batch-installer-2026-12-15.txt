@@ -1,0 +1,203 @@
+# Installer Oasis desktop 0.1.54 — laporan build
+2026-12-15, sesi Oasis. Tugas: installer proper (setup wizard, shortcut
+Start menu, kelengkapan instalasi biasa), isi = build 0.1.54 (dist-next54,
+SUDAH terverifikasi live di laptop 2026-12-14). 0.1.55 TIDAK dipakai
+(belum terverifikasi live, install ketahan SSH mati).
+
+## Hasil akhir
+- Script Inno Setup LENGKAP: installer/oasis.iss (106 baris)
+- README installer: installer/README.md
+- **Exe installer (Oasis-Setup-0.1.54.exe) BELUM ke-build.** Jangan klaim ada.
+- TIDAK install ke laptop, TIDAK publish, TIDAK push git.
+
+## Isi script oasis.iss (yang sudah pasti)
+- App: Oasis 0.1.54, AppId GUID F50E74D1-2EF1-4BDF-BAE4-67A896C9D7F3
+  (baru digenerate khusus installer ini — WAJIB tetap sama di versi berikut).
+- DefaultDirName {autopf}\Oasis (C:\Program Files\Oasis), bisa diganti di wizard.
+- PrivilegesRequired=admin. Wizard modern, halaman pilih folder + grup Start
+  menu, Tasks: shortcut Start menu (default nyala) + Desktop (default mati).
+- Files: Oasis.exe + oasis-updater.exe + WebView2Loader.dll dari dist-next54.
+  Hash dicek ulang 2026-12-15 dan cocok manifest update-desktop.json:
+  exe f375a13a...502e1 (4.218.368 byte), helper 9892aba1...703e2,
+  loader 86545b66...a96d5.
+- CloseApplications=yes (tutup Oasis yang jalan supaya exe bisa ditimpa).
+- update-desktop.json TIDAK ikut diinstall (itu manifest server).
+- Uninstaller otomatis Inno; hanya menghapus file yang diinstall script ini.
+
+## Yang dijaga (updater + .bak)
+- In-app updater TIDAK diubah: helper oasis-updater.exe menukar exe di folder
+  install lewat pending.json + .bak (Oasis.exe.bak, pulihkan kalau gagal).
+- Installer TIDAK menghapus file lain di folder tujuan: file .bak updater dan
+  %APPDATA%\Oasis (settings.json, auth.bin, cache, updates/) dibiarkan.
+- PERINGATAN TERCATAT di script + README: updater jalan TANPA elevasi UAC,
+  jadi di Program Files updater kemungkinan GAGAL menulis. Kalau itu terjadi,
+  user harus update lewat installer baru. Alternatif per-user
+  ({localappdata}\Programs\Oasis + PrivilegesRequired=lowest) butuh keputusan
+  Mr Wan — belum diputuskan, jadi default tetap Program Files standar.
+
+## Upaya build di VM (semua gagal — jujur)
+1. Inno Setup 7.1.1 x64 + Wine 9.0 (wine64): installer jalan tapi abort,
+   log: "Machine types supported by system: x64" -> "This program does not
+   support the version of Windows your computer is running." Akar dari
+   source issrc (Setup.MainFunc.pas): installer x64 menuntut paX86
+   (WoW64) di MachineTypesSupportedBySystem.
+2. Prefix Wine 9.0 tidak punya syswow64: loader Wine 32-bit mati SIGSYS
+   ("Bad system call", rc 159) — seccomp VM memblokir eksekusi 32-bit.
+   wine32 diinstall via apt, tetap SIGSYS. Akibatnya Inno 6.5.3 (32-bit)
+   juga tidak bisa jalan.
+3. innoextract 1.9: "Unexpected setup loader revision: 2 / Could not
+   determine setup data version" — tidak mendukung Inno 6.3+/7.
+   7z (p7zip-full): hanya mengekstrak CERTIFICATE + blob [0], bukan ISCC.exe.
+4. Wine 10.0 amd64-wow64 (Kron4ek, 65 MB): diekstrak ke /opt/wine10,
+   wine64 --version = wine-10.0. Prefix baru dibuat; syswow64 tetap KOSONG
+   (0 file, system32 783 file) — wineboot tidak menyelesaikan sisi 32-bit
+   (dua kali percobaan, satu sempat gantung 6+ menit di rundll32 setupapi).
+   Lalu runtime restart menghapus /opt/wine10 + semua unduhan /tmp.
+   Percobaan dihentikan di sini — bukan karena tidak dicoba, tapi karena
+   jalur Wine di VM ini terbukti buntu untuk compiler Inno.
+
+## Cara build yang benar (manual, di Windows)
+1. Install Inno Setup 6.5+ di Windows (https://jrsoftware.org/isdl.php
+   atau GitHub jrsoftware/issrc releases).
+2. Dari folder repo:  ISCC.exe installer\oasis.iss
+3. Output: installer\Oasis-Setup-0.1.54.exe
+4. Verifikasi di laptop Mr Wan: jalankan installer, cek wizard (folder +
+   shortcut), cek Oasis jalan 0.1.54, cek shortcut Start menu + Desktop,
+   cek uninstaller, cek %APPDATA%\Oasis + file .bak tidak tersentuh,
+   cek update in-app sesudahnya (catatan Program Files di atas).
+
+## Yang belum dites
+- Exe installer belum ada, jadi belum ada tes install sama sekali.
+- Instalasi di laptop Mr Wan belum dilakukan (SSH mati saat build).
+- Bahasa Indonesia wizard (Indonesian.isl) belum terverifikasi ada di
+  Inno Setup 7 — kalau ISCC protes file bahasa tidak ada, hapus baris
+  indonesian dari [Languages] di oasis.iss dan rebuild.
+
+================================================================================
+UPDATE 2026-12-16 00:36 WIB — EXE INSTALLER BERHASIL DI-BUILD DI LAPTOP
+================================================================================
+Perintah Mr Wan 2026-12-16 00:01 WIB: "iya cuy, buatlah itu installer setup".
+Build HARUS di laptop Windows (Wine 32-bit keblokir di VM) — SSH nyambung
+sejak 2026-12-15 23:40 WIB.
+
+HASIL
+- Oasis-Setup-0.1.54.exe, 3.642.584 byte
+- SHA-256: d08097c61288152681a7ba3609929953cb9eb89e7a06a305d5643cc7b65a56da
+  (hash laptop via certutil = hash VM sesudah diunduh balik, COCOK)
+- Lokasi VM: installer/Oasis-Setup-0.1.54.exe
+- Lokasi laptop: E:\01. TITIPAN ALWAN\02. PROJECTS\Oasis\Installer-build\
+  installer\installer\Oasis-Setup-0.1.54.exe
+- ISCC RC=0 (Inno Setup 6.5.3). PE valid: MZ + marker "Inno Setup" +
+  version info UTF-16 "0.1.54" + "Oasis".
+- Isi: Oasis.exe (f375a13a...502e1) + oasis-updater.exe (9892aba1...03e2) +
+  WebView2Loader.dll (86545b66...96d5) — ketiga hash dicek di laptop
+  sebelum compile, cocok dengan dist-next54 di VM.
+- Script oasis.iss + README.md di VM sudah diperbarui (3 perbaikan +
+  catatan Indonesian.isl). Belum di-push ke GitHub (tugas ini tidak
+  meminta push).
+
+JALUR BUILD (semua senyap, schtasks sesi 1 + pythonw, tanpa jendela console)
+1. Inno Setup BELUM ada di laptop. winget install JRSoftware.InnoSetup
+   macet 7+ menit tanpa progres (proses winget hidup, ISCC tak muncul)
+   -> dimatikan (taskkill).
+2. Download langsung innosetup-6.5.3.exe (7.769.232 byte) dari GitHub
+   jrsoftware/issrc releases is-6_5_3 — jrsoftware.org/download.php/is.exe
+   ternyata 404. Install /VERYSILENT, RC=0, ISCC.exe ketemu di
+   C:\Program Files (x86)\Inno Setup 6\.
+3. File build dikirim chunked 512 KB via sftp (proxy putus ~40 dtk):
+   Oasis.exe 9 chunk + updater 1 + dll + oasis.iss, ke
+   E:\01. TITIPAN ALWAN\02. PROJECTS\Oasis\Installer-build\ (mirror
+   layout repo: dist-next54\ + installer\oasis.iss). Reassembly +
+   certutil hash cocok semua.
+4. ISCC gagal 3x sebelum berhasil (log lengkap di laptop
+   C:\Users\Pongo\AppData\Local\Temp\oasis-installer\iscc-build.log):
+   a. Indonesian.isl tidak ikut bawaan Inno Setup -> diunduh dari
+      raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/
+      Unofficial/Indonesian.isl (19.404 byte, 6.5.0+, Edward Tie),
+      ditaruh di samping oasis.iss, [Languages] diubah ke path relatif.
+   b. [Tasks] Flags: checked -> "unknown flag" (checked BUKAN flag valid
+      di [Tasks]; task default sudah tercentang) -> dihapus.
+   c. [Run] Name: -> "Unrecognized parameter name" (parameter benar
+      Filename:) -> diperbaiki.
+   Build ke-4: RC=0.
+5. Exe diunduh balik chunked 512 KB (7 chunk, satu sftp sempat putus di
+   tengah -> chunk diulang, hash akhir cocok).
+6. Service restart VM di tengah jalan menghapus /tmp (ssh55config +
+   file kerja) -> config dibuat ulang, build ke-4 sudah sempat jalan
+   (task schtasks 00:36) dan hasilnya utuh.
+
+YANG BELUM (jujur)
+- Wizard/test install BELUM dilakukan — butuh ACC Mr Wan (install menimpa
+  app yang sedang jalan + wizard muncul di layarnya). JANGAN klaim
+  sudah terinstall.
+- Belum di-upload ke mana pun (bukan ke GitHub Release v0.1.50 — beda
+  versi; upload Drive/release 0.1.54 menunggu keputusan Mr Wan).
+- Exe installer BELUM code-signed (sama seperti Oasis.exe).
+- Catatan: build_iscc.py di laptop mengecek output di path yang salah
+  (installer\Oasis-Setup... padahal OutputDir=installer relatif ke
+  script -> installer\installer\...). Log sempat tulis "OUTPUT MISSING"
+  walau RC=0 dan file ada — false alarm, bukan kegagalan build.
+
+================================================================
+UNINSTALL OASIS DARI LAPTOP — 2026-12-16 00:44 WIB (perintah Mr Wan)
+================================================================
+- Proses Oasis.exe sudah tidak jalan saat dicek (PID 19908 dari install
+  0.1.55 sudah berhenti sendiri) — tidak perlu kill.
+- Folder app E:\01. TITIPAN ALWAN\Oasis\ DIHAPUS (84 item: Oasis.exe
+  0.1.55, oasis-updater.exe, WebView2Loader.dll, rantai .bak-batch5..54,
+  Oasis-next9/10.exe, updater-new55.exe, WebView2Loader-new55.dll,
+  helper audit shots30/shots32/oasis_shot19.py). rmdir exit 0.
+- TIDAK ADA shortcut Oasis di Desktop / Start menu (installer belum
+  pernah dijalankan) — tidak ada yang dihapus di sana. File Desktop
+  Oasis-Home_Page*.png / OASIS-REFIX.svg / Oasis-UI_REV.svg adalah
+  file desain Mr Wan — TIDAK disentuh.
+- %APPDATA%\Oasis\ DIBIARKAN (settings.json, auth.bin, cache utuh) —
+  kalau install ulang, pengaturan tetap.
+- Folder lain UTUH: E:\01. TITIPAN ALWAN\02. PROJECTS\Oasis\
+  (Inkscape\Oasis-UI.svg + Installer-build) terverifikasi ada.
+- Verifikasi: folder app hilang, proses tidak jalan, settings utuh.
+- CATATAN: verifikasi live 0.1.55 R1–R5 TIDAK selesai (agent distop
+  sebelum uninstall) — jangan klaim 0.1.55 terverifikasi.
+
+================================================================
+IKON INSTALLER — 2026-12-16 01:08 WIB (komplain Mr Wan: exe installer
+di Explorer tanpa ikon, tampil ikon generik)
+================================================================
+- Sumber logo: PNG resmi 512px dari artboard 50 project Inkscape
+  (7 cincin turquoise + dot pasir; hash sama persis dengan
+  assets/logo-oasis-transparent.png f95706f2...). TIDAK digambar ulang.
+- oasis.ico baru (installer/oasis.ico, 69.215 byte): 16/32/48/256.
+  Pelat rounded gelap #04141B biar cincin turquoise kebaca di Explorer
+  terang maupun gelap; ukuran 16/32 disederhanakan (2-3 cincin + dot)
+  biar tidak jadi blob. Render tes di VM: 256/48 logo utuh, 32/16
+  cincin sederhana kebaca. (Catatan: assets/oasis.ico lama hasil
+  scripts/make-icon.py secara visual setara di 48px; yang dipakai
+  yang baru karena dari PNG resmi Inkscape.)
+- oasis.iss: SetupIconFile=oasis.ico; oasis.ico ikut diinstall ke {app}
+  + UninstallDisplayIcon={app}\oasis.ico + IconFilename di shortcut
+  Start/Desktop (jadi shortcut juga berlogo, bukan cuma exe installer).
+  Pelajaran build lama dipertahankan: Indonesian.isl relatif,
+  [Tasks] tanpa flag checked, [Run] Filename:. Komentar lokasi live
+  diperbarui (E:, Oasis di-uninstall 2026-12-16 00:44 WIB).
+- Rebuild di laptop (Inno Setup 6.5.3, schtasks sesi 1 + pythonw,
+  tanpa jendela console): RC=0. Exe baru:
+  installer/Oasis-Setup-0.1.54.exe, 3.786.852 byte,
+  SHA-256 e4aa571133aad9863536700824d0c69c33d678deb98d97aa761b931aabb1c491
+  (hash laptop = hash VM sesudah unduh chunked 256 KB, cocok).
+- VERIFIKASI IKON NEMPEL (bukan klaim): PE resource exe berisi
+  RT_ICON 4 gambar + RT_GROUP_ICON; keempat gambar PNG byte-identik
+  dengan isi oasis.ico (16/722B, 32/2713B, 48/5293B, 256/60417B);
+  hasil ekstrak dilihat visual: logo Oasis di semua ukuran.
+  Screenshot Explorer di laptop TIDAK diambil (membuka Explorer di
+  depan Mr Wan = mengganggu; bukti PE sudah cukup).
+- Push GitHub: installer/oasis.iss ter-push commit ce6383bc (main,
+  terverifikasi SetupIconFile=oasis.ico di file live).
+  installer/oasis.ico TIDAK ter-push: connector push-files menolak
+  file biner (bukan UTF-8) dan create_or_update_file hanya terima
+  string — .ico harus di-upload lewat web GitHub (parent/browser).
+  JANGAN upload exe installer ke Release v0.1.50 (beda versi).
+- BONUS (dicek, bukan dikerjakan): Oasis.exe app-nya SENDIRI sudah
+  punya ikon (11 RT_ICON di dist-next54 dan dist-next55) — jadi
+  yang tanpa ikon hanya exe installer, sudah diperbaiki di sini.
+- BELUM: test install wizard (butuh ACC Mr Wan); exe installer belum
+  code-signed; .ico belum ada di repo GitHub (butuh upload web).

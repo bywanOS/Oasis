@@ -1,0 +1,132 @@
+Oasis v0.1.36 (APK) / 0.1.37 (desktop) — 2026-12-12
+Revisi user: (1) logo tidak kontras di theme Pasir terang, (2) tombol
+Kembali Builder chevron ke kanan, (3) seam notifikasi HP, (4) audit
+Huawei AppGallery, (5) About "28.0" hardcode, (6) KRITIS in-app update
+tidak jalan.
+
+1) LOGO PASIR TERANG — akar terukur
+- Turquoise lama (62,214,197) vs PANEL krem #EBDFC8 = 1,37:1, vs BG krem
+  1,55:1 — praktis hilang. Itu sebabnya logo "nggk kontras".
+- Varian gelap baru: cincin teal gelap #0B4F47 + titik amber gelap
+  #9C6A10 (recolor aset yang sama, bentuk gelombang tidak berubah).
+  Teal gelap vs krem = 7,16:1, vs BG krem 8,11:1, vs putih 9,44:1.
+- APK: android/res/drawable-nodpi/logo_wave_dark.png; MainActivity
+  logoWaveRes() pilih gelap kalau theme==2 (Pasir terang), dipakai di
+  sidebar (fillRail) + empty state. Theme gelap tetap turquoise asli.
+  recreate() pas ganti theme membuat logo ikut ganti langsung.
+- Desktop: assets/logo-oasis-dark.png; mod.rs logo_bytes() pilih per
+  THEME; dipakai titlebar + empty state + About. SetTheme di actions.rs
+  melepas cache logo_bmp/empty_bmp biar varian ke-load ulang.
+- Launcher icon / exe icon TIDAK berubah (bg gelap + tanpa garis tepi,
+  v0.1.35 tetap).
+
+2) TOMBOL KEMBALI — akar: ic_chevron = chevron-right Lucide (0 derajat
+   = mengarah kanan). pill() APK tidak memutar ikon, jadi pill
+   "Kembali" Builder menampilkan ">" — salah arah, sesuai screenshot.
+   Fix: ((ImageView)back.getChildAt(0)).setRotation(180) di renderBuilder.
+   Audit semua tombol kembali/back APK + desktop:
+   - Topbar back: rotasi 180 = kiri BENAR; forward: 0 = kanan BENAR.
+   - Sidebar ciutkan: 180 = kiri BENAR; lebarkan: 0 = kanan BENAR.
+   - Sembunyikan sidebar (ikon ciut): 180 = kiri BENAR.
+   - Edge handle munculin sidebar: 0 = kanan BENAR.
+   - Dropdown chevron: 90 = bawah BENAR. Settings selectRow/actionRow/
+     themeRow chevron: kanan = "masuk" BENAR.
+   - Desktop Kembali (detail/Builder/playlist): ikon Phosphor skip-back,
+     profil alpha membuktikan segitiga mengarah kiri — SUDAH BENAR,
+     tanpa perubahan. Rail toggle desktop: dir -1/+1 sesuai keadaan BENAR.
+
+3) SEAM NOTIFIKASI HP — audit kode + mock
+   - Akar seam di MOCK LAMA: renderer mock menggambar cover kotak keras
+     tanpa fade sama sekali. Di kode, arah fade SUDAH benar: cardFade
+     alpha 1 (opaque warna panel) di tepi KIRI cover, larut smoothstep
+     sampai 0 di 72% lebar cover; fade selebar cover persis; bg nine-patch
+     putih (dicek pixel: 255,255,255) di-tint warna cover yang SAMA
+     (CoverColor), jadi tidak ada lompat warna di tepi kiri.
+   - Hardening v0.1.36: cardFade 17 -> 25 stop (pola fix seam desktop
+     batch 33) biar tidak ada banding/garis vertikal samar di tengah
+     transisi pada panel murah.
+   - Mock diregenerasi (android/docs/preview-notif-hp-mock.png, 1080x2400)
+     dengan matematika cardFade yang sama + cover di-clip rounded kartu
+     (cacat mock lama: sudut cover menonjol keluar kartu) + ikon transport
+     digambar manual (glyph DejaVu tofu) + artefak pink uint8-wrap di
+     gradasi mock diperbaiki (clip 0-255).
+   - Bukti pixel (android/docs/preview-notif-hp-edgecrop.png): lompat warna
+     antar-pixel di tepi kiri cover maks 1 (tidak ada seam); lompat 222
+     hanya di dalam isi cover (cincin gelombang), bukan di tepi.
+
+4) AUDIT HUAWEI APPGALLERY ("Ancaman terdeteksi")
+   - Semua permission dipakai beneran, TIDAK ADA yang bisa dicopot:
+     INTERNET (streaming), ACCESS_NETWORK_STATE, FOREGROUND_SERVICE +
+     FOREGROUND_SERVICE_MEDIA_PLAYBACK + WAKE_LOCK (PlayerService,
+     PARTIAL_WAKE_LOCK), POST_NOTIFICATIONS, READ_MEDIA_AUDIO /
+     READ_EXTERNAL_STORAGE maxSdk 32 (file lokal), REQUEST_INSTALL_PACKAGES
+     (Updater in-app update: canRequestPackageInstalls + installer).
+   - Penyebab utama warning BUKAN permission: APK self-signed
+     (CN=Oasis/O=Bywan/C=ID, bukan signing Play/AppGallery) + sideload di
+     luar AppGallery + REQUEST_INSTALL_PACKAGES. Jujur: warning TIDAK BISA
+     hilang total tanpa publish resmi ke AppGallery / Play Store.
+   - Manifest sudah lengkap: exported benar (activity true, service/
+     provider false), foregroundServiceType mediaPlayback,
+     usesCleartextTraffic=false, shortcuts meta-data. targetSdk 34
+     (platform android-34 satu-satunya di VM; naik ke 35 butuh platform 35
+     + uji ulang — dicatat, bukan diklaim). Komentar audit ditulis di
+     AndroidManifest.xml.
+
+5) ABOUT "28.0" + IN-APP UPDATE (KRITIS)
+   - Akar "28.0": teks About di MainActivity renderSettings + dialog
+     About & licenses HARDCODE "Oasis 28.0" sejak era v28 — bukan
+     versionName. Fix: helper appVersion() baca PackageInfo asli
+     (versionName + versionCode) -> About tampil "Oasis 0.1.36 (36)".
+     Desktop SUDAH benar sejak awal: About pakai env!("CARGO_PKG_VERSION")
+     -> "Versi 0.1.37" terbukti ada di exe.
+   - KOREKSI DUGAAN: checker TIDAK pernah membandingkan versionName
+     string. Updater.check sejak v1 membandingkan versionCode INTEGER
+     (m.getInt("versionCode") vs getPackageInfo(...).versionCode,
+     if(code<=mine)). Jadi "28" tidak pernah dianggap lebih baru dari
+     "0.1.35" oleh checker. Yang terjadi dan terverifikasi:
+     live manifest saat dicek = v0.1.35 / versionCode 35 (browser.open
+     2026-12-12 11:45 UTC); APK terinstall user kemungkinan sudah 35
+     (file v0.1.35 sudah diterima) ATAU cek jalan sebelum manifest live
+     naik ke 35 — dalam kedua kasus toast "sudah terbaru" konsisten
+     dengan data yang checker lihat, sementara About hardcode "28.0"
+     membuat user mengira dia masih di v28. Dua sumber kebingungan itu
+     yang diperbaiki.
+   - Hardening checker v0.1.36 (biar tidak terulang): manifest URL pakai
+     cache-buster ?t=<epoch> + setUseCaches(false) + header
+     Cache-Control/Pragma no-cache (GitHub Pages bisa menyajikan manifest
+     lama sampai ~10 menit); komentar penegas bandingkan versionCode
+     integer; toast manual saat sudah terbaru kini menyebut versi
+     terinstall + live ("... (0.1.35 / 35, live 0.1.36 / 36)").
+
+BUILD & VERIFIKASI
+- APK v0.1.36: build.sh bersih, versionCode 36 / 0.1.36, signer sama
+  CN=Oasis/O=Bywan/C=ID, apksigner verify OK, 445.052 byte,
+  SHA-256 9f79fb92559b21bf0966e325a5bf6c0b557e5994673241bce44578779064db4c.
+  logo_wave_dark terbukti ada di dalam APK. File:
+  android/dist/Oasis.apk. Manifest android/dist/update.json sudah
+  v0.1.36 — TIDAK publish.
+- Desktop 0.1.37: gnullvm llvm-mingw + RUSTFLAGS="-C link-arg=-lunwind"
+  (AKAR LINK: libgcc_eh.a llvm-mingw TIDAK berisi _Unwind_Resume —
+  nm = 0; yang berisi libunwind.a = 2. RUSTFLAGS jangan diekspor global
+  buat tes host: build script libc/proc-macro2 gagal compile kalau
+  RUSTFLAGS -lunwind ikut). Exe 3.931.648 byte,
+  SHA-256 cf19de8c356a281e10ff06924a050502ecf2ae09a31031639fbf66c1256d3f7f,
+  string "Versi 0.1.37" terbukti di exe. Paket dist-next37/Oasis.exe +
+  WebView2Loader.dll. TIDAK install ke laptop.
+- Tes: lib 37 lulus (0 gagal, 1 ignored) + core 26 lulus, di host.
+- Preview: docs/preview-v0136-logo-kembali-mock.png (1280x900, lama vs
+  baru + Kembali lama vs baru) dan android/docs/preview-notif-hp-mock.png
+  + android/docs/preview-notif-hp-edgecrop.png.
+- Belum commit lokal (git di checkout ini berisiko eksekusi — butuh ACC
+  plain-words Mr Wan seperti blokir push sebelumnya).
+
+BELUM TERUJI (jujur, nunggu device Mr Wan)
+- APK: logo gelap di sidebar theme Pasir terang tablet/HP; chevron
+  Kembali Builder ke kiri; notif collapsed/expanded tanpa seam di HP
+  (sebagian ROM tetap bisa menimpa kartu media dengan kartu sistem);
+  About "Oasis 0.1.36 (36)"; cek update manual menampilkan versi +
+  update ke 0.1.36 saat manifest live.
+- Desktop: logo gelap titlebar/empty state/About theme Pasir terang;
+  ganti theme bolak-balik logo ikut ganti; RAM saat generate Builder
+  belum diukur; target Private <80 MB tetap belum tercapai (batch 34:
+  WS 97,6 / Private 116,4 MB).

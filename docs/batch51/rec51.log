@@ -1,0 +1,10 @@
+0.0 hwnd=590568
+3.1 CLICK play (655,740)
+7.5 DRAG seek-drag (400,776)->(850,776)
+11.1 CLICK open-queue (1225,476)
+15.1 CLICK close-queue (1245,107)
+19.5 DRAG slide-grid1 (700,300)->(450,300)
+23.5 DRAG slide-quickpicks (700,590)->(450,590)
+27.1 CLICK np-hide (1250,70)
+31.1 CLICK np-show (1298,410)
+40.0 DONE frames=266 actions=8/8

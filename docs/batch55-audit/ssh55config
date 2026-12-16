@@ -1,0 +1,9 @@
+Host oasis-laptop
+  HostName 100.121.88.3
+  User ALWAN
+  IdentityFile /home/hatch/.ssh/id_ed25519
+  UserKnownHostsFile /home/hatch/.ssh/known_hosts
+  StrictHostKeyChecking accept-new
+  BatchMode yes
+  ConnectTimeout 30
+  ProxyCommand python3 /home/hatch/workspace/ssh-tailscale-proxy.py %h %p

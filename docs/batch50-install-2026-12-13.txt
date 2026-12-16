@@ -1,0 +1,39 @@
+# Oasis desktop 0.1.50 — install GAGAL: laptop tidak terjangkau via SSH
+2026-12-13, ACC Mr Wan 22:22 WIB "Gas install + publish 0.1.50 cuy".
+
+## Hasil: TIDAK TERINSTALL — TIDAK ADA YANG DIUBAH DI LAPTOP
+- SSH ke laptop (ALWAN@100.121.88.3 via proxyconnect.py / Tailscale)
+  GAGAL total 6x percobaan, 22:23–22:26 WIB:
+  "Connection closed by UNKNOWN port 65535", exit 255.
+- Uji CONNECT langsung via tunnel proxy port 3130 ke 100.121.88.3:22:
+  koneksi ditutup tanpa respons HTTP 200 (recv b'').
+- Tailscale VM sendiri Connected; node "faiq" 100.121.88.3 masih
+  terdaftar di tailnet. Jadi jalur VM->tunnel hidup, tapi laptop
+  tidak menjawab SSH — kemungkinan laptop mati/sleep, Tailscale di
+  laptop mati, atau SSH server laptop tidak jalan.
+- Pola sama seperti batch 44/45 (FAILED-laptop-offline).
+- Sesuai aturan tugas ("kalau SSH mati, laporkan, jangan paksa"):
+  TIDAK ada file yang dicopy, TIDAK ada proses yang dihentikan,
+  TIDAK ada schtasks yang dibuat, TIDAK ada yang diubah di laptop.
+  Oasis lama (0.1.48/0.1.49) tetap jalan apa adanya di laptop.
+
+## Paket VM (sudah terverifikasi, siap install begitu SSH hidup)
+- dist-next50/Oasis.exe 4.160.000 byte
+  SHA-256 78fd12a35df7f752cd2b91ee7d55fe168adaaeb69443a734dda597e9593fce77
+  (cocok tugas)
+- oasis-updater.exe SHA b4362c663fa3dd10eb0c3eeef3f91168ea3934660b8b29125f837216efce6116
+  (cocok tugas)
+- WebView2Loader.dll SHA 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+  (cocok tugas)
+- update-desktop.json versionCode 50 — TIDAK disentuh, manifest live
+  tetap 0.1.48/0.1.49, TIDAK publish, TIDAK push git.
+
+## Yang perlu dari Mr Wan / parent
+- Laptop perlu dinyalakan / Tailscale + SSH di laptop dicek hidup.
+  Mr Wan men-tap Gas dari HP kemungkinan laptop sedang mati/sleep.
+- Begitu SSH hidup lagi, ulangi tugas ini dari langkah 1 (copy 3 file
+  pola batch 48: scp *.new50 -> hash staging -> taskkill -> backup
+  .bak-batch49-pre50 -> move -> launch schtasks sesi 1 -> verifikasi
+  item a–i + RAM + screen recording).
+- Verifikasi live item a–i, RAM, dan recording BELUM bisa dilakukan
+  sama sekali — tidak ada screenshot/bukti baru sesi ini.

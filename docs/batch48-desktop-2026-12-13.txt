@@ -1,0 +1,111 @@
+# Oasis desktop 0.1.48 — revisi screenshot Mr Wan 19:19 WIB
+2026-12-13. Build VM saja — TIDAK install ke laptop, TIDAK publish
+manifest, TIDAK push git.
+
+## Bukti build
+- cargo test --lib --offline: 77 passed, 0 failed, 1 ignored
+  (baru 3: slide_pill_nempel_tepi_strip_tengah_vertikal,
+  label_kategori_di_bawah_kartu_bukan_di_cover,
+  grid_card_home_tidak_terpotong_tepi_kanan).
+- cargo test --test core --offline: 43 passed, 0 failed.
+- cargo test --bin oasis-updater --offline: 2 passed.
+- Build gnullvm llvm-mingw + crt-static (llvm-mingw di PATH):
+  RUSTFLAGS="-C link-arg=-lunwind -C target-feature=+crt-static"
+  cargo build --offline --release --target x86_64-pc-windows-gnullvm
+  — 0 error, 4 warning bin lama (SearchPill tidak terpakai dll).
+- dist-next48/: Oasis.exe 4.149.760 byte
+  SHA-256 c2ebb9bb51ec6a5dfb1ccd2ff77163e9b51b431a0977f0b4dc86a6a4ab70d361
+  (strings: "Versi 0.1.48" ada, nol "0.1.47"; hash beda dari 0.1.47
+  f25c09ef… — ukuran sama persis 4.149.760 itu kebetulan)
+  oasis-updater.exe 456.704 byte SHA
+  d97f751394103d8499cf44a42efb7a4fed89b7088f048ef401f3078aa4b7d64a
+  WebView2Loader.dll 160.880 byte SHA 86545b66… (sama)
+  update-desktop.json contoh (versionCode 48, hash/ukuran cocok
+  exe+helper+loader, terverifikasi script) — JANGAN publish,
+  manifest live tetap 0.1.47.
+- Preview mock (MOCK, bukan screenshot live):
+  docs/preview-v0148-slide-label-grid.py ->
+  docs/preview-v0148-slide-label-grid.png (1600x980).
+  5 cek piksel LOLOS: pill kiri nempel tepi + badan kelihatan,
+  pill kanan nempel tepi kanan, label di bawah kartu, cover utuh
+  tanpa grad/label, kartu ke-5 berakhir tepat di panel - PAD.
+
+## Revisi per item (screenshot 19:19 WIB)
+1. Tombol slide SEKSI HORIZONTAL (Browse + strip Album artis):
+   - NEMPEL di tepi kiri-kanan slider: helper lib baru
+     slide_pill_rect (SLIDE_PILL_W/H 36x72) — tanpa inset 4px
+     lama yang bikin pill melayang di dalam kartu pertama/
+     terakhir; tengah vertikal terhadap tinggi COVER strip
+     (Browse 180, Album artis 120 — dulu Album artis tengah
+     terhadap cover+label 160, jadi pill turun 20px dari
+     tengah cover).
+   - Kelihatan: default bg 0.28 -> 0.60, chevron 0.55 -> 0.85;
+     hover bg 0.85 -> 0.92, chevron 1.0. Tetap REDUP dibanding
+     hover (aturan 17:42 WIB "nyala pas hover, bukan stay"
+     dipertahankan — yang diperbaiki hanya default-nya tidak
+     lagi nyaris tak terlihat di atas foto; di 0.1.47 bg 0.28
+     di atas cover terang = yang kelihatan cuma chevron kecil,
+     itu yang Mr Wan baca sebagai "tombolnya kecil banget").
+   - Chevron lebih besar: +-5/+-9 stroke 2.5 -> +-7/+-12
+     stroke 3.0. Ukuran pill tetap 36x72 (spek).
+   - Satu-satunya call site draw_slide_pill cuma 2 tempat
+     (Browse + Album artis); seksi Home sudah grid vertikal,
+     bukan strip — tidak ada strip lain yang ketinggalan.
+2. Label kategori Browse DI BAWAH kartu (draw_category_card):
+   cover tetap kotak 1:1, label f13b INK di panel y =
+   cover.bottom+6, tinggi CATEGORY_LABEL_H 28; hit mencakup
+   cover + label. Grad gelap atas cover DIBUANG (tidak ada
+   teks di atas cover lagi, cover tampil utuh). Show-all grid:
+   card_h = category_card_h(card_w) = card_w + 28, pitch
+   baris ikut; strip: tinggi total 180+28, pill tetap tengah
+   cover. Ini menutup tumpang "Romantis"/"Sweetheart Pop",
+   "Semangat!"/"pump-up pop", "Afrika"/"THE HITS: 80S".
+   (Pola yang sama sudah dipakai strip Album artis sejak
+   0.1.47: judul/subtitle di bawah cover.)
+3. Grid Card Home "kartu ke-5 kepotong" — TERUKUR, BUKAN BUG
+   GEOMETRI: di screenshot 19:19 WIB (image-b86c7442.png,
+   1373x666, crop jendela ~1759px, rail lebar) kartu ke-5
+   berakhir x=1309, panel Now Playing mulai ~1333 = 1309 +
+   16 (PAD) + 8 (celah panel) — tepat di content - PAD.
+   Rumus card_cols/card_w memang tidak bisa meluber (kolom
+   dihitung dari lebar konten yang sama dengan clip).
+   "Kepotong" itu tepi kanan crop screenshot-nya (gambar
+   berakhir di tengah panel Now Playing). TIDAK ada perubahan
+   rumus grid; sebagai kunci ditambah regression test
+   grid_card_home_tidak_terpotong_tepi_kanan (lebar 900..1920,
+   tepi kanan kartu terakhir == panel - PAD). Scrollbar juga
+   sudah dicek: track di x+w-14..x+w-2, di luar kartu
+   (kartu berakhir x+w-16) — tidak menimpa kartu.
+4. Audit visual lain dari 3 screenshot:
+   - Strip Browse kartu terakhir ("Arab") terpotong di tepi
+     kanan konten = PEEK strip scroll, by design (sama kayak
+     Resona); pill kanan sekarang jelas kelihatan di tepinya.
+   - Ikon ⊙ kecil di pojok kiri-atas tiap kartu kategori =
+     bawaan artwork cover server, bukan digambar app (nol
+     draw icon di draw_category_card) — dibiarkan.
+   - Hero dots + "Quick picks" di screenshot 1 terpotong =
+     tepi crop screenshot, bukan app. Sidebar Search, chips
+     mood, Featured, panel Now Playing di screenshot lain
+     tidak ada cacat baru. Tidak ada perubahan di luar
+     3 item di atas.
+5. Pertanyaan Mr Wan "oasis belum ada reponya ya cuy.??" —
+   BUKAN bagian build ini, diteruskan ke parent: repo
+   khusus bywanOS/Oasis memang belum dibuat (kode desktop
+   di ~/workspace/music-player-bywan, publish ke folder
+   oasis/ di bywanOS/Bywan). Jangan klaim sudah ada repo.
+
+## Yang tidak diubah
+Divider (nol), nav tanpa blok, toggle sebaris logo, timeline
+Garis solid (style aktif di laptop dia tetap Garis-garis
+style 2 = setting dia sendiri), repeat-one "1", flyout tray,
+in-app update 0.1.45, search bar konten, struktur Resona,
+List/Card, foto akun, back/forward, drag antrean, artist
+page, download offline. MV decode Media Foundation TETAP
+BELUM. Slide pill APK BELUM (kerja sesi APK, UI beda).
+
+## Jujur — belum teruji
+Semua klaim visual = kode + mock + tes unit, bukan screenshot
+live (exe Windows tidak bisa jalan di VM Linux). Perlu install
+0.1.48 di laptop atas ACC Mr Wan + cek RAM saat muter lagu
+(target <80 MB; 0.1.47 terukur Private 135,4 MB — masih di atas
+target).

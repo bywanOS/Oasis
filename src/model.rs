@@ -37,7 +37,10 @@ pub struct Playlist {
 
 impl Playlist {
     pub fn new(name: String) -> Self {
-        Self { name, tracks: Vec::new() }
+        Self {
+            name,
+            tracks: Vec::new(),
+        }
     }
     /// Tambah lagu; duplikat (key sama) tidak dimasukkan dua kali.
     pub fn add(&mut self, track: Track) -> bool {
@@ -54,6 +57,18 @@ impl Playlist {
         } else {
             false
         }
+    }
+    /// Pindah lagu playlist lokal dari `from` ke `to` (drag
+    /// 6-titik, port APK v27). Di luar jangkauan / sama =
+    /// tidak berubah.
+    pub fn move_track(&mut self, from: usize, to: usize) -> bool {
+        let n = self.tracks.len();
+        if from >= n || to >= n || from == to {
+            return false;
+        }
+        let t = self.tracks.remove(from);
+        self.tracks.insert(to, t);
+        true
     }
 }
 

@@ -1,0 +1,242 @@
+# Oasis desktop 0.1.54 — install BERHASIL + verifikasi live
+2026-12-14 05:19–06:35 WIB. ACC Mr Wan 05:19 WIB "Gas install 0.1.54".
+TIDAK publish, TIDAK update README.
+
+## 0. Ringkasan
+- TERINSTALL 0.1.54, jalan sejak 05:23 WIB, PID 66716 sesi 1, masih jalan saat
+  laporan ini ditulis (06:35 WIB, "Teh Hijau" 3:03/3:33, Shuffle).
+  Hash terinstall = hash VM persis (exe f375a13a…502e1, helper 9892aba1…703e2,
+  loader 86545b66…a96d5). Backup .bak-batch53-pre54 dipertahankan di
+  C:\Users\Pongo\Oasis. Konfirmasi versi dari app sendiri: Settings > Account >
+  Update aplikasi "Versi terinstal 0.1.54 · cek terakhir 05:23 WIB / Sudah
+  terbaru (0.1.54 / 54, live 0.1.50 / 50)" (settings54-scroll5.png).
+- Verifikasi live: (a) mode putar TERBUKTI, (b) Play tanpa lingkaran TERBUKTI
+  di player bar + fullscreen + mini, flyout TIDAK TERUJI, (c) pill back/forward
+  TERBUKTI 44x28, (d) tab ‹ + ◧◨ TERBUKTI, (e) ScrollCraft TERBUKTI di video
+  (drag-follow + snap + tepi turun), (f) antrean kartu sendiri + cover SEMUA
+  TERBUKTI, regresi ♪ 0.1.52 HILANG — tapi antrean cuma 2 baris kelihatan tanpa
+  scroll (lihat §2, koreksi darurat #2), (g) seek TERBUKTI (klik + drag, posisi
+  cocok rasio) + 1 anomali pause (lihat §7), (h) Login TERBUKTI cuma di
+  Settings > Account, (i) RAM TIDAK TERCAPAI target <80 MB Private.
+- KOREKSI DARURAT Mr Wan 05:27 WIB (lihat §2): (1) toggle ◧◨ — di live 0.1.54
+  SUDAH half-square beneran (bukan panah); keluhan itu soal 0.1.52. (2) antrean
+  "masih nyempil" — diukur: kartu antrean sendiri + celah 24px ADA, tapi cuma
+  2/20 baris kelihatan tanpa scroll panel; apakah itu cukup lega jadi
+  keputusan Mr Wan, bukan vonis agent.
+
+## 1. SSH + keadaan sebelum install
+- SSH KONEK_OK langsung (ALWAN@100.121.88.3 via proxyconnect.py port 3130,
+  key /home/hatch/.ssh/id_ed25519; exec root jadi -i wajib).
+- Sebelum install: Oasis 0.1.52 JALAN PID 117460 sesi 1 (sejak 03:39 WIB),
+  hash terinstall = hash 0.1.51/0.1.52 (exe c1532ca6…75eac, helper
+  90279bdd…6ff8, loader 86545b66…a96d5). auth.bin TIDAK ADA — login masih
+  putus sejak insiden batch48. conhost sesi 1 sebelum: 20100, 31124
+  (+ powershell 4516 GeoCoordinateWatcher milik Mr Wan + conhost 150636 —
+  keduanya hilang sendiri sebelum akhir sesi, bukan dari kerja ini).
+- settings (%APPDATA%\Oasis\settings.json): shuffle=true, repeat=One,
+  queue 20 lagu, window 1312x801 di (-1630,98) — monitor kedua.
+
+## 2. Koreksi darurat Mr Wan 05:27 WIB (masuk saat install sudah jalan)
+### (1) "masa ikon toggle jadi navigasi gini parah" — toggle ◧◨ tampil kayak panah
+- FAKTA LIVE 0.1.54 (home54.png, 05:28 WIB): toggle SUDAH half-square beneran.
+  Bukti crop 6x:
+  - crop_toggle_titlebar54.png: toggle sidebar = ◧, setengah kiri isi turquoise
+    + outline, BUKAN panah.
+  - crop_np_tab54.png: tab hide panel NP = ◨, setengah kanan isi abu terang
+    + outline.
+  - crop_pill_left54.png / crop_pill_right54.png: pill slide = ◧ kiri /
+    ◨ kanan, isi setengah putih + outline.
+  - crop_toggle_titlebar54.png juga menunjukkan back/forward = panah tipis
+    ← → di pill gelap (bukan chevron).
+- KESIMPULAN: keluhan ini menggambarkan live 0.1.52 (chevron ‹ › yang memang
+  terbaca seperti navigasi). Di 0.1.54 sudah benar half-square. Satu-satunya
+  ‹ yang tersisa adalah tab EXPAND panel NP (pill vertikal gelap, terbukti di
+  nphide54b.png) — itu memang spek 0.1.54 ("tab expand panel Now Playing jadi
+  panah ‹ di pill vertikal gelap"), bukan toggle. TIDAK ada bug gambar toggle
+  untuk 0.1.55 dari temuan ini; kalau Mr Wan masih melihat panah di toggle
+  sidebar, minta screenshot baru dari 0.1.54.
+### (2) "antrian masih nyempil di now playing, bukan nimpa" — antrean terjepit, bukan tumpang
+- Diukur piksel dari queue54.png (window 1312x801, panel NP y ~45–700):
+  - Kartu "Next in queue": y 448–534 (~86px).
+  - CELAH kartu Next -> kartu Queue: y 536–559 = 24px TEPAT (speks 24px ✓).
+  - Kartu "Queue · 20 lagu": y 560–700 (~140px kelihatan), header + X tutup.
+  - Baris antrean ~52px: baris 1 ~584–636, baris 2 ~644–696 — HANYA 2 BARIS
+    kelihatan penuh tanpa scroll panel. 20 baris total.
+  - Panel NP total ~655px: cover ~300px + judul ~50px + Next ~86px + celah
+    24px + Queue ~140px. Antrean = ~21% tinggi panel.
+  - Sesudah scroll panel (queue54-scroll.png): 7 baris kelihatan (cover
+    ter-scroll keluar), SEMUA ber-cover asli.
+- PENILAIAN JUJUR: pemisah sudah benar (kartu sendiri + celah 24px + tidak ada
+  piksel nyempil ke area NP — nol tumpang tindih). Tapi antrean tetap berupa
+  strip sempit di bawah panel yang sama: untuk melihat >2 baris, panel harus
+  di-scroll sampai cover hilang. Kalau standar Mr Wan "antrean punya ruang
+  sendiri yang lega", 0.1.54 BELUM sampai di sana — antrean masih numpang di
+  panel NP, bukan area sendiri. Keputusan di tangan Mr Wan; opsi buat 0.1.55:
+  beri antrean tinggi minimum lebih besar / area antrean yang tidak menuntut
+  scroll seluruh panel / pisah jadi panel sendiri.
+
+## 3. Install (senyap total, pola batch 48/50/51/52)
+- scp 3 file -> C:\Users\Pongo\*.new54, hash staging = hash VM persis.
+- Kill 0.1.52 (PID 117460) -> stop terkonfirmasi -> backup
+  .bak-batch53-pre54 (exe+helper+dll) -> move -> hash terinstall = hash VM
+  persis (INSTALL-54-DONE). Launch via schtasks OasisLaunch54 sesi 1
+  (langsung exe, tanpa console): PID 66716 sesi 1 start 05:23:00.
+- conhost sesi 1 SESUDAH: 20100, 31124 — SAMA PERSIS dengan sebelum
+  (+ 1 conhost sementara 7372 parent 42440 yang muncul saat cleanup dan
+  sudah hilang sendiri saat dicek ulang — bukan dari kerja ini).
+- Catatan proses: do54.ps1 awal salah kutip (seluruh perintah terkurung
+  petik tunggal) — diperbaiki jadi builder perintah sendiri; 2 klik pertama
+  (mode 748,740; hide NP 1235,70) meleset karena koordinat dihitung dari
+  screenshot kecil — diukur ulang dari piksel dan diulang dengan koordinat
+  benar (mode 767,740; hide 1265,69). Semua temuan di laporan ini dari
+  percobaan ulang yang benar, bukan dari klik meleset.
+
+## 4. Verifikasi live item-by-item (screenshot asli PrintWindow, bukti di docs/batch54/)
+### (a) Satu tombol mode putar — TERBUKTI
+- Satu tombol saja di player bar (tooltip "Mode putar", crop_mode54b-*.png).
+  Cycle dari Shuffle: klik1 Repeat All (ikon repeat turquoise polos) ->
+  klik2 Repeat One (repeat turquoise + angka "1" polos, TANPA lingkaran) ->
+  klik3 Off (repeat abu redup) -> klik4 Shuffle (shuffle turquoise).
+  Shuffle + repeat tidak pernah aktif bersamaan (satu tombol, satu ikon).
+  Cross-check Settings > Playback: Shuffle ON, Repeat "Mati" (sesudah cycle
+  berakhir di Shuffle) — settings54-scroll.png.
+### (b) Tombol Play tanpa lingkaran/disc — TERBUKTI (player bar, fullscreen, mini); flyout TIDAK TERUJI
+- Player bar: ⏸/▶ polos tanpa lingkaran (crop_play_*.png, semua strip).
+- Fullscreen (fullscreen54.png): vinyl + lirik + kontrol bawah: shuffle,
+  prev, ⏸, next, repeat — pause polos tanpa lingkaran/disc.
+- Mini player (mini54.png, 460x168): cover + judul + seek + prev/⏸/next —
+  pause polos tanpa lingkaran. Restore ke normal via ikon expand (420,40)
+  jalan (restored54.bmp 1312x801).
+- Flyout tray: TIDAK TERUJI — butuh klik ikon tray di taskbar, di luar
+  jangkauan klik sintetis PostMessage ke window Oasis; tidak dibuat-buat.
+### (c) Back/forward pill gelap 44x28 panah tipis — TERBUKTI
+- Diukur piksel home54.png: pill back x 221–263 (43px) + pill forward
+  x 269–312 (44px), tinggi y 6–33 = 28px (scan kolom x=242/290). Selisih 1px
+  di back = antialiasing tepi. Panah tipis ← → (crop_toggle_titlebar54.png).
+### (d) Expand tab ‹ + ◧◨ — TERBUKTI
+- Hide panel via tab ◨ (1265,69) -> panel hilang, konten melebar, muncul tab
+  ‹ teal di pill vertikal gelap tepi kanan (nphide54b.png).
+- Show via tab (1298,410) -> panel kembali utuh (npshow54b.png).
+- ◧◨ HANYA buat toggle sidebar + hide panel NP; pill slide juga ◧◨ (lihat §2.1).
+### (e) ScrollCraft — TERBUKTI di video (drag-follow + snap + tepi turun)
+- Video docs/batch54/rec54.mp4 (H.264 656x400, 7fps, 36,1 dtk, 253 frame,
+  198.147 byte, log rec54.log: frames=253 actions=10/10 ffmpeg_rc=0).
+  Percobaan pertama GAGAL total (PIL tidak ada di Python312 laptop, 0 frame)
+  — perekam ditulis ulang tanpa PIL: PrintWindow BGRA -> ffmpeg WinGet stdin
+  (CREATE_NO_WINDOW, tanpa console). Percobaan kedua (rec54.mp4 pertama)
+  menangkap frame HANYA di luar drag (loop capture ke-block drag) — ditulis
+  ulang v3 dengan thread capture, baru frame saat drag ada.
+- Isi video: Home -> slide lambat strip (2,5 dtk per arah) -> mode cycle 4x
+  -> buka Queue -> hide/show panel NP.
+- Bukti frame (rec54-strip-t*.png): sebelum drag [Bila Kau | Shape of My
+  Heart | What If I Call]; tengah drag strip ikut jari (Bila Kau tersingkap
+  keluar kiri, "Dunia Yang Nanti" masuk dari kanan); sesudah drag snap TEPAT
+  1 kartu [Shape of My Heart | What If I Call | Dunia Yang Nanti]; drag balik
+  kembali ke set awal. Kartu tepi kanan yang menyempil terukur ~10px LEBIH
+  RENDAH (video 656x400) dari kartu tengah secara konsisten = bagian "turun".
+  "Mengecil" kelihatan sebagai kartu tersingkap/terpotong tepi saat keluar;
+  "fade" tidak bisa diukur terpisah dari frame ini (kecerahan cover beda-beda
+  per artwork) — video adalah buktinya, bukan klaim angka.
+### (f) Queue kartu sendiri — TERBUKTI (dengan catatan ruang, lihat §2.2)
+- Kartu "Queue · 20 lagu" sendiri di bawah kartu NP, celah 24px tepat, tidak
+  ada piksel nyempil ke area NP (nol tumpang tindih).
+- Thumb/cover baris antrean tampil SEMUA: queue54.png baris 1–2 ber-cover;
+  queue54-scroll.png baris 1–7 SEMUA ber-cover asli (Negoro Angin, Teh Hijau,
+  Terbelah Jadi Dua, Bila Kau Tak Disampingku, Shape of My Heart,
+  What If I Call, Dunia Yang Nanti). REGRESI 0.1.52 (baris 2–7 cuma ♪) HILANG.
+- CATATAN: antrean sempat kosong sendiri di tengah sesi ("Antrean habis
+  sesudah lagu ini" di rec54 pertama ~06:20, padahal rail masih "Antrean 20")
+  lalu terisi lagi jadi 20 lagu + Next nyata ("Jangan Paksa Rindu") di now54.png
+  06:26 — kemungkinan autoplay/radio mengisi ulang, atau interaksi Mr Wan
+  (jendela sempat pindah posisi, lihat §7). Penyebab pengosongan tidak bisa
+  dipastikan dari luar; bukan vonis bug.
+### (g) Seek — TERBUKTI (klik + drag, posisi cocok rasio lane) + 1 anomali
+- Lane seek x ~306–1034 (lebar ~728px), lagu "Mutiara" 6:14 (374 dtk).
+  Klik (400,778) -> 0:50 (rasio 0,134 x 374 = 50 dtk ✓, thumb di ~405).
+  Drag (400,778)->(850,778) -> 4:50 (rasio 0,775 x 374 = 290 dtk ✓).
+  Klik ulang (600,778) -> 2:38 (rasio ~0,41 x 374 = 153 dtk + jeda apply
+  ~1–2 dtk saat re-buffer ✓).
+- ANOMALI (lihat §7): sesudah seek-klik pertama, tombol berubah ▶ (pause)
+  dan saat resume lagu mulai dari 0:03, bukan lanjut 4:50.
+### (h) Login TIDAK ada di titlebar — TERBUKTI
+- Titlebar kanan di SEMUA screenshot: [gear][Min][Max][Close] saja
+  (crop_titlebar_right54.png + semua full shot). Tanpa Login.
+- Login cuma di Settings > Account: settings54-scroll5.png — seksi ACCOUNT,
+  "Mode tamu / Login buat Home personal, playlist, riwayat." + tombol Login
+  (pill pasir). Settings lengkap yang terlihat sambil scroll: Notifications,
+  Appearance, Playback (Shuffle/Repeat/Autoplay), Audio Quality, Volume,
+  Equalizer (jujur "belum bisa di desktop"), Content, Rekomendasi, Lyrics,
+  Windows, Storage, Account, About.
+### (i) RAM jujur — TIDAK TERCAPAI target <80 MB Private (dan naik selama sesi)
+- 05:30 WIB: WorkingSet 106,6 MB / Private 148,2 MB / PeakWS 127,3 MB.
+- 05:55 WIB: WorkingSet 55,8 MB / Private 177,3 MB / PeakWS 127,3 MB.
+- 06:31 WIB: WorkingSet 67,2 MB / Private 199,0 MB / PeakWS 127,3 MB.
+- Private naik +50,8 MB selama ~1 jam sesi (0.1.52 live dulu 113,8→161,4 MB).
+  Target <80 MB Private TIDAK TERCAPAI. Pola naik terus ini patut diselidiki
+  buat 0.1.55 (cache cover / queue / lirik?) — bukan vonis leak, tapi angka
+  mentahnya begitu.
+
+## 5. Keadaan akhir (06:31–06:35 WIB)
+- Oasis 0.1.54 PID 66716 sesi 1 TETAP JALAN. Home, lagu "Teh Hijau" (Tulus)
+  3:03/3:33 ⏸, Shuffle aktif, Next "Terbelah Jadi Dua", Antrean 20, panel NP
+  tampil (final54.png). Mode dikembalikan ke Shuffle, panel NP ditampilkan
+  lagi, mini/fullscreen sudah keluar — tidak ada keadaan aneh yang
+  ditinggalkan buat Mr Wan.
+- Helper saya di laptop DIBERSIHKAN semua (cleanup54.ps1: 70+ file .ps1/.py/
+  .bmp/.log/.mp4 di C:\Users\Pongo dihapus; file sesi lain — batch52, fb-,
+  ram-fix-, recordly- — TIDAK disentuh). Backup .bak-batch53-pre54 di
+  C:\Users\Pongo\Oasis dipertahankan.
+
+## 6. Senyap
+- Semua kerja lewat SSH + pythonw sesi 1 via schtasks, klik PostMessage,
+  screenshot PrintWindow, rekam via ffmpeg CREATE_NO_WINDOW. conhost sesi 1
+  sebelum = sesudah (20100, 31124). Nol jendela console/PowerShell baru,
+  cursor fisik tidak disentuh.
+
+## 7. Anomali & hal yang tidak bisa dipastikan (jujur, bukan vonis)
+1. Seek-klik -> pause + resume restart: sesudah seek-klik pertama (4:20 ->
+   0:50), tombol Play menunjukkan ▶ (pause). Klik Play lalu menunjukkan ⏸
+   tapi posisi 0:03 — lagu mulai dari awal, bukan lanjut dari 4:50.
+   Seek-klik kedua (600,778) tetap jalan normal sambil playing (2:38).
+   Dua kemungkinan: (a) perilaku app (seek sambil pause / resume restart
+   track), (b) Mr Wan menekan pause/media key di saat yang sama. Jendela
+   sempat berpindah (-1630,98 -> -1606,135) dan dia aktif kirim pesan 05:27,
+   jadi tabrakan dengan aktivitasnya tidak bisa disingkirkan. Butuh
+   reproduksi bersih buat vonis bug.
+2. Jendela berpindah posisi antara home54.png dan verify54a (rect -1630,98
+   -> -1606,135, +24,+37). Kemungkinan Mr Wan menggeser jendela. Semua klik
+   pakai koordinat client (relatif jendela) jadi tetap sah.
+3. Lagu berganti sendiri berkali-kali selama sesi (Amnesia -> Hannah Montana
+   -> Mutiara -> Terbelah Jadi Dua -> Sesi Potret -> Dunia Yang Nanti ->
+   What If I Call -> MMG -> Die With A Smile -> Hannah Montana lagi ->
+   Teh Hijau): sebagian besar alami (lagu habis + Shuffle + Autoplay), tapi
+   restart Mutiara di poin 1 tidak bisa dipastikan alami.
+4. Runtime restart saat verify54i (06:12): SSH putus di tengah (proxy
+   ConnectionResetError), sesi exec tanpa hasil final. Dicek ulang: script
+   sudah jalan di laptop (task schtasks tetap jalan), kedua BMP + log ada —
+   dipulihkan tanpa mengulang aksi.
+5. Klik pertama mode (748,740) + hide NP (1235,70) meleset (gap antar tombol)
+   — kesalahan koordinat saya, bukan bug app; diulang dengan koordinat benar
+   dan semua hasil di laporan ini dari ulangan yang benar.
+6. Flyout tray TIDAK TERUJI (butuh klik ikon tray di taskbar).
+
+## 8. Bukti (docs/batch54/)
+- home54.png, mode54b-{1..4}.png (+crop_mode54b-*.png), queue54.png,
+  queue54-scroll.png (+crop_queue54*.png), nphide54b.png, npshow54b.png,
+  seek54.png, seek54-drag.png, seek54b-2.png (+strip_*.png, crop_play_*.png),
+  fullscreen54.png, mini54.png (+mini54-3x.png), restored54.png,
+  menu54b.png (+crop_menu54b.png), settings54.png, settings54-scroll.png,
+  settings54-scroll2.png, settings54-scroll3.png, settings54-scroll4.png,
+  settings54-scroll5.png, now54.png, final54.png
+- Crop koreksi toggle: crop_toggle_titlebar54.png, crop_np_tab54.png,
+  crop_pill_left54.png, crop_pill_right54.png, crop_titlebar_right54.png
+- Video: rec54.mp4 (H.264 656x400 7fps 36,1 dtk, 198.147 byte) + rec54.log;
+  frame strip: rec54-strip-t{4.5,5.5,6.5,7.5,9.5,10.5}.png
+- Skrip + log mentah: ssh54.sh, scp54.sh, pre54.ps1, install54.ps1,
+  launch54.ps1, do54.ps1, do54l.ps1, ram54.ps1, cleanup54.ps1,
+  oasis-shot.py, oasis-act.py, oasis-ram.py, oasis-seq54.py,
+  oasis-verify54*.py, oasis-rec54.py, *-out.txt, verify54*.log, ram54-*-out.txt
+- Hash VM: Oasis.exe f375a13a943a110f6ef10847fb45ec5508c7c917e0cc48d557cd9c7b0ab502e1
+  (4.218.368 byte), oasis-updater.exe 9892aba17d9461401eec51c5f5050d5dde77f182cfca3ed860591a5e13d703e2
+  (456.704 byte), WebView2Loader.dll 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+  (160.880 byte), update-desktop.json versionCode 54.

@@ -1,0 +1,214 @@
+# Oasis desktop 0.1.51 — install BERHASIL + verifikasi live di laptop
+2026-12-14 01:02–02:02 WIB. ACC Mr Wan 01:01 WIB "Gas install + publish 0.1.51 cuy".
+TIDAK publish, TIDAK update README, TIDAK push git — itu urusan parent (browser).
+
+## 0. Ringkasan
+- TERINSTALL 0.1.51, jalan sejak 01:06 WIB, PID 155852 sesi 1, masih jalan + memutar
+  saat laporan ini ditulis (02:00 WIB, "Sesi Potret" 3:46/4:03).
+- Verifikasi live item (a)–(k): 7 TERBUKTI penuh (a, d, e, f, g, h, j),
+  1 TERBUKTI di lebar panel saat ini saja (b), 2 TIDAK TERUJI via sintetis (c <300px, i),
+  1 TIDAK TERCAPAI target (k RAM Private 110,7 -> 141,0 MB, naik terus).
+- Screen recording ADA: docs/batch51/rec51.mp4 (656x400, 6,65fps, 40,0 dtk, 198 KB,
+  266 frame, 8/8 aksi terekam waktunya di rec51.log).
+- CATATAN PENTING: Mr Wan ikut memakai laptop selama verifikasi ini (Settings dibuka,
+  ganti lagu, pause) — lihat §6. Semua verdict di bawah dibedakan mana bukti saya
+  dan mana yang diduga dia.
+
+## 1. SSH + keadaan sebelum install
+- SSH KONEK_OK langsung (ALWAN@100.121.88.3 via proxyconnect.py, key
+  /home/hatch/.ssh/id_ed25519; exec VM jalan sebagai root jadi -i wajib).
+  Host key cocok fingerprint SHA256:99D9DWIxFXmTlmrbfWtI4HnVNj7/cMVZq63iWLy2YbA.
+- Sebelum install: Oasis 0.1.50 JALAN PID 50860 sesi 1 (sejak 2026-12-13 22:50,
+  PID yang sama seperti akhir batch50), hash terinstall = hash 0.1.50.
+  auth.bin TIDAK ADA (False) — login masih putus sejak insiden batch48.
+  conhost sesi 1 sebelum: 20100, 31124 (tanpa powershell/cmd).
+  settings (%APPDATA%\Oasis\settings.json): layout_rail=250, layout_now=313,
+  np_hidden=false, detail_view=1 (Card), timeline_style=1 (Gelombang),
+  window 1312x801 di (-1630,98) — monitor kedua (x negatif; penting buat wheel).
+
+## 2. Paket VM (terverifikasi sebelum install, cocok tugas)
+- dist-next51/Oasis.exe 4.173.824 byte SHA-256
+  427b287639ef53ddef16df665765ced9cbed342b821af8145c8bc3aba010cd4e
+- oasis-updater.exe SHA c9fafe23e0a7db02b42bd4b426e7be6141a20c7eb7e10b3191aa3cb995ce2e33
+- WebView2Loader.dll SHA 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+- update-desktop.json versionCode 51 versionName 0.1.51 — TIDAK disentuh.
+
+## 3. Install (senyap total, pola batch 48/50)
+- scp 3 file -> C:\Users\Pongo\*.new51, hash staging = hash VM persis.
+- INSIDEN KECIL: percobaan install pertama GAGAL di "Oasis masih jalan" — kill
+  Stop-Process butuh >3 dtk (bukan instan). Sesudah dicek Oasis berhenti, install
+  diulang dan BERHASIL penuh: backup .bak-batch50-pre51 (exe+helper+dll, TETAP ADA
+  di C:\Users\Pongo\Oasis\ buat rollback) -> move -> hash terinstall = hash VM
+  persis (INSTALL-51-DONE). schtasks /Delete dibungkus ErrorActionPreference=
+  'Continue' (pelajaran batch50) — tidak ada error terminating.
+- Launch via schtasks OasisLaunch51 sesi 1 (langsung exe, tanpa console):
+  Oasis jalan PID 155852 sesi 1 start 12/14/2026 01:06:00. Task dihapus sesudahnya.
+- Kerja senyap: launch GUI langsung via schtasks sesi 1; klik/drag/wheel
+  PostMessage + screenshot PrintWindow via pythonw; cursor fisik tidak disentuh.
+  conhost sesi 1 SESUDAH: 20100, 31124 — SAMA PERSIS dengan sebelum
+  (powershell 147080 sempat muncul selama cleanup lalu hilang sendiri;
+  dicek ulang 02:02 WIB, sudah tidak ada). Tanpa jendela console tertinggal.
+
+## 4. Verifikasi live (screenshot asli PrintWindow, bukti di docs/batch51/)
+### (a) Queue default CIUT — TERBUKTI
+- home51.png (layar pertama sesudah launch): panel kanan menampilkan cover +
+  judul "Pulung" + "Next in queue" + header "Queue · 20 lagu" + Credits
+  mengintip di bawah. TIDAK ada 20 baris antrean terbuka (beda dari 0.1.50).
+  Status rail kiri: "Oasis sudah versi terbaru (0.1.51)".
+
+### (b) Pill "Open queue" tidak menimpa label "Next in queue" — TERBUKTI (lebar 334px)
+- home51.png / crop_np51.png: label "Next in queue" di kiri, pill "Open queue"
+  di kanan (bbox terukur x1180–1271, y463–490), celah jelas, tidak tumpang.
+- CATATAN: panel saat itu 334px — LEBIH LEBAR dari ambang 300px. Uji di panel
+  <300px tidak bisa dilakukan karena drag divider gagal (lihat (i)).
+
+### (c) Judul NP tidak kepotong di panel sempit — TIDAK TERUJI (<300px)
+- Di panel 334px, judul panjang MASIH kepotong: "Sesi Potret (feat. Ari..."
+  (seek51/home2-51/npdbl51) dengan ikon heart/tambah/share tetap di baris judul.
+  Itu perilaku yang diharapkan DI ATAS 300px (perbaikan <300px belum teruji).
+- Perbaikan yang diklaim (ikon pindah ke baris artis kalau panel <300px) TIDAK
+  BISA dibuktikan karena panel tidak berhasil dipersempit (lihat (i)).
+  Bukan vonis gagal — butuh drag divider manual oleh Mr Wan / metode lain.
+
+### (d) Tombol hide panel 44x44 — TERBUKTI (fungsional, 1x klik tepat sasaran)
+- Klik chevron "<" (1250,70): panel hilang total, konten melebar (hero + 5 kartu
+  tampil), tab ">" muncul di tepi kanan tengah (nphide51.png).
+- Klik tab ">" (1298,410): panel kembali, tampilan sebelumnya dipertahankan
+  (queue-list, npshow51.png). Dua-duanya 1x klik langsung kena — bukan 3px meleset
+  seperti 0.1.50. Ukuran hit 44x44 tidak diukur piksel, hanya fungsi yang dibuktikan.
+
+### (e) Cover baris antrean tampil — TERBUKTI
+- queue2-51.png (tampilan antrean penuh sesudah klik "Open queue" ke-2): 11 baris
+  kelihatan, SEMUA pakai cover foto asli (Negoro Angin, Teh Hijau, Yang Terdalam,
+  Dunia Yang Nanti, Bila Kau Tak Disampingku, Jangan Paksa Rindu, Shape of My
+  Heart, Sesi Potret, kota ini tak sama tanpamu, Amnesia, Ini Abadi) — bukan ikon
+  nada. Tiap baris grip "=" + × hapus; lagu diputar (Sesi Potret) highlight TURQ.
+- Perilaku "Open queue": pill membuka tampilan antrean penuh (menggantikan isi
+  panel); X di header antrean kembali ke detail Now Playing (dengan header
+  "Queue · 20 lagu" ciut yang kembali muncul). Klik "Open queue" PERTAMA saya
+  (01:18) memberi hasil aneh — header antrean hilang tanpa baris muncul — lalu
+  klik ke-2 (01:26) baru membuka antrean penuh. Kemungkinan Mr Wan klik
+  bersamaan di antaranya (lihat §6); perilaku toggle bersihnya terbukti di
+  klik ke-2 + X. Bukan vonis bug.
+
+### (f) Grid lagu Home jadi STRIP horizontal — TERBUKTI (2 seksi, tanpa play)
+- Grid pertama: drag (700,520)->(450,520) menggeser strip SATU kartu ke kiri +
+  snap (sebelum [Negoro Angin, Teh Hijau, Yang Terdalam] -> sesudah [Teh Hijau,
+  Yang Terdalam, Dunia Yang Nanti], chevron "<" muncul di kiri, drag51.png).
+- Quick picks: drag (700,590)->(450,590) sama — [kota ini tak sama tanpamu,
+  Amnesia, Ini Abadi] -> [Amnesia, Ini Abadi, To the Bone] (qpdrag51.png).
+- Dugaan bug 0.1.50 (drag men-trigger play) TERBANTAH di 0.1.51: sesudah kedua
+  drag, lagu tetap "Sesi Potret" pause di 1:42 / 3:09 — tidak ganti lagu, tidak
+  mulai dari 0:00. Peel/snap 300ms tidak bisa dinilai dari stills 6fps (video
+  6,65fps terlalu kasar buat peel); slide + snap posisinya terbukti.
+- Seksi lain (di bawah lipatan) tidak diuji satu-satu.
+
+### (g) Divider garis di atas "Your Library" — TERBUKTI
+- Garis 1px di atas "Your Library" di semua screenshot (home51.png dkk).
+
+### (h) Gear + Login di titlebar kanan atas — TERBUKTI
+- home51.png: ikon gear (1075,20) + ikon pintu-panah login (1115,20) di samping
+  minimize/maximize/close. Juga terlihat di seek51.png (Settings sempat dibuka
+  Mr Wan dari gear ini).
+
+### (i) Cover panel responsif ikut lebar panel — TIDAK TERUJI (drag divider gagal)
+- Drag divider konten|NP GAGAL 3x dengan 3 cara: drag lambat 24 langkah
+  (968,400)->(1042,400), drag cepat 12 langkah dari x TEPAT 979 (diukur piksel,
+  (979,400)->(1053,400)), double-click reset (979,400). Panel tetap 334px di
+  semua screenshot (npnarrow51/npnarrow2-51/npdbl51). Sama persis seperti
+  batch50 (6x gagal di 0.1.50) — input sintetis PostMessage tidak menggerakkan
+  divider (kemungkinan butuh mouse capture / input sungguhan), sementara drag
+  strip kartu (f) jalan normal lewat cara yang sama. Bukan vonis bug app:
+  butuh drag manual Mr Wan. layout_now tetap 313 di settings.
+- Konsekuensi: (b) <300px dan (c) <300px ikut tidak teruji.
+
+### (j) Seek tetap jalan (klik + drag) — TERBUKTI
+- Klik seek (600,776) di lagu "Sesi Potret": waktu jadi 1:42 (rasio lane ~41%
+  dari 4:03 — cocok posisi klik). Konteks: klik ini mendarat sesaat sesudah
+  Mr Wan ganti lagu + pause (lihat §6), jadi angka 1:42 juga konsisten dengan
+  posisi klik pada lane lagu baru.
+- Drag seek (400,776)->(850,776): waktu lompat ke 3:09 (target ~76% lane =
+  ~3:05, +detik berjalan — cocok). Di video, seek-drag di 7,5 dtk lalu lagu
+  TERUS main sampai 3:46 di akhir sesi — seek tidak mem-pause.
+- Satu catatan: sesudah drag seek pertama (stills), lagu sempat pause di 3:09;
+  kemungkinan Mr Wan yang pause (dia aktif saat itu), karena di recording
+  seek yang sama tidak mem-pause. Dilaporkan jujur, bukan vonis.
+
+### (k) RAM jujur (Get-Process, PID 155852) — TIDAK TERCAPAI target <80 MB Private
+- 01:13 WIB (streaming Pulung, ~7 mnt sesudah launch): WorkingSet 88,6 MB /
+  Private 110,7 MB (PeakWS 105,1 MB).
+- ~01:47 WIB (pause 3:09): WS 44,8 MB / Private 125,8 MB.
+- ~01:53 WIB (recording): WS 55,9 MB / Private 134,8 MB.
+- ~02:00 WIB (streaming Sesi Potret 3:46): WS 59,2 MB / Private 141,0 MB.
+- Private NAIK TERUS +30 MB selama ~47 menit (110,7 -> 141,0). Lebih baik dari
+  0.1.50 (148,9 -> 173,3 MB) tapi masih jauh di atas target <80 MB.
+  WorkingSet berfluktuasi 44–89 MB; Private yang jadi angka jujur.
+
+## 5. Screen recording — ADA
+- docs/batch51/rec51.mp4 (656x400, 6,65fps, 40,0 dtk, 198 KB, 266 frame;
+  log aksi rec51.log — 8/8 aksi terekam waktunya).
+- Rute: play (3,1 dtk) -> seek drag (7,5) -> Open queue (11,1) -> tutup
+  antrean X (15,1) -> slide grid 1 (19,5) -> slide Quick picks (23,5) ->
+  NP hide (27,1) -> NP show (31,1).
+- Cara rekam: frame-capture PrintWindow -> JPEG via PIL di laptop, dirakit
+  ffmpeg di VM (pola batch50). Frame cek f0080 (12 dtk, lagu main 3:12) dan
+  f0190 (28,6 dtk, panel tersembunyi, konten melebar) sudah dilihat langsung.
+- Jujur: video 6,65fps/656px cukup untuk melihat aksi, tidak cukup halus
+  untuk menilai peel/snap 300ms.
+
+## 6. Anomali sesi — Mr Wan ikut memakai laptop bersamaan
+- ~01:12–01:15 WIB: Settings ("Pengaturan") dibuka (gear), lagu ganti Pulung ->
+  "Sesi Potret (feat. Ari Lesmana)" (queue_index 7), pause di 1:42, status
+  "Lagu berhenti sebelum habis. Coba putar lagi." + cek update manual
+  ("Versi terinstall 0.1.51 · cek terakhir 01:12 WIB", "Sudah terbaru
+  (0.1.51 / 51, live 0.1.50 / 50)"). Semua ini BUKAN dari klik saya (klik saya
+  saat itu hanya play + seek lane).
+- "Lagu berhenti sebelum habis": stream Sesi Potret sempat berhenti sendiri di
+  1:42. Klik play saya sesudahnya me-restart lagu dari 0:00 (bukan resume 1:42).
+  Penyebab berhentinya tidak didiagnosis (bisa jaringan/stream) — dicatat saja.
+- Dampak ke saya: klik "Open queue" pertama hasilnya aneh (lihat (e)); seek
+  pertama mendarat di lagu yang baru dia ganti; drag divider mungkin juga
+  terganggu — tapi drag divider gagal dengan pola yang sama seperti batch50
+  (saat dia TIDAK sedang drag), jadi penyebab utamanya tetap keterbatasan
+  input sintetis, bukan bentrok.
+- Lain-lain: hero auto-slide jalan normal (ganti tiap ~5 dtk); tooltip nempel
+  sesekali ("Pause", "Lihat antrean penuh", "Tampilan daftar") — kosmetik lama.
+
+## 7. Keadaan akhir + cleanup
+- Oasis 0.1.51 tetap jalan PID 155852 sesi 1, memutar "Sesi Potret" 3:46/4:03,
+  halaman Home (ter-scroll: grid 1 + Quick picks kelihatan), panel NP tampil
+  (detail view, ter-scroll sedikit), rail lebar, strip sudah bergeser dari
+  posisi awal (state drag dipertahankan app).
+- Settings akhir: layout_rail=250, layout_now=313 (tidak berubah — divider
+  tidak bergerak), detail_view=1, timeline_style=1, np_hidden=false.
+- Cleanup laptop: semua helper .ps1/.py/.bmp/.log + folder rec51 + file "np" +
+  3 file staging nyasar di C:\Users\Pongo\ (dari scp pertama saya yang salah
+  alamat) SUDAH dihapus. Backup .bak-batch50-pre50 tetap ada di
+  C:\Users\Pongo\Oasis\. File lain di home dir (copy-shot.ps1, home48b.bmp,
+  dll) bukan milik sesi ini — dibiarkan.
+- conhost sesi 1 akhir: 20100, 31124 — sama persis dengan sebelum install.
+  Tidak ada console tertinggal.
+
+## 8. Yang masih menunggu parent (browser) / tindak lanjut
+- PUBLISH 0.1.51: upload Oasis.exe + oasis-updater.exe + WebView2Loader.dll +
+  update-desktop.json (dist-next51/) ke bywanOS/Bywan oasis/ satu commit.
+  JANGAN timpa update.json APK. Manifest live MASIH 0.1.50 (update check di
+  laptop: "live 0.1.50 / 50").
+- Butuh verifikasi ulang (klik manusia / saat laptop tidak dipakai bersamaan):
+  drag divider (panel <300px) buat (b), (c), (i); peel/snap 300ms strip;
+  kenapa stream Sesi Potret berhenti di 1:42; kenapa play sesudah stop mulai
+  dari 0:00 (bukan resume).
+- Masalah terbuka: RAM Private naik terus (110,7 -> 141,0 MB dalam 47 menit),
+  target <80 MB belum tercapai; judul NP panjang masih kepotong di 334px
+  (expected) dan perbaikan <300px belum terbukti.
+
+## File bukti (docs/batch51/)
+home51.png (+ crop_np51/crop_player51/crop_titlebar51/crop_grid51),
+play51.png, seek51.png, home2-51.png, queue51.png (+ crop_queue51),
+qscroll51.png, qscroll2-51.png, qtop51.png, queue2-51.png (+ crop),
+drag51.png (+ crop), nphide51.png, npshow51.png, qclose51.png,
+npnarrow51.png, npnarrow2-51.png (+ crop), npdbl51.png, play2-51.png
+(+ crop), seekdrag51.png (+ crop), qpscroll51.png, qpdrag51.png (+ crop),
+final51.png, rec51.mp4 (+ rec51.log, rec51-frames/ 266 JPG,
+check-f0080.png, check-f0190.png), + semua helper .ps1/.py + laporan ini.
+File .bmp asli ikut tersimpan di folder yang sama.

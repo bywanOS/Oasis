@@ -1,0 +1,162 @@
+Oasis desktop batch 41 — Home rapat ke atas + Logout sign-out
+2026-12-13. Perubahan ditulis sebagai 0.1.41; TIDAK publish,
+TIDAK install ke laptop, TIDAK push git.
+
+PENTING — NOMOR VERSI BERGESER DI TENGAH JALAN
+- Tugas masuk sebagai desktop 0.1.41 (Cargo.toml + oasis.rc sempat
+  saya naikkan 0.1.40 -> 0.1.41).
+- Sesi paralel desktop batch 42 (timeline Garis solid + repeat-one,
+  port APK v41) menaikkan Cargo.toml + oasis.rc ke 0.1.42 selama
+  saya mengerjakan preview (07:30 WIB). Saya TIDAK merebut nomor
+  itu kembali: build yang saya jalankan mengompilasi tree bersama
+  pada 07:32 WIB, jadi exe-nya membawa string "Versi 0.1.42".
+- Akibatnya TIDAK ADA dist-next41: folder itu sempat saya buat,
+  isinya exe 0.1.42 — saya hapus karena menyesatkan. Binary yang
+  sama (SHA-256 identik) sudah dipaket sesi batch 42 di
+  dist-next42/. Perubahan batch 41 ini ADA di dalam binary itu.
+- Komentar "v0.1.41" di kode tetap benar sebagai penanda batch
+  yang memperkenalkan perubahan ini (pola yang sama seperti
+  komentar v0.1.40 di batch-batch sesudahnya).
+
+LATAR
+- Screenshot Mr Wan 2026-12-13 (~/workspace/user/media_library/
+  image/image-ef661cea.png, 188x597): sidebar desktop — ketahuan
+  desktop dari teks "Antrean 22" di bawah tombol auth (APK tidak
+  menggambar itu di rail; dicatat juga sesi APK v40 di AGENTS.md).
+  Dua keluhan: (1) ruang kosong besar di atas item Home,
+  (2) ikon Logout bentuk headset.
+- Akar (1): draw_sidebar mulai baris nav di y=48.0 sejak batch 10
+  — baris toggle di atas (lingkaran cy=24) + jeda 11px = 40px dari
+  tepi atas panel (y=8) ke Home. Toggle itu satu-satunya isi
+  baris atas.
+- Akar (2): draw.rs tombol Login/Logout rail pakai icon
+  "headphones" (dua tempat: pill lebar + fallback ikon ciut).
+  Headset = audio/musik, bukan auth.
+
+YANG DIUBAH
+1. src/app/draw.rs — draw_sidebar:
+   - Baris nav mulai di oasis::sidebar_nav_top: y=16 pas LEBAR
+     (dulu 48) — pad 8 di dalam panel, SAMA seperti inset
+     horizontal baris (kiri=kanan 8, RP-111). Ruang kosong di atas
+     Home 40 -> 8. Semua baris atas (Jelajah..Playlist) ikut naik
+     32px; grup bawah (Pengaturan + Login/Logout) menempel bawah
+     panel, tidak berubah.
+   - Toggle half-square pas lebar MENEMPEL di baris Home (cy=38,
+     tengah baris 16..60) dan DIGAMBAR sesudah baris nav — hit-nya
+     terdaftar belakangan, jadi menang atas hit Home di area
+     tumpang-tindih (hits dicari .rev(), mod.rs:1391). Lingkaran
+     CARD di atas pill Home, tetap kebaca sebagai tombol sendiri;
+     label "Home" pendek, tidak bersentuhan dengan lingkaran
+     (berakhir ~108, lingkaran mulai 151 pada rail 176; pada rail
+     minimum 144 pun label berakhir ~108, lingkaran mulai 119).
+   - Pas CIUT (64px) tetap y=48 + toggle baris sendiri di atas
+     (cy=24): ikon Home di tengah (cx=40) bertabrakan dengan
+     lingkaran toggle (cx=52, r=13) kalau ditempel — jarak pusat
+     cuma 12px. Pengecualian ini dicatat di lib.rs + preview.
+   - Login/Logout: icon "headphones" -> oasis::auth_icon:
+     pill lebar (pill_btn) + fallback ikon ciut. Foto akun (kalau
+     ada) tetap tampil sebagai avatar, bukan ikon — tidak berubah.
+2. src/lib.rs — aturan pure baru (dites unit host + core):
+   `sidebar_nav_top(collapsed) -> f32` = 16.0 lebar / 48.0 ciut;
+   `auth_icon(logged_in) -> &'static str` = "sign-out" / "sign-in".
+3. Ikon Phosphor ASLI baru (bukan gambar manual):
+   assets/icons/icon-sign-out.alpha + icon-sign-in.alpha —
+   mask alpha 96x96 (9216 byte) diraster dari path Phosphor
+   regular v2 (grid 256, MIT), disalin verbatim dari halaman
+   Phosphor di shadcn.io (dicek 2026-12-13):
+   sign-out pintu kiri + panah keluar ke kanan;
+   sign-in panah masuk ke kanan + pintu kanan.
+   Generator: scripts/make-auth-icons.py (parse path SVG,
+   supersample 4x + box-average; `--check` ulang bbox).
+   Bbox terukur alpha>40 (sama aturan dengan ikon lain):
+   sign-out (15,12,72,72), sign-in (6,12,72,72) — didaftarkan
+   di icon_mask + icon_bbox (src/app/mod.rs).
+4. Cargo.toml: version 0.1.40 -> 0.1.41 (lalu 0.1.42 oleh sesi
+   batch 42, lihat catatan di atas). assets/oasis.rc:
+   FILEVERSION/PRODUCTVERSION 0,1,40,0 -> 0,1,41,0 (lalu
+   0,1,42,0 oleh sesi batch 42).
+
+AUDIT HEADSET (semua permukaan, satu layar)
+- grep "headphones" di src/ sesudah perubahan: NOL pemakaian di
+  draw.rs. Tersisa hanya registrasi aset (icon_mask + icon_bbox
+  di mod.rs) + assert tes di lib.rs — aset tetap tersedia buat
+  audio/musik nanti, bukan buat auth.
+- Permukaan auth lain: panel login (draw_login) tidak pakai ikon
+  sama sekali (teks saja); tombol Akun di Settings pakai pill
+  tanpa ikon (pill_btn None). Jadi SATU-SATUNYA ikon auth di app
+  adalah tombol rail bawah — sekarang sign-in/sign-out.
+- Ikon yang sama di APK: APK pakai set Lucide (log-out), bukan
+  Phosphor — sesi APK v40 sudah menggantinya di sana; desktop
+  tetap Phosphor sesuai set desktop. Paritas makna (pintu +
+  panah keluar), bukan paritas file.
+
+TES
+- cargo test --lib (host): 48 lulus, 0 gagal, 1 ignored
+  (44 batch 40 + 2 baru lib: sidebar_nav_top_lebar_rapat_ciut_
+  tetap_48, ikon_auth_pintu_panah_bukan_headset; +2 dari sesi
+  lain di tree bersama — lihat catatan file kotor di bawah).
+- cargo test --test core (host): 32 lulus, 0 gagal
+  (30 batch 40 + 2 baru: sidebar_home_rapat_atas_lebar_ciut_
+  tetap_48, ikon_auth_pintu_panah_bukan_headset, lewat API publik).
+- scripts/make-auth-icons.py --check: bbox sign-out
+  (15,12,72,72), sign-in (6,12,72,72).
+- docs/preview-v0141-sidebar-home-logout.py: glyph_check +
+  verify lolos (render 1x sebelum anotasi): pill Home mulai
+  y=16 lebar / y=48 ciut+sebelum, 1px di atasnya PANEL (pad 8);
+  toggle separuh kiri TURQ / kanan CARD; glyph sign-out/in
+  palang pintu + ujung panah terisi, sudut kanan-atas kosong
+  (headphones justru penuh di sana — busur atas).
+
+BUILD
+- gnullvm llvm-mingw + crt-static (clang dari
+  ~/workspace/.tools/llvm-mingw/bin di PATH):
+  PATH="$HOME/.cargo/bin:$HOME/workspace/.tools/llvm-mingw/bin:$PATH"
+  RUSTFLAGS="-C link-arg=-lunwind -C target-feature=+crt-static"
+  cargo build --release --target x86_64-pc-windows-gnullvm --bin Oasis
+  Selesai 12 dtk (inkremental). Warning sisa 2, keduanya sudah ada
+  sebelum batch ini: romanize unreachable pattern + actions.rs
+  `fetched` tidak dibaca.
+- Paket dist-next42/Oasis.exe + WebView2Loader.dll (dll disalin dari
+  dist-next39 via dist-next40, file yang sama; dist-next41 yang
+  sempat saya buat DIHAPUS — isinya byte-identik dengan ini):
+  - Oasis.exe 3.966.976 byte,
+    SHA-256 7ae1e45553ea08fb2642d531c445663ee67d1acc0d6348b51ee06fdb8d742a40
+  - WebView2Loader.dll 160.880 byte,
+    SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+  - String di exe: "Versi 0.1.42" utuh (BUKAN 0.1.41 — lihat catatan
+    nomor versi di atas); "sign-out"/"sign-in" ada; "0.1.41" tidak ada.
+  - Import exe (objdump): tidak ada msvcrt.dll dan tidak ada
+    libunwind.dll — CRT/unwind ter-link statis; api-ms-win-crt-*
+    cuma forwarder UCRT bawaan OS, sama seperti 0.1.40.
+    WebView2Loader.dll tetap import langsung (tanpa dll app tidak jalan).
+
+PREVIEW
+- docs/preview-v0141-sidebar-home-logout.png (+ generator
+  docs/preview-v0141-sidebar-home-logout.py): MOCK, bukan screenshot
+  live (exe Windows tidak jalan di VM). Matriks 3 baris
+  (SEBELUM 0.1.40 lebar / SESUDAH lebar / SESUDAH ciut) x 3 theme
+  (Biru teal/Gelap netral/Pasir terang), geometri skala asli
+  (rail 176/64, baris 44 pitch 50, toggle r13 glyph 14):
+  Home naik 32px (48->16) pas lebar, toggle di baris Home;
+  ciut toggle tetap di atas; Logout pill pakai glyph sign-out
+  dari mask .alpha ASLI (bukan gambar ulang), strip bawah
+  membandingkan sign-out/sign-in baru vs headset lama (dicoret).
+  1296x3852px.
+
+BELUM TERUJI (jujur, nunggu laptop Mr Wan)
+- Tampilan asli di laptop: Home rapat ke atas (8px di dalam panel)
+  di semua theme, toggle di baris Home bisa diklik tanpa ikut
+  membuka Home (hit toggle menang di area tumpang-tindih),
+  toggle tetap berfungsi (ciut/buka), Logout tampil pintu+panah
+  (bukan headset) lebar + ciut, Login tampil panah masuk + pintu
+  pas mode tamu; foto akun (kalau ada) tetap tampil di ciut.
+- RAM saat idle/muter (tidak ada perubahan anggaran — draw_sidebar
+  cuma menggeser y + satu ikon; tidak diklaim hemat).
+- Catatan: file android/* + sebagian src/app/{actions,draw,mod}.rs
+  + src/{lib,settings,innertube}.rs yang tampak di `git status`
+  sudah kotor SEBELUM batch ini (bukan kerja batch 41); batch 41
+  cuma menyentuh Cargo.toml, assets/oasis.rc, src/lib.rs,
+  src/app/{mod,draw}.rs, tests/core.rs, assets/icons/icon-sign-
+  {in,out}.alpha (baru), scripts/make-auth-icons.py (baru),
+  docs/preview-v0141-*, docs/batch41-* (versi di Cargo.toml/
+  oasis.rc lalu dinaikkan lagi ke 0.1.42 oleh sesi batch 42).

@@ -1,0 +1,158 @@
+# Oasis desktop 0.1.45 — in-app update desktop
+2026-12-13. ACC eksplisit Mr Wan 15:56 WIB: "Gas lanjut, ACC build
+di repo Oasis cuy" — build/test di repo ini dilanjutkan meskipun
+ada execution-risk flag, atas persetujuan kata-kata jelas dia.
+Build VM saja — TIDAK install ke laptop, TIDAK publish manifest,
+TIDAK push git.
+
+## Yang dibangun (sesuai rencana desain)
+- Manifest desktop TERPISAH: https://bywan.my.id/oasis/update-desktop.json
+  (Android tetap android/dist/update.json, jangan dicampur).
+  Format sama kayak Android (versionCode integer, versionName,
+  sha256, size, exeUrl, notes) + field opsional loaderUrl/
+  loaderSha256/loaderSize + helperUrl/helperSha256/helperSize.
+- Modul baru src/updater.rs (lib, murni tanpa Win32 — dites di VM
+  Linux): parse_manifest (JSON rusak / field hilang / exeUrl bukan
+  https / sha256 bukan 64 hex = Err jujur), is_newer (versionCode
+  INTEGER vs terinstall; 44 vs 45 = baru, 44 vs 44 = tidak),
+  is_version_name_newer (per segmen angka — jebakan string "0.1.9"
+  vs "0.1.10"), verify_sha256/sha256_hex/sha256_file (crate sha2
+  0.10, baru di Cargo.toml), fmt_wib/now_wib, updates_dir/
+  pending_path/result_path (%APPDATA%\Oasis\updates),
+  PendingUpdate + UpdateResult (to/from JSON, round-trip dites),
+  take_update_result (baca sekali + hapus file), fetch_manifest
+  (cache-buster ?t= + no-cache kayak APK v0.1.36), download_verified
+  (stream 64 KiB + hash jalan, ukuran + SHA-256 dicek SEBELUM
+  dipakai; salah = file dihapus + Err), install_staged_helper
+  (helper baru dipasang pas start berikutnya).
+  HTTP lewat oasis::http_agent() (ureq + Schannel/native-tls yang
+  sudah ada); rustls tetap mati.
+- Helper src/bin/oasis-updater.rs (bin kedua, windows_subsystem =
+  "windows", tanpa console, hanya Win32 + std): tunggu PID Oasis
+  mati maks 30 detik (poll OpenProcess), verifikasi ulang SHA-256
+  exe baru (implementasi SHA-256 murni std di file ini — dites
+  vektor "abc"/kosong/1 juta 'a', SAMA kayak tes lib sha2, supaya
+  keduanya sepakat), ganti loader DULUAN lalu Oasis.exe secara
+  atomik (lama -> .bak dulu, gagal = pulihkan dari .bak), tulis
+  update-result.json, hapus pending.json, jalankan lagi Oasis.exe,
+  helper keluar sendiri. Helper TIDAK mengganti dirinya sendiri
+  (file exe yang jalan terkunci Windows).
+- Wiring app (src/app/mod.rs, actions.rs, draw.rs):
+  - Action::CheckUpdate / UpdateNow / UpdateLater /
+    UpdatePopupClose + Msg::UpdateChecked / UpdateDownloaded.
+  - Cek manual dari Settings + cek otomatis sekali per sesi
+    (tick_count == 3, sesudah Home dimuat). Hasil via Msg
+    channel, bukan blokir UI thread.
+  - Popup pola draw::floating() yang sudah ada (backdrop + klik
+    luar/Esc tutup, SATU floating saja, flyout ikut tutup),
+    bukan dialog abu-abu Windows. Isi: versi terinstall vs
+    live, notes, peringatan musik berhenti sebentar, tombol
+    "Update sekarang" + "Nanti".
+  - "Update sekarang" = unduh di worker (Oasis.exe + loader
+    HANYA kalau hash berubah + helper), lalu apply otomatis:
+    tulis pending.json, luncurkan helper detached, app keluar
+    (quit=true + WM_CLOSE). Musik BERHENTI di sini — by design.
+  - Start app baca update-result.json SEKALI (lalu file
+    dihapus): berhasil -> status "Diupdate ke 0.1.x"; gagal ->
+    status jujur + exe lama tetap jalan. Helper baru yang ikut
+    diunduh dipasang di start yang sama.
+  - Settings "Akun & update": teks "Updater desktop belum ada;
+    in-app update baru di APK." DIGANTI status nyata — versi
+    terinstall, cek terakhir (HH:MM WIB), hasil terakhir, tombol
+    "Check for updates" yang beneran jalan (label berubah
+    "Mengecek…"/"Mengunduh…" saat jalan). Persisten di
+    settings.json (update_last_check/update_last_result,
+    settings lama tetap kebaca via #[serde(default)]).
+- TIDAK diubah: divider, nav, toggle, timeline, repeat-one,
+  flyout tray, login, SMTC (cuma wiring update + Settings).
+
+## Versi
+- Cargo.toml 0.1.44 -> 0.1.45; assets/oasis.rc FILEVERSION /
+  PRODUCTVERSION 0,1,45,0; string About env!("CARGO_PKG_VERSION")
+  -> "Versi 0.1.45".
+- Tambah dep sha2 0.10 (kecil, sudah ada di cache registry VM;
+  build --offline lolos) + [[bin]] oasis-updater.
+
+## Tes (VM Linux, tanpa jaringan)
+- cargo test --lib: 60 lulus, 0 gagal, 1 ignored (probe live gtx,
+  memang di-ignore). Baru: 8 tes updater (parse valid/format
+  Android, field hilang/JSON rusak/sha pendek/exeUrl http,
+  banding integer 44/45/44/43, jebakan string 0.1.9 vs 0.1.10,
+  SHA-256 "abc" ba7816bf…, pending round-trip, fmt_wib,
+  kode terinstall ikut Cargo.toml = 45).
+- cargo test --test core: 38 lulus, 0 gagal. Baru: 2 tes updater
+  (manifest format Android + banding integer + jebakan string;
+  SHA-256 vektor + pending round-trip lewat file temp).
+- cargo test --bin oasis-updater: 2 lulus (SHA-256 tangan vektor
+  NIST + streaming per byte + file; JSON mini-parse pending +
+  swap_file .bak).
+- Tes sekali jalan (lalu dihapus, bukan tes permanen):
+  dist-next45/update-desktop.json parse + hash/ukuran cocok
+  dengan ketiga file paket — lolos, file tes dihapus.
+- Perbaikan warning: build pertama kena error Rust 1.95
+  dangerous_implicit_autorefs di run() ((*ptr).field.is_empty()
+  lewat raw pointer) — diperbaiki pakai variabel lokal
+  start_note; warning `mut resp` di download_verified + 
+  sha256_hex helper cuma-tes juga dibersihkan. Sisa warning
+  build: 1 yang sudah ada sebelum batch ini (actions.rs
+  `fetched` tidak dibaca) + 1 lib lama (romanize unreachable
+  pattern).
+
+## Build (VM)
+- gnullvm llvm-mingw + crt-static (resep AGENTS.md):
+  PATH="$HOME/.cargo/bin:$HOME/workspace/.tools/llvm-mingw/bin:$PATH"
+  RUSTFLAGS="-C link-arg=-lunwind -C target-feature=+crt-static"
+  cargo build --offline --release --target x86_64-pc-windows-gnullvm
+  --bin Oasis --bin oasis-updater
+- Paket dist-next45/:
+  - Oasis.exe 4.033.536 byte,
+    SHA-256 1b1200ad9e8fb7fb1f79346f89945bcb24f7456fe42471c61cfba4d9eb5184b9
+  - oasis-updater.exe 456.704 byte,
+    SHA-256 487fa0a16d99155470b379b7441c49c9a9ededf7dd17514ebe0f4365ded7e0f0
+  - WebView2Loader.dll 160.880 byte,
+    SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+    (dll sama kayak dist-next44, hash sama)
+  - update-desktop.json contoh (hash/size di atas sudah diisi
+    dan terverifikasi cocok dengan file paket)
+- Verifikasi exe (python, bukan klaim):
+  - Oasis.exe: string "0.1.45", "update-desktop.json",
+    "https://bywan.my.id/oasis/update-desktop.json",
+    "oasis-updater.exe", "pending.json", "update-result.json",
+    "Versi ", "Diupdate ke", "Check for updates",
+    "Update sekarang", "Musik berhenti sebentar",
+    "Oasis sudah versi terbaru", "Mengecek update" — semua ada.
+  - Helper: string "SHA-256 exe baru tidak cocok",
+    "Oasis tidak keluar dalam 30 detik", "update-result.json",
+    "pending.json" — semua ada.
+  - Subsystem PE: Oasis.exe 2 (GUI), oasis-updater.exe 2 (GUI,
+    tanpa console) — bukan 3.
+  - FILEVERSION resource: Oasis.exe 0.1.45.0, helper 0.1.45.0
+    (pola DWORD 0x00000001 / 0x002D0000 ketemu di keduanya).
+  - Import: TIDAK ada msvcrt.dll dan TIDAK ada libunwind.dll di
+    keduanya (CRT/unwind ter-link statis); Oasis.exe import
+    WebView2Loader.dll langsung; helper cuma kernel32/ntdll +
+    forwarder UCRT (minimal, tanpa d2d/dwm — sesuai "hanya
+    Win32 + std").
+
+## BELUM TERUJI (jujur, nunggu laptop Mr Wan)
+- End-to-end beneran di laptop: cek manual dari Settings, cek
+  otomatis sekali per sesi (popup muncul / diam kalau sudah
+  terbaru), popup (klik luar + Esc + "Nanti" nutup), unduh +
+  restart-pasangan (helper ganti exe, Oasis jalan lagi versi
+  baru), status sesudah update "Diupdate ke 0.1.45" di Settings,
+  hash salah (harus batal + status jujur), manifest belum
+  publish (cek gagal = status jujur, bukan popup tiap buka),
+  loader ikut keganti kalau hash berubah, helper baru kepasang
+  di start berikutnya.
+- Musik BERHENTI saat update dipasang karena app keluar
+  (restart) — by design, sudah ditulis di popup + doc ini;
+  jangan diklaim update jalan sambil lagu tetap muter.
+- RAM (WorkingSet + Private) lagu jalan: BELUM diukur di 0.1.45.
+  Target <80 MB (AGENTS.md). Updater nambah thread worker
+  sesaat + sha2 — ukur pas cek/unduh.
+- Divider hilang / nav tanpa blok / toggle / Garis / repeat-one /
+  flyout: tidak disentuh batch ini, tapi tetap perlu lihat
+  langsung sesudah install (regresi).
+- Manifest update-desktop.json di dist-next45 HANYA contoh buat
+  publish nanti ke bywan.my.id/oasis/ — BELUM dipublish, TIDAK
+  install, TIDAK push git di batch ini.

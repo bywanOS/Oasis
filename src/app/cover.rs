@@ -19,18 +19,34 @@ impl Cover {
         for y in (0..self.side as usize).step_by(step) {
             for x in (0..self.side as usize).step_by(step) {
                 let i = (y * self.side as usize + x) * 4;
-                let (bb, gg, rr) = (self.bgra[i] as f64, self.bgra[i+1] as f64, self.bgra[i+2] as f64);
-                let mx = rr.max(gg).max(bb); let mn = rr.min(gg).min(bb);
+                let (bb, gg, rr) = (
+                    self.bgra[i] as f64,
+                    self.bgra[i + 1] as f64,
+                    self.bgra[i + 2] as f64,
+                );
+                let mx = rr.max(gg).max(bb);
+                let mn = rr.min(gg).min(bb);
                 let w = 0.35 + (mx - mn) / 255.0;
-                r += rr * w; g += gg * w; b += bb * w; n += w;
+                r += rr * w;
+                g += gg * w;
+                b += bb * w;
+                n += w;
             }
         }
-        if n == 0.0 { return (0.04, 0.14, 0.17); }
-        let (mut r, mut g, mut b) = ((r/n/255.0) as f32, (g/n/255.0) as f32, (b/n/255.0) as f32);
+        if n == 0.0 {
+            return (0.04, 0.14, 0.17);
+        }
+        let (mut r, mut g, mut b) = (
+            (r / n / 255.0) as f32,
+            (g / n / 255.0) as f32,
+            (b / n / 255.0) as f32,
+        );
         let mx = r.max(g).max(b).max(0.001);
         // Jepit value ke 0.34: panel gelap, teks putih terbaca.
         let s = (0.34 / mx).min(1.6);
-        r = (r*s).clamp(0.0,0.42); g = (g*s).clamp(0.0,0.42); b = (b*s).clamp(0.0,0.42);
+        r = (r * s).clamp(0.0, 0.42);
+        g = (g * s).clamp(0.0, 0.42);
+        b = (b * s).clamp(0.0, 0.42);
         (r, g, b)
     }
 }
@@ -83,7 +99,9 @@ pub fn decode_to(bytes: &[u8], max_side: u32) -> Option<Cover> {
             .ok()?;
         let stride = tw * 4;
         let mut px = vec![0u8; (stride * th) as usize];
-        converter.CopyPixels(std::ptr::null(), stride, &mut px).ok()?;
+        converter
+            .CopyPixels(std::ptr::null(), stride, &mut px)
+            .ok()?;
         let side = tw.min(th);
         let (ox, oy) = ((tw - side) / 2, (th - side) / 2);
         let mut out = vec![0u8; (side * side * 4) as usize];
@@ -120,7 +138,9 @@ pub fn decode_fit(bytes: &[u8], max_w: u32, max_h: u32) -> Option<(u32, u32, Vec
         if w == 0 || h == 0 || w > 8192 || h > 8192 {
             return None;
         }
-        let scale = (max_w as f64 / w as f64).min(max_h as f64 / h as f64).min(1.0);
+        let scale = (max_w as f64 / w as f64)
+            .min(max_h as f64 / h as f64)
+            .min(1.0);
         let tw = ((w as f64 * scale).round() as u32).max(1);
         let th = ((h as f64 * scale).round() as u32).max(1);
         let scaler = factory.CreateBitmapScaler().ok()?;
@@ -140,7 +160,9 @@ pub fn decode_fit(bytes: &[u8], max_w: u32, max_h: u32) -> Option<(u32, u32, Vec
             .ok()?;
         let stride = tw * 4;
         let mut px = vec![0u8; (stride * th) as usize];
-        converter.CopyPixels(std::ptr::null(), stride, &mut px).ok()?;
+        converter
+            .CopyPixels(std::ptr::null(), stride, &mut px)
+            .ok()?;
         Some((tw, th, px))
     }
 }

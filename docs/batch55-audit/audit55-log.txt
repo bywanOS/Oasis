@@ -1,0 +1,33 @@
+# Audit live Oasis desktop 0.1.54 — TAHAP AUDIT (batch55-audit)
+Mulai: 2026-12-15 20:52 WIB (ACC Mr Wan, rute Antigravity batal).
+Aturan: JANGAN edit source, JANGAN build, JANGAN install, JANGAN publish.
+Helper di laptop (bila SSH nyambung): %TEMP%\oasis-audit55\ — BUKAN root C:\Users\Pongo.
+Bukti: ~/workspace/music-player-bywan/docs/batch55-audit/
+
+## 0. Konektivitas SSH (ALWAN@100.121.88.3 via proxy port 3130)
+- 20:53 WIB: ssh55.sh (ssh-tailscale-proxy.py) -> "Connection closed by UNKNOWN port 65535".
+- 20:53 WIB: proxyconnect.py (batch54) -> sama.
+- 20:54 WIB: tes CONNECT langsung: example.com:443 -> HTTP 200 (proxy sehat);
+  100.121.88.3:22 -> balasan kosong (3x percobaan, jeda 10 dtk) = tunnel ke laptop
+  ditutup tanpa respons. Bukan salah proxy, bukan salah host key.
+- 20:54 WIB: /opt/hatch/bin/tailscale status -> Connected; node laptop "faiq"
+  100.121.88.3 terdaftar di tailnet. Fingerprint known_hosts cocok
+  (SHA256:99D9DWIxFXmTlmrbfWtI4HnVNj7/cMVZq63iWLy2YbA) — tidak ada perubahan host key.
+- 20:55 WIB: retry ssh55.sh -> masih "Connection closed by UNKNOWN port 65535".
+- 21:05 WIB (jadwal): retry sesudah jeda 10 menit — MENUNGGU hasil (proc_e9166400c091).
+
+## R1-R5: BELUM BISA DIUKUR — menunggu SSH nyambung.
+- 21:05 WIB: retry sesudah jeda 10 mnt -> masih "Connection closed by UNKNOWN port 65535".
+- 21:06 WIB: probe CONNECT 4 port (22/3389/80/19132) -> SEMUA balasan kosong.
+  Artinya tunnel ke node laptop itu sendiri mati, bukan cuma SSH. Node "faiq"
+  100.121.88.3 tetap terdaftar di `tailscale status` (Connected).
+- 21:06 WIB: jeda 10 mnt lagi, retry terakhir sebelum laporan blocked.
+- 21:16 WIB: retry terakhir sesudah jeda 10 mnt -> masih "Connection closed by UNKNOWN port 65535".
+  Total: SSH gagal terus 20:53-21:16 WIB (~24 mnt, 7+ percobaan + probe 4 port).
+  KEPUTUSAN: audit live TIDAK BISA JALAN — laptop tidak terjangkau via Tailscale.
+  TIDAK ADA yang diubah di laptop (helper belum sempat di-upload; nol file dibuat di sana).
+  Helper audit sudah siap di folder ini (oasis-shot55/act55/ram55/state55/clip55.py + do55.ps1 + ssh55.sh)
+  untuk dipakai ulang begitu SSH nyambung lagi.
+- Yang perlu dari Mr Wan / parent: laptop dicek — Tailscale nyala? laptop tidur/mati?
+  OpenSSH Server jalan? (JAY SSH setup juga lagi dibahas di Talk 1258, 20:58 WIB —
+  kemungkinan terkait: restart/install ulang OpenSSH di laptop.)

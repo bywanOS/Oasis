@@ -57,7 +57,12 @@ pub fn empty_state_layout(
     let text_top = group_top + ICON + GAP;
     // Teks selebar area dikurangi padding 40+40, alignment center yang
     // menengahkan glyph-nya; rect-nya sendiri simetris terhadap cx.
-    let text = (area_left + 40.0, text_top, area_right - 40.0, text_top + TEXT_H);
+    let text = (
+        area_left + 40.0,
+        text_top,
+        area_right - 40.0,
+        text_top + TEXT_H,
+    );
     (cx, icon_cy, text)
 }
 
@@ -115,9 +120,34 @@ pub fn track_end(
         return TrackEnd::Ended;
     }
     if duration_sec > 0.0 && pos_sec < duration_sec - 10.0 {
-        return TrackEnd::Failed(
-            "Lagu berhenti sebelum habis. Coba putar lagi.".to_string(),
-        );
+        return TrackEnd::Failed("Lagu berhenti sebelum habis. Coba putar lagi.".to_string());
     }
     TrackEnd::Ended
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_end_bedakan_habis_vs_putus() {
+        // v0.1.55 R3: Ended = EOF / di ujung; Failed = putus
+        // di tengah (error reader, posisi jauh dari ujung).
+        // Vonis ini yang menentukan auto-recover vs auto-next.
+        assert_eq!(track_end(300.0, 300.0, true, None), TrackEnd::Ended);
+        assert_eq!(track_end(297.0, 300.0, false, None), TrackEnd::Ended);
+        assert!(matches!(
+            track_end(120.0, 300.0, false, Some("403")),
+            TrackEnd::Failed(_)
+        ));
+        assert!(matches!(
+            track_end(120.0, 300.0, false, None),
+            TrackEnd::Failed(_)
+        ));
+        // Error reader + EOF bersamaan = habis, bukan gagal.
+        assert_eq!(track_end(299.0, 300.0, true, Some("403")), TrackEnd::Ended);
+        // Dekat ujung (<10 dtk dari durasi) tanpa info reader
+        // = habis, bukan gagal.
+        assert_eq!(track_end(295.0, 300.0, false, None), TrackEnd::Ended);
+    }
 }

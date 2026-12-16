@@ -1,0 +1,15 @@
+0.0 hwnd=4524304
+3.5 CLICK pause (645,754)
+6.2 CLICK play (645,754)
+9.6 DRAG seek (400,776)->(850,776)
+13.4 CLICK liked (95,355)
+16.2 CLICK dropdown (795,75)
+19.1 CLICK list (775,157)
+22.1 CLICK dropdown2 (795,75)
+24.1 CLICK card (775,205)
+27.2 CLICK home (95,75)
+30.6 DRAG slide-card (410,550)->(250,550)
+34.2 DRAG slide-back (250,550)->(410,550)
+36.1 CLICK np-hide (1273,69)
+39.2 CLICK np-show (1295,410)
+45.0 DONE frames=254 actions=13/13

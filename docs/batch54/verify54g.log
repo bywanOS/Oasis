@@ -1,0 +1,7 @@
+0.0 WINDOW rect=(-1606,135,-1146,303) 460x168
+1.1 CLICK mini-restore (420,40)
+2.3 SAVED C:\Users\Pongo\restored54.bmp PrintWindow=1 1312x801
+2.4 CLICK settings-gear (1150,20)
+5.3 WHEEL client=(700,400) delta=-120 x10
+6.5 SAVED C:\Users\Pongo\settings54-scroll2.bmp PrintWindow=1 1312x801
+6.5 DONE

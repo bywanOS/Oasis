@@ -11,7 +11,10 @@ pub struct LruCache<K, V> {
 
 impl<K: PartialEq + Eq + Hash, V: Clone> LruCache<K, V> {
     pub fn new(cap: usize) -> Self {
-        Self { cap: cap.max(1), entries: Vec::new() }
+        Self {
+            cap: cap.max(1),
+            entries: Vec::new(),
+        }
     }
     pub fn len(&self) -> usize {
         self.entries.len()

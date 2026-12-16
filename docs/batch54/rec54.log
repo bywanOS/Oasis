@@ -1,0 +1,14 @@
+0.0 hwnd=2562690
+0.0 WINDOW 1312x801
+0.1 ffmpeg started pid=68576
+2.2 CLICK home (75,75)
+8.3 DRAG-SLOW slide-grid (700,560)->(450,560)
+12.1 DRAG-SLOW slide-grid-back (450,560)->(700,560)
+13.3 CLICK mode-1 (767,740)
+18.1 CLICK mode-2 (767,740)
+19.2 CLICK mode-3 (767,740)
+22.2 CLICK mode-4 (767,740)
+25.2 CLICK open-queue (1225,477)
+29.2 CLICK np-hide (1265,69)
+33.2 CLICK np-show (1298,410)
+40.3 DONE frames=253 actions=10/10 ffmpeg_rc=0

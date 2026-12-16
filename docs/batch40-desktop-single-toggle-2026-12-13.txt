@@ -1,0 +1,119 @@
+Oasis desktop batch 40 — SATU toggle sidebar, garis divider rail DIBUANG
+2026-12-13. Versi 0.1.40. TIDAK publish, TIDAK install ke laptop,
+TIDAK push git.
+
+LATAR
+- 0.1.39 menaruh toggle sidebar half-square ◧/◨ di DUA tempat: satu
+  di atas (lingkaran pojok rail) dan satu di pembatas/divider rail
+  (glyph di tengah garis putus), plus klik pembatas = toggle.
+  Duplikat — melanggar aturan tombol dobel Mr Wan 17:05 WIB.
+- Tambahan Mr Wan 2026-12-13 12:23 WIB: garis divider sidebar juga
+  nggak perlu — hapus total garis divider-nya. Sidebar dan konten
+  jadi tanpa garis pemisah yang kelihatan, tetap bisa resize via
+  area tepi yang tidak terlihat.
+
+YANG DIUBAH
+1. src/app/draw.rs — draw_dividers, bagian pembatas rail:
+   - Garis DIBUANG TOTAL: tidak ada lagi DrawLine vertikal di celah
+     rail|konten (dulu dua segmen putus, alpha 0.22 idle / 0.95 hot).
+     Celah 8px antar panel kini BG polos — sidebar dan konten tanpa
+     garis pemisah yang kelihatan.
+   - Glyph half-square di pembatas DIBUANG: toggle cuma SATU, yang
+     di atas (lingkaran pojok rail, draw_sidebar, tidak berubah).
+   - Hit tak terlihat TETAP ADA (rect yang sama, +-10px di sekitar
+     tepi): drag = resize seperti dulu, klik dua kali = reset
+     176/272 + unhide, kursor resize (WM_SETCURSOR baca hits) tetap
+     muncul pas hover. Tooltip baru: "Geser buat atur lebar
+     sidebar, klik dua kali = reset" (tanpa "Klik = ...").
+   - Pengecualian: pas sidebar sembunyi total, edge handle ◨ di
+     tepi kiri (cx=12) TETAP ADA — glyph doang, tanpa garis di
+     atas/bawahnya. Itu satu-satunya cara buka sidebar, bukan
+     duplikat. Tooltip: "Klik = buka sidebar, geser = atur lebar,
+     klik dua kali = reset".
+   - Pembatas Now Playing TIDAK berubah (garis + 3 titik grip,
+     drag-only, bukan toggle sidebar).
+2. src/app/mod.rs — WM_LBUTTONUP: klik pembatas rail (tekan+lepas
+   tanpa geser < 4px) = toggle HANYA pas layout_hidden (edge
+   handle). Pas sidebar kelihatan, klik pembatas bukan toggle lagi
+   (perilaku 0.1.39 dibuang; lepas tanpa geser tidak berbuat
+   apa-apa). Drag tetap resize, klik dua kali tetap reset+unhide
+   (WM_LBUTTONDBLCLK tidak berubah). Komentar divider_down_x
+   diperbarui.
+3. src/lib.rs — aturan pure baru (dites unit host):
+   `divider_click_toggles(hidden) -> bool` = hidden saja.
+   sidebar_half_square / rail_drag_state tidak berubah.
+4. Cargo.toml: version 0.1.39 -> 0.1.40.
+   assets/oasis.rc: FILEVERSION/PRODUCTVERSION 0,1,39,0 -> 0,1,40,0.
+
+AUDIT DUPLIKAT (semua permukaan, satu layar)
+- Toggle sidebar di layar utama: SATU — lingkaran pojok rail
+  (LayoutToggleRail, draw_sidebar). Glyph pembatas + klik-pembatas
+  = toggle sudah dibuang. Edge handle ◨ cuma muncul pas sidebar
+  sembunyi total (saat itu toggle atas tidak ada di layar, karena
+  draw_sidebar return awal) — bukan duplikat, itu satu-satunya
+  cara buka.
+- Settings "Rail ciut (ikon saja)" (SetToggle(3), panel Settings):
+  ada di layar Settings, bukan layar utama — cermin pengaturan,
+  bukan tombol dobel di satu layar. Dibiarkan.
+- Pembatas Now Playing: garis + grip, drag-only, bukan toggle.
+- Tidak ada tombol/fungsi ganda lain yang ditambah batch ini.
+
+TES
+- cargo test --lib (host): 44 lulus, 0 gagal, 1 ignored (43 lama +
+  1 baru: divider_klik_toggle_cuma_pas_sembunyi).
+- cargo test --test core (host): 30 lulus, 0 gagal (29 lama + 1
+  baru: divider_klik_toggle_cuma_pas_sidebar_sembunyi, lewat API
+  publik).
+- Geometri mock diverifikasi piksel di skrip preview (render 1x
+  sebelum anotasi): kolom divider == BG di semua y (tanpa garis,
+  tanpa glyph) 3 theme x 3 state; toggle atas separuh terisi
+  TURQ / kosong CARD; edge handle ◨ separuh kanan TURQ / kiri BG.
+
+BUILD
+- gnullvm llvm-mingw + crt-static (clang dari
+  ~/workspace/.tools/llvm-mingw/bin di PATH):
+  PATH="$HOME/.cargo/bin:$HOME/workspace/.tools/llvm-mingw/bin:$PATH"
+  RUSTFLAGS="-C link-arg=-lunwind -C target-feature=+crt-static"
+  cargo build --release --target x86_64-pc-windows-gnullvm --bin Oasis
+  Selesai 1m 09s. Warning sisa 2, keduanya sudah ada sebelum batch
+  ini: romanize unreachable pattern + actions.rs `fetched` tidak
+  dibaca.
+- Paket dist-next40/Oasis.exe + WebView2Loader.dll (dll disalin dari
+  dist-next39, file yang sama):
+  - Oasis.exe 3.946.496 byte,
+    SHA-256 322524d4da6fbe555fcfd6d4e4d2d7febe0fe4e31c4c47372e82096637954d5c
+  - WebView2Loader.dll 160.880 byte,
+    SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+  - String di exe: "Versi 0.1.40" utuh.
+  - Import exe (objdump): tidak ada msvcrt.dll dan tidak ada
+    libunwind.dll — CRT/unwind ter-link statis; api-ms-win-crt-*
+    cuma forwarder UCRT bawaan OS, sama seperti 0.1.39. (String
+    "libunwind: ..." yang muncul di strings hanyalah pesan debug
+    libunwind yang ter-link statis, bukan import DLL.)
+
+PREVIEW
+- docs/preview-v0140-single-toggle.png (+ generator
+  docs/preview-v0140-single-toggle.py): MOCK, bukan screenshot live
+  (exe Windows tidak jalan di VM). Matriks 3 state (Lebar/Ciut/
+  Sembunyi) x 3 theme (Biru teal/Gelap netral/Pasir terang):
+  panel sidebar + konten tanpa garis di antaranya, satu toggle di
+  atas, zona resize tak terlihat ditandai kotak kuning putus-putus
+  (penanda mock saja — di app asli zona itu tidak kelihatan),
+  edge handle ◨ di baris Sembunyi. Lebar mock dikompres (rail 92
+  bukan 176); glyph 14px, gap 8px, hit +-10px skala asli dan
+  terverifikasi piksel.
+
+BELUM TERUJI (jujur, nunggu laptop Mr Wan)
+- Tampilan asli di laptop: tidak ada garis divider rail di semua
+  theme, satu toggle di atas, klik pembatas pas sidebar kelihatan
+  tidak lagi toggle, drag di area tepi tak terlihat tetap resize
+  (+ kursor resize muncul pas hover), klik dua kali reset + unhide,
+  edge handle ◨ pas sembunyi bisa klik buka + drag buka.
+- RAM saat resize/tanpa garis (tidak ada perubahan anggaran —
+  draw_dividers cuma menggambar lebih sedikit; tidak diklaim hemat).
+- Catatan: file android/* + src/innertube.rs + sebagian
+  src/app/{actions,draw,mod}.rs + src/{lib,settings}.rs yang tampak
+  di `git status` sudah kotor SEBELUM batch ini (bukan kerja batch
+  40); batch 40 cuma menyentuh Cargo.toml, assets/oasis.rc,
+  src/lib.rs, src/app/{mod,draw}.rs, tests/core.rs,
+  docs/preview-v0140-*, docs/batch40-*, dist-next40/ (baru).

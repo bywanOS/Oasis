@@ -1,0 +1,204 @@
+# Oasis desktop 0.1.52 — install BERHASIL + verifikasi live SEBAGIAN | STOP: 0.1.53 SUDAH MENGGANTIKAN
+2026-12-14 03:35–04:30 WIB. ACC Mr Wan 03:35 WIB "Gas install 0.1.52 cuy".
+TIDAK publish, TIDAK update README, TIDAK rekam video — lihat §8 (0.1.52 kedaluwarsa).
+
+## 0. Ringkasan
+- TERINSTALL 0.1.52, jalan sejak 03:39 WIB, PID 117460 sesi 1, masih jalan saat
+  laporan ini ditulis (04:30 WIB, "Pulung" pause 0:21).
+  Hash terinstall = hash VM persis (exe c1532ca6…75eac, helper 90279bdd…6ff8,
+  loader 86545b66…a96d5). Backup .bak-batch51-pre52 dipertahankan.
+  Konfirmasi versi dari app sendiri: update check "Sudah terbaru
+  (0.1.52 / 52, live 0.1.50 / 50)".
+- Verifikasi live: 7 TERBUKTI penuh, 2 TERBUKTI dengan catatan/regresi,
+  3 TIDAK TERUJI (import, menu lagu 11 aksi, Pin/Disematkan),
+  1 GAGAL fungsi (Copy link playlist), 1 TIDAK TERCAPAI (RAM).
+- TEMUAN PENTING: 0.1.52 SUDAH KEDALUWARSA saat verifikasi berjalan —
+  AGENTS.md (dibaca ulang 04:24 WIB) mencatat Desktop 0.1.53 dibuild
+  04:14+04:15 WIB: chevron ‹ › 0.1.50–0.1.52 DIBUANG TOTAL ("ikon-ikon
+  sampah", "◧◨ mana..????"), toggle BALIK ke ◧◨, back/forward jadi panah
+  TIPIS ← →, Login DIHAPUS dari titlebar (cuma Settings > Account).
+  dist-next53 siap (exe SHA 447c2a01…dfbe04, versionCode 53). JANGAN publish
+  0.1.52 — akan mengirim ikon yang sudah ditolak Mr Wan.
+
+## 1. SSH + keadaan sebelum install
+- SSH KONEK_OK langsung (ALWAN@100.121.88.3 via proxyconnect.py port 3130,
+  key /home/hatch/.ssh/id_ed25519; exec root jadi -i wajib).
+- Sebelum install: Oasis 0.1.51 JALAN PID 155852 sesi 1 (sejak 01:06 WIB),
+  hash terinstall = hash 0.1.51. auth.bin TIDAK ADA (False) — login masih
+  putus sejak insiden batch48. conhost sesi 1 sebelum: 20100, 31124.
+- settings (%APPDATA%\Oasis\settings.json): layout_rail=250, layout_now=313,
+  np_hidden=false, detail_view=1 (Card), timeline_style=1 (Gelombang),
+  repeat=One, shuffle=true, window 1312x801 di (-1630,98) — monitor kedua.
+  Catatan: pre52.ps1 salah alamat settings (cek C:\Users\Pongo\Oasis\),
+  settings asli di %APPDATA% — bukan masalah app.
+
+## 2. Install (senyap total, pola batch 48/50/51)
+- scp 3 file -> C:\Users\Pongo\*.new52, hash staging = hash VM persis.
+- Kill 0.1.51 (PID 155852) -> stop terkonfirmasi -> backup
+  .bak-batch51-pre52 (exe+helper+dll) -> move -> hash terinstall = hash VM
+  persis (INSTALL-52-DONE). Launch via schtasks OasisLaunch52 sesi 1
+  (langsung exe, tanpa console): PID 117460 sesi 1 start 03:39:00.
+- conhost sesi 1 SESUDAH: 20100, 31124 — SAMA PERSIS dengan sebelum
+  (conhost 85500 parent 88616 yang muncul 04:25 adalah ffmpeg milik sesi
+  lain/Mr Wan, BUKAN dari sesi ini — dibiarkan, tidak diutak-atik).
+
+## 3. Verifikasi live (screenshot asli PrintWindow, bukti di docs/batch52/)
+### (a) Queue di bawah kartu NP, tidak nimpa — TERBUKTI (dengan regresi cover)
+- home52.png: panel kanan cover + judul "What If I Call (Merr…" + Next in
+  queue + pill "Open queue" + header "Queue · 12 lagu" + Credits — tidak
+  ada yang tumpang.
+- queue52.png (klik pill "Open queue" 1225,476): baris antrean muncul DI
+  BAWAH kartu NP — cover/judul/Next utuh di atas, baris di bawahnya.
+  Baris 1 (lagu diputar) highlight TURQ + cover asli; baris 2 (Negoro
+  Angin) ikon ♪.
+- qscroll52.png + qcover52.png (scroll panel + jeda beberapa menit):
+  baris 2–7 TETAP ikon ♪ (Negoro Angin, Cinta Dari Seberang, Dahlia,
+  Pulung, Tak Sedalam Ini, Dahlia feat. Sadewok). HANYA baris lagu
+  diputar yang ber-cover. REGRESI vs 0.1.51: di 0.1.51 semua 11 baris
+  tampil cover foto asli (queue2-51.png). Fix R5 (fallback thumbs_big ->
+  cover_bmp) TIDAK jalan untuk baris antrean inline.
+- Klik baris antrean = play lagu itu (klik saya yang meleset di 1245,575
+  malah memutar "Pulung" — membuktikan baris bisa diklik, bukan vonis).
+- Wheel scroll panel jalan (panel ter-scroll, header tetap).
+
+### (b) Pill slide 40x80 — TERBUKTI (ukur piksel)
+- crop_grid52.png: pill ">" di tepi kanan grid ~40 lebar x ~80 tinggi
+  (0.1.50: 48x96 kegedean). Pill "‹" muncul sesudah strip bergeser.
+- crop_titlebar52.png: toggle sidebar panah ‹ TURQ terang di x≈230 y=20
+  (lihat (i)).
+
+### (c) Trackpad HWHEEL + drag strip + edge effect — TERBUKTI
+- hwheel52.png (WM_MOUSEHWHEEL screen coords, delta +120 x3 di atas grid):
+  strip bergeser — sebelum [Teh Hijau, Negoro Angin, Menari-nari] ->
+  sesudah [Teh Hijau (tepi, mengecil), Negoro Angin, Menari-nari,
+  Bila Kau Tak Disampingku (tepi)]. Pill ‹ muncul. TRACKPAD JALAN.
+- drag52.png (drag 700,520 -> 450,520): strip geser + snap 1 kartu
+  [Menari-nari, Bila Kau Tak Disampingku, Yang Terdalam]. Drag TIDAK
+  nge-play lagu (tetap "What If I Call" jalan 3:56, status "Memutar…").
+- Edge effect: kartu tepi tampak mengecil/terpotong di tepi (peel) —
+  terlihat di stills; animasi peel 300ms tidak bisa dinilai dari stills.
+
+### (d) Cover full-bleed — TERBUKTI
+- crop_grid52.png: cover mengisi kartu sampai tepi, tanpa inset 8px
+  (bandingkan 0.1.51 yang masih ada tepi). Judul/artis di atas fade
+  bawah cover.
+
+### (e) Recommended artists + Disematkan — TERBUKTI SEBAGIAN
+- scroll2-52.png: strip "Recommended artists" ADA — lingkaran inisial
+  TURQ N (NIKI), A (Alex Crichton), J (Jeyma Monica), M (Maulana
+  Ardia…), L (Laila Ayu), S (Silvy Kumalasari), Y (Yasmin Sensaçã…)
+  + tombol "Lihat artis". Lingkaran inisial, bukan foto (sesuai batas
+  jujur build: foto artis tidak ada di data Home).
+- Disematkan: TIDAK MUNCUL — benar, karena pinned_home=[] di settings
+  (belum ada yang di-pin). Pin to Home belum diuji live, jadi strip
+  Disematkan belum bisa dibuktikan muncul.
+
+### (f) Import playlist dari link — TIDAK TERUJI
+- Tidak sempat diuji: waktu habis dipakai verifikasi lain + Mr Wan aktif
+  memakai laptop + 0.1.52 kedaluwarsa (0.1.53). Bawa ke verifikasi 0.1.53.
+
+### (g) Menu lagu 11 aksi + menu playlist 6 aksi — CAMPURAN
+- MENU PLAYLIST: TERBUKTI TAMPIL. plmenu52.png (klik ⋮ header detail
+  playlist "Hujan & Senja"): Download, Add to playlist, Add songs,
+  Edit details, Copy link, Delete playlist — lengkap 6 aksi, header
+  "Hujan & Senja / 50 lagu".
+- COPY LINK PLAYLIST: GAGAL FUNGSI. Klik "Copy link" (545,510): menu
+  tertutup (klik kena), tapi clipboard KOSONG saat dibaca 04:14 WIB.
+  Tes kontrol membuktikan jalur baca clipboard benar: Set-Clipboard
+  "CONTROL-XYZ" -> Get-Clipboard terbaca "CONTROL-XYZ". Jadi app tidak
+  mengisi clipboard — bug beneran (atau copy gagal diam-diam).
+  Catatan AGENTS.md 0.1.52: Copy link lagu pakai copy_text GlobalAlloc,
+  Copy link playlist "server playlist?list=" — yang playlist ini yang
+  gagal terbukti.
+- MENU LAGU 11 AKSI: TIDAK TERBUKTI. Klik kanan kartu detail (385,190)
+  + klik kanan kartu grid (440,560) tidak membuka menu di screenshot
+  — TAPI kedua percobaan bertepatan dengan Mr Wan memakai laptop
+  (navigasi pindah sendiri, lihat §6), jadi bukan vonis gagal; tidak
+  teruji bersih. Tombol ••• player bar membuka "Menu lainnya" yang
+  BERBEDA (Tambah ke playlist, Antrean, Sleep timer, Mini player,
+  Fullscreen) — bukan menu lagu 11 aksi.
+
+### (h) Chevron back/forward ← → — TERBUKTI TAMPIL (tapi DITOLAK Mr Wan)
+- crop_titlebar52.png: chevron ‹ › polyline dalam disc CARD 26px di
+  titlebar (x≈262 dan ≈290), redup (disabled, history kosong).
+  NAMUN: Mr Wan 04:14 WIB menyebut chevron ini "ikon-ikon sampah" dan
+  0.1.53 menggantinya panah tipis ← →. Jadi item ini SUDAH TIDAK RELEVAN.
+
+### (i) Toggle sidebar alpha 0,55 kelihatan — TERBUKTI (tapi DITOLAK Mr Wan)
+- crop_titlebar52.png (zoom 2x): panah ‹ TURQ terang di ujung kanan rail
+  (x≈230, y=20), JELAS kelihatan — perbaikan dari 0,35 yang hampir
+  menyatu panel. NAMUN: 0.1.53 membuang chevron total, toggle balik ◧◨.
+
+### (j) Seek tetap jalan — TERBUKTI (dengan insiden stream putus)
+- seek52.png: drag seek (400,776)->(850,776) -> waktu 3:24 (target ~76%
+  dari 4:23 = ~3:20, cocok). Tapi SESUDAH seek, status rail: "Lagu
+  berhenti sebelum habis. Coba putar lagi." + tombol play ▶ — stream
+  PUTUS tengah lagu sesudah seek (masalah sama seperti batch51 Sesi
+  Potret di 1:42; kemungkinan segmen di offset baru gagal).
+- play2-52.png: klik play sesudah stop -> restart dari 0:00 (BUKAN resume
+  1:42/3:24), status "Mengambil stream …" + "Memuat…". Lagu kemudian
+  jalan penuh sampai 3:56 (drag52) tanpa putus. Repeat=One menjelaskan
+  restart berkala (1:32, 0:07, 0:21 di screenshot berikutnya).
+
+### (k) RAM jujur — TIDAK TERCAPAI target <80 MB Private
+- 03:39 WIB (launch): WS 96,9 MB / Private 113,8 MB.
+- ~04:2x WIB (akhir sesi, ~50 menit): WS 49,2 MB / Private 161,4 MB.
+- Private NAIK TERUS +47,6 MB selama sesi (113,8 -> 161,4). Lebih buruk
+  dari 0.1.51 (110,7 -> 141,0 MB). Target <80 MB tetap jauh.
+
+## 4. Screen recording — TIDAK ADA
+- rec52 TIDAK direkam. Alasan: Mr Wan aktif memakai laptop sepanjang
+  verifikasi (§6) — rekaman skrip akan bertabrakan dengan kliknya dan
+  merekam aksinya, bukan rute yang direncanakan. Ditambah 0.1.52
+  kedaluwarsa (0.1.53) — merekamnya tidak ada gunanya. Tidak ada video
+  palsu yang dibuat/dipasang.
+
+## 5. Publish + README — TIDAK DILAKUKAN (butuh parent, dan DIREKOMENDASIKAN SKIP)
+- Publish 0.1.52 via browser Chrome device TIDAK dilakukan — subagent
+  tidak bisa browser; dan 0.1.51 juga belum publish (menunggu Chrome
+  laptop, manifest live MASIH 0.1.50).
+- REKOMENDASI: LEWATI publish 0.1.52 (dan 0.1.51). Alasan: 0.1.53 sudah
+  dibuild dengan koreksi Mr Wan 04:14/04:15 WIB (chevron dibuang, toggle
+  ◧◨, panah tipis, Login keluar titlebar). Mempublish 0.1.52 = mengirim
+  ikon yang sudah ditolak. README juga sebaiknya langsung ke 0.1.53
+  sesudah install+verifikasi 0.1.53 ACC.
+
+## 6. Anomali sesi — Mr Wan ikut memakai laptop bersamaan
+- ~04:05–04:25 WIB: navigasi ke detail playlist "Hujan & Senja" (50 lagu)
+  — BUKAN dari klik saya (klik saya saat itu di area panel NP); rail
+  menciut ke ikon doang; balik ke Home; search "feel good happy"
+  (songmenu2-52.png menampilkan halaman search, bukan hasil rclick saya);
+  Pulung di-pause di 0:21 (di copylink52 masih jalan 0:21, di songmenu52
+  sudah pause 0:21).
+- Dampak ke saya: klik tutup antrean (1245,575) meleset karena panel
+  ter-scroll (malah play Pulung); rclick kartu detail + grid tidak
+  membuka menu di screenshot (halaman sudah pindah oleh dia). Semua
+  verdict di atas dibedakan mana bukti saya dan mana yang diduga dia.
+- Hero auto-slide jalan normal (Bila Kau Tak Disampingku -> Negoro Angin
+  -> Yang Terdalam). Tooltip nempel sesekali ("Lihat antrean penuh",
+  "Putar lagu ini", "Menu playlist", "Menu lainnya") — kosmetik lama.
+
+## 7. Keadaan akhir + cleanup
+- Oasis 0.1.52 tetap jalan PID 117460 sesi 1, "Pulung" pause 0:21/5:35,
+  halaman Search ("feel good happy"), rail CIUT (ikon doang), panel NP
+  TERSEMBUNYI (tab › di tepi kanan), strip grid kembali ke posisi awal.
+- Cleanup laptop: semua helper .ps1/.py/.bmp/.log + shot52/songmenu
+  sisa SUDAH dihapus (shot52.bmp, songmenu52.bmp, songmenu2-52.bmp
+  dibersihkan susulan). Backup .bak-batch51-pre52 tetap ada di
+  C:\Users\Pongo\Oasis\. conhost sesi 1 akhir: 20100, 31124 (+ 85500
+  milik ffmpeg sesi lain, bukan saya).
+- File bukti: docs/batch52/ (home52, play52, seek52, play2-52,
+  hwheel52, drag52, scroll52, scroll2-52, queue52, qscroll52,
+  qcover52, qclose52, qclose2-52, plmenu52, copylink52, clip52.txt,
+  clipctl52.txt, dots52, songmenu52, songmenu2-52 + semua crop +
+  helper .ps1/.py + laporan ini). File .bmp asli ikut tersimpan.
+
+## 8. Yang masih menunggu parent
+1. KEPUTUSAN: lewati publish 0.1.52 (dan 0.1.51) — lanjut ke install +
+   verifikasi 0.1.53 (dist-next53 sudah siap) atau Mr Wan mau yang lain.
+2. Tindak lanjut 0.1.53: import playlist dari link, menu lagu 11 aksi,
+   Pin to Home -> strip Disematkan, Copy link (lagu + playlist),
+   cover baris antrean (regresi 0.1.52), stream putus sesudah seek,
+   RAM Private naik terus (113,8 -> 161,4 MB).
+3. README: update langsung ke 0.1.53 (bukan 0.1.52) sesudah install
+   0.1.53 terverifikasi + rekaman live baru.

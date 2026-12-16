@@ -1,0 +1,180 @@
+# Oasis desktop 0.1.43 — hapus SEMUA garis divider + install senyap laptop Mr Wan
+2026-12-13. Koreksi Mr Wan (screenshot): garis divider MASIH ADA — garis
+antara konten Home dan panel Now Playing di kanan ("satu-satu ngilanginnya").
+Perintah: jangan lanjutkan install 0.1.42 dengan divider itu; hapus SEMUA
+garis divider di seluruh app sekaligus, audit seluruh permukaan desktop,
+rebuild jadi 0.1.43, baru install itu.
+
+## Akar garis yang diprotes (terukur di screenshot 0.1.42, play42.png)
+- Scan piksel play.bmp: garis vertikal TURQUOISE di x=945-948
+  (33 sampel baris 100..650) — itu `draw_dividers` Now Playing
+  (DrawLine TURQ alpha 0.22, lw 1.5 di cx = w-right_w-4) + 3 titik grip.
+- Di x=950 yang sama ada stroke panel Now Playing (DrawRoundedRectangle
+  TURQ 0.14) — jadi membuang DrawLine saja TIDAK cukup, garis samar
+  tetap tersisa. Pembatas rail sudah tanpa garis sejak 0.1.40.
+
+## Audit divider seluruh permukaan desktop (src/app/draw.rs, grep DrawLine /
+DrawRoundedRectangle / DrawRectangle, dibaca satu-satu konteksnya)
+- DIHAPUS (v0.1.43, semua sekaligus):
+  1. draw_dividers: garis vertikal Now Playing + 3 titik grip.
+     Hit tak terlihat + tooltip + kursor resize tetap (drag/klik dua
+     kali reset jalan tanpa cat apa pun).
+  2. draw(): stroke tepi 3 panel utama (rail, konten, Now Playing,
+     TURQ 0.14). Panel tetap kebaca dari beda isi PANEL() vs BG()
+     di celah 8px.
+  3. draw_nowbar(): stroke tepi player bar (TURQ 0.14) — tepi atasnya
+     garis horizontal selebar window (divider konten|player bar).
+- DIPERTAHANKAN, BUKAN divider (dicatat biar tidak dituduh satu-satu):
+  outline kartu MELAYANG (queue/sleep/more/output/detail/timeline/
+  translate/auth, 0.25-0.35), outline search pill + ring fokus input
+  (cuma pas fokus), outline seleksi lirik aktif, glyph ikon titlebar
+  (min/max/close) + outline toggle half-square. Fullscreen + mini
+  player: tidak punya garis/stroke apa pun (dicek, nol DrawLine/
+  DrawRoundedRectangle di kedua fungsi itu).
+- Aturan yang dicatat di komentar draw.rs: garis divider = garis yang
+  memisahkan dua wilayah layout berdampingan; outline kartu melayang /
+  input / fokus / seleksi bukan divider.
+
+## Perubahan kode (hanya ini + versi)
+- src/app/draw.rs: 3 hapusan di atas + komentar v0.1.43.
+- Cargo.toml 0.1.42 -> 0.1.43; assets/oasis.rc FILEVERSION/
+  PRODUCTVERSION 0,1,42,0 -> 0,1,43,0.
+- TIDAK ada tes unit baru (penggambaran bukan fungsi pure; tidak ada
+  tes lama yang meng-assert garis divider — grep: nol).
+- AGENTS.md BELUM ditambah entri 0.1.43-divider oleh sesi ini: file
+  itu berubah di tengah jalan oleh sesi paralel (lihat bentrok di
+  bawah), jadi tidak disentuh biar tidak tabrakan.
+
+## Tes + build (VM)
+- cargo test --lib: 48 lulus, 0 gagal, 1 ignored.
+- cargo test --test core: 33 lulus, 0 gagal.
+  (Sama seperti 0.1.42 — tidak ada regresi.)
+- Build gnullvm llvm-mingw + crt-static, selesai ~50 dtk, hanya 2
+  warning yang sudah ada sebelum batch ini (romanize unreachable +
+  actions.rs `fetched` tidak dibaca).
+- Paket dist-next43/ (SAAT DIBANGUN sesi ini, 07:58 UTC / 14:58 WIB):
+  - Oasis.exe 3.973.632 byte,
+    SHA-256 310096aa63b491b0f8f7e6e5ad53f764106ff20978df81b81e4354c19b83ae84
+  - WebView2Loader.dll 160.880 byte,
+    SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+  - String "Versi 0.1.43" ada; "repeat-once", "sign-out"/"sign-in" ada.
+  - Import: tanpa msvcrt.dll / libunwind.dll (CRT/unwind statis);
+    api-ms-win-crt-* cuma forwarder UCRT; WebView2Loader.dll import
+    langsung.
+
+## Keadaan sebelum install 0.1.43 (laptop, ~15:00 WIB)
+- Oasis 0.1.42 PID 57792 sesi 1, start 14:48:01, Responding True,
+  hash 0d33e920d545bca0b826e8f69d15c6bddbc0121f4e1a4eb6dcc3a5848a455395.
+- auth.bin e0b05642... (TIDAK BERUBAH sejak batch 38).
+- settings.json 985b2730... (berubah wajar: Play diklik di 0.1.42).
+- conhost sesi 1: 20100/27620/31124 (sama seperti sebelum).
+- Lagu sempat jalan di 0.1.42: "seasons" diputar 14:53, antrean
+  jalan terus selama build (otomatis lanjut lagu berikut).
+
+## Install 0.1.43 (15:00-15:03 WIB)
+- Staging scp Oasis.exe.new43 + WebView2Loader.dll.new43; hash staging
+  cocok VM persis (310096aa... / 86545b66...).
+- taskkill /F PID 57792 -> proses mati.
+- Backup: Oasis.exe.bak-batch42-pre43 (3.975.680 byte = 0.1.42) +
+  WebView2Loader.dll.bak-batch42-pre43.
+- Move .new43 -> Oasis.exe + WebView2Loader.dll; hash terinstall
+  cocok VM (310096aa...).
+- Launch GUI langsung via schtasks /IT (task BARU OasisLaunch43,
+  ST 15:02, dihapus sesudah jalan). Proses baru PID 54844 sesi 1,
+  start 15:03:00, Responding True, hash tetap 310096aa...
+- Catatan: satu exec service restart di tengah (helper /tmp hilang,
+  dibuat ulang persisten di docs/batch42/ssh.sh + scp.sh); task
+  launch pertama tidak sempat terbuat, dibuat ulang 15:02 dan jalan.
+
+## Verifikasi (screenshot asli PrintWindow, bukan mock)
+- home43.png (15:06) — "Selamat sore, Alwan Faiq", Home personal,
+  hero "girls like me don't cry", rail CIUT (ikon saja — keadaan
+  persisten dari settings, bukan bug install), Logout pintu+panah
+  (bukan headset), toggle SATU di atas rail, Home di atas.
+- BUKTI DIVIDER HILANG (scan piksel, banding 0.1.42 vs 0.1.43):
+  - 0.1.42 play.bmp: turquoise vertikal x=945-948, 33 sampel.
+  - 0.1.43 home43.bmp: NOL piksel turquoise di kolom batas
+    konten|Now Playing (x 938-958), batas rail (x 60-90), tepi
+    atas player bar (baris y 690-712), tepi atas panel konten
+    (baris y 40-60). Tidak ada garis divider di mana pun pada
+    permukaan Home. Crop perbandingan: crop-divider-0142.png vs
+    crop-divider-0143.png.
+- play43.png — klik Play (643,740) jalan: "if u could see me
+  cryin' in my room" — Arash Buana & Raissa Anggiani, pause icon +
+  tooltip "Pause". (Posisi 0:00 di screenshot 1,5 dtk sesudah klik
+  = masih buffering "Memuat..."; lihat repall43.)
+- repall43.png (~15:14) — lagu JALAN 3:51/4:17, antrean utuh
+  (Next: "La La Lost You (Acoustic Version)"), hero auto-slide
+  ke "I Love You 3000". Playback + antrean + carousel normal.
+
+## YANG BELUM TERVERIFIKASI — SSH LAPTOP MATI SEJAK ~15:17 WIB
+- Repeat-one cycle: klik pertama di (746,740) MELESET — tombol
+  repeat aslinya di x~767 (terukur piksel: glyph repeat x 760-774,
+  tombol next berakhir ~725; klik jatuh di celah). Ikon repeat
+  tetap Off (abu-abu) di play43 + repall43. Klik ulang di (767,740)
+  dijadwalkan 15:17 TAPI SSH mati sebelum pembuatan task bisa
+  dikonfirmasi — task OasisAct43d hampir pasti TIDAK terbuat
+  (banner exchange gagal sebelum perintah apa pun jalan). Jadi
+  repeat All (turquoise) dan repeat-one "1" polos BELUM teruji
+  di 0.1.43.
+- Timeline Garis solid: BELUM teruji (butuh navigasi Settings,
+  terblokir SSH). Timeline default (Gelombang mengalir) masih
+  tampak bertitik di screenshot — itu gaya default, bukan Garis.
+- Drag tepi resize/snap (rail + Now Playing): BELUM diuji.
+- RAM (WorkingSet + Private) lagu jalan: BELUM diukur
+  (oasis-ram.py sudah di laptop, belum sempat jalan).
+- auth.bin / settings.json / conhost SESUDAH semua uji: BELUM
+  dicek ulang (terakhir dicek sebelum install 0.1.43).
+- Bersih-bersih BELUM selesai: helper + .bmp di C:\Users\Pongo\
+  (oasis-shot.py, oasis-act.py, oasis-ram.py, oasis-shot42-pre.bmp,
+  oasis-shot42-home.bmp, oasis-shot42-play.bmp, oasis-shot43-home.bmp,
+  oasis-shot43-play.bmp, oasis-shot43-repall.bmp) masih di laptop.
+  Task schtasks yang terkonfirmasi dibuat SUDAH dihapus semua
+  (OasisLaunch43, OasisShot43a, OasisAct43b, OasisAct43c).
+- Gejala SSH: ssh/scp gagal "Connection timed out during banner
+  exchange" berulang sejak ~15:17 WIB (dicoba lagi 15:20, 15:22,
+  15:25 WIB tetap gagal). CONNECT proxy ke 100.121.88.3:22 masih
+  dibalas HTTP 200, tapi sshd laptop tidak pernah mengirim banner
+  (dicoba ConnectTimeout 45 + verbose). Laptop TIDAK diklaim mati
+  — app terakhir terlihat jalan normal 15:14; penyebab outage
+  tidak diketahui dari VM. Perlu retry SSH dari sesi foreground
+  / tunggu laptop kembali, lalu lanjutkan verifikasi + bersih-bersih.
+- App DIBIARKAN jalan: 0.1.43 PID 54844 sesi 1, Home, lagu jalan
+  (terakhir terlihat 3:51/4:17 ~15:14 WIB).
+
+## BENTROK VERSI 0.1.43 — PENTING, BACA SEBELUM INSTALL BERIKUTNYA
+- Sesi paralel membangun 0.1.43 YANG BERBEDA (nav aktif tanpa blok
+  + toggle pindah ke titlebar, lib 49 + core 34) ke dist-next43/
+  yang SAMA, selesai 08:09 UTC (15:09 WIB) — SESUDAH exe sesi ini
+  diinstall. Paket VM dist-next43/Oasis.exe SEKARANG hash-nya
+  d4e0432f67c4f4f721fd6d71561e83568158a0685164939db949de853ba38faa
+  (BUKAN 310096aa yang terinstall di laptop).
+- Exe terinstall (310096aa) TIDAK berisi perubahan nav/toggle sesi
+  paralel — terbukti visual di home43.png (toggle masih di atas
+  rail posisi lama, nav Home masih pill blok lama). Perubahan
+  divider sesi ini MASIH ADA di tree kerja saat ini (marker
+  v0.1.43 di draw.rs terverifikasi + DrawLine cuma glyph titlebar).
+- JANGAN install dist-next43 apa adanya dengan asumsi isinya sama
+  dengan laptop — cek hash dulu. Batch nav/toggle itu perlu nomor
+  versi sendiri (0.1.44) atau build gabungan; keputusan di parent.
+  AGENTS.md saat ini hanya memuat entri 0.1.43 sesi paralel
+  (nav/toggle); entri divider ini belum masuk AGENTS.md.
+
+## Login + senyap + cursor (sejauh terverifikasi)
+- auth.bin TIDAK BERUBAH sebelum install (e0b05642...).
+- conhost sesi 1 sebelum install = persis 3 yang sama (20100/
+  27620/31124). Cek sesudah uji BELUM bisa (SSH mati).
+- Cursor fisik TIDAK disentuh — klik PostMessage, screenshot
+  PrintWindow, semua helper pythonw / schtasks sesi 1.
+- Satu gangguan ssh/scp sempat "Connection closed by UNKNOWN port
+  65535" ~15:00 WIB lalu pulih sendiri; outage banner-exchange
+  sejak ~15:17 WIB belum pulih sampai laporan ini ditulis.
+
+## File bukti
+- docs/batch42/home43.png, play43.png, repall43.png (screenshot
+  asli 0.1.43), crop-divider-0142.png, crop-divider-0143.png,
+  crop-repeat-all.png, ssh.sh, scp.sh, oasis-ram.py
+- docs/batch42/home42.png, play42.png (0.1.42, garis divider
+  x=945-948 jadi pembanding), pre42.png (0.1.40 sebelum install)
+- dist-next43/ di VM saat ini BUKAN paket terinstall (lihat
+  bentrok di atas); paket terinstall = hash 310096aa...

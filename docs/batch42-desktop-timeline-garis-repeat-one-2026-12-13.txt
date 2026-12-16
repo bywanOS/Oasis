@@ -1,0 +1,88 @@
+Desktop 0.1.42 — Timeline Garis solid + repeat-one "1" polos
+Mr Wan 2026-12-13 (screenshot timeline + tambahan repeat-one)
+Build VM saja, TIDAK install ke laptop, TIDAK publish/push.
+
+PERUBAHAN
+- Garis (style 0) WAJIB SOLID kontinu: SATU kapsul utuh tebal
+  tetap 4px dari ujung ke ujung, radius = setengah tebal persis
+  (2.0) — TIDAK ikut radius_factor Settings (faktor 0,7/1,3 di
+  garis 4px bikin ujung tidak kapsul penuh, terbaca putus).
+  Sisa turquoise 0.20, terlewat turquoise penuh sampai tengah
+  thumb (thumb menutup ujung kapsul progress, tidak ada celah
+  atau nub). Helper baru capsule() di draw.rs + pure
+  oasis::seek_capsule_radius(w,h) di lib.rs (dites unit).
+  Berlaku player bar + fullscreen + mini + preview picker
+  (semua lewat draw_seek_style).
+- Gelombang mengalir (style 3, DEFAULT def_timeline=3):
+  4 pita sekarang di-STROKE sebagai polyline utuh lebar 2.5
+  (helper polyline(), pola sama wavy_ring), bukan 90 titik
+  r1.7 berjarak ~5.8px. Titik-titik itu kemungkinan besar
+  yang kelihatan "garis masa gini" di screenshot — karena
+  gaya ini default, bukan Garis. Pita redup digambar penuh
+  dulu, pita terang menimpa bagian terlewat (potong pakai
+  pure oasis::flowing_done_points(steps,ratio), dites unit).
+- Audit 4 gaya: Garis solid kapsul; Gelombang (1) waveform
+  simetris 72 bar tetap (batang = wujud waveform, bukan
+  cacat); Garis-garis (2) SATU-SATUNYA yang berbatang dari
+  bawah; Gelombang mengalir (3) pita kontinu. Tidak ada gaya
+  lain yang diubah.
+- Repeat-one: ikon SENDIRI repeat-once Phosphor FILL (panah
+  + angka "1" polos di tengah, TANPA lingkaran/badge).
+  Lingkaran turquoise r7 + "1" di pojok kanan atas player bar
+  DIHAPUS. Fullscreen sebelumnya tidak punya penanda "1" —
+  sekarang pakai ikon yang sama. Off/All tetap ikon repeat
+  biasa (warna turquoise/redup yang membedakan aktif).
+  Mask baru assets/icons/icon-repeat-once.alpha (9216 byte),
+  generator scripts/make-repeat-one-icon.py (path Phosphor
+  fill verbatim dari shadcn.io + powerlibs.com, dua sumber
+  sama persis; --check validasi dulu: raster path repeat
+  cocok icon-repeat.alpha lama — bbox sama persis, piksel
+  beda>40 cuma 0.72% — lalu repeat-once = repeat + "1" 179 px
+  centroid (49.3,46.1) di tengah grid 96). Terdaftar di
+  icon_mask(), dipilih lewat Repeat::icon() (queue.rs, dites
+  di tests/core.rs). Paritas APK v41 (Lucide repeat-1).
+
+TES
+- cargo test --lib (host): 48 lulus, 0 gagal, 1 ignored
+  (46 lama + 2 baru: garis_kapsul_radius_setengah_tebal_
+  bukan_faktor, flowing_done_points_motong_di_ratio).
+- cargo test --test core (host): 33 lulus, 0 gagal
+  (32 lama + 1 baru: repeat_one_ikon_sendiri_tanpa_lingkaran).
+- Preview mock docs/preview-v0142-timeline-garis.py ->
+  docs/preview-v0142-timeline-garis.png (MOCK, bukan
+  screenshot live): 5 baris (Garis 0:13 + 0.42, Gelombang,
+  Garis-garis, Gelombang mengalir) + repeat-one lama vs baru
+  me-render mask alpha ASLI. Verifikasi piksel di skrip
+  (render 1x): Garis baris tengah utuh tanpa celah di semua x
+  ratio 0.06+0.42, tebal tepat 4px, progress penuh/sisa
+  track-blend; Gelombang mengalir tiap irisan 6px dilewati
+  pita; repeat-once = repeat + "1" 177 px centroid
+  (49.3,46.1) tanpa lingkaran — semua lolos.
+
+BUILD
+- gnullvm llvm-mingw + crt-static:
+  PATH="$HOME/.cargo/bin:$HOME/workspace/.tools/llvm-mingw/bin:$PATH"
+  RUSTFLAGS="-C link-arg=-lunwind -C target-feature=+crt-static"
+  cargo build --release --target x86_64-pc-windows-gnullvm --bin Oasis
+  Bersih kecuali 2 warning yang sudah ada sebelum batch ini
+  (romanize unreachable pattern + actions.rs `fetched` tidak dibaca).
+- Paket dist-next42/Oasis.exe + WebView2Loader.dll (dll sama
+  seperti dist-next40, hash sama):
+  - Oasis.exe 3.975.680 byte,
+    SHA-256 0d33e920d545bca0b826e8f69d15c6bddbc0121f4e1a4eb6dcc3a5848a455395
+  - WebView2Loader.dll 160.880 byte,
+    SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+  - String di exe: "Versi 0.1.42" utuh; FILEVERSION resource 0.1.42.0.
+  - Import exe: tidak ada msvcrt.dll dan tidak ada libunwind.dll
+    (CRT/unwind ter-link statis); string "repeat-once" ada di exe.
+- Cargo.toml 0.1.41 -> 0.1.42, assets/oasis.rc FILEVERSION/
+  PRODUCTVERSION 0,1,41,0 -> 0,1,42,0.
+
+BELUM TERUJI (jujur, nunggu laptop Mr Wan)
+- Tampilan asli di laptop: Garis beneran solid kontinu di
+  player bar + fullscreen + mini di semua theme dan faktor
+  rounded 0,7/1,0/1,3; Gelombang mengalir beneran mulus
+  tanpa titik; repeat-one ikon repeat-once di player bar +
+  fullscreen (angka "1" pas di tengah, tanpa lingkaran);
+  klik repeat tetap cycle Off->All->One->Off; RAM/SMTC tidak
+  disentuh batch ini.

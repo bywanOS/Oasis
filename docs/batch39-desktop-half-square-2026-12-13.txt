@@ -1,0 +1,119 @@
+Oasis desktop batch 39 — toggle sidebar half-square ◧/◨ + keadaan sembunyi
+2026-12-13. Versi 0.1.39. TIDAK publish, TIDAK install ke laptop,
+TIDAK push git.
+
+LATAR
+- Toggle sidebar desktop sebelumnya chevron garis `<` `>` (DrawLine di
+  draw_sidebar), cuma dua keadaan: lebar (layout_rail 144-280) dan ciut
+  64px. Pembatas rail|konten cuma garis + 3 titik grip, klik tidak
+  berbuat apa-apa (cuma geser kecil), dan tidak ada keadaan sembunyi
+  (APK v9 sudah punya lebar/ikon/sembunyi; desktop belum).
+- Tugas batch ini: ikon jadi setengah persegi ◧/◨, berlaku di toggle,
+  edge handle (pembatas rail), dan semua state lebar/ciut/sembunyi.
+
+YANG DIUBAH
+1. src/app/draw.rs — helper baru `half_square(cx, cy, size, fill_left,
+   brush)`: persegi outline stroke 1.5 + FillRectangle separuh (inset
+   0.75 dari tepi luar). Geometri Direct2D murni, BUKAN emoji dan BUKAN
+   glyph font (font bisa tidak punya ◧/◨ lalu tampil kotak).
+   - Toggle lingkaran pojok kanan atas rail (r=13, glyph 14px):
+     ◧ (kiri terisi) pas sidebar terbuka — klik = ciut;
+     ◨ (kanan terisi) pas sidebar ciut — klik = buka. Chevron lama
+     (dua DrawLine) dibuang. Tooltip "Lebarkan/Ciutkan rail" tetap.
+   - Pembatas rail (draw_dividers): garis putus di tengah (celah 24px)
+     buat glyph half-square 14px di tengahnya, warna TURQ alpha 0.9
+     pas idle / 1.0 pas hot (garisnya tetap 0.22/0.95). Hit dilebarin
+     +-10px biar glyph nyaman diklik. Tooltip ikut state: "Klik =
+     ciutkan/buka sidebar, geser = atur lebar, klik dua kali = reset".
+     Pembatas Now Playing TIDAK berubah (garis + 3 titik, bukan
+     toggle sidebar).
+2. Keadaan sembunyi total (baru, desktop): `layout_hidden` persisten
+   di Settings (serde default false; settings lama kebaca tidak
+   sembunyi) + field App + `App::rail_w()` satu rumus (0 sembunyi /
+   64 ciut / layout_rail lebar) dipakai draw + drag pembatas.
+   - Masuk: drag pembatas rail jauh ke kiri (want = x-12 < 44);
+     44..100 = ciut seperti aturan lama, >=100 = lebar. Keadaan ciut
+     dipertahankan pas sembunyi, jadi buka-lagi balik ke semula.
+   - Keluar: klik edge handle di tepi kiri (cx=12, glyph ◨), klik
+     toggle, toggle Settings "Sidebar menyempit", atau reset layout
+     (klik dua kali pembatas / LayoutReset). Pas sembunyi panel kiri
+     tidak digambar sama sekali (rect lebar 0 dilewati), konten
+     melebar (main_x=16), draw_sidebar return awal.
+   - Toggle (LayoutToggleRail): dari sembunyi = muncul ke keadaan
+     semula; selebihnya balik lebar <-> ciut seperti dulu.
+   - Klik pembatas rail (baru): tekan+lepas tanpa geser < 4px =
+     toggle sidebar (WM_LBUTTONUP, posisi tekan dicatat di
+     `divider_down_x`); drag beneran tetap resize tanpa toggle;
+     klik dua kali tetap reset (sekarang juga unhide).
+3. src/lib.rs — logika pure (dites unit host): `SidebarHalf::{Left,
+   Right}`, `sidebar_half_square(hidden, collapsed)`,
+   `rail_drag_state(want, was_collapsed) -> (hidden, collapsed)`,
+   `contrast_ratio()` WCAG (linearisasi beneran; beda dari `lum()`
+   yang cuma heuristik terang/gelap).
+4. Kontras terukur (TURQ vs CARD tempat toggle, TURQ vs BG celah
+   pembatas), ambang ikon non-teks 3:1:
+   - Biru teal: CARD 9.11:1, BG 11.12:1
+   - Gelap netral: CARD 9.17:1, BG 10.95:1
+   - Pasir terang: CARD 3.96:1, BG 4.37:1
+   Semua lolos; tidak perlu ganti warna (TURQ dipertahankan).
+5. Cargo.toml: version 0.1.38 -> 0.1.39.
+   assets/oasis.rc: FILEVERSION/PRODUCTVERSION 0,1,38,0 -> 0,1,39,0.
+
+TES
+- cargo test --lib (host): 43 lulus, 0 gagal, 1 ignored (39 lama +
+  4 baru: pemetaan half-square 3 state, ambang drag sembunyi/ciut/
+  lebar, kontras TURQ 3 theme + nilai pasti, settings hidden
+  lama/baru).
+- cargo test --test core (host): 29 lulus, 0 gagal (26 lama + 3 baru:
+  half-square + drag + settings lama tanpa hidden, lewat API publik).
+- Geometri glyph diverifikasi piksel di skrip preview (1x render:
+  separuh terisi persis TURQ, separuh kosong persis background,
+  3 theme x 2 konteks toggle/pembatas).
+
+BUILD
+- gnullvm llvm-mingw + crt-static (clang dari
+  ~/workspace/.tools/llvm-mingw/bin harus di PATH — tanpa itu link
+  gagal "linker x86_64-w64-mingw32-clang not found"; build pertama
+  gagal di situ, ulang dengan PATH lengkap langsung lolos):
+  PATH="$HOME/.cargo/bin:$HOME/workspace/.tools/llvm-mingw/bin:$PATH"
+  RUSTFLAGS="-C link-arg=-lunwind -C target-feature=+crt-static"
+  cargo build --release --target x86_64-pc-windows-gnullvm --bin Oasis
+  Selesai ~58 dtk (ulang; kompilasi penuh ~7 mnt). Warning sisa 2,
+  keduanya sudah ada sebelum batch ini: romanize unreachable pattern
+  + actions.rs `fetched` tidak dibaca.
+- Paket dist-next39/Oasis.exe + WebView2Loader.dll (dll disalin dari
+  dist-next37/38, file yang sama):
+  - Oasis.exe 3.947.008 byte,
+    SHA-256 ca4e4e6978978531cfc54b962fa70c5f845a95045a8c45ecce705ca617076605
+  - WebView2Loader.dll 160.880 byte,
+    SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+  - String di exe: "Versi 0.1.39" utuh.
+  - Import exe: tidak ada msvcrt.dll dan (beda dari 0.1.38) tidak ada
+    libunwind.dll — CRT/unwind ter-link statis; api-ms-win-crt-* cuma
+    forwarder UCRT bawaan OS, sama seperti sebelumnya.
+
+PREVIEW
+- docs/preview-v0139-half-square.png (+ generator
+  docs/preview-v0139-half-square.py): MOCK, bukan screenshot live
+  (exe Windows tidak jalan di VM). Matriks 3 state (Lebar/Ciut/
+  Sembunyi) x 3 theme (Biru teal/Gelap netral/Pasir terang) x 2
+  konteks (lingkaran toggle di atas PANEL+CARD, pembatas rail di
+  atas BG). Garis pembatas di mock skematis (stub pendek) karena sel
+  mock 124px tidak muat garis setinggi panel asli; glyph-nya sendiri
+  skala pas (14px, outline 1.5, separuh terisi) dan terverifikasi
+  piksel.
+
+BELUM TERUJI (jujur, nunggu laptop Mr Wan)
+- Tampilan asli di laptop: glyph ◧/◨ di toggle + pembatas di semua
+  theme, klik pembatas toggle beneran jalan, drag jauh kiri masuk
+  sembunyi lalu edge handle ◨ di tepi kiri bisa buka lagi, drag
+  biasa tetap resize, klik dua kali reset + unhide.
+- Settings "Sidebar menyempit" dari keadaan sembunyi (muncul dulu
+  baru toggle) belum dicoba live.
+- RAM saat sidebar sembunyi (tidak ada perubahan anggaran, panel
+  kiri cuma tidak digambar — tidak diklaim hemat).
+- Catatan: file android/* + src/innertube.rs yang tampak di
+  `git status` sudah kotor SEBELUM batch ini (bukan kerja batch 39);
+  batch 39 cuma menyentuh Cargo.toml, assets/oasis.rc, src/lib.rs,
+  src/settings.rs, src/app/{mod,draw,actions}.rs, tests/core.rs,
+  docs/preview-v0139-*, dist-next39/ (baru).

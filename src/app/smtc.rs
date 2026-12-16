@@ -5,9 +5,9 @@ use std::sync::mpsc::Sender;
 use windows::core::{Interface, HSTRING};
 use windows::Foundation::{TimeSpan, TypedEventHandler};
 use windows::Media::{
-    MediaPlaybackStatus, MediaPlaybackType, SystemMediaTransportControls,
-    SystemMediaTransportControlsButton, SystemMediaTransportControlsButtonPressedEventArgs,
-    PlaybackPositionChangeRequestedEventArgs,
+    MediaPlaybackStatus, MediaPlaybackType, PlaybackPositionChangeRequestedEventArgs,
+    SystemMediaTransportControls, SystemMediaTransportControlsButton,
+    SystemMediaTransportControlsButtonPressedEventArgs,
     SystemMediaTransportControlsTimelineProperties,
 };
 use windows::Storage::Streams::{
@@ -34,8 +34,7 @@ impl Smtc {
         unsafe {
             let interop: ISystemMediaTransportControlsInterop =
                 windows::core::factory::<SystemMediaTransportControls, _>().ok()?;
-            let controls: SystemMediaTransportControls =
-                interop.GetForWindow(hwnd).ok()?;
+            let controls: SystemMediaTransportControls = interop.GetForWindow(hwnd).ok()?;
             let _ = controls.SetIsEnabled(true);
             let _ = controls.SetIsPlayEnabled(true);
             let _ = controls.SetIsPauseEnabled(true);
@@ -141,6 +140,11 @@ fn stream_reference(bytes: &[u8]) -> Option<RandomAccessStreamReference> {
         writer.FlushAsync().ok()?.get().ok()?;
         let _ = writer.DetachStream();
         stream.Seek(0).ok()?;
-        RandomAccessStreamReference::CreateFromStream(&stream.cast::<windows::Storage::Streams::IRandomAccessStream>().ok()?).ok()
+        RandomAccessStreamReference::CreateFromStream(
+            &stream
+                .cast::<windows::Storage::Streams::IRandomAccessStream>()
+                .ok()?,
+        )
+        .ok()
     }
 }

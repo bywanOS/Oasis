@@ -238,7 +238,7 @@ pub fn load_session_from(path: &std::path::Path) -> Option<Session> {
 #[cfg(windows)]
 fn protect(plain: &[u8]) -> Result<Vec<u8>, String> {
     use windows::Win32::Security::Cryptography::{
-        CryptProtectData, CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN,
+        CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
     };
     unsafe {
         let input = CRYPT_INTEGER_BLOB {
@@ -257,9 +257,9 @@ fn protect(plain: &[u8]) -> Result<Vec<u8>, String> {
         )
         .map_err(|e| format!("DPAPI gagal menyimpan sesi: {e}"))?;
         let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
-        let _ = windows::Win32::Foundation::LocalFree(
-            windows::Win32::Foundation::HLOCAL(out.pbData as *mut core::ffi::c_void),
-        );
+        let _ = windows::Win32::Foundation::LocalFree(windows::Win32::Foundation::HLOCAL(
+            out.pbData as *mut core::ffi::c_void,
+        ));
         Ok(bytes)
     }
 }
@@ -267,7 +267,7 @@ fn protect(plain: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(windows)]
 fn unprotect(blob: &[u8]) -> Result<Vec<u8>, String> {
     use windows::Win32::Security::Cryptography::{
-        CryptUnprotectData, CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN,
+        CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
     };
     unsafe {
         let input = CRYPT_INTEGER_BLOB {
@@ -275,12 +275,20 @@ fn unprotect(blob: &[u8]) -> Result<Vec<u8>, String> {
             pbData: blob.as_ptr() as *mut u8,
         };
         let mut out = CRYPT_INTEGER_BLOB::default();
-        CryptUnprotectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out)
-            .map_err(|e| format!("DPAPI gagal membuka sesi: {e}"))?;
+        CryptUnprotectData(
+            &input,
+            None,
+            None,
+            None,
+            None,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out,
+        )
+        .map_err(|e| format!("DPAPI gagal membuka sesi: {e}"))?;
         let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
-        let _ = windows::Win32::Foundation::LocalFree(
-            windows::Win32::Foundation::HLOCAL(out.pbData as *mut core::ffi::c_void),
-        );
+        let _ = windows::Win32::Foundation::LocalFree(windows::Win32::Foundation::HLOCAL(
+            out.pbData as *mut core::ffi::c_void,
+        ));
         Ok(bytes)
     }
 }
@@ -311,7 +319,8 @@ mod tests {
 
     #[test]
     fn cookie_normalize_and_hash() {
-        let raw = "Cookie: VISITOR_INFO1_LIVE=x; SAPISID=abc123; __Secure-3PAPISID=def456\r\nJahat: 1";
+        let raw =
+            "Cookie: VISITOR_INFO1_LIVE=x; SAPISID=abc123; __Secure-3PAPISID=def456\r\nJahat: 1";
         let h = normalize_cookie(raw).unwrap();
         assert!(h.contains("SAPISID=abc123"));
         assert!(!h.contains("Jahat"));

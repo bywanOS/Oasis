@@ -1,0 +1,8 @@
+0.0 WINDOW rect=(-1606,135,-294,936) 1312x801
+1.1 CLICK more-menu (1105,740)
+2.3 SAVED C:\Users\Pongo\menu54.bmp PrintWindow=1
+2.4 CLICK more-menu-close (1105,740)
+3.6 SAVED C:\Users\Pongo\menu54-closed.bmp PrintWindow=1
+3.7 CLICK settings-gear (1150,20)
+5.0 SAVED C:\Users\Pongo\settings54.bmp PrintWindow=1
+5.0 DONE

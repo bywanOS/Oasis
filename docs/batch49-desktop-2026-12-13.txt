@@ -1,0 +1,182 @@
+# Oasis desktop 0.1.49 — revisi timeline seek Mr Wan 20:32 WIB
+# "timeline seek nggk aktif/muncul mungkin karena layoutnya jelek
+# nggk teratur jadi bentrok"
+2026-12-13. Build VM saja — TIDAK install ke laptop, TIDAK publish
+manifest, TIDAK push/commit git, README.md TIDAK disentuh
+(tree kerja sudah punya perubahan tak-ter-commit dari sesi lain
+sebelum batch ini mulai; batch ini tidak commit/push apa pun).
+
+## Bukti build
+- cargo test --lib --offline: 82 passed, 0 failed, 1 ignored
+  (baru 5: nowbar_seek_lane_dari_grup_samping_bukan_paten,
+  nowbar_text_right_dipangkas_di_window_sempit,
+  floating_backdrop_tidak_menutup_player_bar,
+  sidebar_compact_ambang_dan_pitch,
+  sidebar_kolom_tidak_tumpang_di_ambang_compact).
+  Dua tes baru sempat gagal dulu dan menangkap kesalahan
+  ekspektasi saya sendiri (lane 1280 = 306..975 bukan 380..975;
+  syarat status antrean harus y+52 bukan y+8 — lihat §1c).
+  Tes lama kode_versi_terinstall_ikut_cargo_toml sempat gagal
+  sesudah bump (masih "0.1.48") — diperbarui ke 0.1.49/49
+  (memang tugasnya: versi ikut Cargo.toml).
+- cargo test --test core --offline: 43 passed, 0 failed.
+- cargo test --bin oasis-updater --offline: 2 passed.
+- Build gnullvm llvm-mingw + crt-static (llvm-mingw di PATH):
+  RUSTFLAGS="-C link-arg=-lunwind -C target-feature=+crt-static"
+  cargo build --offline --release --target x86_64-pc-windows-gnullvm
+  — 0 error, 4 warning bin lama (SearchPill tidak terpakai dll,
+  sama kayak 0.1.48).
+- dist-next49/: Oasis.exe 4.149.248 byte
+  SHA-256 78c282a93e05cc7e1564b0c2359efc6946c6ba7663435c6bf88961ffbf0b3aca
+  (strings: "Versi 0.1.49" ada, nol "0.1.48")
+  oasis-updater.exe 456.704 byte SHA
+  ae880ed37b4db3e2c3944ea9d775844ec3566d2e9745820ce90128ac80356ae3
+  (Catatan: build ulang sesudah perbaikan tes versi di
+  updater.rs menghasilkan hash exe/helper BERBEDA dari
+  build pertama padahal yang diubah cuma kode #[cfg(test)]
+  — build gnullvm tidak deterministik byte-per-byte di
+  sini; paket dist-next49 + manifest dibuat ulang dari
+  build final, hash di laporan ini = yang dipaket.)
+  WebView2Loader.dll 160.880 byte SHA 86545b66… (sama kayak 0.1.44–48)
+  update-desktop.json contoh (versionCode 49, hash/ukuran cocok
+  exe+helper+loader, terverifikasi script) — JANGAN publish,
+  manifest live tetap 0.1.48.
+- Preview mock (MOCK, bukan screenshot live):
+  docs/preview-v0149-seek-layout.py ->
+  docs/preview-v0149-seek-layout.png (1600x1180, matriks
+  sebelum/sesudah 3 baris). 7 cek piksel LOLOS: kapsul di zona
+  progress sesudah, celah teks|label bersih, kapsul di atas teks
+  sebelum, gap Playlist|Pengaturan bersih sesudah, Pengaturan
+  menimpa Playlist sebelum, gap seek|kontrol mini bersih
+  sesudah, pita visual seek masuk zona kontrol sebelum.
+
+## 1. Akar masalah seek (TIGA, semuanya terukur dari kode)
+Handler seek-nya sendiri TIDAK rusak: on_action Seek
+(clamp ratio -> seek_to / preview pas drag -> seek_commit
+sekali pas lepas), drag_to, dan WM_LBUTTONUP semua benar,
+dan draw_seek selalu digambar. Yang rusak = GEOMETRI di
+sekelilingnya, tiga lapis:
+
+a) Seek PATEN cx±260 menabrak grup kiri/kanan (draw_nowbar).
+   Seek lama = rect(cx-260, y+62, cx+260, y+74), 520px paten
+   di tengah window, tidak peduli grup samping. Blok kiri
+   (cover 24..76 + gap 14 + teks judul/artis sampai x=290)
+   dan grup kanan (kotak hati mulai w-289) butuh 580px di
+   luar seek. Hasilnya di semua w < 1280 seek MENIMPA:
+   w=1080: seek 280..800 vs teks (sampai 290) + hati (791);
+   w=800: seek 140..660 vs 150px teks + 149px grup kanan;
+   w=640: seek 60..580 vs teks + hati hampir penuh.
+   Kapsul digambar SESUDAH teks, jadi kapsul 4px (y+54..82
+   visual) menimpa ekor teks artis (y+44..64) dan ujungnya
+   masuk ke bawah kotak hati — persis yang dia rasakan
+   "layoutnya jelek nggk teratur jadi bentrok". Label waktu
+   kiri (seek.left-52..-8) ikut menimpa ekor teks artis di
+   w < 1280. Di w >= 1280 tidak ada tabrakan — makanya di
+   window maksimal kelihatan normal, di window sedang rusak.
+b) Backdrop panel melayang SEWINDOW menelan klik seek
+   (draw::floating). floating() mendaftarkan backdrop klik-
+   nutup rect(0,-TITLEBAR,w,ch) SESUDAH draw_nowbar; hit
+   dicari rev() = backdrop MENANG atas seek. Selama panel
+   antrean / menu titik-tiga / sleep / output / detail /
+   timeline / theme / quality / translate / mode fullscreen
+   TERBUKA, klik apa pun di player bar (seek + play) cuma
+   menutup panel — seek kelihatan mati total. Panel antrean
+   itu yang paling sering terbuka pas lagi dengerin lagu.
+c) Hit seek terlalu tipis (draw_nowbar + fullscreen + mini).
+   Player bar: hit cuma 12px (y+62..74) sementara kapsul
+   digambar ±8 (y+54..82) + thumb r7 (y+61..75) + batang
+   Gelombang sampai y+56 — klik di tepi atas/bawah track
+   yang KELIHATAN meleset. Fullscreen: hit 14px (by..by+14)
+   vs visual ±10 (by-10..by+24). Mini: seek visual ±6
+   (112..136) MENIMPA kotak kontrol (mulai y126, 10px) +
+   hit 118..130 vs kontrol 126..162 tumpang 4px di tengah —
+   klik bawah seek malah pencet Prev/Play/Next.
+   (Bukan akar: draw_seek_style selalu digambar; Garis
+   tetap satu kapsul 4px; style 1/3 tanpa peaks memang
+   redup di lagu streaming — perilaku lama, TIDAK diubah.)
+
+## 2. Yang diperbaiki (0.1.49)
+1. Lane seek dari grup samping (lib nowbar_seek_lane +
+   nowbar_text_right, draw_nowbar): kiri = blok kiri 290 +
+   gap 16 = 306, kanan = kotak hati (w-289) - gap 16 =
+   w-305; lebar minimal 200px (window 640 masih 191px).
+   Teks judul/artis dipangkas ke seek.left-60 (label waktu
+   + gap 8), bukan seek yang menabrak teks. w=1080:
+   306..775, teks 246, label 254..298, hati 791 — bersih;
+   w=1280: 306..975 (tengah 640,5 = pusat window).
+2. Backdrop floating berhenti di tepi atas player bar
+   (lib floating_backdrop_bottom = ch-NOWBAR_H-8, draw::
+   floating): seek/play/volume tetap hidup selagi panel
+   antrean/menu terbuka; klik luar DI ATAS player bar tetap
+   menutup seperti dulu. Dialog tengah (tambah playlist /
+   cari lirik / login) TIDAK pakai floating() — backdrop
+   penuh mereka dibiarkan (modal ber-dim).
+3. Hit seek setinggi visual: player bar y+56..82 (atas
+   y+56, bukan 54, supaya tidak makan 2px bawah tombol
+   play yang kotaknya sampai y+56); fullscreen by-8..by+22
+   (kontrol mulai by+22, didaftar sesudah = menang di
+   garis batas); mini seek naik ke y108..120, hit
+   y106..122, visual 102..126, kontrol 126..162 (gap 4px).
+   Drag tetap preview saja, seek commit SEKALI pas lepas
+   (seek_commit, aturan 18:06 WIB) — tidak diubah.
+4. Sidebar pendek (draw_sidebar + lib sidebar_compact):
+   kolom lebar penuh butuh panel_bottom >= 592 (h>=732);
+   di bawah itu grup bawah MENIMPA baris "+ Playlist"
+   (h=666: tumpang 58px). Tahap compact: sembunyikan kotak
+   cari pintasan + header "Your Library" (pintasan/label
+   mengalah), lalu pitch baris 50->46. Anggaran Recents
+   diperbaiki: dulu panel_bottom-182, lupa baris Playlist
+   44 + gap 8 sesudahnya — pas Recents tampil, Playlist
+   tetap nabrak grup bawah 28px bahkan di h=900; sekarang
+   anggaran dari group_top (group_top-y-60). Syarat status
+   antrean diperketat y+8 -> y+52 (baris Playlist harus
+   muat di atas grup status). Baris "+ Playlist" digambar
+   hanya kalau muat penuh (kalau tidak, sembunyi sementara
+   — buat playlist tetap lewat tab Library), plus clip
+   penjaga Recents/Playlist di group_top-8 supaya tidak
+   ada cat menimpa grup bawah.
+5. Audit lain (diukur, TIDAK ada bentrok — tidak diubah):
+   konten Home/Jelajah/Detail/History/Settings di-clip
+   scroll_list ke panelnya (tidak bisa mengecat player
+   bar); panel Now Playing cover fluid + kartu Next/
+   Credits/About dijaga `if y+.. < bottom`; lirik di-clip
+   PushAxisAlignedClip ke panelnya; hero carousel + search
+   konten di dalam scroll_list; flyout tray bersih (seek
+   142..158, kontrol 180..224, gap 22; label waktu
+   162..180 vs kontrol 180 cuma sentuh batas); fullscreen
+   seek vs volume/kontrol tidak tumpang (kontrol mulai
+   by+22, volume y by+38..50 vs seek by..by+14); teks
+   "Memuat…" player bar (y+52..70) tidak masuk lane seek
+   baru (mulai w-243 vs seek berakhir w-305).
+
+## 3. Yang tidak diubah
+4 gaya timeline (Garis tetap SATU kapsul utuh 4px radius 2,
+tidak ikut radius_factor; hanya Garis-garis yang boleh
+berbatang); repeat-one "1" tanpa lingkaran; nav tanpa blok;
+toggle titlebar; flyout tray; in-app update 0.1.45; search
+bar konten; List/Card; foto akun; back/forward; drag
+antrean; artist page; download offline; MV decode Media
+Foundation TETAP BELUM. Slider volume, divider drag,
+hero, queue panel, dan semua aksi seek (klik/drag/lepas)
+tidak diubah perilakunya — cuma geometri + hit-nya.
+
+## Jujur — belum teruji
+Semua klaim visual = kode + mock + tes unit, bukan
+screenshot live (exe Windows tidak bisa jalan di VM
+Linux). Perlu install 0.1.49 di laptop atas ACC Mr Wan +
+cek langsung: klik/drag seek di window sedang (~1080)
++ sempit + maksimal, seek selagi panel antrean terbuka,
+seek fullscreen + mini, sidebar h~666 lebar + ciut,
+RAM saat muter lagu (target <80 MB; 0.1.48 terukur
+Private 129,2 MB — masih di atas target).
+SISA yang diketahui: (1) window SANGAT pendek
+(h < ~632, panel_bottom < 492) kolom sidebar tetap sesak
+— baris "+ Playlist" disembunyikan sementara dan clip
+menjaga grup bawah, tapi baris lib bisa menyentuh grup
+bawah; perbaikan penuh = kolom sidebar bisa-scroll
+(follow-up, bukan batch ini). (2) Style Gelombang/
+Gelombang mengalir tanpa peaks (lagu streaming) tetap
+redup — itu perilaku gaya yang lama, bukan bug layout.
+(3) Klik seek pas dialog modal tengah terbuka (tambah
+playlist / cari lirik / login) tetap menutup dialog dulu
+— by design modal.

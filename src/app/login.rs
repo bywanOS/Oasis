@@ -92,8 +92,18 @@ unsafe fn run_login_window(tx: Sender<Msg>, main_hwnd: isize) {
     };
     super::set_dark_frame(windows::Win32::Foundation::HWND(hwnd.0 as isize));
     if let Ok(icon) = LoadIconW(Some(hinst.into()), PCWSTR(1 as *const u16)) {
-        let _ = SendMessageW(hwnd, WM_SETICON, Some(WPARAM(1)), Some(LPARAM(icon.0 as isize)));
-        let _ = SendMessageW(hwnd, WM_SETICON, Some(WPARAM(0)), Some(LPARAM(icon.0 as isize)));
+        let _ = SendMessageW(
+            hwnd,
+            WM_SETICON,
+            Some(WPARAM(1)),
+            Some(LPARAM(icon.0 as isize)),
+        );
+        let _ = SendMessageW(
+            hwnd,
+            WM_SETICON,
+            Some(WPARAM(0)),
+            Some(LPARAM(icon.0 as isize)),
+        );
     }
     let state = Box::new(LoginState {
         controller: None,
@@ -159,7 +169,10 @@ unsafe fn run_login_window(tx: Sender<Msg>, main_hwnd: isize) {
             Ok(Some(c)) => c,
             _ => {
                 let _ = DestroyWindow(hwnd);
-                return fail(&tx, "Jendela login gagal dibuat, pakai cara cadangan.".into());
+                return fail(
+                    &tx,
+                    "Jendela login gagal dibuat, pakai cara cadangan.".into(),
+                );
             }
         }
     };
@@ -214,11 +227,15 @@ unsafe fn state_from(hwnd: HWND) -> Option<&'static mut LoginState> {
 /// Cek berkala: sudah mendarat di music.youtube.com? Ambil cookie
 /// sesi; ada SAPISID = login berhasil, kirim sesi + tutup jendela.
 unsafe fn check_login(hwnd: HWND) {
-    let Some(state) = state_from(hwnd) else { return };
+    let Some(state) = state_from(hwnd) else {
+        return;
+    };
     if state.done || state.checking {
         return;
     }
-    let Some(webview) = state.webview.clone() else { return };
+    let Some(webview) = state.webview.clone() else {
+        return;
+    };
     let mut src = PWSTR::null();
     if webview.Source(&mut src).is_err() {
         return;
@@ -227,8 +244,12 @@ unsafe fn check_login(hwnd: HWND) {
     if !url.contains("music.youtube.com") {
         return;
     }
-    let Ok(wv2) = webview.cast::<ICoreWebView2_2>() else { return };
-    let Ok(cookies) = wv2.CookieManager() else { return };
+    let Ok(wv2) = webview.cast::<ICoreWebView2_2>() else {
+        return;
+    };
+    let Ok(cookies) = wv2.CookieManager() else {
+        return;
+    };
     state.checking = true;
     let tx = state.tx.clone();
     let main_hwnd = state.main_hwnd;
@@ -244,9 +265,7 @@ unsafe fn check_login(hwnd: HWND) {
                         if let Ok(cookie) = list.GetValueAtIndex(i) {
                             let mut name = PWSTR::null();
                             let mut value = PWSTR::null();
-                            if cookie.Name(&mut name).is_ok()
-                                && cookie.Value(&mut value).is_ok()
-                            {
+                            if cookie.Name(&mut name).is_ok() && cookie.Value(&mut value).is_ok() {
                                 let (n, v) = (pwstr_to_string(name), pwstr_to_string(value));
                                 if !n.is_empty() && !v.is_empty() {
                                     if !header.is_empty() {
@@ -287,7 +306,10 @@ unsafe fn check_login(hwnd: HWND) {
         }
         Ok(())
     }));
-    if cookies.GetCookies(PCWSTR(uri_w.as_ptr()), &handler).is_err() {
+    if cookies
+        .GetCookies(PCWSTR(uri_w.as_ptr()), &handler)
+        .is_err()
+    {
         if let Some(state) = state_from(hwnd) {
             state.checking = false;
         }

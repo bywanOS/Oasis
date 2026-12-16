@@ -1,0 +1,104 @@
+Oasis desktop 0.1.53 — batch 53 (Mr Wan 04:14 + 04:15 WIB, 2026-12-14)
+=====================================================================
+Build VM saja. TIDAK install, TIDAK publish, TIDAK push.
+0.1.52 sedang diinstall agent lain — dist-next52 / laptop TIDAK disentuh.
+
+YANG DIMINTA MR WAN
+1. 04:14 WIB (screenshot 4 crop panah): "ini luh kenapa pake
+   ikon-ikon sampah ginii..??? ◧◨ mana..????" — dia BENCI chevron
+   ‹ ›, toggle ◧◨ BALIK.
+2. 04:15 WIB: back/forward JUGA jangan chevron — screenshot 02:32
+   WIB itu panah TIPIS ← → (garis tipis + kepala panah), BUKAN
+   chevron.
+3. 04:15 WIB: HILANGKAN Login dari titlebar kanan atas — Login
+   cuma ada di halaman Settings saja. Gear Pengaturan TETAP di
+   titlebar kanan atas.
+
+YANG DIUBAH (semua chevron ‹ › 0.1.50-0.1.52 DIBUANG TOTAL)
+- Toggle sidebar: ◧ terbuka (kiri terisi) / ◨ ciut/sembunyi
+  (kanan terisi). Alpha tetap 0,55 (samar tapi kelihatan, 0.1.52),
+  hover 0,9 — bukan balik kontras penuh.
+- Tab hide/show panel Now Playing: tombol hide ◨ (panel di
+  kanan), tab show ◧ (panel akan mengembang ke kiri).
+- Pill slide: kiri ◧, kanan ◨, ukuran 20 di pill 40x80.
+- Edge handle tepi kiri (sidebar sembunyi): ◨, tetap terang
+  0,9/1,0 (satu-satunya cara buka sidebar).
+- Back/forward titlebar: panah TIPIS ← →, shaft horizontal +
+  kepala panah, stroke 2,0 (bukan chevron 3,0), size 14.
+  Disabled tetap alpha 0,35 jujur.
+- Login titlebar DIHAPUS: titlebar kanan sekarang [gear][Min]
+  [Max][Close] (4 sel 46px). titlebar_account_rects() sekarang
+  kembalikan SATU rect gear (w-184..w-138). WM_NCHITTEST ikut:
+  x > w-46*4 = client (dulu *5).
+- Login tetap SATU entri, di Settings > Account (tombol
+  Login/Logout + foto akun sudah ada di sana sejak 0.1.47 —
+  tidak dibuat baru, tidak didobel). Teks empty-state Riwayat
+  yang menunjuk "tombol Login di kiri bawah" (sudah tidak ada
+  sejak 0.1.50) diperbaiki jadi "lewat Pengaturan > Account".
+
+GEOMETRI (pure, dites unit host)
+- lib.rs::sidebar_toggle_half_filled(hidden, collapsed) -> bool
+  (pengganti SidebarArrow/sidebar_toggle_arrow yang dihapus):
+  terbuka = kiri terisi, ciut/sembunyi = kanan terisi.
+- lib.rs::half_square_fill_rect(cx, cy, size, left_filled):
+  ◧ = setengah kiri, ◨ = setengah kanan persegi.
+- lib.rs::thin_arrow_points(cx, cy, size, left) -> (shaft 2
+  titik, head 3 titik): ujung HARUS di sisi arahnya, shaft
+  horizontal tepat di cy. Pengganti chevron_points (dihapus).
+- draw.rs::half_square(cx, cy, size, left_filled, c): isi
+  setengah + outline kotak stroke 1,5. draw.rs::thin_arrow:
+  shaft + head stroke 2,0. chevron() dihapus — nol pemakaian
+  chevron tersisa di src/ (sisa kata "chevron" cuma komentar
+  sejarah/kontras + pill terjemahan ▼ yang memang bukan
+  chevron, dibiarkan).
+- auth_icon() dipertahankan (public API + tes tetap jalan);
+  pemakaian terakhirnya di sel Login titlebar ikut terhapus.
+
+TES
+- cargo test --offline: lib 99 passed / 1 ignored, updater 2
+  passed, core 43 passed. 0 failed.
+- Tes baru: toggle_half_square_kiri_terisi_terbuka_kanan_ciut_
+  sembunyi, half_square_fill_rect_setengah_persis,
+  panah_tipis_ujung_di_sisi_arahnya (lib) +
+  sidebar_toggle_half_square_lewat_api_publik (core).
+  Tes chevron + sidebar_toggle_arrow lama dihapus/diganti.
+- Warning: lib 2 (1 duplikat) + bin Oasis 4 — SEMUA LAMA
+  (romanize, parens, fetched, SearchPill + unused import
+  Duration di src/bin/oasis-updater.rs:29, pre-existing).
+  Nol warning baru.
+
+BUILD + PAKET
+- cargo build --offline --release --target
+  x86_64-pc-windows-gnullvm, RUSTFLAGS crt-static, PATH
+  ~/workspace/.tools/llvm-mingw/bin (linker
+  x86_64-w64-mingw32-clang — tanpa PATH ini build gagal
+  "linker not found"; .cargo/config.toml cuma set linker
+  target gnu). 1m48s, 0 error.
+- dist-next53/: Oasis.exe 4.217.856 byte SHA
+  447c2a015aba44d808a7882d062ec91caab8cb27edcad940bbd0d64c20dfbe04;
+  oasis-updater.exe 456.704 byte SHA
+  9278d54c94260e079e0dc03430cb828aa6995fc4c60a79521752082fbcf1e9c8;
+  WebView2Loader.dll sama (SHA 86545b66…a96d5);
+  update-desktop.json versionCode 53, hash/size cocok.
+  strings: "Versi 0.1.53" 4x, "0.1.52" 0x. Manifest live
+  tidak disentuh (masih 0.1.50 — publish 0.1.51 dilewati,
+  0.1.52 belum publish).
+
+MOCK PREVIEW
+- docs/batch53/preview-v0153-toggle.png (1600x1280) +
+  docs/batch53/preview-v0153.py — 5 panel sebelum/sesudah:
+  toggle, pill slide, back/forward, titlebar kanan, NP +
+  edge handle. Cek piksel 6/6 PASS, dicek visual (perbaiki
+  2x: label ◧/◨ jadi tofu di DejaVu — diganti kata
+  "kiri-terisi/kanan-terisi"; judul panel D meluber —
+  dipendekkan). MOCK, bukan screenshot live.
+
+YANG BELUM TERUJI (jujur)
+- Semua tampilan/klik 0.1.53 belum dilihat di app jalan:
+  ◧◨ di 5 tempat, panah tipis back/forward, titlebar tanpa
+  Login, Login di Settings. Perlu ACC + install di laptop.
+- RAM tidak berubah jalurnya (0.1.51: Private 110,7→141,0 MB,
+  di atas target <80 MB).
+- Publish 0.1.52 masih tertunda (butuh Chrome laptop Mr Wan);
+  sesudah 0.1.53 ACC, install 0.1.53 langsung, 0.1.52 dilewati
+  publish-nya (pola yang sama kayak 0.1.51).

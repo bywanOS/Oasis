@@ -1,0 +1,137 @@
+Oasis APK v0.1.37 — Home personal vs tamu
+Tanggal: 2026-12-13 (WIB)
+Repo: ~/workspace/music-player-bywan (android/)
+Status: BUILD SIAP, TIDAK publish manifest, TIDAK install ke device, TIDAK push git.
+
+AKAR (sudah diprobe live sebelumnya, bukan temuan baru)
+- Probe tamu FEmusic_home cuma "Mix lagu" + "Today's biggest hits".
+- Login memang kirim cookie ke FEmusic_home, tapi APK tidak pernah
+  ambil data akun yang membedakan: tidak ada VLLM (Lagu disukai
+  server) dan tidak ada FEmusic_history. Satu-satunya data akun
+  adalah seksi "Playlist YouTube Music kamu" (FEmusic_liked_playlists).
+- homeRich() menumpuk Explore + Charts yang IDENTIK tamu vs login,
+  jadi Home login didominasi seksi generik. Library murni lokal +
+  kartu playlist akun. Label personal vs tamu sudah ada tapi isinya
+  tidak beda.
+
+YANG DIUBAH
+1. android/src/id/bywan/oasis/Innertube.java
+   - browseTracks(browseId, cookie, max): browse generik + parseItems,
+     truncate ke max. Dipakai VLLM + FEmusic_history.
+   - homePersonal(cookie) [BARU]:
+     (a) "Lagu disukai" dari browse VLLM (parseItems, truncate 50,
+         gagal/kosong = lewati jujur);
+     (b) "Riwayat putar" dari browse FEmusic_history (sama, truncate 50);
+     (c) homeRich(cookie) yang sudah ada.
+     Seksi personal di URUTAN PALING ATAS, judul seksi di-dedupe
+     (case-insensitive, judul kosong tidak dihitung). Kalau semua
+     personal gagal DAN homeRich juga gagal/kosong, throw jujur
+     (bukan Home kosong palsu). Kalau personal gagal tapi homeRich
+     ada isi, Home tetap tampil generik + status jujur (lihat butir 2).
+   - Tidak diubah: login flow, cookie, builder, notif, tema, ikon,
+     home()/homeRich()/playlistTracks()/parseItems() yang sudah ada.
+
+2. android/src/id/bywan/oasis/MainActivity.java
+   - loadHome(): cookie != null pakai homePersonal, tamu pakai
+     homeRich(null). Status teks jujur:
+     login + seksi personal ada -> "Home personal";
+     login + seksi personal tidak dikirim server ->
+       "Home personal · Lagu disukai/Riwayat tidak dikirim server";
+     tamu -> "Rekomendasi umum — login buat yang personal".
+   - isPersonalSection(t) [BARU]: judul persis "Lagu disukai" /
+     "Riwayat putar" dari homePersonal.
+   - renderHome(): label personal diperkuat — login tampil
+     "Home personal · <nama akun>" (accountName dari account_menu,
+     fallback "Rekomendasi personal buat kamu" kalau nama belum
+     ke-load); tamu "Rekomendasi umum · mode tamu — login buat yang
+     personal". Seksi personal dirender sendiri tepat sesudah hero,
+     sebelum speed dial/quick picks (renderSections(personalSecs)),
+     dan TIDAK dirender ulang di akhir (akhir hanya restSecs).
+     Hero boleh ambil dari seksi personal (urutan homeSections sudah
+     personal dulu). Quick picks kini diambil dari seksi generik
+     saja supaya lagu personal tidak tampil tiga kali (hero +
+     quick picks + seksi sendiri).
+   - renderLibrary(): saat login, dari homeSections tampil juga
+     "Lagu disukai (akun YouTube)" dan "Riwayat putar (akun)"
+     maks 5 baris + header "Lihat semua" yang buka penuh lewat
+     Route tracks (play-all + semua lagu), diletakkan sesudah kartu
+     Lagu Disukai/Downloaded dan SEBELUM "Terakhir diputar" lokal
+     + daftar playlist lokal. Kalau server kosong, seksi tidak
+     tampil sama sekali (tidak ada baris kosong karangan).
+     Kalau homeSections belum ke-load, seksi akun absen diam-diam
+     (jujur: tidak ada data, bukan data kosong palsu).
+
+3. android/AndroidManifest.xml
+   - versionCode 36 -> 37, versionName 0.1.36 -> 0.1.37.
+
+4. android/dist/update.json (LOKAL SAJA, TIDAK publish)
+   - versionCode 37 / versionName 0.1.37, sha256 +
+     size dari APK hasil build, notes v37.
+   - Manifest bywan.my.id TIDAK disentuh/diunggah.
+
+BUKTI BUILD
+- ./build.sh bersih (exit 0; hanya warning bootstrap -source 8
+  yang sudah lama ada + deprecation/unchecked notes).
+- apksigner verify OK:
+  Signer #1 certificate DN: CN=Oasis, O=Bywan, C=ID
+  SHA-256 digest: 25117c834a334c5c7887792b50dbeec2235005858914654522567cc5a7fbf8d1
+  (signer sama seperti rilis sebelumnya).
+- APK: android/dist/Oasis.apk
+  SHA-256: dde6a92bccc7c23c1b501df933713004906556e3679dfa9436806d7de0c49d44
+  Ukuran: 445052 byte
+  versionCode 37 / versionName 0.1.37 (AndroidManifest.xml).
+
+BUKTI PROBE (VM, tanpa cookie login user — TIDAK ADA cookie user di VM)
+- Probe 1 — parseItems atas JSON sintetis berbentuk respons browse
+  asli (musicResponsiveListItemRenderer, 3 item): 3 track ter-parse
+  benar — "Lagu Satu | Artis A | 225 dtk", "Lagu Dua | Artis B |
+  252 dtk", "Lagu Tiga | Artis C | 178 dtk". Bukti parse VLLM/
+  history jalan dari struktur renderer yang dipakai kedua endpoint
+  itu. Harness: /tmp/oasis37-probe/Probe37.java (org.json Maven
+  20240303, Innertube+Track asli dikompilasi ulang).
+- Probe 2 — respons browse ASLI diambil live via Python (proxy VM,
+  tanpa cookie), lalu di-parse kode Java Innertube yang sesungguhnya
+  (ProbeReal.java, file live-*.json di /tmp/oasis37-probe/):
+  VLLM tamu -> HTTP 200, parseItems=0, parseHome seksi=0
+    (server: logged_in=0, tidak ada item);
+  FEmusic_history tamu -> HTTP 200, parseItems=0, seksi=0 (sama);
+  FEmusic_home tamu -> HTTP 200, parseItems=20, seksi=2
+    ("Celebrating Hanukkah" 9 playlist, "Mix lagu" 20 lagu).
+  captureVisitor jalan (visitorData tertangkap dari respons asli).
+  Kesimpulan: endpoint VLLM + FEmusic_history valid dan parse tidak
+  crash atas respons kosong tamu; tamu memang tidak dapat data
+  personal — sesuai ekspektasi, bukan bug.
+- Catatan probe: panggilan HTTPS langsung dari JVM gagal di VM
+  (Java tidak membaca proxy env; direct connection kena intercept
+  sandbox -> SSL "Unsupported or unrecognized SSL message", lalu
+  proxy-auth tunneling JDK gagal). Itu keterbatasan VM, BUKAN kode
+  APK — curl/Python lewat proxy yang sama dapat HTTP 200 dari
+  music.youtube.com, dan APK di device memakai jaringan device
+  langsung (bukan proxy VM). Jadi jalur network Java diuji lewat
+  respons asli + parse, bukan lewat HttpURLConnection JVM.
+
+YANG BELUM TERUJI DI DEVICE (jujur, butuh Mr Wan)
+- End-to-end login: apakah VLLM + FEmusic_history DENGAN cookie
+  login Mr Wan benar mengembalikan Lagu disukai + Riwayat putar
+  (isi, jumlah, urutan). Tanpa cookie user, ini TIDAK BISA diuji
+  di VM — hanya struktur respons + parse yang terverifikasi.
+- Apakah judul seksi server untuk VLLM/history memang ter-parse
+  lewat parseItems (bukan lewat header shelf) — homePersonal
+  memakai judul hardcode "Lagu disukai"/"Riwayat putar", jadi
+  judul tampil benar apa pun header server; tapi ISI lagu
+  bergantung pada respons browse login yang belum pernah dilihat.
+- Tampilan Home login (seksi personal di atas, label nama akun),
+  Library (seksi akun + Lihat semua), dan status saat server
+  tidak mengirim data personal — belum dilihat di device.
+- Kemungkinan server mengembalikan VLLM/history dalam bentuk
+  musicShelfRenderer + continuation (paging) — browseTracks hanya
+  ambil halaman pertama (maks 50). Kalau halaman pertama kosong
+  tapi ada continuation, seksi akan (jujur) tidak tampil.
+- Kalau ternyata VLLM butuh browseId/params lain (mis. playlist
+  "LM" atau endpoint browse dengan params), homePersonal akan
+  melewatinya diam-diam dan Home login tetap generik + status
+  jujur "tidak dikirim server" — itu sinyalnya, bukan crash.
+  Cek di device: login lalu lihat apakah seksi "Lagu disukai"
+  muncul di Home/Library; kalau tidak muncul padahal akun punya
+  lagu disukai, kabari — kemungkinan browseId/params perlu
+  disesuaikan dari respons browse login asli.

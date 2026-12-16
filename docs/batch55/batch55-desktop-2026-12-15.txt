@@ -1,0 +1,179 @@
+Oasis desktop 0.1.55 — laporan build + uji VM (2026-12-15, ~21:19-22:00 WIB)
+Dibangun DI ATAS 0.1.54. TIDAK install ke laptop, TIDAK publish, TIDAK push git.
+SSH laptop MATI sepanjang sesi (sshd marked for deletion, setup JAY, restart
+nunggu timing Mr Wan) — semua verifikasi live laptop DITUNDA; yang terverifikasi
+di sini: unit test host + build Windows gnullvm + jalan live di Wine/Xvfb di VM
+(bukan laptop Mr Wan — Wine tidak punya Schannel/native-TLS, jadi Home gagal
+muat di Wine dengan error jujur; di Windows asli jalur itu normal).
+
+PILIHAN MR WAN: R1 Opsi B — Queue expand penuh terpisah dari Now Playing
+(21:19 WIB 2026-12-15).
+
+REVISI ITEM PER ITEM
+R1 [Opsi B] Queue expand penuh — SELESAI, terverifikasi Wine + unit.
+  - lib.rs: np_queue_pitch (52 normal / 44 expand), np_queue_section_h
+    (SATU rumus dipakai draw_now_playing buat content_h/scrollbar DAN
+    draw_np_queue buat gambar), np_queue_expanded_rows(view_h):
+    view_h 609 (jendela 1312x801: 801-40-84-16-52) -> 12 baris penuh.
+    Tes unit: 609 -> 12; section 20 lagu expand 924 vs normal 1084.
+  - Masuk: pill "Open queue" di kartu Next (tooltip "Lihat antrean
+    penuh") + pill "Penuh" di header Queue (tooltip "Antrean penuh
+    (mode expand)"). Keluar: pill "‹ Kembali" di header mode expand
+    + Esc (Esc keluar expand dulu sebelum fullscreen) + tombol X
+    tutup antrean. Satu jalur masuk yang jelas; toggle ciut ▾/▸ tetap
+    urusan ciut saja (di mode expand toggle disembunyikan — sudah
+    terbuka penuh — trash geser ke slotnya biar tidak ada celah 32px).
+  - Mode expand: header panel jadi "Antrean"; cover + judul/artis +
+    Next + Credits + About disembunyikan sementara; Queue dapat
+    seluruh viewport panel; baris pitch 44 (baris 40px, cover 28px,
+    judul/artis belah tengah baris). NP normal TIDAK berubah
+    (cover/judul/Next/Credits/About + pitch 52 tetap).
+  - Persisten: settings.queue_expanded (default false — settings lama
+    = NP normal). Disimpan tiap toggle + Esc + keluar; dipulihkan
+    saat start; queue_collapsed dipaksa false kalau expand dipulihkan
+    (collapsed tidak persisten, default true — tanpa ini expand hasil
+    restart cuma tampil header). Invarian akhir on_action: aksi apa
+    pun yang menutup antrean (menu lain, fullscreen, QueueJump, ...)
+    mematikan expand juga.
+  - Drag reorder ikut pitch mode: drag_geom_queue pakai pitch
+    (44 expand / 52 normal) — pitch paten 52 bikin tujuan drag
+    meleset satu baris di mode expand.
+  - Label header jadi ringkas ("20 lagu" / "Queue"): 4 kontrol header
+    bikin "Queue · 20 lagu" lama (~110px) kepotong jadi "Que…" di
+    panel 272 (ketahuan di uji Wine pertama, lalu diperbaiki +
+    rebuild + uji ulang: header expand kini "Queue" utuh, pill
+    "‹ Kembali" + trash rapat tanpa celah 32px — crop
+    wine-oasis55-expand.png build final).
+  - Bukti Wine (VM, Xvfb 1312x801, klik XTest beneran):
+    * wine-oasis55-normal.png / wine-oasis55-expand.png — BUILD
+      FINAL (label sudah diperbaiki): normal + expand sesudah klik
+      "Penuh" (header "Antrean", pill "‹ Kembali", label "Queue"
+      utuh). wine-oasis55-back-to-np.png dari build pertama
+      (mode normal identik di kedua build).
+    * Catatan Wine: antrean KOSONG di uji ini (Home gagal muat di
+      Wine — Schannel tidak ada, error native-tls jujur di status),
+      jadi 12 baris belum kelihatan berisi lagu; hitungan 12 baris
+      dari geometri lib + tes unit, BUKAN screenshot 12 lagu.
+      Verifikasi 12 baris berisi tetap butuh laptop Mr Wan.
+  - Mock geometri: docs/batch55/preview-v0155-queue-expand.png
+    (+ .py, assert sendiri: normal 2 baris, expand 12 baris,
+    qh_exp 572 <= viewport 609).
+R2 RAM — PERBAIKAN DEFENSIF + KOREKSI HIPOTESIS, tren live BELUM terukur.
+  - Audit ulang kode (bukan tebak): thumb_fetching ternyata SUDAH
+    dihapus di Msg::Thumb pas fetch selesai (actions.rs) — BUKAN
+    kebocoran itu. Cache LRU sudah bercap keras (thumbs 36,
+    thumbs_big 15, icon_cache 40, cover_colors 64, brush_cache 32);
+    cover_bytes SATU lagu (cap fetch 768 KB), dibersihkan tiap ganti
+    lagu (play_current) — bukan menumpuk per lagu. Bitmap di luar
+    cache cuma account_bmp (1) + cover_bmp (1) + splash/logo/empty
+    (dilepas sesudah splash/minimize).
+  - Yang diperbaiki: fetch_thumb_urls sekarang menghapus kunci yang
+    di-skip karena sudah ada di cache — kunci itu di-insert pemanggil
+    draw lalu tidak pernah dapat Msg::Thumb, jadi tanpa prune ini ia
+    terkunci selamanya + set tumbuh sepanjang sesi (satu-satunya jalur
+    buntu deterministik yang ketemu).
+  - Yang TIDAK ditemukan buktinya di kode: sumber +50 MB/sesi batch54.
+    Kandidat sisa (fragmentasi heap / bitmap D2D di luar cache /
+    WebView2) butuh ukur live 3x (+0/+15/+30 mnt) di laptop — TIDAK
+    BISA di VM (exe Windows tidak bisa diukur RAM-nya secara bermakna
+    di Wine). Target <80 MB Private BELUM tercapai / BELUM terbukti.
+    JANGAN klaim RAM turun dari batch ini.
+R3 Seek / stream putus — SELESAI (kode + unit), reproduksi live BELUM.
+  - playback.rs: tes unit baru track_end_bedakan_habis_vs_putus
+    (Ended = EOF/di ujung; Failed = error reader/putus tengah).
+  - engine.rs: EngineState.failed_pos + failed_seq. Vonis Failed:
+    pos_sec DITAHAN di last_pos (dulu di-reset 0.0 — itu akar "play
+    ngulang dari 0:00"); Ended tetap 0.0. set() membersihkan
+    failed_pos pas lagu baru/sukses/stop; failed_seq monoton.
+  - actions.rs: play_current_at(pos) — resume lewat pending_seek
+    (diterapkan pas StreamReady, pola APK v22 lastPosMs); play biasa
+    = play_current_at(0.0), perilaku lama persis. Tick: failed_seq
+    baru + lagu stream + failed_pos > 1 dtk + percobaan < 3x =
+    auto-recover ("Stream putus di M:SS — mencoba lagi dari posisi
+    itu…", URL stream segar via play_current). Sesudah 3x gagal,
+    error tampil jujur. Cabang error tick tidak menimpa status
+    "mencoba lagi…" selama loading. Lagu lokal tidak auto-recover
+    (pending_seek cuma jalur StreamReady) — posisinya tetap ditahan,
+    user tekan play manual.
+  - Anomali seek 0.1.54 (resume dari 0:03 sesudah seek-klik) TIDAK
+    bisa direproduksi di VM (butuh stream + interaksi live) — tidak
+    diperbaiki buta; jalur seek_to/pending_seek/clamp_seek tidak
+    diubah.
+R4 Copy link — DIPERBAIKI (kode), tes live BELUM (butuh laptop).
+  - copy_text (mod.rs): (1) retry OpenClipboard 5x (0/20/20/40/80ms)
+    kalau clipboard dikunci app lain — dulu sekali gagal langsung
+    false; (2) VERIFIKASI BALIK: baca clipboard sesudah tulis
+    (paste_text), harus sama persis — kalau kosong/beda, kembalikan
+    false + log_error alasan (OpenClipboard/GlobalAlloc/GlobalLock/
+    SetClipboardData/verifikasi) ke error.log, jadi status "Link
+    lagu/playlist disalin" tidak akan pernah lagi muncul padahal
+    clipboard kosong (bug 0.1.52). Status gagal tetap "Gagal
+    menyalin link (clipboard sibuk)" — jujur.
+  - Tes clipboard beneran di laptop Mr Wan MASIH DIBUTUHKAN
+    (Wine tidak menguji clipboard Windows asli).
+R5 Verifikasi dari kode (TIDAK ada bug yang ditemukan — TIDAK diubah):
+  - Import playlist dari link: submit_import (actions.rs) + parse_
+    playlist_link (lib, dites unit) — YouTube VL{id} ->
+    playlist_tracks_auth/login atau playlist_tracks; Spotify ditolak
+    jujur. Kode lengkap, tidak ada jalur rusak yang kelihatan.
+  - Menu lagu 11 aksi: draw.rs — dihitung 11 (Play next, Add to
+    queue, Putar radio, Like, Pin to Home, Download, Lihat artis,
+    Go to album, Copy link, Tidak tertarik lagu, Jangan tampilkan
+    artis). "Add to playlist" memang bukan baris sendiri — picker
+    playlist di atas SUDAH itu (komentar kode).
+  - Pin to Home -> Pinned strip: TrackPin toggle pinned_home +
+    save_settings; strip "Disematkan" digambar di Home (draw.rs)
+    + PinnedSong play dari strip. Kode lengkap.
+  - Queue-drag reorder: QueueDrag set queue_drag; update_drag_target
+    dari drag_geom_queue; commit_drag move_to + save_settings
+    (queue.rs move_to memetakan indeks current dengan benar).
+    Satu-satunya celah (pitch paten 52 di geom) diperbaiki di R1.
+  - Semuanya butuh tes klik live di laptop (menu tampil 11, pin
+    muncul di strip, drag pindah urutan, impor masuk N lagu) —
+    belum terbukti live, jangan diklaim sudah.
+  - Flyout tray + panel <300px: tetap tidak bisa diuji dari VM
+    (butuh klik tray asli / drag manual) — minta Mr Wan tes manual.
+
+LAIN-LAIN
+  - assets/oasis.rc FILEVERSION ternyata STALE di 0,1,50,0 sejak
+    lama (bukan 0.1.54) — dibetulkan ke 0,1,55,0 di batch ini.
+  - Build warnings 4 (pre-existing, bukan dari batch ini):
+    fetched tak terbaca, search_pill_w + SearchPill tak terpakai.
+
+TES
+  - cargo test --lib: 103 passed, 0 failed, 1 ignored
+    (101 lama + 2 baru: queue_expand_penuh_duabelas_baris_tanpa_
+    scroll, track_end_bedakan_habis_vs_putus).
+  - cargo test (semua): lib 103 + core 43 + helper (oasis-updater)
+    2 lulus; bin Oasis 0 test.
+  - Build Windows: gnullvm llvm-mingw + crt-static
+    (RUSTFLAGS -C target-feature=+crt-static -C link-arg=-lunwind),
+    exit 0. (Build pertama gagal 1 error E0382 di engine::set —
+    error dipakai sesudah move; diperbaiki, rebuild lolos.)
+  - Uji Wine/Xvfb (VM): exe jalan + render benar + klik "Penuh" /
+    "‹ Kembali" beneran jalan + settings persisten (lihat R1).
+    Home gagal muat di Wine (Schannel tidak ada) — keterbatasan
+    Wine, bukan bug app.
+
+DIST dist-next55 (TIDAK install, TIDAK publish):
+  - Oasis.exe 4.222.976 byte SHA256
+    57af485c2931061dccf7a85a010205e2a09a2769e287fdcdf857656ec654d787
+    (build final sesudah perbaikan label header; versi string
+    "0.1.55" x4 di exe, "0.1.54" x0)
+  - oasis-updater.exe 456.704 byte SHA256
+    c1d06b171ed9691e2f9d15968be1c36bf594e197c2a1a4bb60fb413379979f14
+  - WebView2Loader.dll 160.880 byte SHA256
+    86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+    (sama kayak 0.1.44-54)
+  - update-desktop.json versionCode 55, versionName 0.1.55
+    (hash/size sudah cocok dengan file di atas)
+
+BELUM TERUJI / MENUNGGU LAPTOP (SSH mati):
+  1. 12 baris antrean berisi lagu di jendela 1312x801 + tombol
+     Penuh/Kembali disentuh Mr Wan sendiri.
+  2. Tren RAM Private 3x (+0/+15/+30 mnt) sambil streaming.
+  3. Seek klik/drag + stream putus -> auto-recover dari posisi.
+  4. Copy link lagu + playlist -> isi clipboard.
+  5. R5 klik live: menu 11 aksi, Pin -> strip, drag reorder,
+     impor playlist dari link (jumlah lagu masuk).
+  6. Flyout tray + panel <300px (tes manual Mr Wan).

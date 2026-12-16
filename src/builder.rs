@@ -46,7 +46,14 @@ pub const LONG_PATTERNS: [&str; 18] = [
 /// Kata yang menandakan user memang minta longform (di seed/genre
 /// atau mood Tidur): tidur/sleep/ambience/study/meditasi/berjam-jam.
 pub const LONG_WANTS: [&str; 9] = [
-    "tidur", "sleep", "ambience", "ambient", "study", "meditation", "jam", "hours",
+    "tidur",
+    "sleep",
+    "ambience",
+    "ambient",
+    "study",
+    "meditation",
+    "jam",
+    "hours",
     "hour",
 ];
 
@@ -77,7 +84,14 @@ pub fn is_too_long(t: &Track, allow_long: bool) -> bool {
 }
 
 pub const MOODS: [&str; 8] = [
-    "Santai", "Fokus", "Semangat", "Sedih", "Romantis", "Tidur", "Olahraga", "Bepergian",
+    "Santai",
+    "Fokus",
+    "Semangat",
+    "Sedih",
+    "Romantis",
+    "Tidur",
+    "Olahraga",
+    "Bepergian",
 ];
 pub const GENRES: [&str; 4] = ["Pop", "Indie", "R&B", "Lofi"];
 /// (label, deskripsi) energi.
@@ -337,7 +351,11 @@ pub fn unique_name(existing: &[String], base: &str) -> String {
 /// Total durasi detik hasil nyata (durasi 0 = tidak diketahui,
 /// tidak ikut dihitung).
 pub fn total_duration(tracks: &[Track]) -> f64 {
-    tracks.iter().map(|t| t.duration_sec).filter(|d| *d > 0.0).sum()
+    tracks
+        .iter()
+        .map(|t| t.duration_sec)
+        .filter(|d| *d > 0.0)
+        .sum()
 }
 
 /// Estimasi durasi dari total NYATA, gaya mock: "± 40 mnt",
@@ -375,7 +393,9 @@ mod tests {
             album: String::new(),
             duration_sec: dur,
             cover_url: None,
-            source: Source::YouTube { video_id: id.into() },
+            source: Source::YouTube {
+                video_id: id.into(),
+            },
         }
     }
 
@@ -396,14 +416,20 @@ mod tests {
         c3.mood = 2;
         c3.energy = 2;
         c3.lang = 0;
-        assert_eq!(build_queries(&c3)[0], "lagu semangat upbeat energetic indonesia");
+        assert_eq!(
+            build_queries(&c3)[0],
+            "lagu semangat upbeat energetic indonesia"
+        );
     }
 
     #[test]
     fn query_cadangan_tidak_dobel() {
         let c = Choices::default(); // Santai, Campur, Bebas, Sedang
         let q = build_queries(&c);
-        assert_eq!(q, vec!["lagu santai".to_string(), "lagu santai populer".to_string()]);
+        assert_eq!(
+            q,
+            vec!["lagu santai".to_string(), "lagu santai populer".to_string()]
+        );
         let mut c2 = Choices::default();
         c2.era = 0; // 2010-an
         let q2 = build_queries(&c2);
@@ -420,7 +446,14 @@ mod tests {
         let dup = track("A", "X", "v1", 200.0);
         let expl = track("C explicit", "Z", "v3", 100.0);
         let no_id = track("D", "W", "", 100.0);
-        let (out, skipped) = merge(vec![vec![a, b], vec![dup, expl, no_id]], 2, true, false, &HashSet::new(), false);
+        let (out, skipped) = merge(
+            vec![vec![a, b], vec![dup, expl, no_id]],
+            2,
+            true,
+            false,
+            &HashSet::new(),
+            false,
+        );
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].title, "A");
         assert_eq!(out[1].title, "B");
@@ -441,30 +474,62 @@ mod tests {
         // Kasus laporan Mr Wan: Jazz Cafe 121mnt, Increase Brain
         // Power 43mnt, 3 Hours Chill Lofi 183mnt — semuanya dibuang,
         // lagu normal 3-4 menit lolos.
-        let long1 = track("Jazz Cafe Music - Coffee Shop Ambience for Work & Study", "Rainy Jazz Club", "v1", 7260.0);
-        let long2 = track("Increase Brain Power Enhance Intelligence", "Music Body and Spirit", "v2", 2608.0);
-        let long3 = track("3 Hours of Chill Lofi Music for DEEP Sleep or Study Session", "Lumosound", "v3", 11017.0);
+        let long1 = track(
+            "Jazz Cafe Music - Coffee Shop Ambience for Work & Study",
+            "Rainy Jazz Club",
+            "v1",
+            7260.0,
+        );
+        let long2 = track(
+            "Increase Brain Power Enhance Intelligence",
+            "Music Body and Spirit",
+            "v2",
+            2608.0,
+        );
+        let long3 = track(
+            "3 Hours of Chill Lofi Music for DEEP Sleep or Study Session",
+            "Lumosound",
+            "v3",
+            11017.0,
+        );
         let ok = track("Dunia Yang Nanti", "Raim Laode", "v4", 240.0);
         let seen = track("To the Bone", "Pamungkas", "v5", 300.0);
         let mut exclude = HashSet::new();
         exclude.insert("yt:v5".to_string());
         let (out, skipped) = merge(
             vec![vec![long1, long2, long3, ok, seen]],
-            10, false, false, &exclude, false,
+            10,
+            false,
+            false,
+            &exclude,
+            false,
         );
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].title, "Dunia Yang Nanti");
         assert_eq!(skipped, 4);
         // Longform memang diminta (mood Tidur): durasi + pola lolos.
         let (out2, _) = merge(
-            vec![vec![track("Deep Sleep Ambience 8 Hours", "X", "v9", 28800.0)]],
-            10, false, false, &HashSet::new(), true,
+            vec![vec![track(
+                "Deep Sleep Ambience 8 Hours",
+                "X",
+                "v9",
+                28800.0,
+            )]],
+            10,
+            false,
+            false,
+            &HashSet::new(),
+            true,
         );
         assert_eq!(out2.len(), 1);
         // Durasi 0 (server tidak kirim) tidak bisa dinilai — lolos.
         let (out3, _) = merge(
             vec![vec![track("Lagu Tanpa Durasi", "X", "v8", 0.0)]],
-            10, false, false, &HashSet::new(), false,
+            10,
+            false,
+            false,
+            &HashSet::new(),
+            false,
         );
         assert_eq!(out3.len(), 1);
     }
@@ -486,8 +551,14 @@ mod tests {
         assert_eq!(c.default_name(), "Builder — Santai");
         c.genre = Some(1);
         assert_eq!(c.default_name(), "Builder — Santai Indie");
-        let existing = vec!["Builder — Santai".to_string(), "Builder — Santai (2)".to_string()];
-        assert_eq!(unique_name(&existing, "Builder — Santai"), "Builder — Santai (3)");
+        let existing = vec![
+            "Builder — Santai".to_string(),
+            "Builder — Santai (2)".to_string(),
+        ];
+        assert_eq!(
+            unique_name(&existing, "Builder — Santai"),
+            "Builder — Santai (3)"
+        );
         assert_eq!(unique_name(&existing, "Builder — Fokus"), "Builder — Fokus");
     }
 
@@ -513,11 +584,23 @@ mod tests {
     #[test]
     fn kategori_mood_cocok_walau_beda_tulis() {
         let cats = vec![
-            Category { title: "Semangat!".into(), params: "p1".into() },
-            Category { title: "Olah Raga".into(), params: "p2".into() },
+            Category {
+                title: "Semangat!".into(),
+                params: "p1".into(),
+            },
+            Category {
+                title: "Olah Raga".into(),
+                params: "p2".into(),
+            },
         ];
-        assert_eq!(category_params_for_mood(&cats, "Semangat"), Some("p1".into()));
-        assert_eq!(category_params_for_mood(&cats, "Olahraga"), Some("p2".into()));
+        assert_eq!(
+            category_params_for_mood(&cats, "Semangat"),
+            Some("p1".into())
+        );
+        assert_eq!(
+            category_params_for_mood(&cats, "Olahraga"),
+            Some("p2".into())
+        );
         assert_eq!(category_params_for_mood(&cats, "Santai"), None);
     }
 }

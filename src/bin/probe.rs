@@ -14,7 +14,11 @@ fn main() {
             std::process::exit(1);
         }
     };
-    println!("search: {} lagu, visitorData: {}", tracks.len(), visitor.is_some());
+    println!(
+        "search: {} lagu, visitorData: {}",
+        tracks.len(),
+        visitor.is_some()
+    );
     for t in tracks.iter().take(5) {
         println!(
             "  - {} | {} | {} | {:.0}s | {:?}",
@@ -30,12 +34,7 @@ fn main() {
     };
     match oasis::innertube::stream_url(video_id, visitor.as_deref()) {
         Ok(info) => {
-            let host = info
-                .url
-                .split('/')
-                .nth(2)
-                .unwrap_or("?")
-                .to_string();
+            let host = info.url.split('/').nth(2).unwrap_or("?").to_string();
             println!(
                 "stream: client={} itag={} mime={} clen={:?} host={}",
                 info.client, info.itag, info.mime, info.content_length, host
@@ -51,7 +50,13 @@ fn main() {
                     // probe lama, lalu ditolak symphonia di laptop).
                     let magic: String = buf[..n.min(16)]
                         .iter()
-                        .map(|b| if b.is_ascii_graphic() { *b as char } else { '.' })
+                        .map(|b| {
+                            if b.is_ascii_graphic() {
+                                *b as char
+                            } else {
+                                '.'
+                            }
+                        })
                         .collect();
                     let seek_ok = r.seek(SeekFrom::Start(100_000)).is_ok()
                         && r.read(&mut buf).map(|n| n > 0).unwrap_or(false);
@@ -69,9 +74,17 @@ fn main() {
     match oasis::innertube::home() {
         Ok(sections) => {
             for s in &sections {
-                println!("home seksi \"{}\": {} lagu, {} playlist", s.title, s.songs.len(), s.playlists.len());
+                println!(
+                    "home seksi \"{}\": {} lagu, {} playlist",
+                    s.title,
+                    s.songs.len(),
+                    s.playlists.len()
+                );
                 for t in s.songs.iter().take(3) {
-                    println!("  lagu: {} | {} | {:.0}s", t.title, t.artist, t.duration_sec);
+                    println!(
+                        "  lagu: {} | {} | {:.0}s",
+                        t.title, t.artist, t.duration_sec
+                    );
                 }
                 for c in s.playlists.iter().take(3) {
                     println!("  playlist: {} | {}", c.title, c.subtitle);
@@ -79,7 +92,12 @@ fn main() {
             }
             if let Some(card) = sections.iter().flat_map(|s| s.playlists.iter()).next() {
                 match oasis::innertube::playlist_tracks(&card.browse_id) {
-                    Ok(tracks) => println!("isi playlist \"{}\": {} lagu, pertama: {}", card.title, tracks.len(), tracks.first().map(|t| t.title.as_str()).unwrap_or("-")),
+                    Ok(tracks) => println!(
+                        "isi playlist \"{}\": {} lagu, pertama: {}",
+                        card.title,
+                        tracks.len(),
+                        tracks.first().map(|t| t.title.as_str()).unwrap_or("-")
+                    ),
                     Err(e) => println!("isi playlist GAGAL: {e}"),
                 }
             }
@@ -87,12 +105,13 @@ fn main() {
         Err(e) => println!("HOME GAGAL: {e}"),
     }
     // LRCLIB sekalian
-    match oasis::lrclib::fetch_lyrics(&first.title, &first.artist, &first.album, first.duration_sec) {
-        Some(l) => println!(
-            "lrclib: {} baris, synced={}",
-            l.lines.len(),
-            l.synced
-        ),
+    match oasis::lrclib::fetch_lyrics(
+        &first.title,
+        &first.artist,
+        &first.album,
+        first.duration_sec,
+    ) {
+        Some(l) => println!("lrclib: {} baris, synced={}", l.lines.len(), l.synced),
         None => println!("lrclib: tidak ketemu"),
     }
 }

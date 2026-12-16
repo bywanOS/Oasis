@@ -1,0 +1,103 @@
+# ITEM B batch 4 — peaks streaming progresif (fix4) — run log
+
+Versi tetap 0.1.56 (tidak naik). Kerja VM saja, tanpa install/publish/SSH.
+antislop active: DURING (session override). Receipts, Please mode KAWAL.
+
+## Penyelidikan engine (akar masalah terkonfirmasi)
+- `compute_peaks` (actions.rs, dulu 4427) HANYA file lokal — streaming
+  tidak pernah dihitung. `self.peaks` kosong buat lagu YouTube.
+- Jalur decode stream: `Cmd::PlayStream` (engine.rs) → `HttpRangeReader`
+  → `rodio::Decoder` → `player.append(src)`. Decoder = `rodio::Source`
+  (Item = f32), `try_seek` diteruskan, `Player::try_seek` memanggil
+  try_seek sumber terluar. `Player::stop()` cuma set flag — TIDAK
+  drop sumber (dicek di rodio 0.23 player.rs:301-303).
+- Tap yang dipilih: wrapper `PeaksTap<S: rodio::Source>` DI ATAS decoder
+  (tee, bukan periodic_access — periodic_access tidak memberi sampel).
+  Sampel diteruskan apa adanya; seek/crossfade/output device tidak
+  disentuh. Logika akumulasi (bebas rodio, dites di VM) di `TapDriver`
+  lib, karena rodio itu dependensi cfg(windows) saja.
+
+## Perubahan (per file + baris, sesudah rustfmt)
+- `src/peaks.rs` (BARU, lib): PEAK_COUNT=160; `SharedPeaks` (sums/counts
+  mentah + seq, `normalized()` bagi max sejauh ini, bucket kosong=0.0);
+  `PeaksAccum` (RMS per bucket, `push`/`seek_to`/`take_delta`);
+  `TapDriver` (flush tiap 8192 sampel ~85 ms, flush akhir di
+  habis/seek/drop); cache `wave-cache.json` di samping settings.json
+  (pola translate.rs, LRU 24, kunci `yt:<video_id>`); `has_data()`.
+  10 unit test.
+- `src/lib.rs`: `pub mod peaks;`.
+- `src/app/engine.rs`: `EngineState.peaks: Arc<Mutex<SharedPeaks>>`;
+  `Cmd::PlayStream.peaks_seed`; `PeaksTap` (forward next/try_seek/
+  current_span_len/channels/sample_rate/total_duration + Drop flush);
+  `run()`: `cur_peaks`, simpan cache di PlayLocal/PlayStream/Stop/
+  drop_sink (tap lama ter-flush pas Player lama di-drop di fresh_player);
+  `save_stream_peaks()` (hanya kalau filled>0, gagal tulis diam).
+- `src/app/actions.rs`: `play_current_at` muat cache + set `self.peaks`
+  + stash `peaks_seed` (stream saja); `StreamReady` teruskan seed ke
+  `Cmd::PlayStream`; `tick` menelan `snap.peaks` kalau seq berubah
+  (stream saja, lokal tetap via Msg::Peaks); `compute_peaks` direfactor
+  pakai `PeaksAccum` (matematika sama: RMS 160 bucket, normalisasi max).
+- `src/app/mod.rs`: field App `peaks_seed`, `last_peaks_seq` + init.
+- `src/app/draw.rs`: `draw_seek_style` — KEPUTUSAN FALLBACK (ITEM B):
+  kalau `preview.is_none()` dan peaks kosong (tidak ada data PCM
+  terukur), SEMUA gaya waveform (1/2/3) jatuh ke Garis solid (style 0),
+  bukan garis titik-titik / pita 0.04. Preview menu tidak ikut (contoh
+  berlabel, bukan data). Bucket belum ter-decode tetap datar redup
+  (2px di gaya 1/2, 0.04 di gaya 3) begitu ada data — sesuai APK v15.
+- TIDAK disentuh: fungsi strip, tooltip/glyph, AGENTS.md, Cargo.toml
+  (versi tetap 0.1.56).
+
+## Verifikasi
+- `cargo test --lib --tests`: lib 115 passed + 1 ignored (probe live GTX,
+  sudah ignored sebelumnya), helper 2 passed, core 42 passed, 0 failed.
+  10 tes peaks baru: tanpa_data_datar, akumulasi_progresif_sesuai_porsi
+  (8 dtk -> 80/160 bucket, sisanya 0), seek_melompat (gap kosong di
+  tengah), seed_cache_lanjut_mengisi, driver_flush_berkala_dan_akhir,
+  driver_seek_pindah_bucket, shared_seq, accum_tolak_durasi, fallback_
+  peaks_kosong, cache_roundtrip_dan_lru.
+- `cargo check --target x86_64-pc-windows-gnullvm`: OK, 4 warning
+  pra-ada (romanize unreachable, `fetched` actions.rs, `search_pill_w` /
+  `SearchPill` dead code) — bukan dari batch ini.
+- Release build gnullvm: GAGAL LINK — linker `x86_64-w64-mingw32-clang`
+  tidak ada di VM ini (tidak ada llvm-mingw; cuma clang polos +
+  mingw-gcc). BUKAN error kode: `cargo check` gnullvm lolos.
+  Build ulang target gnu (linker x86_64-w64-mingw32-gcc, ada):
+  SUKSES — `target/x86_64-pc-windows-gnu/release/Oasis.exe`
+  4.318.208 byte, SHA-256
+  `acfa716cc91a8ce5499794b5166252bc41d466096aba08d54072cbb48c596fec`
+  (22:25 WIB). `strings` exe memastikan kode baru ikut:
+  `wave-cache.json`, `WaveEntry`, `src/peaks.rs`. Catatan: run gnu
+  pertama sempat gagal E0004 (2 error) lalu retry perintah yang sama
+  lolos bersih — transient (kemungkinan race incremental), bukan kode
+  baru; build final hijau + 4 warning pra-ada saja. Exe gnu ini BUKAN
+  artefak install (gnullvm/crt-static tetap target rilis); JANGAN
+  install dari sini tanpa keputusan koordinator.
+
+## Wine — TIDAK TERSEDIA di VM ini
+- Wine TIDAK terinstall: `apt list` cuma `fonts-wine`, tidak ada biner
+  wine/wine64 (find /usr /opt /home/hatch kosong), Xvfb ada, xwininfo ada.
+  Prefix lama (~/.wine-oasis0156) basi dari VM sebelumnya; file
+  `wineserver` di dalamnya ASCII (bukan biner). Screenshot Wine TIDAK
+  bisa dibuat di sini — butuh VM/harness lain atau laptop.
+- Pengganti bukti render: simulasi PIL `mock-fix4-peaks.py` (rumus SAMA
+  persis dengan draw_seek_style, warna theme 0 dari pal(), rasio
+  0:32/4:49 dari laporan Mr Wan; peaks progresif = RMS NYATA dari PCM
+  sintetis 48 kHz, 40/160 bucket):
+  - `wine-fix4-peaks-sim-fallback.png` — peaks kosong: SEBELUM gaya 1
+    (72 batang 2px = garis titik-titik) vs SESUDAH gaya 1 + gaya 3
+    (Garis solid), + zoom 3x. Beda tebal 2px putus vs kapsul 4px utuh.
+  - `wine-fix4-peaks-sim-progressive.png` — gaya 1: waveform nyata di
+    25% kiri, batang datar redup di kanan; gaya 3: pita mengalir kiri,
+    hampir datar kanan.
+  Nama file pakai prefix wine-fix4-peaks-* sesuai instruksi, dengan
+  `-sim-` karena ini simulasi PIL, BUKAN screenshot Wine.
+
+## Yang BELUM terbukti (butuh laptop + lagu streaming nyata)
+- Peaks progresif live: tap terisi bertahap saat lagu YouTube jalan,
+  cache wave-cache.json terbentuk + dipakai ulang, seek tidak merusak
+  bucket, auto-recover lanjut dari cache.
+- Timeline live di laptop: gaya Gelombang/Garis-garis/Gelombang
+  mengalir menampilkan gelombang nyata (bukan titik-titik), fallback
+  Garis solid saat lagu baru mulai.
+- Tidak ada regresi playback: seek/crossfade/pindah output tetap jalan
+  (tap cuma meneruskan; tapi ini belum dibuktikan dengan audio nyata).

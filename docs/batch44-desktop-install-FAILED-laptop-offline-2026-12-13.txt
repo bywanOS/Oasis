@@ -1,0 +1,22 @@
+# Oasis desktop 0.1.44 — install GAGAL: laptop offline (SSH tidak menjawab)
+2026-12-13, ACC gas 15:49 WIB dari Mr Wan. TIDAK terinstall, TIDAK ada file yang berubah di laptop.
+
+## Paket (VM, terverifikasi)
+- dist-next44/Oasis.exe 3.988.480 byte, SHA-256 2b81713e61a7901082fbfcc374b9230e0cc62debfce997177b7c5a10f57312aa (cocok dengan hash tugas)
+- dist-next44/WebView2Loader.dll 160.880 byte, SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+- Isi: gabung 0.1.43 divider + 0.1.43 nav + flyout tray (lib 52 + core 36 lolos)
+
+## Bukti kegagalan SSH
+Rute: ssh -i ~/.ssh/id_ed25519 -o ProxyCommand="python3 ~/workspace/nomad-win32/proxyconnect.py %h %p" ALWAN@100.121.88.3
+- Percobaan 1 (ConnectTimeout 20): "Connection timed out during banner exchange"
+- Percobaan 2 dan 3 (timeout 30, jeda 5 dtk): hasil sama, banner SSH tidak pernah dikirim
+- Koneksi TCP/proxy tembus (CONNECT berhasil), tapi sshd laptop diam — sama seperti catatan batch 43: SSH mati sejak ~15:17 WIB 2026-12-13.
+- Direct TCP ke 100.121.88.3:22 gagal (wajar, harus lewat proxy).
+
+## Keadaan laptop terakhir yang diketahui
+- Terinstall tetap 0.1.43 divider (hash 310096aa…83ae84, PID 54844 sesi 1, 15:03 WIB), lagu jalan.
+- 0.1.44 BELUM terinstall: flyout tray, nav tanpa blok, toggle sebaris logo (versi gabungan) belum ada di laptop.
+
+## Yang perlu dilakukan
+- Coba lagi dari chat utama saat laptop Mr Wan nyala / SSH hidup kembali.
+- Jangan klaim 0.1.44 terinstall sebelum staging hash cocok di laptop + proses baru jalan + screenshot asli.

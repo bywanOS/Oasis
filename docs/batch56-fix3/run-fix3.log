@@ -1,0 +1,62 @@
+== fix batch 3 Wine 1312x801 ==
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-s1.png 1312x801
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-bottombar.png 612x101
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-bottombar-right.png 362x101
+klik hide NP (panel-right-close) (1266,70)
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-s2.png 1312x801
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-tab-right.png 72x720
+klik toggle ciut rail (164,20)
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-s3.png 1312x801
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-tab-left.png 70x720
+klik tab kiri buka rail (53,374)
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-rail-reopen.png 1312x801
+klik hide NP lagi (1266,70)
+klik tab kanan buka NP (1277,374)
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-np-reopen.png 1312x801
+klik dots menu (1224,751)
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-menu.png 1312x801
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-menu-crop.png 312x401
+key Escape tutup menu
+klik quotes buka lirik (1029,751)
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-lyrics.png 1312x801
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-lyrics-header.png 280x120
+klik quotes tutup lirik (1029,751)
+klik hide NP buat overlay lirik (1266,70)
+klik quotes buka lirik overlay (1029,751)
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-lyrics-overlay.png 1312x801
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-lyrics-overlay-header.png 340x120
+klik quotes tutup lirik overlay (1029,751)
+klik tab kanan buka NP (1277,374)
+klik Open queue (1226,436)
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-queue-expand.png 1312x801
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix3/wine-fix3-queue-header.png 280x70
+== selesai 1312 ==
+== koreksi _rect generator (ditemukan saat audit contact sheet) ==
+- Pause mask hasil regenerasi pertama ternyata SOLID (run 24..40 tanpa slit):
+  PIL rounded_rectangle outline menggambar ke DALAM box; rect 4 lebar +
+  stroke 2 unit dari tiap sisi = tertutup penuh. Bukan stroke Lucide.
+- Perbaikan scripts/make-lucide-view-icons.py _rect: box diperluas
+  STROKE/2 (=1 unit) tiap sisi, radius luar rx+1 (pola sama kayak _circle).
+- Regenerasi ulang: 9 mask berubah vs icons-before.sha256
+  (play, pause, skip-back, skip-forward + layout-list, view-card,
+  panel-collapse, panel-right-close, picture-in-picture-2); 34 identik;
+  eye-off + grip-vertical tetap baru.
+- Bbox baru --check: pause (20,12,57,73); layout-list/view-card/
+  panel-collapse/panel-right-close (8,8,81,81); picture-in-picture-2
+  (4,12,89,73). icon_bbox di src/app/mod.rs diperbarui (6 entri).
+- Slit pause terukur: runs (20,27),(36,44) per bar di y=48; px (32,48)=0,
+  (64,48)=0. Unit test ditambah asersi slit; bbox pause (20,12,57,73).
+- cargo test --lib --tests: lib 104 passed + 1 ignored, helper 2 passed,
+  core 42 passed, 0 failed.
+- Rebuild release: Oasis.exe 4.294.144 byte,
+  SHA-256 b568c1953fcd8153d0b5c8734cc4757e3a714470d3275e45be3ce40aed9a8ef2.
+- Contact sheet masks-fix3-contact.png diregenerasi: pause kini hollow.
+== Wine cek ulang binary final (:99, 1312x801) ==
+- wine-fix3-final-bottombar.png: play center (140,53)=(4,20,27) PANEL
+  (hollow), edge (142,53)=(244,238,230) ink. Transport outline terkonfirmasi
+  di binary final.
+== Wine 1920x1080 (:98, 2000x1150) ==
+- Jendela 1926x1086 outer di (-3,-3) = client 1920x1080 di (0,0).
+- wine-fix3-1920-np-hidden.png + wine-fix3-1920-tab-right.png.
+- Tab NP CARD x 1877..1898 (teori DIP 1874..1896, +3 artefak Wine);
+  panel kanan tepi 1912; gap terukur 14px vs 16px DIP.

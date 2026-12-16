@@ -1,0 +1,11 @@
+0.0 WINDOW rect=(-1606,135,-294,936) 1312x801
+1.1 CLICK resume-play (655,740)
+5.3 SAVED C:\Users\Pongo\resume54.bmp PrintWindow=1
+5.4 CLICK seek-click-2 (600,778)
+6.7 SAVED C:\Users\Pongo\seek54b.bmp PrintWindow=1
+7.7 SAVED C:\Users\Pongo\seek54b-2.bmp PrintWindow=1
+7.8 CLICK np-hide-2 (1265,69)
+9.0 SAVED C:\Users\Pongo\nphide54b.bmp PrintWindow=1
+9.1 CLICK np-show-2 (1298,410)
+10.3 SAVED C:\Users\Pongo\npshow54b.bmp PrintWindow=1
+10.3 DONE

@@ -6,7 +6,7 @@
   WebView2 hanya jendela login sesaat (gas Mr Wan 15:07 WIB),
   tidak pernah nyala menetap.
 - Target RAM < 80 MB pas muter lagu, diukur di laptop Mr Wan.
-- Ikon Phosphor asli (assets/icons), ikon universal tanpa label terlihat,
+- Ikon Lucide asli (assets/icons), ikon universal tanpa label terlihat,
   tooltip tetap ada. Satu makna satu ikon.
 - Spacing satu skala kelipatan 4 (PAD/GAP di src/app/mod.rs).
 - Jangan push/publish/install ke laptop tanpa ACC Mr Wan.
@@ -727,6 +727,38 @@
   Klaim mulus WAJIB video app asli di device Mr Wan; screenshot/
   mock bukan bukti gerak. Manifest v33 siap TIDAK publish tanpa ACC.
   Belum teruji device (rasa press/vinyl 60fps/baterai).
+- APK v40 (Mr Wan 2026-12-13, screenshot sidebar): Home rapat ke atas —
+  ruang kosong di atas Home 46dp -> 16dp (padding atas rail 20->8,
+  margin bawah brand 26->8; brand logo+Oasis+toggle 44dp tetap, tepi
+  atas -> Home 90dp -> 60dp, lebar + ciut). Ikon Logout WAJIB Lucide
+  log-out (pintu + panah keluar, stroke 2 round) di sidebar bawah +
+  bottom nav + Settings — diverifikasi di APK build (aapt2 dump xmltree
+  ic_logout: pintu M9 21H5... + panah M16,17 L21,12 L16,7 + M21,12 L9,12);
+  headset HANYA buat audio/musik, jangan pernah buat login/logout.
+  Akar headset di screenshot: DESKTOP draw.rs:715,721 tombol
+  Login/Logout rail pakai icon "headphones" (bug desktop, sesi lain);
+  screenshot juga ketahuan desktop dari teks "Antrean 22" (APK tidak
+  menggambar itu di rail). APK sendiri bersih: nol pemakaian ikon
+  headphones di android/ (satu-satunya kata "headphones" adalah komentar
+  larangan v0.1.40), semua jalur logout/login sudah "logout"/"login", regenerasi
+  make-icons.py 74 ikon nol diff. Manifest v40 siap di
+  android/dist/update.json TIDAK publish tanpa ACC. Belum teruji device
+  (tampilan nyata + in-app update 39->40 + paritas desktop).
+- APK v41 (Mr Wan 2026-12-13, screenshot timeline + tambahan repeat-one):
+  Garis WAJIB SOLID kontinu — SeekView style 0 sekarang SATU
+  round-rect track + SATU round-rect progress (fill, tebal sama
+  4dp, radius 2dp), progress TURQ penuh, thumb SAND bulat 6dp
+  (8dp drag); dua drawLine lama + paint shared tanpa reset adalah
+  akar yang diduga bikin Garis terbaca putus-putus. Progress Garis
+  notifikasi ikut turquoise (#3ED6C5, dulu pasir). Repeat-one =
+  ikon sendiri ic_repeat_one (Lucide repeat-1: panah + angka "1"
+  polos M11 10h1v4 di tengah, TANPA lingkaran/badge di sekitar
+  angka 1 — nol path circle di drawable, aturan dicatat di
+  make-icons.py + doc batch41); berlaku player bar + fullscreen +
+  notifikasi, repeat 0/1 tetap ic_repeat. Audit 4 gaya: hanya
+  Garis-garis yang boleh berbilah. Manifest v41 siap di
+  android/dist/update.json TIDAK publish tanpa ACC. Belum teruji
+  device (tampilan nyata Garis solid + repeat-one + update 39->41).
 - Desktop batch 31 (Mr Wan 2026-12-12 03:13 WIB, terapkan APK
   v31-33 ke desktop tetap layout desktop): hero panel ikut
   CoverColor dominan cover + fade selebar cover alpha 1 tepi
@@ -761,3 +793,497 @@
   Foundation belum dikerjakan, jangan klaim). Build VM saja,
   install batch 31+32 sekali jalan nunggu ACC Mr Wan biar
   lagu tidak kepotong dua kali; RAM/verdict belum.
+- APK v42 (Mr Wan 2026-12-13, screenshot nav aktif + posisi toggle):
+  penanda aktif nav TANPA blok besar — dulu item aktif digambar
+  rounded(CARD,16) selebar baris = kotak/balon teal besar ("nggk enak
+  banget lihatnya"); sekarang aktif cukup ikon + teks TURQ + tebal,
+  tanpa background (label aktif TEXT -> TURQ). Berlaku sidebar lebar/
+  ciut + bottom nav sempit, semua theme (TURQ ada di ketiganya). Baris
+  playlist sidebar yang tadinya tanpa penanda aktif kini ringan juga:
+  nama TURQ+tebal mode lebar, garis tepi TURQ 1dp di thumb mode ciut
+  (field curLocal, di-set renderLocalPlaylist, dibersihkan applyRoute
+  rute bukan-local). Toggle mode ciut SEBARIS logo di baris atas
+  (logo 32dp + toggle ringkas 24dp ikon 18 = 56dp pas, dulu brand
+  VERTIKAL toggle baris sendiri di bawah logo); mode lebar sudah
+  sebaris, tidak berubah. Trade-off: target sentuh toggle ciut
+  44x36 -> 24x40dp (lebar 24dp, di bawah standar 44) — perluasan
+  masih bisa lewat seret tepi. Manifest v42 siap di
+  android/dist/update.json TIDAK publish tanpa ACC. Belum teruji device
+  (tampilan nyata tanpa blok + toggle ciut disentuh + update 39->42).
+- Desktop 0.1.42 (Mr Wan 2026-12-13, screenshot timeline +
+  tambahan repeat-one): Garis WAJIB SOLID — SATU kapsul utuh
+  tebal 4px radius setengah tebal persis, TIDAK ikut
+  radius_factor; sisa turquoise 0.20, terlewat turquoise
+  penuh sampai tengah thumb. Gelombang mengalir (DEFAULT)
+  4 pita di-stroke polyline utuh, bukan 90 titik (titik
+  berjarak itu yang terbaca putus-putus). Audit 4 gaya:
+  hanya Garis-garis yang boleh berbatang. Repeat-one = ikon
+  sendiri repeat-once Phosphor (angka "1" polos di tengah,
+  TANPA lingkaran; mask assets/icons/icon-repeat-once.alpha,
+  generator scripts/make-repeat-one-icon.py, --check
+  validasi vs mask repeat lama); player bar + fullscreen,
+  Off/All tetap repeat. Build VM gnullvm + crt-static,
+  dist-next42, lib 48 + core 33 lulus, mock
+  docs/preview-v0142-timeline-garis.png. TIDAK install,
+  TIDAK publish. Belum teruji laptop (tampilan asli Garis/
+  pita/repeat-one + klik cycle).
+- Desktop 0.1.43 (Mr Wan 2026-12-13, screenshot nav aktif +
+  posisi toggle — batch sama dengan APK v42): nav aktif TANPA
+  blok besar (dulu pill TURQ 0.20 selebar baris = kotak/balon
+  teal membulat, "nggk enak banget lihatnya") — sekarang cukup
+  ikon + teks turquoise, tanpa isi; hover tetap 0.07 hanya pas
+  tidak aktif. Berlaku rail lebar/ciut + Pengaturan, semua
+  theme; menggantikan aturan lama "pill bg + ikon/teks turquoise"
+  (20:12) khusus penanda aktif nav/menu. Disukai/Lokal/Playlist
+  akhirnya punya penanda aktif (dulu nol): Disukai aktif = detail
+  lagu disukai dibuka (Home ikut nonaktif, SATU penanda saja);
+  Lokal = tab Local; Playlist = tab Playlist; lebar = label
+  turquoise, ciut = outline tipis 1.5px menempel chip/ikon
+  (outline_rr, bukan blok); chip identitas warna tetap. Unduh
+  TIDAK PERNAH aktif (tidak ada halaman, klik cuma status 0 lagu);
+  Login = aksi bukan halaman, tanpa penanda aktif. Menu opsi
+  List/Card, terjemahan, mode fullscreen: sama — centang pasir +
+  label turquoise, blok 0.20 dibuang. TIDAK diubah (bukan penanda
+  nav): segmented/chip Settings + filter Library + builder
+  (pill kecil menempel isi, bukan blok baris), penanda lagu
+  diputar (song_row/queue 0.14/0.16 — semantik lain). Toggle ◧/◨
+  PINDAH ke baris titlebar sebaris logo Oasis (logo kiri, toggle
+  kanan menempel tepi kanan rail, satu baris rapat, semua mode):
+  dulu lebar di baris Home, ciut baris sendiri di bawah logo;
+  nav_y kini 16.0 lebar DAN ciut (oasis::sidebar_nav_top, ciut
+  naik 32px); pas ciut teks "Oasis" titlebar disembunyikan
+  (toggle 39-65 ketimpa teks); rect toggle satu sumber
+  oasis::sidebar_toggle_rect (cx dijepit ke kiri search pill di
+  window sempit), WM_NCHITTEST HTCLIENT di rect itu (klik toggle
+  bukan drag window); sembunyi total tetap edge handle tepi kiri
+  satu-satunya cara buka. Build VM gnullvm llvm-mingw +
+  crt-static (RUSTFLAGS -C target-feature=+crt-static -C
+  link-arg=-lunwind, llvm-mingw di PATH), dist-next43, lib 49 +
+  core 34 lulus, mock docs/preview-v0143-nav-aktif-toggle.png
+  (4 sel sebelum/sesudah lebar+ciut, verifikasi piksel 3 theme).
+  TIDAK install, TIDAK publish. Belum teruji laptop (tampilan
+  asli tanpa blok + toggle disentuh di titlebar + klik toggle
+  bukan drag + nav ciut naik 32px + Disukai/Lokal/Playlist aktif).
+- Desktop 0.1.44 (Mr Wan 2026-12-13, gabung dua 0.1.43 + flyout
+  tray): MERGE — kedua cabang 0.1.43 (divider-hilang hash
+  310096aa terinstall di laptop, nav-tanpa-blok hash d4e0432f
+  di dist-next43) ternyata SUDAH sama-sama ada di tree kerja
+  (audit: draw_dividers 0 garis, stroke panel + player bar
+  dibuang, sisa DrawLine cuma 3 glyph titlebar, Garis kapsul
+  4px, repeat-once, Home y=16, sign-out, toggle titlebar,
+  nav tanpa blok) — tidak ada kode divider yang hilang,
+  merge = naik versi + tambah flyout. Flyout tray
+  (src/app/flyout.rs, desain docs/tray-flyout-feasibility):
+  klik kiri tray = jendela mini 400x232 WS_POPUP topmost di
+  atas taskbar (Shell_NotifyIconGetRect, fallback kanan-bawah
+  work area, multi-monitor; taskbar atas jatuh ke bawah ikon),
+  cover 112 + judul/artis/status, timeline SELALU Garis solid
+  kapsul 4px, kontrol repeat/prev/play besar/next/heart
+  langsung ke engine (Action sama kayak player bar), klik
+  cover/judul = buka window utama, klik kanan tray = menu
+  lama, klik luar/Esc = tutup, SATU floating saja, TIDAK
+  muncul sendiri tiap ganti lagu, tick 250ms cuma pas terbuka
+  + playing/dirty, SMTC tidak disentuh. Klik dua kali tray =
+  pintasan lama buka window utama (ada kilas flyout dulu).
+  Geometri murni di lib.rs (tray_flyout_rect/layout, dites
+  unit). Build VM gnullvm + crt-static, dist-next44,
+  Oasis.exe 3.988.480 byte SHA
+  2b81713e61a7901082fbfcc374b9230e0cc62debfce997177b7c5a10f57312aa,
+  "Versi 0.1.44" + FILEVERSION 0.1.44.0, lib 52 + core 36
+  lulus, mock docs/preview-v0144-tray-flyout.png (MOCK,
+  verifikasi piksel: Garis kontinu, play TURQ, cover isi,
+  celah cover|teks PANEL murni, repeat-once tanpa lingkaran).
+  TIDAK install, TIDAK publish. Belum teruji laptop
+  (tampilan asli flyout + klik tray + klik luar/Esc + seek
+  flyout + ganti lagu saat terbuka + multi-monitor + taskbar
+  atas/kiri/kanan + RAM; klik kiri tray tidak lagi langsung
+  buka window utama).
+- Desktop 0.1.45 (Mr Wan 2026-12-13 15:56 WIB, "Gas lanjut,
+  ACC build di repo Oasis cuy" — in-app update desktop):
+  manifest TERPISAH https://bywan.my.id/oasis/update-desktop.json
+  (format sama kayak android/dist/update.json, versionCode
+  INTEGER — jangan pernah banding string versionName,
+  "0.1.9" vs "0.1.10" jebakan, dites unit). Modul baru
+  src/updater.rs (parse_manifest/is_newer/verify_sha256
+  pakai crate sha2 kecil, fetch + download_verified lewat
+  oasis::http_agent() ureq + Schannel/native-tls, rustls
+  tetap mati; pending.json + update-result.json di
+  %APPDATA%\Oasis\updates). Cek manual tombol "Check for
+  updates" di Settings (Action::CheckUpdate) + otomatis
+  sekali per sesi (tick 3); hasil via Msg channel, bukan
+  blokir UI. Popup pola draw::floating (backdrop + klik
+  luar/Esc tutup), BUKAN dialog abu-abu Windows: versi
+  terinstall vs live, notes, "Update sekarang" + "Nanti",
+  peringatan musik berhenti sebentar. Unduh ke updates/:
+  Oasis.exe + WebView2Loader.dll (HANYA kalau hash berubah)
+  + oasis-updater.exe; SHA-256 diverifikasi sebelum lanjut,
+  hash salah = batal + file dihapus + status jujur. Pasang
+  saat restart via helper src/bin/oasis-updater.rs (bin
+  kedua, windows_subsystem windows, tanpa console, hanya
+  Win32 + std; SHA-256 implementasi tangan dites vektor
+  "abc"): app tulis pending.json (exe baru + SHA + PID) ->
+  luncurkan helper detached -> app keluar (quit=true +
+  WM_CLOSE) -> helper tunggu PID mati maks 30 dtk, ganti
+  loader DULUAN lalu exe atomik (lama -> .bak dulu, gagal =
+  pulihkan dari .bak), tulis update-result.json, jalankan
+  lagi Oasis.exe, helper keluar. Helper TIDAK ganti dirinya
+  sendiri (terkunci selagi jalan): helper baru dipasang app
+  pas start berikutnya (install_staged_helper). Start app
+  baca update-result.json SEKALI: berhasil -> "Diupdate ke
+  0.1.x", gagal -> jujur + exe lama tetap jalan, file hasil
+  dihapus. Settings ganti teks "Updater desktop belum ada"
+  dengan status nyata (versi terinstall, cek terakhir WIB,
+  hasil terakhir, tombol jalan; persisten settings.json
+  update_last_check/update_last_result). Build VM gnullvm +
+  crt-static, dist-next45 (Oasis.exe 4.033.536 byte SHA
+  1b1200ad9e8fb7fb1f79346f89945bcb24f7456fe42471c61cfba4d9eb5184b9,
+  oasis-updater.exe 456.704 byte SHA
+  487fa0a16d99155470b379b7441c49c9a9ededf7dd17514ebe0f4365ded7e0f0,
+  WebView2Loader.dll sama kayak 0.1.44, update-desktop.json
+  contoh hash/size sudah cocok — diverifikasi tes sekali
+  jalan lalu dihapus), lib 60 + core 38 + helper 2 lulus.
+  TIDAK install, TIDAK publish manifest, TIDAK push git.
+  Belum teruji laptop (cek manual + otomatis, popup, unduh,
+  restart-pasangan end-to-end, hasil sesudah update, RAM;
+  musik BERHENTI pas update dipasang — by design).
+- Desktop 0.1.46 (Mr Wan 2026-12-13 17:13 WIB, screenshot Home
+  desktop "cuma list doang"): toggle List/Card Home + hapus ikon
+  play di kartu. SATU pilihan persisten detail_view (0 List,
+  1 Card) di settings.json — dipakai Home (quick picks + seksi)
+  DAN detail playlist/album + playlist lokal (dulu detail lokal
+  punya dropdown tapi SELALU render List, itu bug yang diperbaiki
+  di sini). Dropdown yang sama kayak detail batch 31 di kanan
+  baris sapaan Home (104x40, label List/Card + panah turquoise),
+  panel auto-hide klik luar + Esc + klik kanan + Alt-Tab lewat
+  draw::floating + close_floating yang sudah ada; ganti pilihan
+  simpan settings + reset scroll (Action::DetailView lama).
+  List = baris lama utuh (grid 2 kolom 56px + quick picks baris
+  + seksi baris, tombol + tetap ada). Card = grid multi-baris
+  kartu kotak 1:1 lewat song_card baru (cover inset 8 rounded 6,
+  fade diagonal bawah, judul/artis di atas fade, lagu sedang
+  diputar tint turquoise kayak baris): kolom ikut lebar konten
+  rumus lib card_cols/card_w/card_grid_h (kartu min 180, gap 12,
+  min 2 maks 5 kolom; contoh panel 800 -> 4 kolom kartu 183).
+  Hero + chips mood + seksi playlist TIDAK berubah di kedua mode
+  (playlist memang sudah grid kartu). Hapus ikon play di kartu
+  (APK v10, klik kartu = play): lingkaran pasir + glyph play
+  dibuang dari kartu playlist Home + kartu playlist YouTube
+  Library, judul dilebarkan penuh (cov.right-52 -> -12);
+  audit semua card Home/detail/Explore/Library: Explore kategori
+  + album/artis Library + Liked/Downloads tidak punya ikon play
+  (cuma ikon identitas heart/download). YANG SENGAJA TETAP ADA
+  (bukan kartu): transport play/pause player bar + fullscreen +
+  mini, pill Play hero + "Putar semua" + "Putar" Builder, tombol
+  play baris playlist lokal Library (PlPlay — klik barisnya
+  membuka detail, tombol itu satu-satunya cara putar tanpa buka).
+  Di Card, tombol + (AddMenu) tidak ada — klik kartu langsung
+  play, sesuai APK v10. Build VM gnullvm + crt-static,
+  dist-next46 (Oasis.exe 4.036.608 byte SHA
+  0f2bd8d7477709fe22a397c17157c7c3b99950e0fec380aa41f3e4f07c751cbd,
+  oasis-updater.exe 456.704 byte SHA
+  1c2a6478c0de2e8a3cc26cba209ecd36ecd0b51509a90f8ca1d98f27a1002ecc,
+  WebView2Loader.dll 160.880 byte SHA
+  86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+  sama kayak 0.1.44/45), lib 61 + core 39 + helper 2 lulus,
+  mock docs/preview-v0146-home-list-card.png (List vs Card,
+  verifikasi piksel: kartu 1:1, nol piksel pasir di zona play
+  lama, baris List 56px). TIDAK install, TIDAK publish,
+  TIDAK push git. Belum teruji laptop (tampilan asli List/Card
+  Home + detail lokal, dropdown auto-hide, persistensi sesudah
+  restart, RAM).
+- Desktop 0.1.47 (2026-12-13, gap APK->desktop + revisi struktur
+  Resona; doc docs/batch47-desktop-apk-parity-resona-2026-12-13.txt,
+  mock docs/preview-v0147-resona-home.png): dibangun di ATAS 0.1.46,
+  List/Card + hapus play tidak ditulis ulang. Gap selesai: search
+  bar pindah ke konten Home/Jelajah (input beneran y 72..116 +
+  tombol Cari, pill titlebar dibuang, Ctrl+K); foto akun
+  sidebar/Settings (fallback inisial); cover kategori Explore
+  asli server kartu 1:1; back/forward history (src/nav.rs, maks
+  60, potong forward); drag 6-titik antrean + playlist lokal
+  persisten; Tidak tertarik + undo Settings > REKOMENDASI;
+  cari lirik manual LRCLIB + mapping per lagu; halaman artis
+  server; Radio + autoplay habis antrean; download offline +
+  verifikasi SHA/ukuran + halaman Downloaded. Resona: sapaan
+  Inggris "Good afternoon, Alwan" + 7 chips mood Inggris; kartu
+  Featured 212px playlist pertama SERVER (bukan judul karangan);
+  sidebar Home/Browse/Library/History + Your Library + Recents;
+  panel Now Playing About artis server (stats/bio hanya kalau
+  server kirim); Browse strip/grid + Show all; Settings 11
+  seksi (NOTIFICATIONS/APPEARANCE/PLAYBACK/AUDIO QUALITY/
+  EQUALIZER/CONTENT/LYRICS/WINDOWS/STORAGE/ACCOUNT/ABOUT) +
+  dropdown Theme/Streaming + slider Crossfade 0-12 dtk
+  (default 1.2 = perilaku lama); slide pill gelap 36x72 di
+  semua strip horizontal — DEFAULT redup (bg 0.28, chevron
+  0.55), HOVER terang (0.85/1.0). MV decode Media Foundation
+  TETAP BELUM; slide pill APK BELUM (kerja sesi APK). Build VM
+  gnullvm + crt-static, dist-next47 (Oasis.exe 4.149.760 byte
+  SHA f25c09efa9a3461f57059d3271cf5c18f7b77ad47dbb82a047a3b9ff4c9d597d,
+  oasis-updater.exe 456.704 byte SHA
+  47497fd58afffdf6e3dfbb70a1cd5e6aa931b2269acc06c9f1a190fca35e6042,
+  WebView2Loader.dll sama), lib 74 + core 43 lulus.
+  Bug build Windows diperbaiki: FeaturedPlay/FeaturedShuffle
+  duplikat di enum, nav chevron tuple->rect, fetch_thumb_urls
+  jadi pub, aksi kartu Featured dipisah jadi FeatCardPlay/
+  FeatCardShuffle (hero tetap FeaturedPlay). TIDAK install,
+  TIDAK publish, TIDAK push git. Belum teruji laptop.
+- Desktop 0.1.48 (Mr Wan 2026-12-13 19:19 WIB, screenshot
+  cacat): slide pill seksi horizontal NEMPEL di tepi kiri/
+  kanan slider (helper lib slide_pill_rect, tanpa inset 4px,
+  tengah vertikal terhadap tinggi COVER strip — Album artis
+  dulu tengah cover+label 160, sekarang cover 120), ukuran
+  tetap 36x72, default kelihatan (bg 0.60, chevron 0.85,
+  chevron +-7/+-12 stroke 3.0) + hover terang (0.92/1.0);
+  tetap REDUP dibanding hover (aturan 17:42) — default 0.28
+  lama di atas foto nyaris tak terlihat, itu yang dibaca
+  "tombolnya kecil banget". Label kategori Browse DI BAWAH
+  kartu (CATEGORY_LABEL_H 28, cover kotak 1:1 utuh, grad atas
+  cover dibuang) — menutup tumpang "Romantis"/"Sweetheart
+  Pop" dkk. Grid Card Home: terukur di screenshot kartu ke-5
+  berakhir tepat content-PAD (bukan bug geometri, "kepotong"
+  itu tepi crop screenshot) — dikunci regression test
+  grid_card_home_tidak_terpotong_tepi_kanan (lebar 900..1920).
+  Build VM gnullvm + crt-static (llvm-mingw di PATH), dist-next48
+  (Oasis.exe 4.149.760 byte SHA
+  c2ebb9bb51ec6a5dfb1ccd2ff77163e9b51b431a0977f0b4dc86a6a4ab70d361,
+  helper SHA d97f751394103d8499cf44a42efb7a4fed89b7088f048ef401f3078aa4b7d64a),
+  lib 77 + core 43 + updater 2 lulus, mock
+  docs/preview-v0148-slide-label-grid.png 5 cek piksel lolos.
+  TIDAK install, TIDAK publish, TIDAK push git. Belum teruji
+  laptop. Repo khusus bywanOS/Oasis BELUM ADA (publish ke
+  folder oasis/ bywanOS/Bywan) — pertanyaan Mr Wan 19:19 WIB
+  diteruskan ke parent.
+- Desktop 0.1.48 TERINSTALL live 2026-12-13 19:38 WIB (PID 18036 sesi 1,
+  hash C2EBB9BB...70D361 cocok): slide pill nempel tepi + nyala hover
+  TERBUKTI, label kategori Browse di bawah kartu TERBUKTI, List/Card
+  TERBUKTI (List baris 2 kolom, balik Card, detail_view kembali 1),
+  Garis solid TERBUKTI (lalu dikembalikan ke Gelombang style 1),
+  flyout tray TERBUKTI (Garis solid + kontrol), updater live baca
+  "Sudah terbaru (0.1.48 / 48, live 0.1.48 / 48)". RAM WS 45,2 /
+  Private 129,2 MB (dijeda) — masih di atas target <80 MB.
+  INSIDEN: klik saya ke Pengaturan mendarat di pill Logout — auth.bin
+  TERHAPUS, login YouTube putus, Home jadi mode tamu; login ulang
+  butuh Google sign-in Mr Wan sendiri. Laporan lengkap
+  docs/batch48-desktop-install-2026-12-13.txt.
+- Desktop 0.1.50 (Mr Wan 2026-12-13 21:44 + 21:51 + 21:53 WIB,
+  daftar + screenshot panah Resona + screenshot Queue Resona):
+  dibangun di ATAS 0.1.49 (seek 0.1.49 tidak diubah). Toggle
+  sidebar setengah persegi ◧/◨ DIGANTI PANAH kayak Resona —
+  ‹ = terbuka (klik hide/ciutkan), › = ciut/sembunyi (klik
+  show/buka); FAINT: glyph TURQ alpha 0,35, hover 0,85 + wash
+  0,08, tanpa disc (edge handle buka sidebar tetap terang
+  0,9/1,0 — satu-satunya cara buka). Arah dihitung
+  sidebar_toggle_arrow, geometri chevron_points (lib, dites
+  unit — regresi: rumus lokal pernah terbalik, ketahuan di
+  mock). Panel Now Playing BISA DISCROLL vertikal (isi geser
+  -np_scroll dalam clip, header tetap, scrollbar visual,
+  wheel di atas panel = scroll panel); tombol hide ‹ di
+  header, pas hide tab › di tengah tepi kanan; cover selebar
+  isi panel penuh (np_cover_w, tanpa cap tinggi) — panel
+  dilebarin = cover membesar. Pengaturan + Login PINDAH ke
+  titlebar kanan atas (2 sel 46px sebelum Min: gear 20px
+  hover 0,16 + login foto 28px / ikon pintu+panah); sidebar
+  bawah tinggal teks status 80px. Login tetap SATU entri
+  (aturan 17:05 WIB "jangan dobel" dipatuhi — cuma pindah
+  lokasi per perintah 21:44 yang lebih baru; aturan lama
+  "Login SATU di rail bawah, titlebar tanpa pill akun"
+  DIGANTI perintah ini). Divider GARIS polos 1px DIM 0,30 di
+  atas "Your Library" (+12px anggaran) — BUKAN motif
+  gelombang (larangan 16:20 WIB tetap). Antrean PINDAH ke
+  dalam panel kanan (Queue inline sesudah Next, sebelum
+  Credits): header Queue + trash (hapus semua kecuali yang
+  diputar) + toggle ciut/bentang + close ×; baris grip "="
+  + cover 36 + judul/artis + hapus ×, lagu diputar highlight
+  TURQ 0,16; popout draw_queue_panel DIHAPUS. Window sempit
+  overlay 340px + backdrop klik-luar tutup. Slide pill
+  DIBESARIN 48x96 (radius 24, chevron +-10/+-18 stroke 3,5,
+  bg 0,72/0,90 hover 0,95/1,0) — MENGGANTIKAN kunci 36x72
+  0.1.48. Card Home (playlist seksi jadi SATU baris strip,
+  dulu grid vertikal) / Browse kategori / Artis album bisa
+  di-drag/swipe kayak APK: ikut jari, snap animasi 300ms
+  easeOutCubic, peel fade 0,45->1,0 + parallax cover ±16
+  dalam clip (terungkap, bukan gepeng), klik |dx|<6 tetap
+  jalan. Dropdown List/Card: hover wash 0,10 + posisi dari
+  lebar pill "Putar semua" ASLI (bukan asumsi 148px) — akar
+  "ikon preview tidak berfungsi": dropdown lama menimpa
+  tombol Putar semua. Build VM gnullvm + crt-static,
+  dist-next50 (Oasis.exe 4.160.000 byte SHA
+  78fd12a35df7f752cd2b91ee7d55fe168adaaeb69443a734dda597e9593fce77,
+  helper SHA b4362c663fa3dd10eb0c3eeef3f91168ea3934660b8b29125f837216efce6116,
+  WebView2Loader.dll sama kayak 0.1.49), lib 93 + core 43 +
+  updater 2 lulus, mock docs/preview-v0150-desktop.png 6 cek
+  piksel lolos. TIDAK install, TIDAK publish, TIDAK push git.
+  Belum teruji laptop (tampilan/klik/RAM/update 49->50/rasa
+  drag). Laporan docs/batch50-desktop-2026-12-13.txt.
+- Desktop 0.1.51 (Mr Wan 2026-12-14 00:37 WIB, marah: dari 0.1.50
+  yang bener CUMA divider + gear kanan atas + right card
+  responsif, sisanya ANCUR): perbaikan regresi 0.1.50, build VM
+  saja, TIDAK install/publish/push. (1) Antrean inline CIUT
+  DEFAULT (queue_collapsed init true) — 0.1.50 membuka 20 baris
+  penuh, cover 287 + antrean mendorong Credits/About jauh ke
+  bawah (isi ~1875px di viewport ~650px); sekarang layar pertama
+  kembali cover+judul+Next+header Queue, Credits mengintip.
+  (2) Label "Next in queue" dipangkas sampai pill.left-8 —
+  0.1.50 pill "Open queue" menimpa teks pas panel sempit
+  (bukti crop railhide50.png). (3) Judul NP panel <300px: ikon
+  heart/tambah/share pindah ke baris artis, judul selebar penuh
+  — "Negoro Angin" kepotong "Negor…" di 0.1.50 (bukti crop
+  railhide50.png). (4) Tombol hide panel hit 44x44 (dulu 28x28;
+  klik verifikasi 0.1.50 di (1273,69) meleset 3px dari tepi hit).
+  (5) Cover baris antrean fallback thumbs_big lalu cover_bmp
+  lagu diputar — 0.1.50 baris antrean cuma thumbs kecil, lagu
+  diputar tampil ikon nada padahal cover besarnya ada
+  (npwide50.png). (6) Kartu LAGU Home jadi STRIP horizontal
+  (StripKind::HomeSongs: grid pertama id 1000, quick picks 1001,
+  seksi lain si; draw_song_strip di draw.rs, scroll/geom map
+  sendiri home_songs_scroll/geom) — drag/swipe kayak APK, peel +
+  parallax + snap 300ms + pill 48x96; List tetap baris; total_h
+  = card_w+GAP per strip (WAJIB sama dengan y digambar).
+  0.1.50 cuma men-strip-kan playlist di bawah lipatan, kartu
+  lagu yang dilihat tetap grid diam (verifikasi 0.1.50 malah
+  drag kartu lagu = klik = play, lagu restart — itu perilaku
+  grid, bukan bug strip). DIPERTAHANKAN dari 0.1.50 (ACC Mr
+  Wan): divider garis Your Library, gear+Login titlebar kanan
+  atas, cover panel responsif ikut lebar panel (np_cover_w
+  tanpa cap), seek 0.1.49, slide pill 48x96, Queue inline,
+  dropdown List/Card. TIDAK diubah (kode benar, verifikasi
+  0.1.50 salah ukur): wheel scroll panel (oasis-wheel.py kirim
+  koordinat CLIENT sebagai lparam WM_MOUSEWHEEL padahal harus
+  SCREEN — ScreenToClient menggeser x +1671, wheel mendarat di
+  list konten bukan panel; mouse asli kirim screen coords,
+  jalan) + pilih List di dropdown (klik verifikasi meleset
+  ~25px di atas baris List + 150px di x awal). Toggle sidebar
+  TETAP faint alpha 0,35 (perintah eksplisit 21:44 "samar,
+  minim contrast", tes unit g0<0,5) — bukan regresi. Build VM
+  gnullvm + crt-static (llvm-mingw ~/workspace/.tools/llvm-mingw
+  di PATH + RUSTFLAGS -lunwind +crt-static), dist-next51
+  (Oasis.exe 4.173.824 byte SHA
+  427b287639ef53ddef16df665765ced9cbed342b821af8145c8bc3aba010cd4e,
+  helper SHA c9fafe23e0a7db02b42bd4b426e7be6141a20c7eb7e10b3191aa3cb995ce2e33,
+  WebView2Loader.dll sama kayak 0.1.44-50), lib 93 + core 43 +
+  updater 2 lulus (tes versi updater diperbarui 0.1.51/51),
+  warning build 4 lama (romanize, parens, fetched, SearchPill),
+  strings "Versi 0.1.51" ada, nol "0.1.50", mock
+  docs/preview-v0151-desktop.png 6 cek piksel lolos (panel A+B
+  pakai crop ASLI railhide50.png). Belum teruji laptop
+  (tampilan/klik strip/scroll/RAM/update 50->51). Laporan
+  docs/batch51-desktop-2026-12-14.txt.
+- Desktop 0.1.52 (Mr Wan 2026-12-14 02:20-02:32 WIB, 7 batch
+  sekaligus, build VM saja, TIDAK install/publish/push): (0) QUEUE
+  NIMPA CARD NP — akar: QueueToggle/np_scroll_to_queue auto-scroll
+  lompat 472px (= tinggi kartu NP, panel 326 cover 294) mendorong
+  cover+judul+Next keluar clip + pill "Open queue" toggle padahal
+  queue_open default true (klik pertama malah nutup). Fix:
+  Action::QueueOpen selalu buka+expand tanpa lompat; QueueToggle
+  tetap toggle tanpa lompat; np_scroll_to_queue + np_queue_y
+  dihapus; invarian lib np_queue_top(cov)==np_card_bottom(cov),
+  kasus live 472,0; antrean seksi DI BAWAH kartu NP, scroll
+  manual. (1) SLIDE: pill 48x96 -> 40x80 (36x72 pernah "MASIH
+  kekecilan"); trackpad WM_MOUSEHWHEEL + Shift+wheel di semua
+  strip (strip_rects koordinat window, strip_at, strip_wheel_h
+  cur+delta/2); efek scroll kayak APK lib strip_edge_scale: penuh
+  (1,0, 0) / setengah (0,93, 2,8) / hilang (0,86, 5,6) + fade,
+  label ikut kartu mengecil, hit tetap penuh. (2) COVER FULL-BLEED
+  sampai tepi kartu (song_card cover = rect kartu radius RADIUS,
+  dulu inset 8 radius 6; strip lagu/playlist sama; BrowseCat +
+  ArtistAlbums sudah full-bleed). (3) HOME ARTIS: strip artis
+  bulat O84 + nama, tinggi 112, step 96, klik = halaman artis;
+  urutan hero/chips/grid/quick picks/Featured/Disematkan/
+  Recommended artists/seksi lain; total_h = y digambar persis.
+  (4) RESONA: Recommended artists skor disukai x3 + antrean x2 +
+  rekomendasi x1, top 8 stable, inisial TURQ (foto artis TIDAK
+  ada di data Home, jangan karang URL); impor playlist dari link
+  (tombol + Your Library: New playlist + Import; parse YouTube
+  list= / Spotify /playlist/; YouTube diimpor VL+id, Spotify
+  DITOLAK jujur); menu lagu 11 aksi (Play next sisip sesudah
+  lagu diputar via Queue::insert_next dites unit, Add to queue,
+  Radio, Like, Pin to Home persisten settings, Download, Lihat
+  artis, Go to album = SEARCH bukan halaman album, Copy link
+  music.youtube.com/watch?v= via copy_text GlobalAlloc, Tidak
+  tertarik, Jangan tampilkan artis ini; picker playlist DI ATAS
+  menu adalah "Add to playlist"; panel scrollable kalau tinggi;
+  ikon Phosphor yang ada saja, push-pin/disc tidak ada mask =
+  label membawa makna). (5) MENU PLAYLIST: Download (antre
+  satu-per-satu, rantai DownloadDone), Add to playlist (mode
+  bulk + hitungan), Add songs (ke Jelajah + panduan, bukan
+  halaman palsu), Edit details (lokal saja -> panel rename),
+  Copy link (server playlist?list= tanpa VL, lokal jujur),
+  Delete playlist (lokal saja); dibuka titik-tiga header detail/
+  playlist-detail (dots-three 36px, judul -44px) + klik kanan
+  sidebar. (6) CHEVRON back/forward titlebar polyline size 14
+  stroke 3,0 (bukan glyph font ‹ ›); disc CARD 26px, hover TURQ
+  0,18, disabled 0,35, history maks 60. Toggle sidebar alpha
+  0,35 -> 0,55 (sesi paralel, Mr Wan 02:19 WIB "toggle gini nya
+  mana..?"; tetap samar bukan kontras penuh). Tes lib 98 + core
+  43 + updater 2 lulus; build gnullvm 1m00s, 4 warning lama;
+  3 error awal diperbaiki (GlobalFree di Foundation, HANDLE
+  isize, Detail tidak Clone). dist-next52 (exe 4.217.856 SHA
+  c1532ca6…75eac, helper 90279bdd…6ff8, loader sama) — sempat
+  dikemas sesi paralel hanya-toggle, dikemas ulang sesi ini
+  build lengkap + manifest baru. Mock
+  docs/batch52/preview-52-mock.png (MOCK, bukan device).
+  Laporan docs/batch52-desktop-2026-12-14.txt. BATAS JUJUR:
+  impor Spotify belum; Add songs = search+ panduan; Go to album
+  = search; artis = inisial bukan foto; semua item baru belum
+  teruji live (menunggu ACC install); RAM masih >80 MB target.
+- Desktop 0.1.53 (Mr Wan 2026-12-14 04:14 + 04:15 WIB, build VM
+  saja, TIDAK install/publish/push): chevron ‹ › 0.1.50-0.1.52
+  DIBUANG TOTAL ("ikon-ikon sampah", ◧◨ mana..????). Toggle
+  BALIK ke ◧◨: sidebar ◧ terbuka / ◨ ciut-sembunyi, tab
+  hide/show NP ◨ hide / ◧ show, pill slide kiri ◧ kanan ◨
+  (20 di pill 40x80), edge handle ◨ terang 0,9/1,0; alpha
+  toggle tetap 0,55 (samar tapi kelihatan). Geometri pure lib:
+  sidebar_toggle_half_filled + half_square_fill_rect +
+  draw.rs::half_square (isi setengah + outline stroke 1,5);
+  SidebarArrow/sidebar_toggle_arrow/chevron_points/chevron()
+  dihapus, tes diganti. Back/forward titlebar = panah TIPIS
+  ← → persis screenshot 02:32 WIB (shaft + kepala, stroke
+  2,0, size 14; lib thin_arrow_points + draw.rs::thin_arrow),
+  BUKAN chevron. Login DIHAPUS dari titlebar kanan atas —
+  Login cuma di Settings > Account (tombol sudah ada sejak
+  0.1.47, jangan dobel); titlebar kanan [gear][Min][Max]
+  [Close], titlebar_account_rects() satu rect gear,
+  WM_NCHITTEST x > w-46*4. Teks empty-state Riwayat diarahkan
+  ke Pengaturan > Account. Tes lib 99 + updater 2 + core 43
+  lolos; build gnullvm llvm-mingw (PATH
+  ~/workspace/.tools/llvm-mingw/bin) + crt-static 1m48s;
+  dist-next53 exe SHA 447c2a01…dfbe04, helper 9278d54c…1e9c8,
+  update-desktop.json versionCode 53. Mock
+  docs/batch53/preview-v0153-toggle.png 6/6 cek piksel.
+  Belum teruji live; RAM masih >80 MB target.
+- Desktop 0.1.54 (Mr Wan 2026-12-14 04:28 + 04:29 + 04:32 WIB,
+  koreksi 04:39 WIB, build VM saja, TIDAK install/publish/push):
+  dibangun DI ATAS 0.1.53, dist-next53 UTUH. (1) Shuffle+Repeat
+  DISATUKAN jadi SATU tombol mode putar (pola Nomad): PlayMode
+  Off->Shuffle->Repeat All->Repeat One (src/queue.rs +
+  Action::PlayMode + handler mode-aware; Settings toggle/Ganti +
+  hero/Acak + restore startup lewat set_play_mode, field lama
+  disinkronkan); tombol mode di player bar cx+112 (tempat Repeat
+  lama). Fullscreen/mini/flyout tetap dua tombol terpisah tapi
+  mode-aware (tidak bisa bentrok) — satu tombol di sana follow-up.
+  (2) Play TANPA lingkaran: nowbar icon_btn 48/ikon 30 INK,
+  fullscreen 56/32, mini 42/26, flyout ctrl_btn 52/30. (3) Back/
+  forward titlebar = PILL gelap 44x28 + panah tipis (lib
+  nav_btn_rects, dites unit), bukan disc r13. (4) Tab expand panel
+  NP = panah ‹ di pill vertikal gelap (lib expand_chevron_points,
+  dites unit); ◧◨ tetap cuma buat toggle sidebar + hide header NP.
+  (5) ScrollCraft ganti strip_edge_scale di 5 strip (lagu,
+  playlist, kategori, album artis, artis): skala + turun + redup
+  dari jarak pusat (zona datar 55%, tepi 0,82 + turun 12 + redup
+  x0,65). AKAR SEBENARNYA 0.1.52: strip_card_reveal kembalikan
+  lebar px, call site oper sebagai frac 0..1 -> jepit 1,0 ->
+  skala selalu 1,0, efek TIDAK PERNAH jalan; tes unit lolos karena
+  tidak lewat wiring call site. (6) Antrean: celah Next->Queue
+  16->24 (y += 108 + content_h 108, selaras invarian lib
+  np_queue_top cov+186) + seksi Queue dibungkus KARTU sendiri
+  (CARD 0,65, isi inset 8px) + lazy fetch thumb baris antrean
+  (akar ♪ baris 2-7 di 0.1.52: thumb cuma di-fetch buat lagu Home
+  cap 24). (7) KOREKSI 04:39 WIB: screenshot player bar Resona itu
+  APK — layout satu baris + nowbar_row_layout yang sempat ditulis
+  DIBALIK ke layout desktop dua baris 0.1.49; ikon lirik desktop
+  TIDAK diubah (sudah petik dua); dua item screenshot jadi backlog
+  APK terpisah android/docs/tampungan-revisi-2026-12-11.md §9.
+  Tes lib 101 + core 43 + updater 2 lulus; build gnullvm 4m07s;
+  dist-next54 exe SHA f375a13a…502e1 (4.218.368 byte), helper
+  9892aba1…703e2, loader sama, update-desktop.json versionCode 54.
+  Mock docs/batch54/preview-v0154.png 12/12 cek piksel (6 panel).
+  Belum teruji live; RAM masih >80 MB target.

@@ -1,0 +1,74 @@
+# Oasis desktop 0.1.46 — install List/Card di laptop (TERINSTALL + terverifikasi)
+2026-12-13, ACC Mr Wan 17:22 WIB "Gas install + publish List/Card cuy".
+
+## 0. State sebelum install (cek dulu, jangan dobel-install)
+- Laptop SSH konek lagi 16:58 WIB. Cek 17:22 WIB: Oasis 0.1.45 SUDAH
+  terinstall dan jalan (PID 18332 sesi 1, hash 1B1200AD...5184B9 =
+  0.1.45, 4.033.536 byte) — install 0.1.45 subagent lain selesai.
+  Jadi 0.1.46 diinstall DI ATAS 0.1.45, bukan dobel-install paralel.
+- auth.bin sebelum: E0B05642... (jangan disentuh).
+- conhost sesi 1 sebelum: 20100, 31124.
+
+## 1. Manifest desktop 0.1.46 (BARU dibuat sesi ini)
+- dist-next46/update-desktop.json: versionCode 46, versionName 0.1.46,
+  sha256 0f2bd8d7...cbd, size 4036608, helper 1c2a6478...ecc / 456704,
+  loader 86545b66... / 160880. Format sama kayak manifest 0.1.45.
+- BELUM publish (butuh browser parent): upload Oasis.exe +
+  oasis-updater.exe + WebView2Loader.dll + update-desktop.json ke
+  bywanOS/Bywan oasis/ satu commit; APK v0.1.44 (android/dist/
+  update.json, SHA 43486251...) juga menunggu publish yang sama.
+
+## 2. Install (senyap total)
+- Staging C:\Users\Pongo\*.new46, hash staging = hash VM persis
+  (exe 0F2BD8D7..., helper 1C2A6478..., dll 86545B66...).
+- taskkill PID 18332 -> mati. Backup .bak-batch45-pre46 (exe+helper+dll).
+- Move .new46 -> C:\Users\Pongo\Oasis\, hash terinstall = hash VM persis.
+- Launch via schtasks /IT task OasisLaunch46 (17:26), proses baru
+  PID 55920 sesi 1. Task dihapus sesudah jalan.
+
+## 3. Verifikasi live (screenshot asli PrintWindow, helper via schtasks /IT)
+- Home Card: grid kartu 1:1, dropdown "Card" di baris sapaan, NOL ikon
+  play di card (home46.png). Lagu yang diputar tint turquoise di card.
+- Dropdown List/Card: klik "Card" -> dropdown List/Card + centang di
+  Card (drop46.png). Pilih List -> baris lagu 2 kolom (list46.png).
+- Klik baris List "NVMD" -> langsung memutar NVMD 0:01 (rowplay46.png).
+- Balik ke Card: dropdown "Card" lagi, grid kartu kembali, detail_view
+  kembali 1 di settings.json (backcard46.png).
+- Play: klik play bar -> "Old Love" memutar, status antrean berubah,
+  auto-advance lagu berikutnya jalan (Old Love -> Tak Istimewa -> NVMD
+  -> if u could see me cryin'...).
+- Flyout tray: klik tray sintetis (Win11 26H2 tanpa toolbar tray) ->
+  flyout 400x232 muncul di atas taskbar, cover + judul/artis + status
+  "Oasis • Sedang memutar", timeline GARIS SOLID kapsul turquoise
+  kontinu + waktu 1:48/4:17, kontrol repeat/prev/play/next/heart
+  (flyout46.png). Tutup via Esc langsung ke flyout (Esc ke window
+  utama TIDAK nutup — dicatat).
+- In-app updater jalan live: update_last_check 17:26 WIB,
+  "Sudah terbaru (0.1.46 / 46, live 0.1.45 / 45)" — cek otomatis
+  sekali per sesi bekerja, banding versionCode integer benar.
+- RAM sambil main: WorkingSet 93,5 MB / Private 122,8 MB / PeakWS
+  127,7 MB — MASIH DI ATAS target <80 MB, jujur.
+- auth.bin sesudah: E0B05642... TIDAK BERUBAH (login utuh).
+- conhost sesi 1 sesudah: 20100, 31124 — SAMA, tidak ada console baru.
+- Cursor fisik tidak disentuh (klik PostMessage, screenshot PrintWindow).
+
+## 4. Jujur — yang belum / catatan
+- Timeline player bar utama MASIH terlihat putus-putus di screenshot:
+  itu gaya "Garis-garis" (timeline_style=2, setting Mr Wan sendiri,
+  TIDAK diubah). Garis SOLID sudah terbukti jalan di flyout (selalu
+  Garis) dan ada di Settings > Timeline > Garis (style 0, fix 0.1.42).
+  Kalau mau solid di bar utama, ganti stylenya ke Garis — bukan bug.
+- Search bar MASIH di titlebar di 0.1.46 (pindah ke konten = tugas
+  audit subagent lain, belum masuk build ini).
+- Baris List: beberapa cover masih ikon not musik (lazy load cover),
+  "bittersweet"/"supernatural" sudah tampil cover.
+- Esc nutup flyout hanya kalau Esc sampai ke window flyout; Esc ke
+  window utama tidak nutup (perilaku dicatat, bukan diblokir).
+- Helper batch46 di laptop sudah dihapus (.py/.bmp/.txt saya).
+  Tersisa oasis-state.py + oasis-trayfind.py dari sesi 0.1.45 (17:14/
+  17:22) — bukan file saya, dibiarkan.
+- APK v0.1.44 TIDAK diinstall ke HP/tablet sesi ini (hanya desktop).
+
+## File bukti (docs/batch46/)
+home46.png, play46.png, drop46.png, list46.png, rowplay46.png,
+backcard46.png, flyout46.png, flyout46.txt, final46.png

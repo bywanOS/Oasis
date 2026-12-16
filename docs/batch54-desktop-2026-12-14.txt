@@ -1,0 +1,104 @@
+Oasis desktop 0.1.54 — laporan build VM (2026-12-14, ~04:28-05:00 WIB)
+Dibangun DI ATAS 0.1.53, dist-next53 TIDAK disentuh. TIDAK install, TIDAK
+publish, TIDAK push git. Belum teruji laptop (tampilan/klik/RAM).
+
+REVISI MR WAN (item per item)
+1. [04:28] Shuffle + Repeat DISATUKAN jadi satu tombol mode putar (pola
+   Nomad): Off -> Shuffle -> Repeat All -> Repeat One, cycling.
+   - src/queue.rs: PlayMode baru (Off/Shuffle/RepeatAll/RepeatOne) +
+     play_mode()/set_play_mode()/cycle()/icon()/label(); set_play_mode
+     SELALU matikan sisi lain (shuffle nyala = repeat Off, dst).
+   - src/app/mod.rs: Action::PlayMode baru.
+   - src/app/actions.rs: PlayMode = cycle; Shuffle = mode Shuffle/Off;
+     Repeat (Settings "Ganti") = siklus repeat saja; FeaturedShuffle/
+     ArtistShuffle/featured_play==2 + restore startup lewat
+     set_play_mode (dulu set_shuffle(true) mentah — mode ketinggalan).
+     Settings toggle Shuffle + Repeat "Ganti" + fullscreen dua tombol
+     tetap jalan karena field lama disinkronkan set_play_mode.
+   - src/app/draw.rs draw_nowbar: SATU tombol mode di cx+112 (tempat
+     Repeat lama), ikon ikut mode, TURQ kalau aktif, DIM kalau mati.
+   - Fullscreen/mini/flyout: tombol shuffle/repeat TIDAK disatukan
+     (di luar lingkup revisi ini) — tapi handler-nya mode-aware, jadi
+     dua-duanya tidak bisa aktif bareng lagi. Kalau Mr Wan mau satu
+     tombol juga di sana, itu follow-up.
+2. [04:28] HILANGKAN LINGKARAN di tombol Play — nowbar (icon_btn 48px,
+   ikon 30 INK), fullscreen (56px, ikon 32 fs_ink), mini (42px, ikon
+   26 INK), flyout (ctrl_btn 52px, ikon 30 INK). Hover wash tetap.
+3. [04:28] Back/forward kayak Muse di screenshot: panah tipis <- ->
+   di dalam PILL/KAPSUL GELAP 44x28 (bukan lingkaran r13 lagi).
+   Geometri lib nav_btn_rects (dites unit); hover wash TURQ 0,18;
+   disabled alpha 0,35.
+4. [04:28] Expand panel NP yang bener: panah < di dalam pill vertikal
+   gelap (lib expand_chevron_points, dites unit) — bukan chevron
+   telanjang, bukan half-square. Half-square ◧◨ TETAP cuma buat toggle
+   sidebar hide/show + tombol hide header NP (◨).
+5. [04:28] SCROLL EFFECT — ScrollCraft di 5 strip (lagu, playlist,
+   kategori, album artis, artis): skala + turun + redup dari JARAK
+   pusat kartu ke tengah viewport (zona datar 55% penuh, tepi 0,82 +
+   turun 12px + redup x0,65).
+   AKAR SEBENARNYA (koreksi teori awal): strip_card_reveal
+   mengembalikan LEBAR px yang kelihatan (0..card_w), BUKAN fraksi
+   0..1 — tapi 5 call site 0.1.52 mengoper nilai itu sebagai `frac`
+   ke strip_edge_scale, yang menjepit ke 1,0 begitu kartu kelihatan
+   >= 1px: skala SELALU 1,0, dy SELALU 0. Efek scroll TIDAK PERNAH
+   jalan di runtime. Tes unit 0.1.52 lolos karena manggil fungsi
+   langsung pakai 0..1, bukan lewat wiring call site. ScrollCraft
+   memperbaiki dua lapis: frac dihitung beneran vis/card_w di call
+   site + skala dari jarak pusat. strip_edge_scale DIHAPUS, diganti
+   scrollcraft() (lib, dites unit).
+6. [04:29] ANTRIAN MASIH NYEMPIL di Now Playing — ukur ulang live
+   0.1.52 (queue52.png): TIDAK ada piksel tumpang tindih literal
+   (Next y451..534, celah 16, Queue header y~550). Tapi KODE tidak
+   selaras lib: lib bilang gap 24 (np_queue_top cov+186) sementara
+   draw_now_playing masih `y += 100` (gap 16) + content_h pakai 100.
+   Fix: y += 108 + content_h 108 (selaras invarian lib, tes 480,0
+   buat cov 294) + seksi Queue dibungkus KARTU sendiri (bg CARD
+   0,65, isi inset 8px) + lazy fetch thumb baris antrean (dulu cuma
+   lagu Home cap 24 yang di-fetch — akar baris 2-7 cuma ♪ di 0.1.52).
+7. [04:32, lalu KOREKSI 04:39] Screenshot player bar Resona ternyata
+   APK, bukan desktop. Yang SUDAH sempat ditulis (layout satu baris
+   Resona + nowbar_row_layout) DIBALIK TOTAL ke layout desktop
+   sendiri (dua baris 0.1.49: kontrol di atas, seek di bawah, grup
+   kanan hati/lirik/titik-tiga/volume). Ikon lirik desktop TIDAK
+   diubah — sudah petik dua (") dari dulu. Dua item screenshot
+   dicatat sebagai BACKLOG APK terpisah di
+   android/docs/tampungan-revisi-2026-12-11.md §9 (ikon lirik
+   mik->petik dua Java + layout player bar APK per screenshot).
+
+TES
+- cargo test --offline: lib 101 lolos (99 + 2 tes baru nav_pill +
+  expand_chevron) + 1 ignored; core 43 lolos; updater 2 lolos.
+- Warning: cuma lama (romanize, lib.rs:31, oasis-updater.rs,
+  core.rs:621) — nol warning dari edit 0.1.54.
+- Build gnullvm llvm-mingw + crt-static 4m07s, exit 0.
+  target/x86_64-pc-windows-gnullvm/release/Oasis.exe.
+
+PAKET dist-next54/
+- Oasis.exe 4.218.368 byte SHA f375a13a943a110f6ef10847fb45ec5508c7c917e0cc48d557cd9c7b0ab502e1
+- oasis-updater.exe 456.704 byte SHA 9892aba17d9461401eec51c5f5050d5dde77f182cfca3ed860591a5e13d703e2
+- WebView2Loader.dll sama kayak 0.1.44-53 (SHA 86545b66…a96d5)
+- update-desktop.json versionCode 54, hash/size diverifikasi cocok.
+- strings exe: "0.1.54" 4x, "0.1.53" 0x. dist-next53 UTUH (exe SHA
+  447c2a01…dfbe04 tidak berubah).
+
+MOCK PREVIEW
+- docs/batch54/preview-v0154.png (1600x1260) +
+  docs/batch54/preview-v0154.py — 6 panel sebelum/sesudah: mode
+  putar, play tanpa disc, back/forward pill, expand tab <,
+  ScrollCraft, kartu Queue. Cek piksel 12/12 PASS, dicek visual
+  (diperbaiki 2x: judul panel kepotong + pill C tumpang tindih +
+  tofu ◧ diganti kata "half-square"). MOCK, bukan screenshot live.
+
+YANG BELUM TERUJI (jujur)
+- Semua tampilan/klik 0.1.54 belum dilihat di app jalan: cycle mode
+  putar, play tanpa disc di 4 tempat, pill back/forward, tab ‹,
+  ScrollCraft pas drag (harus KELIHATAN nyata), kartu Queue +
+  celah 24, thumb antrean muncul sesudah fetch. Perlu ACC + install
+  di laptop.
+- RAM tidak berubah jalurnya (0.1.52 live: Private 113,8→161,4 MB,
+  di atas target <80 MB).
+- Publish 0.1.51/0.1.52 masih tertunda (butuh Chrome laptop Mr Wan);
+  manifest live masih 0.1.50.
+- Fullscreen/mini/flyout masih dua tombol shuffle/repeat terpisah
+  (mode-aware, tidak bisa bentrok) — satu tombol di sana follow-up
+  kalau Mr Wan minta.

@@ -1,0 +1,173 @@
+Oasis Desktop 0.1.52 — laporan batch
+===============================
+Tanggal: 2026-12-14, 02:20-02:55 WIB
+Status: BUILD VM SELESAI. BELUM install, BELUM publish, BELUM push git.
+Paket: dist-next52/ (Oasis.exe 4.217.856 byte SHA
+c1532ca6a28196214ef0bba08602d3bf8fc50d922b22e814119c0f1d32375eac,
+helper SHA 90279bdd02e258c2a56ab70305ba4019a82379d72869974cfb96a857119c6ff8,
+WebView2Loader.dll sama kayak 0.1.44-51, update-desktop.json versionCode 52).
+Tes: lib 98 lolos (94 lama + 4 baru: queue-bawah-NP, edge-scale,
+import-link, recommended-artists; 1 ignored) + core 43 + updater 2.
+Build: gnullvm llvm-mingw + crt-static, 1m00s, 4 warning LAMA
+(romanize unreachable, parens mod.rs:2179, fetched, SearchPill) —
+nol warning baru. 3 error kompilasi awal diperbaiki (GlobalFree
+di windows::Win32::Foundation bukan System::Memory; HANDLE(isize)
+bukan *mut c_void; Detail tidak Clone -> ekstrak title+tracks dulu).
+Mock: docs/batch52/preview-52-mock.png (1280x1820, 4 panel, MOCK
+bukan screenshot device — bukti nyata menunggu install + live).
+
+Perintah Mr Wan (6 batch, 02:20-02:32 WIB) — semua masuk 0.1.52:
+
+(0) QUEUE NIMPA CARD NP (02:20 WIB): "queue itu bukan nambah di
+now playing tapi nimpa di card now playing". Akar (terbukti kode +
+live queue2-51.png): (1) QueueToggle/np_scroll_to_queue auto-scroll
+lompat 472px (panel 326, cover 294) — persis tinggi kartu NP —
+cover+judul+Next keluar clip, panel cuma antrean; (2) pill "Open
+queue" adalah toggle padahal queue_open default true, jadi klik
+pertama MENUTUP seksi ("header hilang tanpa baris").
+Fix: Action::QueueOpen baru — selalu buka + expand, TIDAK toggle,
+TIDAK lompat; QueueToggle tetap toggle (ikon player-bar, x header,
+backdrop, Esc) tanpa lompat; np_scroll_to_queue + np_queue_y
+dihapus. Invarian lib: np_queue_top(cov) == np_card_bottom(cov)
+untuk semua cov (120/248/294/396); kasus live: np_queue_top(294)
+= np_card_bottom(294) = 472,0. Antrean mulai TEPAT di bawah kartu
+NP (cover + 78 judul + 100 Next), panel discroll manual pakai wheel.
+Tes: queue_di_bawah_kartu_now_playing_bukan_nimpa.
+
+(1) SLIDE CARD (02:25 WIB, screenshot): (a) pill slide 48x96
+TERLALU GEDE, cover ketutupan — jadi 40x80 (36x72 pernah ditolak
+"MASIH kekecilan" 21:51 WIB; 40x80 jalan tengah). SLIDE_PILL_W/H
+di lib.rs, tes rect diperbarui (100,250,140,330)/(860,250,900,330).
+(b) card tidak bisa di-slide trackpad — WM_MOUSEHWHEEL + Shift+wheel
+di strip: strip_rects direkam tiap draw (koordinat window),
+strip_at(x,y), strip_wheel_h(delta,x,y) (delta + = kanan,
+cur + delta/2). Berlaku semua strip: lagu Home, playlist Home,
+BrowseCat, ArtistAlbums, artis Home. (c) TIDAK ADA effect scroll —
+efek kayak APK: lib strip_edge_scale(frac) -> (scale, dy): penuh
+(1,0, 0), setengah (0,93, 2,8), hilang (0,86, 5,6); cover di tepi
+mengecil + turun + fade (bukan cuma fade); label ikut kartu yang
+mengecil (ArtistAlbums). Hit tetap selebar penuh kartu.
+
+(2) COVER TEPI-TEPI (02:25 WIB): cover kartu ada rim/padding —
+sekarang FULL-BLEED sampai tepi kartu (tanpa inset/padding/border/
+frame dalam kartu), kayak APK. song_card: cover = rect kartu,
+radius RADIUS (dulu inset 8 radius 6). draw_song_strip + strip
+playlist Home: cover = rect kartu yang diskala (edge scale).
+BrowseCat + ArtistAlbums sudah full-bleed (cuma tambah edge scale).
+
+(3) HOME DIKIT, ARTIS MANA (02:26 WIB): Home tambah strip ARTIS:
+draw_artist_strip — kartu bulat O84 + nama di bawah, tinggi total
+112, step 96, StripKind::HomeArtists, klik = halaman artis
+(Action::ArtistCard). Urutan Home: hero, chips, grid, quick picks,
+Featured, Disematkan (kalau ada), Recommended artists (kalau ada),
+seksi lain. total_h dihitung persis y yang digambar (pinned:
+36 + (card_w+GAP atau rows*ROW_H List) + GAP; artis: 36 + (112+GAP)
++ GAP). "Disematkan" = lagu yang di-pin dari menu lagu.
+
+(4) RESONA x3 (02:29 WIB, 3 screenshot): (a) Recommended artists
+dari artis yang musiknya sering didengar — home_artists_ranked:
+skor disukai x3 + antrean x2 + rekomendasi Home x1, nama artis =
+sebelum koma pertama, artis disembunyikan dilewati, top 8 via lib
+top_artists_by_score (stable sort). Lingkaran pakai inisial TURQ
+di CARD (pola lama) — TIDAK ada foto artis di data Home, tidak ada
+URL yang dikarang. (b) IMPORT PLAYLIST DARI LINK — tombol "+" di
+Your Library buka menu LibPlusMenu: "New playlist" (perilaku lama
+TabPlaylistCreate) + "Import a playlist from a link" (panel impor:
+kotak link Ctrl+V + kotak nama opsional + tombol Impor).
+parse_playlist_link (lib): YouTube list= -> ("youtube", id),
+Spotify /playlist/{id} -> ("spotify", id), lain -> None. YouTube
+diimpor via playlist_tracks_auth/playlist_tracks browse_id VL+id
+-> Msg::ImportDone -> playlist lokal baru, dedupe Playlist::add.
+Spotify -> status jujur "Impor Spotify belum didukung — baru link
+playlist YouTube yang bisa diimpor". Link kosong/tidak terbaca ->
+status jujur. (c) MENU LAGU (klik kanan / titik-tiga, kayak
+screenshot Harris J) — draw_add_menu ditulis ulang, 11 baris aksi:
+Play next (TrackPlayNext -> Queue::insert_next, sisip TEPAT sesudah
+lagu diputar, urutan shuffle dipertahankan, dites unit),
+Add to queue, Putar radio, Add/Remove from Liked songs (TrackLike
+-> toggle_like_track, dipakai juga LikeCurrent), Pin/Unpin to Home
+(TrackPin -> pinned_home: Vec<Track> persisten settings.rs
+serde-default + save_settings + init App), Download, Lihat artis,
+Go to album (TrackAlbum -> cari "{album} {artist}" atau "{title}
+{artist}" kalau album kosong; file lokal -> status jujur; Track
+tidak punya album browse_id jadi ini SEARCH, bukan halaman album),
+Copy link (TrackCopyLink -> track_share_url lib,
+music.youtube.com/watch?v=...; lokal -> status jujur; copy_text()
+baru via GlobalAlloc/SetClipboardData), Tidak tertarik (lagu ini),
+Jangan tampilkan artis ini. "Add to playlist" TIDAK punya baris
+sendiri — picker playlist DI ATAS menu adalah itu. Ikon: mask
+Phosphor yang ada saja (play, list-bullets, heart, share-network,
+download-simple, speaker-high, music-notes, x); push-pin + disc
+tidak ada mask-nya — label yang membawa makna (pola lama),
+icon() diam-diam melewati mask yang hilang. Panel menu scrollable
+kalau lebih tinggi dari window (add_menu_scroll/max_scroll,
+header tetap, wheel di atas panel = scroll panel). Klik kanan:
+open_track_menu_at(x,y) memetakan hit teratas ke lagu (AddMenu
+kind 5 baru buat baris pin).
+
+(5) MENU PLAYLIST (02:31 WIB, screenshot playlist ALWAN):
+menu titik-tiga playlist lengkap kayak Resona — Download,
+Add to playlist, Add songs, Edit details, Copy link,
+Delete playlist. PlMenuCtx { title, browse_id, local_idx, tracks };
+dibuka dari titik-tiga header detail, titik-tiga header
+playlist-detail (icon_btn dots-three 36px antara judul dan
+dropdown; rect judul dikecilkan 44px), DAN klik kanan baris
+playlist sidebar (open_playlist_menu_at -> PlOpen(i)).
+PlMenuDownload: antre semua lagu YouTube yang belum diunduh ke
+download_queue, satu per satu via start_next_download, dirantai
+dari DownloadDone walau error. PlMenuAddToPlaylist: mode bulk
+(bulk_add: Option<(Vec<Track>, String)>; draw_add_menu tampil
+"Tambah N lagu ke playlist" + label sumber, baris aksi
+disembunyikan; add_track_to_playlist tangani bulk dengan hitungan
+ditambah/duplikat). PlMenuAddSongs: buka Jelajah search + status
+penjelasan (titik-tiga -> Tambah ke playlist ke playlist ini) —
+jujur, tidak ada halaman add-songs palsu. PlMenuEdit: lokal saja
+-> panel rename (pl_name_text + pl_rename_idx/focus); server ->
+status jujur. PlMenuCopyLink: server ->
+music.youtube.com/playlist?list={id tanpa VL}; lokal -> status
+jujur. PlMenuDelete: lokal -> PlDelete lama; server -> status
+jujur. Panel: draw_pl_menu (tengah 360x348, backdrop PlMenuClose),
+draw_pl_rename (tengah 360x180, Simpan/Batal). close_floating
+juga membersihkan lib_plus_menu, import_open, pl_menu,
+pl_rename_idx/focus, bulk_add; Esc + pembersihan fokus diperluas
+ke semua state baru.
+
+(6) CHEVRON BACK/FORWARD (02:32 WIB, screenshot panah):
+ikon BACK/FORWARD titlebar sekarang chevron POLYLINE
+(self.chevron(cx, cy, 14.0, left, INK alpha), stroke 3,0, bahasa
+visual sama dengan chevron toggle sidebar), BUKAN glyph font
+‹ › (tipis, kecil, bentuk beda). Tetap: disc CARD 26px, hover
+wash TURQ 0,18, disabled alpha 0,35. History maks 60 sudah ada
+(NavBack/NavFwd).
+
+TOGGLE SIDEBAR (sesi paralel, Mr Wan 02:19 WIB): alpha glyph
+titlebar 0,35 -> 0,55 (hover 0,9) — 0,35 terlalu samar sampai
+tidak ketemu di screenshot live. Perintah 21:44 WIB "samar,
+minim contrast" tetap dihormati (tetap samar, bukan kontras
+penuh). Dokumen sesi paralel: docs/batch52-toggle-2026-12-14.txt.
+Catatan paket: dist-next52/ sempat dikemas sesi paralel (hanya
+toggle, notes "Tidak ada perubahan lain"); dikemas ULANG sesi ini
+dengan build lengkap (queue + 6 follow-up + toggle) + manifest
+baru (hash exe/helper baru).
+
+BATAS JUJUR (sebut di laporan selesai):
+- Impor Spotify TIDAK diimplementasikan (terdeteksi, ditolak
+  jujur — butuh API/login Spotify).
+- "Add songs" navigasi ke search + panduan (tidak ada halaman
+  bulk pick-songs khusus).
+- "Go to album" adalah search, bukan halaman album server
+  (Track tidak membawa album browse_id).
+- Lingkaran artis = inisial, bukan foto (tidak ada foto artis
+  di data Home).
+- Efek scroll/trackpad + semua item di atas BARU terbukti
+  kompilasi + tes unit + mock — BELUM terbukti live di laptop.
+  Verifikasi live (queue-bawah-NP, pill 40x80, trackpad,
+  edge effect, full-bleed, strip artis, impor, kedua menu,
+  chevron, seek, RAM) menunggu ACC install Mr Wan.
+- RAM masih di atas target <80 MB (0.1.51: Private 110,7->141,0 MB);
+  0.1.52 tidak mengubah jalur RAM.
+
+TIDAK install, TIDAK publish, TIDAK push. Publish 0.1.51 masih
+tertunda (butuh Chrome laptop Mr Wan) — sesudah 0.1.52 ACC,
+install 0.1.52 langsung (0.1.51 dilewati publish-nya, diputuskan
+parent).

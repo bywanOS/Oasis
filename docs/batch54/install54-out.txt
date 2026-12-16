@@ -1,0 +1,12 @@
+staging ok oasis-updater.exe
+staging ok WebView2Loader.dll
+staging ok Oasis.exe
+killing PID 117460
+Oasis stopped
+backup ok oasis-updater.exe
+backup ok WebView2Loader.dll
+backup ok Oasis.exe
+installed ok oasis-updater.exe
+installed ok WebView2Loader.dll
+installed ok Oasis.exe
+INSTALL-54-DONE

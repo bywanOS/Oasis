@@ -1,0 +1,11 @@
+Shell_TrayWnd=65964
+ hwnd=65964 class=Shell_TrayWnd title='' rect=(0,1032,1920,1080) vis=True
+   hwnd=66364 class=Windows.UI.Composition.DesktopWindowContentBridge title='DesktopWindowXamlSource' rect=(0,1032,1920,1080) vis=True
+     hwnd=66366 class=Windows.UI.Input.InputSite.WindowClass title='' rect=(0,1032,0,1032) vis=True
+   hwnd=66302 class=Windows.UI.Core.CoreWindow title='DesktopWindowXamlSource' rect=(0,1032,65535,66567) vis=False
+   hwnd=65972 class=Start title='Start' rect=(719,1032,752,1080) vis=False
+   hwnd=65974 class=TrayDummySearchControl title='' rect=(0,1032,0,1032) vis=True
+   hwnd=65976 class=TrayNotifyWnd title='' rect=(1543,1032,1920,1080) vis=True
+   hwnd=65982 class=ReBarWindow32 title='' rect=(719,1032,1104,1080) vis=True
+     hwnd=65988 class=MSTaskSwWClass title='Running applications' rect=(719,1032,1104,1080) vis=True
+       hwnd=65990 class=MSTaskListWClass title='Running applications' rect=(719,1032,1104,1080) vis=False

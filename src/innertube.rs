@@ -27,9 +27,7 @@ fn post_json(url: &str, body: &Value, headers: &[(&str, &str)]) -> Result<Value,
     for (k, v) in headers {
         req = req.header(*k, *v);
     }
-    let mut resp = req
-        .send_json(body)
-        .map_err(|e| format!("jaringan: {e}"))?;
+    let mut resp = req.send_json(body).map_err(|e| format!("jaringan: {e}"))?;
     resp.body_mut()
         .read_json::<Value>()
         .map_err(|e| format!("respons tidak terbaca: {e}"))
@@ -118,7 +116,11 @@ fn runs(col: &Value) -> Vec<String> {
         .and_then(|r| r.as_array())
         .map(|arr| {
             arr.iter()
-                .filter_map(|r| r.get("text").and_then(|t| t.as_str()).map(|s| s.to_string()))
+                .filter_map(|r| {
+                    r.get("text")
+                        .and_then(|t| t.as_str())
+                        .map(|s| s.to_string())
+                })
                 .collect()
         })
         .unwrap_or_default()
@@ -163,7 +165,12 @@ fn parse_item(item: &Value) -> Option<Track> {
         // dikirim server buat Home (probe live 2026-12-10: tidak ada
         // fixedColumns), jadi duration tetap 0 = tidak diketahui,
         // UI menampilkan --:-- dan terisi sesudah stream diambil.
-        album = cols.get(2).map(|c| runs(c).join("")).unwrap_or_default().trim().to_string();
+        album = cols
+            .get(2)
+            .map(|c| runs(c).join(""))
+            .unwrap_or_default()
+            .trim()
+            .to_string();
     }
     if duration == 0.0 {
         // Playlist/Home: durasi di fixedColumns, format lokal "4.11".
@@ -172,7 +179,11 @@ fn parse_item(item: &Value) -> Option<Track> {
                 let txt: String = col
                     .pointer("/musicResponsiveListItemFixedColumnRenderer/text/runs")
                     .and_then(|r| r.as_array())
-                    .map(|arr| arr.iter().filter_map(|r| r.get("text").and_then(|t| t.as_str())).collect())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|r| r.get("text").and_then(|t| t.as_str()))
+                            .collect()
+                    })
                     .unwrap_or_default();
                 let norm = txt.trim().replace('.', ":");
                 if let Some(d) = crate::parse_dur_text(&norm) {
@@ -256,10 +267,13 @@ fn player_clients() -> Vec<PlayerClient> {
 /// Cap bitrate kualitas streaming Settings (APK): 0=tanpa
 /// cap (Tinggi), Hemat 64k, Standar 128k. Format di atas cap
 /// tetap cadangan kalau tidak ada yang di bawah cap.
-pub static MAX_BITRATE: std::sync::atomic::AtomicI64 =
-    std::sync::atomic::AtomicI64::new(0);
+pub static MAX_BITRATE: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 pub fn set_quality(q: u8) {
-    let cap = match q { 0 => 64_000, 1 => 128_000, _ => 0 };
+    let cap = match q {
+        0 => 64_000,
+        1 => 128_000,
+        _ => 0,
+    };
     MAX_BITRATE.store(cap, std::sync::atomic::Ordering::Relaxed);
 }
 
@@ -305,12 +319,23 @@ fn url_reaches_past_1mib(info: &StreamInfo) -> bool {
 }
 
 /// Ambil stream dari satu client tertentu (probe/diagnosis).
-pub fn stream_url_client(name: &str, video_id: &str, visitor: Option<&str>) -> Result<StreamInfo, String> {
-    let pc = player_clients().into_iter().find(|c| c.name == name).ok_or("client tidak dikenal")?;
+pub fn stream_url_client(
+    name: &str,
+    video_id: &str,
+    visitor: Option<&str>,
+) -> Result<StreamInfo, String> {
+    let pc = player_clients()
+        .into_iter()
+        .find(|c| c.name == name)
+        .ok_or("client tidak dikenal")?;
     try_player(&pc, video_id, visitor)
 }
 
-fn try_player(pc: &PlayerClient, video_id: &str, visitor: Option<&str>) -> Result<StreamInfo, String> {
+fn try_player(
+    pc: &PlayerClient,
+    video_id: &str,
+    visitor: Option<&str>,
+) -> Result<StreamInfo, String> {
     let mut client = pc.client.clone();
     let mut headers: Vec<(&str, &str)> = vec![("User-Agent", pc.ua)];
     if let Some(v) = visitor {
@@ -365,7 +390,10 @@ pub fn parse_player(data: &Value, client_name: &str) -> Result<StreamInfo, Strin
         if !mime.starts_with("audio/") || f.get("url").is_none() {
             continue;
         }
-        let br = f.get("averageBitrate").and_then(|v| v.as_i64()).unwrap_or(0);
+        let br = f
+            .get("averageBitrate")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0);
         let family = if mime.starts_with("audio/mp4") {
             2_000_000
         } else if mime.starts_with("audio/mpeg") || mime.starts_with("audio/ogg") {
@@ -383,8 +411,16 @@ pub fn parse_player(data: &Value, client_name: &str) -> Result<StreamInfo, Strin
     }
     let f = best.ok_or("tidak ada format audio ber-URL langsung")?;
     Ok(StreamInfo {
-        url: f.get("url").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-        mime: f.get("mimeType").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        url: f
+            .get("url")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        mime: f
+            .get("mimeType")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
         itag: f.get("itag").and_then(|v| v.as_i64()).unwrap_or(0),
         content_length: f
             .get("contentLength")
@@ -582,7 +618,10 @@ fn collect_categories(v: &Value, out: &mut Vec<Category>) {
                     .unwrap_or("")
                     .to_string();
                 if !title.trim().is_empty() && !params.is_empty() {
-                    out.push(Category { title: title.trim().to_string(), params });
+                    out.push(Category {
+                        title: title.trim().to_string(),
+                        params,
+                    });
                 }
             }
             for child in map.values() {
@@ -640,6 +679,245 @@ pub fn category_tracks(params: &str) -> Result<Vec<Track>, String> {
     Ok(out)
 }
 
+/// Cover asli satu kategori (port APK v31 `categoryCover`):
+/// cover playlist PERTAMA halaman kategori itu, bukan pinjam
+/// Home. None = kategori tidak punya kartu bercover (pemanggil
+/// memakai gradient jujur, bukan karangan).
+pub fn category_cover(params: &str) -> Option<String> {
+    let data = browse_params("FEmusic_moods_and_genres_category", Some(params)).ok()?;
+    for s in parse_home(&data) {
+        for c in s.playlists {
+            if let Some(u) = c.cover_url {
+                return Some(u);
+            }
+        }
+    }
+    None
+}
+
+/// Halaman artis (port APK v8, data NYATA saja): nama +
+/// deskripsi + statistik + lagu teratas + album dari server.
+/// Statistik (subscriber/audiens) hanya diisi kalau server
+/// mengirim — tidak dikarang.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ArtistPage {
+    pub browse_id: String,
+    pub name: String,
+    pub description: String,
+    pub stats: Vec<String>,
+    pub cover_url: Option<String>,
+    pub top_songs: Vec<Track>,
+    pub albums: Vec<PlaylistCard>,
+}
+
+fn runs_text_at(v: &Value, path: &str) -> String {
+    v.pointer(path)
+        .and_then(|r| r.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|r| r.get("text").and_then(|t| t.as_str()))
+                .collect::<String>()
+        })
+        .unwrap_or_default()
+}
+
+fn largest_thumb(v: &Value) -> Option<String> {
+    v.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
+        .or_else(|| v.pointer("/thumbnail/thumbnails"))
+        .and_then(|t| t.as_array())
+        .and_then(|arr| arr.last())
+        .and_then(|t| t.get("url"))
+        .and_then(|u| u.as_str())
+        .map(|s| crate::cover_url_sized(s, 544))
+}
+
+fn find_header<'a>(v: &'a Value) -> Option<&'a Value> {
+    match v {
+        Value::Object(map) => {
+            if let Some(h) = map.get("musicImmersiveHeaderRenderer") {
+                return Some(h);
+            }
+            for child in map.values() {
+                if let Some(h) = find_header(child) {
+                    return Some(h);
+                }
+            }
+            None
+        }
+        Value::Array(arr) => arr.iter().filter_map(find_header).next(),
+        _ => None,
+    }
+}
+
+fn collect_stats(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Object(map) => {
+            if let Some(runs) = map.get("runs").and_then(|r| r.as_array()) {
+                let txt: String = runs
+                    .iter()
+                    .filter_map(|r| r.get("text").and_then(|t| t.as_str()))
+                    .collect();
+                let low = txt.to_lowercase();
+                if (low.contains("subscriber")
+                    || low.contains("pengikut")
+                    || low.contains("pendengar")
+                    || low.contains("bulanan")
+                    || low.contains("monthly"))
+                    && !txt.trim().is_empty()
+                    && !out.iter().any(|x: &String| x == &txt)
+                {
+                    out.push(txt);
+                }
+            }
+            for child in map.values() {
+                collect_stats(child, out);
+            }
+        }
+        Value::Array(arr) => {
+            for child in arr {
+                collect_stats(child, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_albums<'a>(v: &'a Value, out: &mut Vec<PlaylistCard>) {
+    match v {
+        Value::Object(map) => {
+            if let Some(item) = map.get("musicTwoRowItemRenderer") {
+                if let Some(bid) = item
+                    .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                    .and_then(|x| x.as_str())
+                {
+                    if bid.starts_with("MPRE") {
+                        let title = runs_text_at(item, "/title/runs");
+                        if !title.trim().is_empty() {
+                            out.push(PlaylistCard {
+                                title: title.trim().to_string(),
+                                subtitle: runs_text_at(item, "/subtitle/runs").trim().to_string(),
+                                browse_id: bid.to_string(),
+                                cover_url: largest_thumb(item),
+                            });
+                        }
+                    }
+                }
+            }
+            for child in map.values() {
+                collect_albums(child, out);
+            }
+        }
+        Value::Array(arr) => {
+            for child in arr {
+                collect_albums(child, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Parse halaman artis dari JSON browse (murni, dites unit
+/// dari fixture — tanpa jaringan).
+pub fn parse_artist_page(browse_id: &str, data: &Value) -> ArtistPage {
+    let mut page = ArtistPage {
+        browse_id: browse_id.to_string(),
+        ..Default::default()
+    };
+    if let Some(h) = find_header(data) {
+        page.name = runs_text_at(h, "/title/runs").trim().to_string();
+        page.description = runs_text_at(h, "/description/runs").trim().to_string();
+        page.cover_url = largest_thumb(h);
+        collect_stats(h, &mut page.stats);
+    }
+    if page.name.is_empty() {
+        // Fallback: judul header pertama yang ketemu.
+        page.name = data
+            .pointer("/header/musicVisualHeaderRenderer/title/runs")
+            .and_then(|r| r.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|r| r.get("text").and_then(|t| t.as_str()))
+                    .collect::<String>()
+            })
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+    }
+    let mut songs = parse_search(data);
+    songs.truncate(10);
+    page.top_songs = songs;
+    let mut albums = Vec::new();
+    collect_albums(data, &mut albums);
+    // Dedupe album (server bisa mengulang carousel yang sama).
+    let mut seen = std::collections::HashSet::new();
+    page.albums = albums
+        .into_iter()
+        .filter(|a| seen.insert(a.browse_id.clone()))
+        .collect();
+    page
+}
+
+pub fn artist_page(browse_id: &str) -> Result<ArtistPage, String> {
+    let data = browse(browse_id)?;
+    let page = parse_artist_page(browse_id, &data);
+    if page.name.is_empty() && page.top_songs.is_empty() && page.albums.is_empty() {
+        if let Some(err) = data.pointer("/error/message").and_then(|v| v.as_str()) {
+            return Err(format!("YouTube Music menolak: {err}"));
+        }
+        return Err("Halaman artis kosong dari YouTube Music".into());
+    }
+    Ok(page)
+}
+
+fn collect_artist_ids<'a>(v: &'a Value, name: &str, out: &mut Vec<(String, String)>) {
+    match v {
+        Value::Object(map) => {
+            if let Some(text) = map.get("text").and_then(|t| t.as_str()) {
+                if let Some(bid) = v
+                    .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                    .and_then(|b| b.as_str())
+                {
+                    if bid.starts_with("UC") {
+                        out.push((text.to_string(), bid.to_string()));
+                    }
+                }
+            }
+            for child in map.values() {
+                collect_artist_ids(child, name, out);
+            }
+        }
+        Value::Array(arr) => {
+            for child in arr {
+                collect_artist_ids(child, name, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Cari browseId channel artis dari nama (jalur masuk halaman
+/// artis desktop: Track hanya menyimpan nama artis, bukan id).
+/// Cocok nama persis dulu (case-insensitive), lalu yang
+/// mengandung nama; terakhir UC pertama apa pun. Err kalau
+/// tidak ada channel yang ketemu — bukan dikarang.
+pub fn artist_search(name: &str) -> Result<String, String> {
+    let data = search_data(name, "")?;
+    let mut found: Vec<(String, String)> = Vec::new();
+    collect_artist_ids(&data, name, &mut found);
+    let want = name.trim().to_lowercase();
+    if let Some((_, id)) = found.iter().find(|(t, _)| t.trim().to_lowercase() == want) {
+        return Ok(id.clone());
+    }
+    if let Some((_, id)) = found.iter().find(|(t, _)| t.to_lowercase().contains(&want)) {
+        return Ok(id.clone());
+    }
+    found
+        .into_iter()
+        .next()
+        .map(|(_, id)| id)
+        .ok_or_else(|| format!("Artis \"{name}\" tidak ketemu di YouTube Music"))
+}
+
 /// Radio dari satu lagu benih (port APK Innertube.radio):
 /// POST /next playlistId RDAMVM+videoId, params wAEB,
 /// isAudioOnly. Respons /next berisi playlistPanelVideoRenderer
@@ -657,9 +935,8 @@ pub fn radio(video_id: &str) -> Result<Vec<Track>, String> {
         "params": "wAEB",
         "isAudioOnly": true
     });
-    let url = format!(
-        "https://music.youtube.com/youtubei/v1/next?key={WEB_REMIX_KEY}&prettyPrint=false"
-    );
+    let url =
+        format!("https://music.youtube.com/youtubei/v1/next?key={WEB_REMIX_KEY}&prettyPrint=false");
     let data = post_json(
         &url,
         &body,
@@ -864,9 +1141,7 @@ pub fn parse_library_cards(data: &Value) -> Vec<PlaylistCard> {
                                 .and_then(|c| c.get(1))
                                 .map(|c| runs(c).join(""))
                                 .unwrap_or_default();
-                            if !title.trim().is_empty()
-                                && !out.iter().any(|x| x.browse_id == bid)
-                            {
+                            if !title.trim().is_empty() && !out.iter().any(|x| x.browse_id == bid) {
                                 out.push(PlaylistCard {
                                     title: title.trim().to_string(),
                                     subtitle: subtitle.trim().to_string(),
@@ -918,7 +1193,11 @@ pub fn parse_account_name(data: &Value) -> Option<String> {
     let runs_text = |k: &str| -> String {
         h.pointer(&format!("/{k}/runs"))
             .and_then(|r| r.as_array())
-            .map(|a| a.iter().filter_map(|r| r.get("text").and_then(|t| t.as_str())).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|r| r.get("text").and_then(|t| t.as_str()))
+                    .collect()
+            })
             .unwrap_or_default()
     };
     let name = runs_text("accountName");
@@ -1048,7 +1327,10 @@ pub fn home_personal(cookie: &str) -> Result<Vec<HomeSection>, String> {
             last_err = e;
         }
     }
-    for (browse_id, title) in [("VLLM", "Lagu disukai"), ("FEmusic_history", "Riwayat putar")] {
+    for (browse_id, title) in [
+        ("VLLM", "Lagu disukai"),
+        ("FEmusic_history", "Riwayat putar"),
+    ] {
         if let Ok(data) = browse_auth(browse_id, cookie) {
             let mut tracks = parse_search(&data);
             tracks.truncate(50);
@@ -1312,4 +1594,162 @@ pub fn find_music_video(song: &Track) -> Result<Option<Track>, String> {
         }
     }
     Ok(picked)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Fixture minimal respons library: satu kartu grid VL, satu
+    /// kartu grid duplikat (browseId sama), satu album MPREb yang
+    /// wajib dilewati, satu baris list VL. Tanpa network.
+    fn library_fixture() -> Value {
+        json!({
+            "contents": {
+                "singleColumnBrowseResultsRenderer": {
+                    "tabs": [{
+                        "tabRenderer": {
+                            "content": {
+                                "sectionListRenderer": {
+                                    "contents": [
+                                        {"musicShelfRenderer": {"contents": [
+                                            {"musicTwoRowItemRenderer": {
+                                                "title": {"runs": [{"text": "Chill Mix"}]},
+                                                "subtitle": {"runs": [{"text": "Playlist · 42 lagu"}]},
+                                                "navigationEndpoint": {"browseEndpoint": {"browseId": "VLPLchill1"}},
+                                                "thumbnailRenderer": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                                                    {"url": "https://i.ytimg.com/vi/x/hqdefault.jpg?w=544&h=544"}
+                                                ]}}}
+                                            }},
+                                            {"musicTwoRowItemRenderer": {
+                                                "title": {"runs": [{"text": "Chill Mix"}]},
+                                                "subtitle": {"runs": [{"text": "Playlist · 42 lagu"}]},
+                                                "navigationEndpoint": {"browseEndpoint": {"browseId": "VLPLchill1"}},
+                                                "thumbnailRenderer": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": []}}}
+                                            }},
+                                            {"musicTwoRowItemRenderer": {
+                                                "title": {"runs": [{"text": "Album Orang"}]},
+                                                "subtitle": {"runs": [{"text": "Album"}]},
+                                                "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_album1"}},
+                                                "thumbnailRenderer": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": []}}}
+                                            }},
+                                            {"musicResponsiveListItemRenderer": {
+                                                "flexColumns": [
+                                                    {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Lagu Lama"}]}}},
+                                                    {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Playlist · 10 lagu"}]}}}
+                                                ],
+                                                "navigationEndpoint": {"browseEndpoint": {"browseId": "VLPLlama2"}},
+                                                "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                                                    {"url": "https://i.ytimg.com/vi/y/hqdefault.jpg"}
+                                                ]}}}
+                                            }}
+                                        ]}}
+                                    ]
+                                }
+                            }
+                        }
+                    }]
+                }
+            }
+        })
+    }
+
+    #[test]
+    fn parse_library_cards_grid_dedupes_and_skips_albums() {
+        let cards = parse_library_cards(&library_fixture());
+        // Grid VL sekali (duplikat dibuang) + baris list VL = 2.
+        // Album MPREb tidak masuk: tidak bisa dibuka isinya.
+        assert_eq!(cards.len(), 2);
+        assert_eq!(cards[0].title, "Chill Mix");
+        assert_eq!(cards[0].subtitle, "Playlist · 42 lagu");
+        assert_eq!(cards[0].browse_id, "VLPLchill1");
+        assert!(cards[0]
+            .cover_url
+            .as_deref()
+            .unwrap_or("")
+            .contains("w=544"));
+        assert_eq!(cards[1].title, "Lagu Lama");
+        assert_eq!(cards[1].browse_id, "VLPLlama2");
+    }
+
+    #[test]
+    fn parse_library_cards_empty_and_no_vl() {
+        assert!(parse_library_cards(&json!({})).is_empty());
+        assert!(parse_library_cards(&json!({
+            "contents": [{"musicTwoRowItemRenderer": {
+                "title": {"runs": [{"text": "Bukan Playlist"}]},
+                "navigationEndpoint": {"browseEndpoint": {"browseId": "UCartis1"}}
+            }}]
+        }))
+        .is_empty());
+    }
+
+    #[test]
+    fn parse_artist_page_nama_deskripsi_statistik_lagu_album() {
+        let data = json!({
+        "header": {"musicImmersiveHeaderRenderer": {
+            "title": {"runs": [{"text": "Tulus"}]},
+            "description": {"runs": [{"text": "Penyanyi asal Indonesia."}]},
+            "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                {"url": "https://i.ytimg.com/cover.jpg=w=544&h=544"}
+            ]}}},
+            "subscriptionButtonRenderer": {"runs": [{"text": "2,5 jt subscriber"}]}
+        }},
+        "contents": {"singleColumnBrowseResultsRenderer": {"tabs": [{
+            "tabRenderer": {"content": {"sectionListRenderer": {"contents": [
+                {"musicShelfRenderer": {"contents": [
+                    {"musicResponsiveListItemRenderer": {
+                        "playlistItemData": {"videoId": "v1"},
+                        "flexColumns": [
+                            {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Hati-Hati di Jalan"}]}}},
+                            {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Tulus • Manusia • 4:05"}]}}}
+                        ],
+                        "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": "https://i.ytimg.com/vi/v1/hq.jpg"}]}}}
+                    }}
+                ]}},
+                {"musicCarouselShelfRenderer": {"contents": [
+                    {"musicTwoRowItemRenderer": {
+                        "title": {"runs": [{"text": "Manusia"}]},
+                        "subtitle": {"runs": [{"text": "Album · 2022"}]},
+                        "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_manusia"}},
+                        "thumbnailRenderer": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": "https://i.ytimg.com/album.jpg"}]}}}
+                    }},
+                    {"musicTwoRowItemRenderer": {
+                        "title": {"runs": [{"text": "Manusia"}]},
+                        "subtitle": {"runs": [{"text": "Album · 2022"}]},
+                        "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_manusia"}},
+                        "thumbnailRenderer": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": []}}}
+                    }}
+                ]}}
+            ]}}}}]}}});
+        let page = parse_artist_page("UCtulus1", &data);
+        assert_eq!(page.name, "Tulus");
+        assert_eq!(page.description, "Penyanyi asal Indonesia.");
+        assert_eq!(page.top_songs.len(), 1);
+        assert_eq!(page.top_songs[0].title, "Hati-Hati di Jalan");
+        assert_eq!(page.albums.len(), 1, "album duplikat dibuang");
+        assert_eq!(page.albums[0].title, "Manusia");
+        assert_eq!(page.albums[0].browse_id, "MPREb_manusia");
+    }
+
+    #[test]
+    fn artist_id_dicari_dari_run_teks_nama() {
+        let data = json!({
+            "contents": [{"musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [
+                        {"text": "Hati-Hati di Jalan"},
+                        {"text": "Tulus", "navigationEndpoint": {"browseEndpoint": {"browseId": "UCtulus1"}}}
+                    ]}}},
+                    {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [
+                        {"text": "Lain", "navigationEndpoint": {"browseEndpoint": {"browseId": "UClain2"}}}
+                    ]}}}
+                ]
+            }}]
+        });
+        let mut found = Vec::new();
+        collect_artist_ids(&data, "Tulus", &mut found);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0], ("Tulus".to_string(), "UCtulus1".to_string()));
+    }
 }

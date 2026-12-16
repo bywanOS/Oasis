@@ -1,0 +1,73 @@
+Oasis desktop 0.1.38 — install senyap ke laptop Mr Wan
+2026-12-13 ~05:40-06:15 WIB. Batch 38: label "Home personal · {nama}" /
+"mode tamu" di bawah sapaan + seksi "Playlist YouTube Music kamu" di Library.
+
+PAKET (VM)
+- dist-next38/Oasis.exe 3.933.696 byte
+  SHA-256 9dead541b6df0b1d8f6b86fc8d3af611d636751583b938c935c8f7658731cab0
+- dist-next38/WebView2Loader.dll 160.880 byte
+  SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+
+SEBELUM INSTALL (laptop, SSH ALWAN@100.121.88.3 via proxyconnect.py)
+- Oasis.exe lama PID 32924 sesi 1, hash e9525050... (batch 34, 0.1.34)
+  -> batch 35/36/37 ternyata belum pernah terinstall di laptop.
+- settings.json 68af6cdff7383e20b5758bcf26d3c613447b5ce49414de46c3ba3f6edde58eed
+- auth.bin e0b056428dadf32d6e7582db922ce26accca63184f13a36ad2ba4b8ad9853ae5
+- conhost sesi 1 sebelum: 20100 (GoogleDriveFS), 27620 (node), 31124 (node)
+
+INSTALL
+- Staging Oasis.exe.new38 + WebView2Loader.dll.new38 via scp; hash staging
+  cocok persis dengan VM.
+- taskkill /F PID 32924, proses dipastikan mati sebelum move (pelajaran batch 33).
+- Backup: Oasis.exe.bak-batch34-pre38 + WebView2Loader.dll.bak-batch34-pre38.
+- Move .new38 -> Oasis.exe + WebView2Loader.dll; hash terinstall cocok VM.
+- Launch GUI exe langsung via schtasks /IT sesi 1 (task OasisLaunch38,
+  dihapus sesudah jalan). Proses baru PID 30576 sesi 1.
+
+VERIFIKASI
+- Hash terinstall: Oasis.exe 9dead541... (cocok VM), dll 86545b66... (cocok VM).
+- auth.bin SESUDAH: e0b05642... TIDAK BERUBAH = login utuh.
+  settings.json sesudah: ee96b6e6... BERUBAH (wajar: app menyimpan ulang
+  settings saat jalan — rect/queue/status; bukan login rusak).
+- Screenshot Home (PrintWindow via pythonw, schtasks sesi 1):
+  docs/batch38/home.png — "Selamat pagi, Alwan Faiq" + subtitle
+  "Home personal · Alwan Faiq", hero Somebody's Pleasure fade tanpa seam,
+  antrean 22, "Home personal: 50 lagu + 11 playlist dari akunmu", Logout ada.
+- Playback: klik Play PostMessage (tanpa cursor fisik) -> lagu jalan,
+  posisi 0:55 lalu 2:03, 6:36, 10:34, 18:28, 25:22 / 3:03:37
+  ("3 Hours of Chill Lofi Music for DEEP Sleep..." Lumosound, antrean 22).
+  Catatan: sesudah relaunch, antrean restore menunjuk lagu itu; Lofi Rain
+  (yang diputar sebelum install) jadi "Next in queue" — perilaku restore,
+  bukan error.
+- RAM saat lagu jalan (GetProcessMemoryInfo via pythonw):
+  WorkingSet 83,8 MB / Private 112,5 MB / Peak WS 121,4 MB.
+  Target Private <80 MB TETAP TIDAK TERCAPAI.
+- Settings: docs/batch38/settings.png — halaman Pengaturan kebuka,
+  theme "Gelap netral" aktif (setting tersimpan dia), Sudut rounded Ringkas,
+  Carousel hero otomatis ON, Keep screen on OFF, Timeline seek Garis-garis.
+- Library: docs/batch38/library.png — subtitle "Koleksi lu: lokal + akun
+  YouTube", seksi "Playlist YouTube Music kamu" + kartu "Musik yang Disukai /
+  Playlist otomatis", Lagu Disukai 1 lokal + 0 dari akun, Downloads 0 jujur.
+- Catatan klik: 3x klik PostMessage ke Pengaturan di y=567 GAGAL karena
+  rect hit sebenarnya 519..563 (tengah 541, diukur dari screenshot + sumber
+  draw.rs: group_top 479 konten + TITLEBAR_H 40). Klik ke-4 di (85,541)
+  berhasil. Pelajaran: ukur rect dari screenshot/sumber, jangan kira-kira.
+- Catatan schtasks: schtasks /Run pada task ONCE yang SUDAH pernah jalan
+  adalah no-op (Last Run tetap 05:51); shot/click lanjutan wajib task BARU
+  dengan trigger waktu dekat, atau /Run hanya untuk task yang baru dibuat.
+- SENYAP: daftar conhost/powershell/cmd sesi 1 sesudah = persis 3 yang sama
+  seperti sebelum (20100/27620/31124). Satu conhost tambahan 34972 sempat
+  muncul sesudah launch, terbukti transien (conhost sshd-session dari
+  perintah ssh saya sendiri, hilang sesudah perintah selesai) — bukan
+  jendela console di layar dia. Tidak ada cmd/PowerShell yang dibuka untuk
+  launch; semua helper pythonw.exe via schtasks sesi 1.
+- Cursor fisik: TIDAK disentuh sama sekali (klik PostMessage + PrintWindow).
+- Helper tasks + file di laptop dibersihkan semua
+  (OasisShot38*, OasisClick38*, OasisRam38, OasisLaunch38,
+  oasis-shot/click/click2/ram .py/.bmp/.log). App dibiarkan jalan + lagu
+  tetap diputar seperti sebelum install.
+
+BELUM TERUJI
+- Klik kartu "Playlist YouTube Music kamu" di Library (detail + putar).
+- Label "mode tamu" (butuh logout; tidak dilakukan biar login tidak keganggu).
+- RAM Private <80 MB tetap belum tercapai (112,5 MB saat streaming).

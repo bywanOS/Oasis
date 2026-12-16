@@ -1,0 +1,161 @@
+# Oasis desktop 0.1.46 — Home List/Card + hapus ikon play di kartu
+2026-12-13. Screenshot user 17:13 WIB: Home desktop "cuma list
+doang". Build VM saja — TIDAK install ke laptop, TIDAK publish
+manifest, TIDAK push/commit git.
+
+## Yang dibangun
+1) Toggle List/Card di Home (port APK v26/v31).
+   - Dropdown di kanan baris sapaan Home (104x40, label
+     "List"/"Card" + panah bawah turquoise) — dropdown yang sama
+     seperti detail playlist sejak batch 31
+     (detail_view_dropdown), bukan pill/toggle baru.
+   - SATU pilihan persisten `detail_view` (0 List, 1 Card) di
+     settings.json — berlaku Home (quick picks + seksi) DAN
+     detail playlist/album + playlist lokal. Settings lama tanpa
+     field = List (0), bukan Card diam-diam (dites unit).
+   - Panel dropdown auto-hide klik luar + Esc + klik kanan +
+     Alt-Tab lewat draw::floating() + close_floating() yang sudah
+     ada (pola Mr Wan 23:03 WIB); ganti pilihan simpan settings
+     + reset scroll (Action::DetailView yang sudah ada, tidak
+     ada aksi baru).
+   - List = layout lama UTUH: grid 2 kolom 56px (8 lagu pertama)
+     + quick picks baris 56px (lagu 9-18, tombol + tetap ada) +
+     lagu seksi baris (tombol + tetap ada).
+   - Card = grid multi-baris kartu kotak 1:1 lewat song_card()
+     baru di draw.rs (cover inset 8 rounded 6, fade diagonal
+     bawah, judul/artis di atas fade, lagu sedang diputar tint
+     turquoise seperti baris, klik kartu = play):
+     grid 8 lagu pertama + quick picks grid + lagu tiap seksi
+     grid. Hero + chips mood + grid kartu playlist seksi TIDAK
+     berubah di kedua mode (playlist memang sudah grid kartu).
+   - Geometri kartu satu rumus lib (src/lib.rs):
+     card_cols(panel_w, min 180, maks 5), card_w, card_grid_h
+     (gap 12 satu token, min 2 kolom). Contoh panel konten 800:
+     4 kolom, kartu 183x183; panel 600: 3 kolom, kartu 181,33.
+     Dipakai Home Card + detail Card + playlist lokal Card —
+     dulu rumusnya inline cuma di detail, sekarang satu sumber
+     biar tidak drift.
+   - BUG LAMA DIPERBAIKI: draw_playlist_detail (playlist lokal)
+     sudah menampilkan dropdown List/Card sejak batch 31 tapi
+     SELALU merender List — sekarang Card beneran jalan.
+   - draw_detail Card direfactor ke song_card yang sama (hasil
+     visual sama: cover/fade/teks, tanpa ikon play).
+2) Hapus ikon play di semua card (APK v10: klik card = play).
+   - Dibuang: lingkaran pasir + glyph "play" di kartu playlist
+     Home (draw_home seksi) dan kartu playlist YouTube Library.
+     Judul/subjudul dilebarkan penuh (cov.right-52 -> -12,
+     dulu dibatasi buat lingkaran play).
+   - Audit semua card Home/detail/Explore/Library (grep
+     `icon("play"` di draw.rs sesudah perbaikan = NOL di kartu):
+     Explore kategori, album/artis Library, Liked/Downloads
+     tidak punya ikon play (cuma ikon identitas heart/download).
+   - YANG SENGAJA TETAP ADA (bukan kartu, bukan overlay):
+     transport play/pause player bar + fullscreen + mini;
+     pill Play hero + "Putar semua" detail/playlist + "Putar"/
+     "Buat playlist" Builder; tombol play baris playlist lokal
+     Library (PlPlay — klik barisnya membuka detail, tombol itu
+     satu-satunya cara putar tanpa buka).
+   - Di Card, tombol + (AddMenu) tidak ada di kartu — klik kartu
+     langsung play, sesuai APK v10. Di List tetap ada.
+3) TIDAK diubah (sesuai tugas): divider hilang, nav tanpa blok,
+   toggle sebaris logo, timeline Garis solid, repeat-one "1",
+   flyout tray, in-app update 0.1.45, login, SMTC.
+
+## Versi
+- Cargo.toml 0.1.45 -> 0.1.46; assets/oasis.rc FILEVERSION /
+  PRODUCTVERSION 0,1,46,0; string About env!("CARGO_PKG_VERSION")
+  -> "Versi 0.1.46" otomatis; versionCode updater ikut
+  Cargo.toml = 46 (tes kode_versi_terinstall_ikut_cargo_toml
+  dibump 45 -> 46).
+
+## Tes (VM Linux, tanpa jaringan)
+- cargo test --lib: 61 lulus, 0 gagal, 1 ignored (probe live
+  gtx, memang di-ignore). Baru: settings
+  tampilan_list_card_persisten_dan_default_list (lama = List,
+  1 kebaca + round-trip JSON utuh).
+- cargo test --test core: 39 lulus, 0 gagal. Baru:
+  grid_kartu_home_card_kolom_lebar_dan_tinggi_1_1
+  (800 -> 4 kolom kartu 183, grid 10 lagu = 585; sempit 400
+  -> min 2 kolom kartu 178; 0/1/8 lagu = 0/195/390; maks 5).
+- cargo test --bin oasis-updater: 2 lulus (tidak berubah).
+- Satu kegagalan sementara pas bump: tes updater hardcode
+  "0.1.45" — dibump ke 0.1.46, bukan di-skip.
+- Warning build: 2 yang sudah ada sebelum batch ini
+  (romanize unreachable pattern + actions.rs `fetched` tidak
+  dibaca). TIDAK ada warning baru.
+
+## Build (VM)
+- gnullvm llvm-mingw + crt-static (resep AGENTS.md):
+  PATH="$HOME/.cargo/bin:$HOME/workspace/.tools/llvm-mingw/bin:$PATH"
+  RUSTFLAGS="-C link-arg=-lunwind -C target-feature=+crt-static"
+  cargo build --offline --release --target x86_64-pc-windows-gnullvm
+  --bin Oasis --bin oasis-updater
+- Paket dist-next46/:
+  - Oasis.exe 4.036.608 byte,
+    SHA-256 0f2bd8d7477709fe22a397c17157c7c3b99950e0fec380aa41f3e4f07c751cbd
+  - oasis-updater.exe 456.704 byte,
+    SHA-256 1c2a6478c0de2e8a3cc26cba209ecd36ecd0b51509a90f8ca1d98f27a1002ecc
+  - WebView2Loader.dll 160.880 byte,
+    SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+    (dll sama kayak dist-next44/45, hash sama)
+- Verifikasi exe (python, bukan klaim):
+  - Oasis.exe: string "0.1.46", "Versi ", "update-desktop.json",
+    "https://bywan.my.id/oasis/update-desktop.json",
+    "oasis-updater.exe", "pending.json", "update-result.json",
+    "Diupdate ke", "Check for updates", "Update sekarang",
+    "Oasis sudah versi terbaru", "Mengecek update" — semua ada.
+  - Helper: string "SHA-256 exe baru tidak cocok",
+    "Oasis tidak keluar dalam 30 detik", "update-result.json",
+    "pending.json" — semua ada.
+  - Subsystem PE: Oasis.exe 2 (GUI), oasis-updater.exe 2 (GUI,
+    tanpa console) — bukan 3.
+  - FILEVERSION resource: Oasis.exe 0.1.46.0, helper 0.1.46.0
+    (pola DWORD 0x00000001 / 0x002E0000 ketemu di keduanya).
+  - Import: TIDAK ada msvcrt.dll dan TIDAK ada libunwind.dll di
+    keduanya (CRT/unwind ter-link statis); Oasis.exe import
+    WebView2Loader.dll langsung; helper cuma kernel32/ntdll +
+    forwarder UCRT (minimal, tanpa d2d/dwm).
+- Preview mock docs/preview-v0146-home-list-card.png
+  (skrip docs/preview-v0146-home-list-card.py, 1280x860):
+  kiri List (grid 2 kolom + baris 56px), kanan Card (grid kartu
+  1:1, 3 kolom kartu 181,33 di panel 600, dropdown Card),
+  hero sama di keduanya. Verifikasi piksel skrip: 9 kartu
+  lebar == tinggi (1:1), NOL piksel pasir SAND di zona
+  kanan-bawah kartu (tempat lingkaran play lama), 4 baris List
+  tepat 56px. MOCK, bukan screenshot app live.
+
+## Catatan desain / trade-off
+- Satu setting detail_view buat Home + detail (bukan dua
+  setting terpisah) — sesuai tugas "pilihan berlaku Home +
+  playlist/album detail" dan sesuai APK (detail_view memang
+  nama setting APK v26/v31). Konsekuensi: ganti ke Card di
+  Home ikut mengganti detail, dan sebaliknya — itu yang
+  diminta, bukan bug.
+- total_h Card sengaja mengikuti rumus lama (+16 yang sama
+  kayak List) supaya scroll tidak pernah kepotong satu baris;
+  kelebihan 16px di ujung bawah scroll sudah ada di List
+  sejak dulu, tidak diubah.
+- Kartu playlist seksi (min 250, maks 4 kolom) tidak
+  disamakan ke min 180 — ukurannya sudah disetujui Mr Wan
+  sebelumnya, cuma ikon play-nya yang dibuang.
+
+## BELUM TERUJI (jujur, nunggu laptop Mr Wan)
+- End-to-end beneran di laptop: tampilan asli Home List vs
+  Card (hero + grid + quick picks + seksi, semua lebar
+  konten/rail), dropdown List/Card di Home (buka, pilih,
+  klik luar + Esc nutup), persistensi sesudah tutup-buka
+  (settings.json detail_view), detail playlist lokal Card
+  (dulu selalu List), klik kartu Card = play lagu yang benar,
+  lagu sedang diputar tint di kartu, scroll sampai bawah di
+  Card (tidak kepotong), teks judul panjang di kartu.
+- RAM (WorkingSet + Private) lagu jalan: BELUM diukur di
+  0.1.46. Target <80 MB (AGENTS.md). song_card pakai
+  thumbs_big yang sama kayak kartu playlist lama — tidak ada
+  cache baru, tapi tetap ukur.
+- Divider hilang / nav tanpa blok / toggle / Garis /
+  repeat-one / flyout / in-app update: tidak disentuh batch
+  ini, tapi tetap perlu lihat langsung sesudah install
+  (regresi).
+- Manifest update-desktop.json untuk 0.1.46 BELUM dibuat/
+  publish — TIDAK install, TIDAK publish, TIDAK push git di
+  batch ini.

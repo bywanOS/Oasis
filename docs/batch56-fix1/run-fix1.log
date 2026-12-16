@@ -1,0 +1,63 @@
+== fix1 clicks 2026-12-15 20:29:23 UTC ==
+geo: 
+origin OX=0 OY=0
+klik tombol view (974,134)
+clicked 974,134
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-popup.png 1312x801
+klik popup List (948,230)
+clicked 948,230
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-list-mode.png 1312x801
+klik tombol view lagi (974,134)
+clicked 974,134
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-popup-card.png 1312x801
+klik popup Card (948,186)
+clicked 948,186
+klik tombol view (uji Esc) (974,134)
+clicked 974,134
+key Escape
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-popup-esc.png 1312x801
+klik mode-cycle 1 (941,751)
+clicked 941,751
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-mode-shuffle.png 1312x801
+klik mode-cycle 2 (941,751)
+clicked 941,751
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-mode-repeatall.png 1312x801
+klik mode-cycle 3 (941,751)
+clicked 941,751
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-mode-repeatone.png 1312x801
+klik mode-cycle 4 (941,751)
+clicked 941,751
+klik Open queue (1226,436)
+clicked 1226,436
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-queue-expand.png 1312x801
+klik Kembali dari expand (1170,110)
+clicked 1170,110
+klik hide NP (1266,70)
+clicked 1266,70
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-s2.png 1312x801
+klik tab kanan < (1293,374)
+clicked 1293,374
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-np-reopen.png 1312x801
+klik hide NP lagi (1266,70)
+clicked 1266,70
+klik toggle ciut rail (164,20)
+clicked 164,20
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-s3.png 1312x801
+klik tab kiri > (76,374)
+clicked 76,374
+saved /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-rail-reopen.png 1312x801
+--- geo akhir:
+-rw-rw---- 1 root nogroup 57989 Dec 15 20:29 /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-list-mode.png
+-rw-rw---- 1 root nogroup 57102 Dec 15 20:29 /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-mode-repeatall.png
+-rw-rw---- 1 root nogroup 57150 Dec 15 20:29 /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-mode-repeatone.png
+-rw-rw---- 1 root nogroup 57206 Dec 15 20:29 /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-mode-shuffle.png
+-rw-rw---- 1 root nogroup 56852 Dec 15 20:29 /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-np-reopen.png
+-rw-rw---- 1 root nogroup 59380 Dec 15 20:29 /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-popup-card.png
+-rw-rw---- 1 root nogroup 58255 Dec 15 20:29 /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-popup-esc.png
+-rw-rw---- 1 root nogroup 59380 Dec 15 20:29 /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-popup.png
+-rw-rw---- 1 root nogroup 53512 Dec 15 20:29 /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-queue-expand.png
+-rw-rw---- 1 root nogroup 52069 Dec 15 20:29 /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-rail-reopen.png
+-rw-rw---- 1 root nogroup 57989 Dec 15 20:29 /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-s1.png
+-rw-rw---- 1 root nogroup 51646 Dec 15 20:29 /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-s2.png
+-rw-rw---- 1 root nogroup 48814 Dec 15 20:29 /home/hatch/workspace/music-player-bywan/docs/batch56-fix1/wine-fix1-s3.png
+== selesai ==

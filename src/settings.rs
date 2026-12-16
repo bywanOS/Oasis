@@ -24,6 +24,18 @@ pub struct Settings {
     pub layout_card: f32,
     #[serde(default)]
     pub layout_collapsed: bool,
+    /// Sidebar sembunyi total (v0.1.39): rail 0px, konten melebar,
+    /// edge handle di tepi kiri tetap ada buat buka lagi. Masuk
+    /// lewat drag pembatas jauh ke kiri (want < 44); keluar lewat
+    /// klik edge handle / toggle / reset layout. Settings lama =
+    /// tidak sembunyi.
+    #[serde(default)]
+    pub layout_hidden: bool,
+    /// Panel kanan Now Playing disembunyikan (v0.1.50, Mr Wan
+    /// 21:44 WIB: toggle hide/show panel, buka lagi pakai
+    /// panah > di tepi kanan). Settings lama = tampil.
+    #[serde(default)]
+    pub np_hidden: bool,
     /// Pengaturan (Mr Wan 17:55 WIB), semua default aman buat
     /// settings lama: radius 1.0 = skala 12/20/28.
     #[serde(default = "def_one")]
@@ -55,8 +67,12 @@ pub struct Settings {
     /// 0 Both, 1 Cover, 2 Lirik, 3 Video (MV samar).
     #[serde(default)]
     pub np_mode: u8,
-    /// Detail playlist List/Card dropdown APK v31:
-    /// 0 List, 1 Card.
+    /// Tampilan daftar (v0.1.46, port APK v26/v31):
+    /// 0 List, 1 Card — SATU pilihan persisten buat Home
+    /// (quick picks + seksi) DAN detail playlist/album/lokal.
+    /// List = baris bernomor seperti dulu; Card = grid
+    /// multi-baris kartu kotak 1:1 tanpa ikon play
+    /// (klik kartu = play, APK v10).
     #[serde(default)]
     pub detail_view: u8,
     /// Terjemahan lirik port APK v28 (batch 32): Mati
@@ -80,6 +96,11 @@ pub struct Settings {
     pub romanization: bool,
     #[serde(default)]
     pub crossfade: bool,
+    /// Durasi fade-in crossfade detik (v0.1.47, revisi Resona:
+    /// slider Crossfade Settings 0-12 dtk). Default 1.2 =
+    /// perilaku lama persis (engine hardcode 1.2 sebelum ini).
+    #[serde(default = "def_crossfade_secs")]
+    pub crossfade_secs: f32,
     #[serde(default)]
     pub hide_explicit: bool,
     #[serde(default)]
@@ -91,6 +112,54 @@ pub struct Settings {
     /// desktop belum ada, pilihan disimpan jujur.
     #[serde(default = "def_one_u8")]
     pub video_quality: u8,
+    /// In-app update desktop (v0.1.45): kapan terakhir cek
+    /// ("HH:MM WIB", kosong = belum pernah) + hasil terakhir
+    /// ("Sudah terbaru …" / "Diupdate ke …" / "Cek gagal …").
+    /// Ditampilkan jujur di Settings, bukan dikarang.
+    #[serde(default)]
+    pub update_last_check: String,
+    #[serde(default)]
+    pub update_last_result: String,
+    /// "Tidak tertarik" (v0.1.46, port APK v21): key lagu
+    /// (yt:<videoId> / local:<path>) + nama artis yang
+    /// disembunyikan dari permukaan Home saja. Search /
+    /// Library / halaman artis tetap menampilkan.
+    #[serde(default)]
+    pub hidden_tracks: Vec<String>,
+    #[serde(default)]
+    pub hidden_artists: Vec<String>,
+    /// Nama tampil buat daftar undo Settings > Rekomendasi
+    /// (v0.1.47): key lagu -> "Judul — Artis". Key saja
+    /// (yt:<id>) tidak bisa dibaca manusia; mapping ini
+    /// tampilan saja, filter tetap pakai hidden_tracks.
+    #[serde(default)]
+    pub hidden_track_names: std::collections::HashMap<String, String>,
+    /// Cari lirik manual (v0.1.46, port APK v28): mapping
+    /// per lagu key lagu -> id LRCLIB yang dipilih user.
+    /// Fetch lirik memakai id ini dulu; kosong = otomatis.
+    #[serde(default)]
+    pub lyric_mappings: std::collections::HashMap<String, i64>,
+    /// Autoplay radio (v0.1.46, port APK v29): antrean habis
+    /// = lanjut radio dari lagu terakhir. Default true (APK).
+    #[serde(default = "def_true")]
+    pub autoplay: bool,
+    /// Lagu yang disematkan di Home ("Pin to Home", menu lagu
+    /// v0.1.52, port Resona): trek lengkap disimpan (bukan
+    /// cuma key — lagu server tidak selalu ada di kolam lokal
+    /// pas Home dibuka lagi). Tampil sebagai strip
+    /// "Disematkan" di Home; kosong = strip tidak tampil.
+    #[serde(default)]
+    pub pinned_home: Vec<Track>,
+    /// Mode Queue expand penuh (v0.1.55, Opsi B): panel
+    /// Queue jadi tampilan sendiri (cover/Next/Credits/
+    /// About disembunyikan sementara). Default mati —
+    /// settings lama = NP normal, bukan expand diam-diam.
+    #[serde(default)]
+    pub queue_expanded: bool,
+    /// Unduhan offline (v0.1.46, port APK v26): lagu yang
+    /// sudah diunduh utuh + terverifikasi, bisa diputar offline.
+    #[serde(default)]
+    pub downloads: Vec<crate::downloads::DownloadedTrack>,
 }
 
 /// Rect window normal (bukan maximized/minimized) dalam piksel
@@ -173,15 +242,36 @@ pub fn resolve_window_placement(
     }
 }
 
-fn def_rail() -> f32 { 176.0 }
-fn def_now() -> f32 { 272.0 }
-fn def_card() -> f32 { 1.0 }
-fn def_one() -> f32 { 1.0 }
-fn def_true() -> bool { true }
-fn def_translate_lang() -> String { "Indonesia".into() }
-fn def_timeline() -> u8 { 3 }
-fn def_quality() -> u8 { 2 }
-fn def_one_u8() -> u8 { 1 }
+fn def_rail() -> f32 {
+    176.0
+}
+fn def_now() -> f32 {
+    272.0
+}
+fn def_card() -> f32 {
+    1.0
+}
+fn def_one() -> f32 {
+    1.0
+}
+fn def_true() -> bool {
+    true
+}
+fn def_translate_lang() -> String {
+    "Indonesia".into()
+}
+fn def_timeline() -> u8 {
+    3
+}
+fn def_quality() -> u8 {
+    2
+}
+fn def_one_u8() -> u8 {
+    1
+}
+fn def_crossfade_secs() -> f32 {
+    1.2
+}
 
 impl Default for Settings {
     fn default() -> Self {
@@ -197,6 +287,8 @@ impl Default for Settings {
             layout_now: def_now(),
             layout_card: def_card(),
             layout_collapsed: false,
+            layout_hidden: false,
+            np_hidden: false,
             radius_factor: 1.0,
             close_to_tray: true,
             hero_auto: true,
@@ -213,10 +305,21 @@ impl Default for Settings {
             timeline_style: def_timeline(),
             romanization: false,
             crossfade: false,
+            crossfade_secs: def_crossfade_secs(),
             hide_explicit: false,
             hide_video: false,
             quality_stream: def_quality(),
             video_quality: def_one_u8(),
+            update_last_check: String::new(),
+            update_last_result: String::new(),
+            hidden_tracks: Vec::new(),
+            hidden_artists: Vec::new(),
+            hidden_track_names: std::collections::HashMap::new(),
+            lyric_mappings: std::collections::HashMap::new(),
+            autoplay: true,
+            pinned_home: Vec::new(),
+            downloads: Vec::new(),
+            queue_expanded: false,
         }
     }
 }
@@ -296,7 +399,11 @@ pub fn log_error(msg: &str) {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     use std::io::Write;
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&p)
+    {
         let _ = writeln!(f, "[{secs}] {msg}");
     }
 }
@@ -318,13 +425,25 @@ mod tests {
 
     #[test]
     fn rect_monitor_kiri_negatif_dipulihkan() {
-        let s = WindowPlacement { x: -1500, y: 120, w: 1180, h: 760, maximized: false };
+        let s = WindowPlacement {
+            x: -1500,
+            y: 120,
+            w: 1180,
+            h: 760,
+            maximized: false,
+        };
         assert_eq!(resolve_window_placement(Some(s), &MONS, MONS[1]), s);
     }
 
     #[test]
     fn monitor_dicabut_center_utama_ukuran_ikut() {
-        let s = WindowPlacement { x: -1500, y: 120, w: 1000, h: 700, maximized: true };
+        let s = WindowPlacement {
+            x: -1500,
+            y: 120,
+            w: 1000,
+            h: 700,
+            maximized: true,
+        };
         let p = resolve_window_placement(Some(s), &[MONS[1]], MONS[1]);
         assert_eq!((p.x, p.y, p.w, p.h), (460, 170, 1000, 700));
         assert!(p.maximized);
@@ -332,17 +451,35 @@ mod tests {
 
     #[test]
     fn sebagian_keluar_dijepit_masuk_work_area() {
-        let s = WindowPlacement { x: 1700, y: 900, w: 1180, h: 760, maximized: false };
+        let s = WindowPlacement {
+            x: 1700,
+            y: 900,
+            w: 1180,
+            h: 760,
+            maximized: false,
+        };
         let p = resolve_window_placement(Some(s), &MONS, MONS[1]);
         assert_eq!((p.x, p.y), (1920 - 1180, 1040 - 760));
     }
 
     #[test]
     fn ukuran_rusak_dijepit_min_dan_maks() {
-        let kecil = WindowPlacement { x: 10, y: 10, w: 10, h: 10, maximized: false };
+        let kecil = WindowPlacement {
+            x: 10,
+            y: 10,
+            w: 10,
+            h: 10,
+            maximized: false,
+        };
         let p = resolve_window_placement(Some(kecil), &MONS, MONS[1]);
         assert_eq!((p.w, p.h), (WIN_MIN_W, WIN_MIN_H));
-        let gede = WindowPlacement { x: 10, y: 10, w: 9999, h: 9999, maximized: false };
+        let gede = WindowPlacement {
+            x: 10,
+            y: 10,
+            w: 9999,
+            h: 9999,
+            maximized: false,
+        };
         let p = resolve_window_placement(Some(gede), &MONS, MONS[1]);
         assert_eq!((p.x, p.y, p.w, p.h), (0, 0, 1920, 1040));
     }
@@ -358,5 +495,76 @@ mod tests {
         // Indonesia, bukan nyala sendiri.
         assert!(!s.lyric_translate);
         assert_eq!(s.lyric_translate_lang, "Indonesia");
+        // v0.1.39: settings lama tanpa layout_hidden = tidak sembunyi.
+        assert!(!s.layout_hidden);
+        assert!(!s.layout_collapsed);
+    }
+
+    #[test]
+    fn settings_baru_layout_hidden_kebaca() {
+        let s: Settings = serde_json::from_str(
+            r#"{"volume":0.5,"last_folder":null,"shuffle":false,"repeat":"Off","queue":[],"queue_index":0,"layout_hidden":true,"layout_collapsed":true}"#,
+        )
+        .unwrap();
+        assert!(s.layout_hidden);
+        assert!(s.layout_collapsed);
+    }
+
+    #[test]
+    fn tampilan_list_card_persisten_dan_default_list() {
+        // v0.1.46: detail_view = SATU pilihan Home + detail.
+        // Settings lama tanpa field = List (0), bukan Card
+        // diam-diam; nilai 1 kebaca + round-trip utuh.
+        let lama: Settings = serde_json::from_str(
+            r#"{"volume":0.5,"last_folder":null,"shuffle":false,"repeat":"Off","queue":[],"queue_index":0}"#,
+        )
+        .unwrap();
+        assert_eq!(lama.detail_view, 0);
+        let card: Settings = serde_json::from_str(
+            r#"{"volume":0.5,"last_folder":null,"shuffle":false,"repeat":"Off","queue":[],"queue_index":0,"detail_view":1}"#,
+        )
+        .unwrap();
+        assert_eq!(card.detail_view, 1);
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&card).unwrap()).unwrap();
+        assert_eq!(back.detail_view, 1);
+    }
+
+    #[test]
+    fn batch46_tidak_tertarik_mapping_autoplay_download_default() {
+        // v0.1.46: settings lama tanpa field baru = kosong /
+        // autoplay nyala (default APK) / tanpa unduhan; nilai
+        // baru round-trip utuh, bukan hilang pas simpan.
+        let lama: Settings = serde_json::from_str(
+            r#"{"volume":0.5,"last_folder":null,"shuffle":false,"repeat":"Off","queue":[],"queue_index":0}"#,
+        )
+        .unwrap();
+        assert!(lama.hidden_tracks.is_empty());
+        assert!(lama.hidden_artists.is_empty());
+        assert!(lama.lyric_mappings.is_empty());
+        assert!(lama.autoplay, "autoplay default true seperti APK");
+        assert!(lama.downloads.is_empty());
+        assert_eq!(
+            lama.crossfade_secs, 1.2,
+            "crossfade default = perilaku lama 1.2 dtk"
+        );
+        // v0.1.55: settings lama tanpa queue_expanded = NP
+        // normal (mati), bukan expand diam-diam; nilai baru
+        // round-trip utuh.
+        assert!(!lama.queue_expanded);
+        let mut expand = lama.clone();
+        expand.queue_expanded = true;
+        let back: Settings =
+            serde_json::from_str(&serde_json::to_string(&expand).unwrap()).unwrap();
+        assert!(back.queue_expanded);
+        let mut baru = lama.clone();
+        baru.hidden_tracks.push("yt:v1".into());
+        baru.hidden_artists.push("Tulus".into());
+        baru.lyric_mappings.insert("yt:v1".into(), 12345);
+        baru.autoplay = false;
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&baru).unwrap()).unwrap();
+        assert_eq!(back.hidden_tracks, vec!["yt:v1".to_string()]);
+        assert_eq!(back.hidden_artists, vec!["Tulus".to_string()]);
+        assert_eq!(back.lyric_mappings.get("yt:v1"), Some(&12345));
+        assert!(!back.autoplay);
     }
 }

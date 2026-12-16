@@ -1,0 +1,92 @@
+# Oasis desktop 0.1.48 — install senyap + verifikasi live di laptop (TERINSTALL)
+2026-12-13, ACC Mr Wan 19:35 WIB "Gas install + publish 0.1.48 cuy".
+
+## 0. State sebelum install
+- SSH konek (ALWAN@100.121.88.3 via proxyconnect). Terinstall 0.1.47
+  (hash F25C09EF...597D, PID 53408 sesi 1, start 18:20).
+- auth.bin sebelum: E0B05642... ; conhost sesi 1 sebelum: 20100, 31124.
+- timeline_style=1 (Gelombang), detail_view=1 (Card).
+
+## 1. Paket VM (terverifikasi sebelum install)
+- dist-next48/Oasis.exe 4.149.760 byte SHA-256
+  C2EBB9BB51EC6A5DFB1CCD2FF77163E9B51B431A0977F0B4DC86A6A4AB70D361 (cocok tugas).
+- oasis-updater.exe SHA D97F751394103D8499CF44A42EFB7A4FED89B7088F048EF401F3078AA4B7D64A.
+- WebView2Loader.dll SHA 86545B66... (sama seperti 0.1.44/45/46/47).
+- update-desktop.json contoh versionCode 48 (publish = jalur browser parent;
+  sesudah install, updater app sendiri sudah membaca live 0.1.48/48).
+
+## 2. Install (senyap total)
+- Staging C:\Users\Pongo\*.new48 (scp), hash staging = hash VM persis.
+- taskkill PID 53408 -> mati. Backup .bak-batch47-pre48 (exe+helper+dll).
+- Move .new48 -> C:\Users\Pongo\Oasis\, hash terinstall = hash VM persis.
+- Launch via schtasks /IT task OasisLaunch48 (19:38), proses baru PID 18036 sesi 1,
+  tetap jalan sampai akhir verifikasi (~20:18).
+- Catatan: schtasks /Delete task lama di install48.ps1 error "file not found"
+  (task belum ada) — wajar, /Create sesudahnya jalan.
+
+## 3. Verifikasi live (screenshot asli PrintWindow, klik/hover PostMessage, helper pythonw)
+- Home Resona (home48.png): sapaan "Good evening, Alwan" + "Home personal ·
+  Alwan Faiq", search bar DI KONTEN + tombol Cari pasir, Featured card
+  (Play/Shuffle/Tidak tertarik + dots), 7 chips mood, grid Card 1:1 NOL ikon
+  play di card, panel Now Playing kanan (cover 1:1, Next in queue, Credits
+  data asli, About the artist). Dropdown "Card" di baris sapaan.
+- Browse (browse48.png): strip kategori cover asli + "Show all".
+  LABEL KATEGORI DI BAWAH KARTU TERBUKTI — "Bepergian"/"Fokus"/"Gaming"/
+  "Merasa senang" di bawah cover, cover utuh tanpa teks menumpuk.
+  Slide pill kanan NEMPEL tepi strip, vertikal tengah cover, kelihatan
+  (tidak lagi invisible). Kartu ke-4 strip terpotong tepi = PEEK by design.
+- Slide pill HOVER TERBUKTI (slidehover48-crop.png): pill gelap pekat +
+  chevron putih terang + tooltip "Geser kanan" pas hover di (928,252).
+- Timeline Garis SOLID TERBUKTI (garis48b-crop.png): ganti ke Garis di
+  Settings -> bar utama SATU kapsul turquoise kontinu + thumb pasir.
+  Sesudah itu DIKEMBALIKAN ke Gelombang (style 1, setting asli dia;
+  settings.json akhir timeline_style=1, detail_view=1, terverifikasi).
+  Jadi bar putus-putus di screenshot lama = gaya Gelombang/Garis-garis,
+  bukan bug Garis.
+- List/Card TERBUKTI: dropdown List/Card + centang di Card -> pilih List
+  jadi baris lagu 2 kolom (list48.png), detail_view=0 persisten ->
+  balik ke Card, detail_view kembali 1 (backcard48.bmp).
+- Flyout tray TERBUKTI (flyout48.png): klik tray sintetis (Win11 26H2
+  tanpa toolbar tray) -> flyout 400x232, cover + "Mencintaimu / Sal Priadi"
+  + "Oasis • Dijeda", timeline GARIS SOLID + waktu 0:06/4:34, kontrol
+  repeat/prev/play/next/heart.
+- In-app updater jalan live: update_last_result "Sudah terbaru (0.1.48 / 48,
+  live 0.1.48 / 48)" — live manifest sudah 0.1.48 (publish browser parent).
+- RAM: WorkingSet 45,2 MB / Private 129,2 MB (Get-Process, lagu DIJEDA) —
+  MASIH DI ATAS target <80 MB Private, jujur.
+- Cursor fisik tidak disentuh (klik/hover PostMessage, screenshot PrintWindow).
+- Satu scp screenshot sempat terpotong (2,8 MB dari 4,2 MB) — retry langsung lengkap.
+
+## 4. INSIDEN — login YouTube terputus selama verifikasi (kesalahan saya)
+- Klik saya ke "Pengaturan" di (64,574) mendarat di tepi atas pill Logout
+  (ukur ulang crop: pill Logout mulai y~570, Pengaturan tengah y~540) —
+  sesi logout, auth.bin DIHAPUS (auth_exists=False, dicek 19:49).
+  Klik Pengaturan ulang di (100,540) baru benar (settings48b.png).
+- Dampak: Home jadi mode tamu ("Rekomendasi umum · mode tamu", 20 lagu +
+  10 playlist rekomendasi umum), rail menampilkan "Login".
+  Settings lain utuh (timeline_style/detail_view dikembalikan ke 1/1).
+- TIDAK bisa dipulihkan dari sini: login ulang butuh Google sign-in
+  Mr Wan sendiri lewat WebView2 (klik Login). Jangan klaim login utuh
+  sesi ini — laporkan ke Mr Wan apa adanya.
+- Lagu "Mencintaimu" dijeda di 0:06 sejak ~19:40 (kemungkinan Mr Wan
+  sendiri yang pause, atau ikut jeda pas logout) — bukan saya yang pause.
+
+## 5. Cleanup
+- Semua helper .py/.ps1/.bmp/.txt saya di C:\Users\Pongo\ dihapus;
+  task schtasks OasisLaunch48 + OasisDo48 + OasisRun48 dihapus.
+  conhost sesi 1: 20100, 31124 (sama sebelum=sesudah, tidak ada console
+  tertinggal). Oasis tetap jalan PID 18036 sesi 1.
+  Flyout tray dibiarkan terbuka di layar (tutup klik luar/Esc oleh Mr Wan).
+
+## 6. Yang masih menunggu parent (browser)
+- Publish desktop 0.1.48: upload Oasis.exe + oasis-updater.exe +
+  WebView2Loader.dll + update-desktop.json (dist-next48/) ke bywanOS/Bywan
+  oasis/ satu commit. JANGAN timpa update.json APK (live 0.1.44).
+  (Catatan: updater app sudah membaca live 0.1.48 — publish kemungkinan
+  sudah jalan paralel; verifikasi parent.)
+
+## File bukti (docs/batch48/)
+home48.png, browse48.png, slidehover48.png (+ -crop), settings48.png,
+settings48b.png, tldrop48.png, tldrop48b.png, garis48.png, garis48b.png
+(+ -crop), garis48c.bmp, drop48.png, drop48b.png, list48.png, backcard48.bmp,
+flyout48.png, flyout48.txt (+ .bmp asli)

@@ -1,0 +1,123 @@
+OASIS-RUNNING id=117460 session=1 start=12/14/2026 03:39:00
+INSTALLED Oasis.exe C1532CA6A28196214EF0BBA08602D3BF8FC50D922B22E814119C0F1D32375EAC
+INSTALLED oasis-updater.exe 90279BDD02E258C2A56AB70305BA4019A82379D72869974CFB96A857119C6FF8
+INSTALLED WebView2Loader.dll 86545B66CDB0603BC26B626FB9AD610CB6E71F28D468F5EA66DF23B03DDA96D5
+--- conhost/powershell/cmd SessionId 1 (sebelum) ---
+conhost.exe 20100 parent=20068 cmd=\??\C:\WINDOWS\system32\conhost.exe 0x4
+conhost.exe 31124 parent=39668 cmd=\??\C:\WINDOWS\system32\conhost.exe 0x4
+powershell.exe 4516 parent=99920 cmd="powershell" -NoProfile -Command "Add-Type -AssemblyName System.Device; $w=New-Object System.Device.Location.GeoCoordinateWatcher; $w.Start(); $t=0; while(($w.Status -ne 'Ready') -and ($t -lt 40)){Start-Sleep -Milliseconds 250; $t++}; $p=$w.Position.Location; if($p.IsUnknown){'UNKNOWN'}else{\"$($p.Latitude),$($p.Longitude)\"}; $w.Stop()"
+conhost.exe 150636 parent=4516 cmd=\??\C:\WINDOWS\system32\conhost.exe 0x4
+--- settings ---
+
+{"volume":0.25,"last_folder":null,"shuffle":true,"repeat":"One","queue":[{"title":"What If I Call (Merry Christmas, i 
+miss you) (Slowed)","artist":"Alex Crichton","album":"What If I Call (The Christmas Collection)","duration_sec":263.0,"
+cover_url":"https://yt3.googleusercontent.com/L5NPatcxWeci9A8pWCyf3B2S2tS3uMVsJXKq33BdBz_5g-6v8-3ksiWp4nu1ja3eemoC9rtlb
+4CqDWfD=w544-h544-l90-rj","source":{"YouTube":{"video_id":"imDTn2JtrIE"}}},{"title":"Negoro Angin","artist":"Jeyma 
+Monica","album":"Negoro Angin","duration_sec":0.0,"cover_url":"https://yt3.googleusercontent.com/pXUHq8GcOJAiIikCZRAWm_
+e9MJbtd2dMlcRMtoDj4tlGMDMwReNdMTYTqnl6rUXnx_MR-3rMQ_8gI40LkA=w544-h544-l90-rj","source":{"YouTube":{"video_id":"JhEHTls
+zvwg"}}},{"title":"Cinta Dari Seberang (feat. Laila Ayu)","artist":"Maulana Ardiansyah","album":"Cinta Dari Seberang","
+duration_sec":389.0,"cover_url":"https://yt3.googleusercontent.com/hO1vYOn3w_pOG5HNbJW31QbDOGfls21wup9cGGvMo2Wh5kjjLLzJ
+0fsenOTGcKETOc1u2srx-E1zM9mG=w544-h544-l90-rj","source":{"YouTube":{"video_id":"r98znuygcE8"}}},{"title":"Dahlia","arti
+st":"Ajeng Febria","album":"Dahlia","duration_sec":0.0,"cover_url":"https://yt3.googleusercontent.com/s34QqY4qunzV8SB25
+wdbPa0mQfxUpp3NRt3F9wwZq7y-pC4qFl_x8T0e6RsZNaqqzLRGLZYZYW0xjdM=w544-h544-l90-rj","source":{"YouTube":{"video_id":"yd5Uf
+JUiM-E"}}},{"title":"Pulung","artist":"Ajeng Febria","album":"Pulung","duration_sec":335.0,"cover_url":"https://yt3.goo
+gleusercontent.com/3wwgf0mqgoNlkLGzxpqq6HwWgBgAFunQs9MI_XGi7SfpJ5xZQi-CTODrzdVQj_W8QemjLcLx9DiSQD4V=w544-h544-l90-rj","
+source":{"YouTube":{"video_id":"jUsVKdlSNMk"}}},{"title":"Tak Sedalam Ini (feat. Zinidin Zidan)","artist":"Laila 
+Ayu","album":"Tak Sedalam Ini","duration_sec":376.0,"cover_url":"https://yt3.googleusercontent.com/OMoilZZH5eAZ5RjDaQLH
+yJ74EP6FJLYE6TllzYt2eENFn1pxRiP3QBywjAwpCjDBRL4P10lmdZ7HIHJG=w544-h544-l90-rj","source":{"YouTube":{"video_id":"zBUN_Sr
+Kirg"}}},{"title":"Dahlia (feat. Sadewok)","artist":"Silvy Kumalasari","album":"Dahlia","duration_sec":0.0,"cover_url":
+"https://yt3.googleusercontent.com/KTky5y4z4vLvLNJN1QxIEEPy2oaEUD9CRRt4k_9GBI9XdcnnbH6NaSrahtJqSsXBRxo6e06JFG6YD9fQ=w54
+4-h544-l90-rj","source":{"YouTube":{"video_id":"lLHxUa2kdkw"}}},{"title":"Deixa Eu Te Chamar De Meu 
+Amor","artist":"Yasmin SensaAAœo","album":"Deixa Eu Te Chamar De Meu Amor","duration_sec":0.0,"cover_url":"https://yt3
+.googleusercontent.com/sARC5wnsFwMygl3yawLImG2iq6QbNbUuHX02mM_Cwm-hob_QxhjIX2YHq8nyB25M3RfFwoQC8Bjhjh-V=w544-h544-l90-r
+j","source":{"YouTube":{"video_id":"fKdtnv6c47E"}}},{"title":"Salah Apa (feat. Jeyma Monica)","artist":"Dini 
+Kurnia","album":"Salah Apa","duration_sec":0.0,"cover_url":"https://yt3.googleusercontent.com/j_0AAbi73Rb1Gk8z8Nm2cMRXO
+b1D2wq3vYowcaTmbHM4HfPXuD82fOx2AlVoFbvi2D31pRSEvCT7padx=w544-h544-l90-rj","source":{"YouTube":{"video_id":"emgYCIHxiSY"
+}}},{"title":"The End Of The World (From ƒ?oAvengers: Doomsdayƒ??)","artist":"SIENNA SPIRO","album":"The End Of The 
+World (From ƒ?oAvengers: Doomsdayƒ??)","duration_sec":171.0,"cover_url":"https://yt3.googleusercontent.com/qPtUegVOZYC4
+eMc8YHd4qWElqs12Nh4A07JwD4lcYXblDfIdSPtBagvE5_-iAlDiwnIAQortWddP2lcK=w544-h544-l90-rj","source":{"YouTube":{"video_id":
+"ItlRNtYGrBQ"}}},{"title":"Salting Ko Paling Manis","artist":"Rendy Da Silva & Gusti Bima","album":"Salting Ko Paling M
+anis","duration_sec":244.0,"cover_url":"https://yt3.googleusercontent.com/IbnZqv6gGsx2wad6OsYvIrKSA5OGU0HXq0mGB5ABbO1lH
+Kfev46lDpMDpyvoO2nHQMl_K-N6kOWgaYId=w544-h544-l90-rj","source":{"YouTube":{"video_id":"zkbpw8nUCQE"}}},{"title":"MONTAG
+EM TACA LANZO ALT (Ultra Slowed)","artist":"DJLXSTSKILLA & DJ JOH4N ORIGINA","album":"MONTAGEM TACA LANZO ALT","duratio
+n_sec":0.0,"cover_url":"https://yt3.googleusercontent.com/2VL5K8cSDSXsQIIR4Oki4jy04X48vMArLo0EgrlXD-YliRJAXlAC57daIHd_Z
+5MRFB8_ryPaVENTaEOs=w544-h544-l90-rj","source":{"YouTube":{"video_id":"Kghzw9zgzYA"}}}],"queue_index":9,"playlists":[{"
+name":"Lagu Disukai","tracks":[{"title":"lowkey","artist":"NIKI","album":"lowkey","duration_sec":171.0,"cover_url":"htt
+ps://yt3.googleusercontent.com/CryP327g2DzOw9rpj-7Kc60PuQSmgmStIUPxYFa3CgZSV1z_57_tb9iXZ1hM2yJbcgidIlgOtsD0aIU=w544-h54
+4-l90-rj","source":{"YouTube":{"video_id":"HaZRGYd9mh4"}}}]}],"layout_rail":144.0,"layout_now":313.0,"layout_card":1.0,
+"layout_collapsed":true,"layout_hidden":false,"np_hidden":false,"radius_factor":0.7,"close_to_tray":true,"hero_auto":tr
+ue,"lyrics_auto":true,"window":{"x":253,"y":106,"w":1312,"h":801,"maximized":false},"lyrics_highlight":0,"audio_output"
+:"wasapi:{0.0.0.00000000}.{96470c6c-20d4-405f-b686-a389b1436598}","np_mode":3,"detail_view":1,"lyric_translate":false,"
+lyric_translate_lang":"Indonesia","theme":1,"keep_screen":false,"timeline_style":1,"romanization":false,"crossfade":fal
+se,"crossfade_secs":1.2,"hide_explicit":false,"hide_video":false,"quality_stream":2,"video_quality":1,"update_last_chec
+k":"03:39 WIB","update_last_result":"Sudah terbaru (0.1.52 / 52, live 0.1.50 / 50)","hidden_tracks":[],"hidden_artists"
+:[],"hidden_track_names":{},"lyric_mappings":{},"autoplay":true,"pinned_home":[],"downloads":[]}
+auth.bin exists: False
+Oasis dir: shots30
+shots32
+Oasis-next10.exe
+Oasis-next9.exe
+oasis-updater.exe
+oasis-updater.exe.bak-batch45-pre46
+oasis-updater.exe.bak-batch46-pre47
+oasis-updater.exe.bak-batch47-pre48
+oasis-updater.exe.bak-batch49-pre50
+oasis-updater.exe.bak-batch50-pre51
+oasis-updater.exe.bak-batch51-pre52
+Oasis.exe
+Oasis.exe.bak-batch10
+Oasis.exe.bak-batch11
+Oasis.exe.bak-batch15
+Oasis.exe.bak-batch16
+Oasis.exe.bak-batch17
+Oasis.exe.bak-batch18
+Oasis.exe.bak-batch19
+Oasis.exe.bak-batch20
+Oasis.exe.bak-batch21
+Oasis.exe.bak-batch22
+Oasis.exe.bak-batch23
+Oasis.exe.bak-batch24
+Oasis.exe.bak-batch25
+Oasis.exe.bak-batch26
+Oasis.exe.bak-batch27
+Oasis.exe.bak-batch28
+Oasis.exe.bak-batch29
+Oasis.exe.bak-batch30
+Oasis.exe.bak-batch30-pre32
+Oasis.exe.bak-batch32-pre33
+Oasis.exe.bak-batch33-pre34
+Oasis.exe.bak-batch34-pre38
+Oasis.exe.bak-batch38-pre39
+Oasis.exe.bak-batch39-pre40
+Oasis.exe.bak-batch40-pre42
+Oasis.exe.bak-batch42-pre43
+Oasis.exe.bak-batch43-pre45
+Oasis.exe.bak-batch45-pre46
+Oasis.exe.bak-batch46-pre47
+Oasis.exe.bak-batch47-pre48
+Oasis.exe.bak-batch49-pre50
+Oasis.exe.bak-batch5
+Oasis.exe.bak-batch50-pre51
+Oasis.exe.bak-batch51-pre52
+Oasis.exe.bak-batch6
+Oasis.exe.bak-batch7
+Oasis.exe.bak-batch8
+Oasis.exe.bak-batch9
+oasis_shot19.py
+WebView2Loader.dll
+WebView2Loader.dll.bak-batch34-pre38
+WebView2Loader.dll.bak-batch38-pre39
+WebView2Loader.dll.bak-batch39-pre40
+WebView2Loader.dll.bak-batch40-pre42
+WebView2Loader.dll.bak-batch42-pre43
+WebView2Loader.dll.bak-batch43-pre45
+WebView2Loader.dll.bak-batch45-pre46
+WebView2Loader.dll.bak-batch46-pre47
+WebView2Loader.dll.bak-batch47-pre48
+WebView2Loader.dll.bak-batch49-pre50
+WebView2Loader.dll.bak-batch50-pre51
+WebView2Loader.dll.bak-batch51-pre52
+WebView2Loader.dll.bak-pre32
+
+
+

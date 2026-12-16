@@ -1,0 +1,15 @@
+oasis_win hwnd=4524304 class=OasisWindow title='Oasis — Open Audio Streaming & Internal Songs' visible=True
+oasis_win hwnd=14287224 class=MSCTFIME UI title='MSCTFIME UI' visible=False
+oasis_win hwnd=3542302 class=IME title='Default IME' visible=False
+oasis_windows=3
+Shell_TrayWnd=65964
+toolbars=[]
+FALLBACK: tidak ada toolbar tray di Win11 26H2, kirim WM_TRAY sintetis
+  main hwnd=4524304
+  posted WM_TRAY LBUTTONUP (synthetic tray click)
+flyout_hwnd=88673392
+flyout_visible=True iconic=False
+flyout_rect=(1203,792,1603,1024) 400x232
+PrintWindow=1
+SAVED C:\Users\Pongo\flyout50.bmp 400x232
+DONE clicked=synthetic saved=True

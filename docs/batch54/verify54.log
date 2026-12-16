@@ -1,0 +1,14 @@
+0.0 WINDOW rect=(-1606,135,-294,936) 1312x801
+1.1 CLICK mode-1 (748,740)
+2.3 SAVED C:\Users\Pongo\mode54-1.bmp PrintWindow=1
+2.4 CLICK mode-2 (748,740)
+3.7 SAVED C:\Users\Pongo\mode54-2.bmp PrintWindow=1
+3.8 CLICK mode-3 (748,740)
+5.0 SAVED C:\Users\Pongo\mode54-3.bmp PrintWindow=1
+5.1 CLICK mode-4 (748,740)
+6.4 SAVED C:\Users\Pongo\mode54-4.bmp PrintWindow=1
+6.4 CLICK open-queue (1225,477)
+7.7 SAVED C:\Users\Pongo\queue54.bmp PrintWindow=1
+8.5 WHEEL client=(1150,600) delta=-120 x4
+9.9 SAVED C:\Users\Pongo\queue54-scroll.bmp PrintWindow=1
+9.9 DONE

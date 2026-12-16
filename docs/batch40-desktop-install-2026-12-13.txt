@@ -1,0 +1,118 @@
+# Oasis desktop 0.1.40 — install senyap laptop Mr Wan
+2026-12-13 14:12 WIB Mr Wan nanya "Belum diupdate app win ??" -> install
+0.1.40, 14:14-14:36 WIB. (Single toggle + hapus garis divider, APK v0.1.39
++ desktop 0.1.40 dari sesi sebelumnya.)
+
+## Paket (VM, JANGAN rebuild)
+- dist-next40/Oasis.exe 3.946.496 byte
+  SHA-256 322524d4da6fbe555fcfd6d4e4d2d7febe0fe4e31c4c47372e82096637954d5c
+- dist-next40/WebView2Loader.dll 160.880 byte
+  SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+- Helper sesi ini: docs/batch40/oasis-act.py (copy batch 39) +
+  docs/batch40/oasis-shot.py (shot-only baru, tanpa klik).
+
+## Keadaan sebelum install
+- Oasis 0.1.39 PID 36908 sesi 1, Path C:\Users\Pongo\Oasis\Oasis.exe
+- Exe hash ca4e4e69..., auth.bin e0b05642..., settings.json 7cf82c4b...
+- conhost sesi 1: 20100/27620/31124.
+- Lagu pause 0:00 "3 Hours of Chill Lofi Music..." antrean 22.
+
+## Install
+- Staging scp ke C:\Users\Pongo\Oasis.exe.new40 + .dll.new40; hash staging
+  cocok VM (322524d4... / 86545b66...).
+- taskkill /F PID 36908 -> proses mati. (Perintah gabungan cmd+powershell
+  sempat gagal sekali: remote shell cmd, `;` bukan pemisah — pisah per
+  panggilan ssh, powershell -Command "..." utuh.)
+- Backup: Oasis.exe.bak-batch39-pre40 + WebView2Loader.dll.bak-batch39-pre40.
+- Move .new40 -> Oasis.exe + WebView2Loader.dll; hash terinstall cocok VM.
+- Launch GUI langsung via schtasks /IT (task BARU OasisLaunch40, ST 14:16,
+  dihapus sesudah jalan). Proses baru PID 16764 sesi 1, start 14:16:00,
+  hash tetap 322524d4...
+
+## Verifikasi (screenshot asli PrintWindow, bukan mock)
+- home40.png — "Selamat siang, Alwan Faiq" + "Home personal · Alwan Faiq",
+  hero Somebody's Pleasure fade tanpa seam, antrean 22. App buka dalam
+  keadaan rail CIUT 64px (bukan lebar seperti ditinggal batch 39) —
+  Settings > Layout "Rail ciut (ikon saja)" ON, jadi itu keadaan
+  persisten, bukan bug install.
+- Toggle SATU di atas: ciut glyph ◨ kanan-isi terukur piksel center
+  ~(53,63); TIDAK ada toggle kedua di bawah/divider.
+- Garis divider HILANG: scan piksel kolom x=58-70 di home40.png seragam
+  (18,18,22) = BG, tanpa garis vertikal. Di wide40.png hanya ada strip
+  3px tepi panel konten (21,32,34/13,24,25/10,10,12) — itu border panel,
+  bukan garis divider. Secara visual tidak ada garis pemisah rail|konten.
+- wide40.png — klik toggle (53,63) -> rail LEBAR 144px (Settings:
+  "Rail 144px · Now Playing 345px"), label muncul (Home/Jelajah/Library/
+  Riwayat/Disukai/Unduh/Lokal/Playlist/Pengaturan/Logout), toggle ◧
+  kiri-isi terukur center ~(131,63). Satu toggle saja.
+- divclick40.png — klik pembatas (151,374) -> sidebar TETAP LEBAR,
+  tidak toggle. Tooltip muncul: "Geser buat atur lebar sidebar, klik
+  dua kali = re...". Hero auto-slide ke "I Love You 3000" (carousel jalan).
+- hidden40.png — drag pembatas (163,374)->(20,374) -> sidebar SEMBUNYI
+  total, konten melebar penuh; edge handle ◨ di (12,374) + tooltip
+  "Klik = buka sidebar, geser = atur lebar, klik dua kali = r...".
+- reopen40.png — klik edge handle (12,374) SEKALI -> sidebar balik
+  CIUT 64px (bukan lebar). Jadi 0.1.40: 1 klik cukup buka (batch 39
+  butuh 2 klik), tapi tetap ke ciut dulu, bukan "balik keadaan semula".
+  Lalu toggle -> lebar (terbukti di wide40, urutan uji: lebar dulu
+  baru sembunyi; final state sesudah semua uji = Home + ciut, lihat
+  home240.png).
+- home240.png — klik Home (51,110) dari Settings -> balik Home,
+  hero "girls like me don't cry", rail ciut, lagu jalan (lihat bawah).
+
+## ANOMALI JUJUR — drag sembunyi ikut buka Settings + ganti lagu
+- Sesudah drag (163,374)->(20,374), bukan cuma sidebar sembunyi:
+  halaman pindah ke PENGATURAN dan lagu ganti jadi "lowkey" - NIKI
+  (dari pause "3 Hours of Chill Lofi Music..." 0:00) lalu jalan terus
+  (0:24 di hidden40, 1:28 di reopen40, 2:29 di home240 — playback
+  kontinu, bukan sekali klik).
+- Mekanisme TIDAK terbukti. Hipotesis paling masuk akal: drag synthetic
+  PostMessage (DOWN + 12 MOVE + UP) diproses app sambil layout bergeser
+  di tengah drag — rail menyempit di bawah jari — sehingga DOWN/UP ikut
+  terbaca sebagai klik pada item rail/konten yang berpindah di bawah
+  koordinat itu. BUKAN klaim pasti; perlu uji ulang drag dengan titik
+  awal lebih jauh dari kartu (mis. x=170+) atau drag dua tahap.
+- Dampak: lagu yang didengar Mr Wan ganti (antrean 22 tetap, urutan
+  antrean tidak berubah di screenshot; "Next in queue" jadi
+  "Tak Istimewa" sesudah lowkey). Bukan crash, app tetap responsif.
+- Catatan lain dari screenshot: ikon bawah rail = headphones untuk
+  tombol Login/Logout (AGENTS.md: bug desktop draw.rs:715,721, sesi
+  lain; APK sudah benar pakai log-out). Bukan kerja batch ini.
+
+## RAM (Get-Process, laptop, lagu jalan)
+- WS 50,3 MB / Private 123,2 MB (PID 16764, "lowkey" jalan).
+- Target Private <80 MB TETAP TIDAK TERCAPAI.
+
+## Login + senyap + cursor
+- auth.bin hash TIDAK BERUBAH: e0b05642...
+  (sebelum = sesudah install = sesudah semua uji).
+- settings.json berubah wajar (49dd2b1a... sesudah uji — layout persisten).
+- conhost sesi 1 sesudah = persis 3 yang sama seperti sebelum
+  (20100/27620/31124). Satu conhost transien sempat muncul dari perintah
+  SSH sendiri, hilang sesudah perintah selesai — bukan jendela di layar.
+- Cursor fisik TIDAK disentuh — klik/drag PostMessage, screenshot
+  PrintWindow, semua helper pythonw / schtasks sesi 1.
+- Semua schtasks Oasis*40 dihapus (Launch40, Shot40a, Act40b-f) +
+  2 task lama sisa batch lama (OasisLaunch33, OasisRun) ikut terhapus.
+  File staging/helper/.bmp di laptop dibersihkan. App dibiarkan jalan
+  di Home, rail ciut, lagu jalan (PID 16764 sesi 1, Responding True).
+
+## Yang belum teruji
+- Drag tepi tak terlihat untuk resize ke lebar lain (hanya drag jauh
+  kiri -> sembunyi yang teruji); snap ciut/lebar dari drag menengah.
+- Klik dua kali pembatas = reset 176/272 (hanya tooltip yang terlihat).
+- Mekanisme anomali drag (Settings + ganti lagu) — butuh uji ulang.
+- RAM Private <80 MB.
+- In-app update desktop (tidak ada updater — install manual ini).
+
+## Pelajaran
+1. Remote shell ssh = cmd.exe: `;` bukan pemisah perintah; tiap langkah
+   panggilan ssh terpisah, powershell -Command "..." utuh dalam satu
+   string.
+2. File .bmp hasil shot kadang belum bisa di-scp langsung sesudah task
+   (muncul belakangan); tunggu + cek Get-Item dulu.
+3. Geometri WAJIB ukur dari screenshot nyata: rail lebar aktual 144px
+   (Settings), bukan 151px perkiraan piksel panel; toggle cy 63.
+4. PostMessage drag di tepi rail bisa ikut terhitung klik saat layout
+   bergeser di tengah drag — uji drag dengan titik awal aman + catat
+   efek samping halaman/lagu.

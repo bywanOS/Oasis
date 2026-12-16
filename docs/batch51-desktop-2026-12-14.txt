@@ -1,0 +1,174 @@
+Oasis Desktop 0.1.51 — laporan batch 51 (2026-12-14, ~00:37-01:10 WIB)
+Perintah Mr Wan 00:37 WIB: dari 0.1.50 yang bener CUMA garis
+pembatas Your Library + ikon setting pindah ke kanan atas +
+responsif right card, sisanya ANCUR, malah tambah ancur dari
+0.1.48. Tugas: bandingkan screenshot live 0.1.50
+(docs/batch50/) vs 0.1.48 (docs/batch48/) vs screenshot Mr Wan
+21:44/21:51/21:53 WIB, daftar SEMUA regresi + perbaiki di
+0.1.51. TIDAK install / TIDAK publish / TIDAK push.
+
+================================================================
+1. PERBANDINGAN: 0.1.48 (home48.png) vs 0.1.50 (live laptop)
+================================================================
+Yang diukur dari screenshot (bukan dari ingatan):
+- Cover Now Playing: 0.1.48 = 120x120px (kolom x=1130:
+  IMG y92..216; baris y=150: IMG x1080..1200). 0.1.50 =
+  selebar panel penuh ~287px (panel 319). Cover + judul +
+  Next + Credits + About SEMUA muat satu layar di 0.1.48;
+  di 0.1.50 cuma cover+judul+Next yang kelihatan.
+- Panel kanan 0.1.50: cover 287 + judul 78 + Next 100 +
+  Queue TERBUKA 20 baris x 52 = 1084 + Credits 140 + About
+  170 + pad = isi ~1875px di viewport ~650px. Credits/About
+  terdorong ~1200px ke bawah.
+- home50.png vs home48.png: sidebar bawah 0.1.48 punya
+  baris Pengaturan + pill Logout; 0.1.50 hilang (pindah ke
+  titlebar — sesuai perintah, ACC). Divider di atas "Your
+  Library" ADA di 0.1.50 (ACC). Gear + login di titlebar
+  kanan atas ADA (ACC). Cover responsif ADA (ACC).
+- railhide50.png (panel sempit ~237px): DUA cacat terukur
+  dari crop yang diperbesar 2x (crop-rail-next.png,
+  crop-rail-title.png — crop dihapus sesudah dipakai di
+  preview, aslinya tetap di railhide50.png):
+  (a) pill "Open queue" MENIMPA teks "Next in queue"
+      ("Next in queu[e]" ketutup pill).
+  (b) judul "Negoro Angin" kepotong "Negor…" (judul cuma
+      dapat 237-32-124 = 81px karena 124px dicadangkan
+      buat 3 ikon di baris judul).
+- npwide50.png: baris antrean 1 & 3 tampil ikon nada ♪
+  (cover tidak ke-load) padahal cover lagu yang diputar
+  SUDAH tampil besar di panel yang sama.
+- home50.png grid lagu: judul kartu menimpa teks cover
+  ("Negoro Angin" di atas "NEGORO ANGIN") — ini BUKAN
+  regresi: sudah begitu di 0.1.48 (home48.png + screenshot
+  Mr Wan 21:44 image-46d0bf67.png, desain title-over-fade
+  0.1.46). Tidak diubah.
+- hometop50.png (Settings, bar "Musik tetap jalan…"
+  setengah kepotong di atas): BUKAN bug — halaman Settings
+  memang sedang ter-scroll (wheel test menaikkan
+  list_scroll); TabSettings reset list_scroll=0 pas dibuka.
+  Tidak diubah.
+
+================================================================
+2. DAFTAR REGRESI (item-by-item, bukti)
+================================================================
+[R1] Panel kanan: antrean inline terbuka penuh mendorong
+     Credits/About ke bawah. Bukti: home50.png (Queue 20
+     baris, Credits tidak kelihatan) vs home48.png (Credits
+     + About kelihatan satu layar). Akar: 0.1.50
+     queue_open=true + queue_collapsed=false default +
+     cover tanpa cap. FIX 0.1.51: queue_collapsed init true
+     (header 44px saja). Layar pertama kembali cover+judul
+     +Next+header Queue; Credits mengintip, About satu
+     putaran wheel. Isi default ~835px (dari ~1875px).
+[R2] Pill "Open queue" menimpa label "Next in queue" pas
+     panel sempit. Bukti: crop-rail-next.png (asli
+     railhide50.png). Akar: label rect selebar kartu penuh,
+     pill digambar sesudahnya di atas teks. FIX 0.1.51:
+     oq dihitung dulu, label rect right = oq.left - 8.
+[R3] Judul NP kepotong "Negor…" pas panel sempit. Bukti:
+     crop-rail-title.png (asli railhide50.png). Akar: 124px
+     dicadangkan buat 3 ikon di baris judul. FIX 0.1.51:
+     panel <300px = ikon pindah ke baris artis, judul
+     selebar panel penuh. Panel lebar tetap seperti 0.1.48.
+[R4] Tombol hide panel susah kena. Bukti: verifikasi
+     0.1.50 — klik (1273,69) meleset 3px dari tepi hit
+     28x28, hide "gagal" di video (di stills sempat jalan
+     1x). Akar: hit 28x28 di y 16..44 (konten) = y 72..100
+     fisik; klik y=69 di luar. FIX 0.1.51: hit 44x44
+     (y 8..52 konten).
+[R5] Cover baris antrean hilang (ikon ♪) buat lagu yang
+     diputar. Bukti: npwide50.png baris 1 & 3. Akar: baris
+     antrean cuma pakai thumbs kecil. FIX 0.1.51: fallback
+     thumbs_big, lalu cover_bmp buat lagu yang diputar.
+[R6] Kartu LAGU Home tidak sliding — permintaan 21:44 WIB
+     yang 0.1.50 gagal penuhi (BUKAN regresi vs 0.1.48,
+     tapi janji 0.1.50 yang tidak kesampaian). Bukti:
+     0.1.50 cuma men-strip-kan playlist tiap seksi (di
+     bawah lipatan, sesudah grid lagu) — kartu lagu yang
+     dia lihat (grid pertama, Quick picks, seksi) tetap
+     grid diam; verifikasi 0.1.50 drag kartu lagu =
+     klik = play, lagu Pulung restart 2x. FIX 0.1.51:
+     grid lagu Card diganti STRIP horizontal di ketiga
+     tempat (grid pertama id 1000, Quick picks id 1001,
+     tiap seksi id si) — StripKind::HomeSongs baru +
+     draw_song_strip (drag ikut jari, snap 300ms
+     easeOutCubic, peel fade 0,45->1,0 + parallax cover
+     ±16 dalam clip, klik |dx|<6 tetap play, pill 48x96).
+     List tetap baris. total_h = card_w+GAP per strip,
+     WAJIB sama dengan y yang digambar.
+DIPERTAHANKAN dari 0.1.50 (ACC Mr Wan 00:37 WIB):
+  divider garis Your Library; gear+Login titlebar kanan
+  atas; cover panel responsif ikut lebar panel
+  (np_cover_w tanpa cap); seek 0.1.49; slide pill 48x96;
+  Queue inline; dropdown List/Card.
+
+================================================================
+3. YANG TIDAK DIUBAH — DAN KENAPA (bukan regresi)
+================================================================
+- Wheel scroll panel: KODE BENAR. Akar "gagal" di verifikasi
+  0.1.50 adalah tesnya: oasis-wheel.py mengirim koordinat
+  CLIENT (1150,400) sebagai lparam WM_MOUSEWHEEL padahal
+  Windows minta SCREEN coords — app ScreenToClient
+  menggeser x +1671 (window di monitor kedua x=-1671),
+  wheel mendarat di list konten, bukan panel. Mouse ASLI
+  kirim screen coords, jadi wheel jalan (drop50.png:
+  Credits kelihatan = panel sempat ter-scroll tangan Mr
+  Wan sendiri). Tidak ada perubahan kode; verifikasi live
+  berikutnya WAJIB pakai screen coords.
+- Pilih "List" di dropdown: KODE BENAR (DetailView set
+  detail_view + tutup menu + reset scroll + save). Klik
+  verifikasi meleset: 3x klik awal x salah 150px
+  (645 bukan 795), 1x klik baris List di (775,157) —
+  5px DI ATAS panel menu (panel top fisik ~162, baris
+  List 168..212) — klik mendarat di backdrop = tutup
+  menu tanpa pilih. Tidak ada perubahan kode.
+- Toggle sidebar TETAP faint alpha 0,35: itu perintah
+  eksplisit Mr Wan 21:44 WIB ("samar, minim contrast"),
+  tes unit g0<0,5. Bukan regresi. (› pas ciut tetap
+  terang 0,9 — satu-satunya jalan buka sidebar.)
+- Hero/grid judul menimpa teks cover: desain 0.1.46,
+  sudah ada di 0.1.48. Tidak diubah.
+
+================================================================
+4. BUILD + TES (VM)
+================================================================
+- cargo test --lib --offline: 93 passed, 0 failed,
+  1 ignored. (Tes versi updater sempat gagal sesudah
+  bump — diperbarui ke 0.1.51/51, memang tugasnya.)
+- cargo test --test core --offline: 43 passed.
+- cargo test --bin oasis-updater --offline: 2 passed.
+- Build gnullvm llvm-mingw + crt-static (llvm-mingw di
+  PATH ~/workspace/.tools/llvm-mingw/bin, RUSTFLAGS
+  "-C link-arg=-lunwind -C target-feature=+crt-static"):
+  0 error. Warning 4, SEMUA lama (romanize unreachable,
+  parens mod.rs, fetched actions.rs, SearchPill mati —
+  sama kayak 0.1.48/0.1.50). Catatan: build pertama gagal
+  linker tidak ketemu (PATH belum berisi llvm-mingw) +
+  3 error E0308/E0599 dari kode saya (cover_rounded
+  butuh &bmp; LruCache::get mengembalikan owned, jadi
+  .cloned() salah — diperbaiki, build ulang lolos).
+- dist-next51/: Oasis.exe 4.173.824 byte SHA-256
+  427b287639ef53ddef16df665765ced9cbed342b821af8145c8bc3aba010cd4e
+  oasis-updater.exe 456.704 byte SHA
+  c9fafe23e0a7db02b42bd4b426e7be6141a20c7eb7e10b3191aa3cb995ce2e33
+  WebView2Loader.dll 160.880 byte SHA 86545b66… (sama
+  kayak 0.1.44-50). update-desktop.json versionCode 51,
+  hash/size cocok. strings: "Versi 0.1.51" ada, nol
+  "0.1.50". Manifest live TIDAK disentuh (masih 0.1.48).
+- Mock docs/preview-v0151-desktop.png (1600x1280):
+  panel A+B pakai crop ASLI railhide50.png, panel C+D
+  skema dari geometri kode. 6/6 cek piksel lolos.
+  MOCK, bukan screenshot live.
+- AGENTS.md: entri 0.1.51 ditambahkan.
+
+================================================================
+5. YANG BELUM TERUJI DI DEVICE (jujur)
+================================================================
+Semua tampilan + klik 0.1.51 belum dilihat di app jalan:
+strip lagu drag/snap/peel di ketiga tempat (grid pertama,
+Quick picks, seksi), total_h vs y gambar (scroll tidak
+kepotong), Queue ciut default + buka/tutup, label Next
+tidak tumpang di panel 220, judul penuh di panel <300,
+hide 44x44, cover baris antrean, RAM (0.1.50 Private
+148,9→173,3 MB, di atas target <80 MB), update 50->51.
+Perlu ACC Mr Wan + install di laptop untuk verifikasi live.

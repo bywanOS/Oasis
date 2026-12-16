@@ -1,0 +1,7 @@
+task scheduled 06:12 : "C:\Users\Pongo\AppData\Local\Programs\Python\Python312\pythonw.exe" C:\Users\Pongo\oasis-verify54i.py
+Traceback (most recent call last):
+  File "/home/hatch/workspace/nomad-win32/proxyconnect.py", line 36, in <module>
+    data = s.recv(65536)
+           ^^^^^^^^^^^^^
+ConnectionResetError: [Errno 104] Connection reset by peer
+client_loop: send disconnect: Broken pipe

@@ -1,5 +1,7 @@
 //! Engine playback satu untuk lokal + stream: rodio (symphonia) di thread sendiri.
+use oasis::peaks::{PeaksAccum, SharedPeaks, TapDriver};
 use oasis::range_reader::HttpRangeReader;
+use rodio::Source as _;
 use std::io::BufReader;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -13,6 +15,9 @@ pub enum Cmd {
         video_id: String,
         visitor: Option<String>,
         duration_sec: f64,
+        /// Benih peaks dari cache per lagu (sums+counts mentah);
+        /// None = lagu belum pernah diputar.
+        peaks_seed: Option<([f64; 160], [u64; 160])>,
     },
     Toggle,
     Pause,
@@ -26,6 +31,9 @@ pub enum Cmd {
     SetOutput(Option<String>),
     /// Crossfade APK: fade-in lagu baru (bukan overlap).
     SetCrossfade(bool),
+    /// Durasi fade-in crossfade detik (v0.1.47: slider
+    /// Settings 0-12; 0 = tanpa fade). Default 1.2.
+    SetCrossfadeSecs(f32),
 }
 
 /// Satu perangkat output Windows nyata buat picker Settings.
@@ -73,11 +81,27 @@ pub struct EngineState {
     pub pos_sec: f64,
     pub ended_seq: u64,
     pub error: Option<String>,
+    /// Posisi terakhir saat stream PUTUS (Failed, v0.1.55 R3):
+    /// JANGAN di-reset ke 0 — UI menahan posisi ini + auto-
+    /// recover melanjutkan dari sini, bukan ngulang dari awal
+    /// (pola APK v22 lastPosMs). None = tidak ada kegagalan
+    /// yang ditahan (Ended / lagu baru / stop disengaja).
+    pub failed_pos: Option<f64>,
+    /// Naik tiap vonis Failed baru — UI mendeteksi kegagalan
+    /// segar sekali saja (bukan tiap tick selama error masih
+    /// nempel di snapshot) buat auto-recover maks 3x.
+    pub failed_seq: u64,
     /// Kabar pindah output terakhir (sukses/fallback), dibaca
     /// UI sekali lalu ditampilkan di status. seq naik tiap
     /// ada kabar baru biar tidak keulang tiap tick.
     pub output_seq: u64,
     pub output_msg: Option<String>,
+    /// Peaks streaming progresif (APK v15): tap di atas decoder
+    /// mengisi bucket RMS selagi lagu jalan; UI menelan lewat
+    /// tick kalau `seq` berubah. Lagu lokal tidak pakai ini
+    /// (peaks utuh datang via Msg::Peaks) — isinya di-reset
+    /// tiap ganti lagu/stop supaya tidak bocor ke lagu berikut.
+    pub peaks: Arc<Mutex<SharedPeaks>>,
 }
 
 pub struct Engine {
@@ -117,11 +141,15 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
     let mut out_id: Option<String> = None;
     let mut volume = 0.8f32;
     let mut crossfade = false;
+    let mut fade_secs = 1.2f32;
     let mut fade_from: Option<std::time::Instant> = None;
     let mut was_loaded = false;
     // Buat vonis akhir lagu: durasi + stats reader stream sekarang.
     let mut cur_duration = 0.0f64;
     let mut cur_stats: Option<oasis::range_reader::SharedStats> = None;
+    // Peaks streaming lagu yang lagi jalan (kunci cache + state
+    // bersama); None = lokal / tidak ada lagu.
+    let mut cur_peaks: Option<(String, Arc<Mutex<SharedPeaks>>)> = None;
     let mut last_pos = 0.0f64;
     loop {
         // Kuras antrean perintah sekaligus: drag timeline dulu
@@ -132,7 +160,11 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
         // yang sudah ditimpa perintah sejenis sebelum Play/Stop
         // berikutnya dibuang, yang jalan cuma yang terakhir.
         let mut cmds: Vec<Cmd> = Vec::new();
-        match rx.recv_timeout(Duration::from_millis(if fade_from.is_some() { 50 } else { 200 })) {
+        match rx.recv_timeout(Duration::from_millis(if fade_from.is_some() {
+            50
+        } else {
+            200
+        })) {
             Ok(cmd) => {
                 cmds.push(cmd);
                 while let Ok(c) = rx.try_recv() {
@@ -151,24 +183,71 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                     let Some(player) = fresh_player(&mut audio, &out_id, &state, volume) else {
                         continue;
                     };
+                    // Peaks lagu sebelumnya (stream) disimpan ke
+                    // cache sebelum state di-reset: tap lama sudah
+                    // ter-flush pas Player lama di-drop di
+                    // fresh_player. Lokal tidak pakai tap engine.
+                    save_stream_peaks(&cur_peaks);
+                    cur_peaks = None;
+                    if let Ok(mut s) = state.lock() {
+                        s.peaks = Arc::new(Mutex::new(SharedPeaks::default()));
+                    }
                     match std::fs::File::open(&path) {
-                        Ok(f) => match rodio::Decoder::try_from(BufReader::with_capacity(32 * 1024, f)) {
-                            Ok(src) => {
-                                player.append(src);
-                                if crossfade { player.set_volume(0.0); fade_from = Some(std::time::Instant::now()); }
-                                else { player.set_volume(volume); }
-                                player.play();
-                                set(&state, true, true, None);
+                        Ok(f) => {
+                            match rodio::Decoder::try_from(BufReader::with_capacity(32 * 1024, f)) {
+                                Ok(src) => {
+                                    // Lokal tidak pakai tap: peaks utuh
+                                    // dihitung compute_peaks di background.
+                                    player.append(src);
+                                    if crossfade {
+                                        player.set_volume(0.0);
+                                        fade_from = Some(std::time::Instant::now());
+                                    } else {
+                                        player.set_volume(volume);
+                                    }
+                                    player.play();
+                                    set(&state, true, true, None);
+                                }
+                                Err(e) => set(
+                                    &state,
+                                    false,
+                                    false,
+                                    Some(format!("File tidak bisa diputar: {e}")),
+                                ),
                             }
-                            Err(e) => set(&state, false, false, Some(format!("File tidak bisa diputar: {e}"))),
-                        },
-                        Err(e) => set(&state, false, false, Some(format!("File tidak kebuka: {e}"))),
+                        }
+                        Err(e) => set(
+                            &state,
+                            false,
+                            false,
+                            Some(format!("File tidak kebuka: {e}")),
+                        ),
                     }
                 }
-                Cmd::PlayStream { url, content_length, video_id, visitor, duration_sec } => {
+                Cmd::PlayStream {
+                    url,
+                    content_length,
+                    video_id,
+                    visitor,
+                    duration_sec,
+                    peaks_seed,
+                } => {
                     let Some(player) = fresh_player(&mut audio, &out_id, &state, volume) else {
                         continue;
                     };
+                    // Peaks lagu sebelumnya disimpan dulu (tap lama
+                    // ter-flush pas Player lama di-drop), lalu state
+                    // baru: benih cache kalau ada, kosong kalau belum.
+                    save_stream_peaks(&cur_peaks);
+                    let peaks_key = format!("yt:{video_id}");
+                    let shared = Arc::new(Mutex::new(match peaks_seed {
+                        Some((sums, counts)) => SharedPeaks::from_raw(sums, counts),
+                        None => SharedPeaks::default(),
+                    }));
+                    if let Ok(mut s) = state.lock() {
+                        s.peaks = shared.clone();
+                    }
+                    cur_peaks = Some((peaks_key, shared.clone()));
                     cur_duration = duration_sec;
                     last_pos = 0.0;
                     match HttpRangeReader::new(url, content_length) {
@@ -184,18 +263,49 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                                     .map(|i| i.url)
                             }));
                             cur_stats = Some(reader.stats.clone());
-                            match rodio::Decoder::try_from(BufReader::with_capacity(32 * 1024, reader)) {
-                            Ok(src) => {
-                                player.append(src);
-                                if crossfade { player.set_volume(0.0); fade_from = Some(std::time::Instant::now()); }
-                                else { player.set_volume(volume); }
-                                player.play();
-                                set(&state, true, true, None);
-                            }
-                            Err(e) => set(&state, false, false, Some(format!("Stream tidak bisa diputar: {e}"))),
+                            match rodio::Decoder::try_from(BufReader::with_capacity(
+                                32 * 1024,
+                                reader,
+                            )) {
+                                Ok(src) => {
+                                    // Tap PCM (APK v15): decoder dibungkus,
+                                    // sampel diteruskan apa adanya; kalau
+                                    // durasi tidak dikenal, tap tidak dibuat
+                                    // dan decoder mentah yang diputar.
+                                    let accum = PeaksAccum::new(
+                                        duration_sec,
+                                        src.sample_rate().get(),
+                                        src.channels().get() as usize,
+                                    );
+                                    match accum {
+                                        Some(accum) => {
+                                            player.append(PeaksTap::new(src, accum, shared))
+                                        }
+                                        None => player.append(src),
+                                    }
+                                    if crossfade {
+                                        player.set_volume(0.0);
+                                        fade_from = Some(std::time::Instant::now());
+                                    } else {
+                                        player.set_volume(volume);
+                                    }
+                                    player.play();
+                                    set(&state, true, true, None);
+                                }
+                                Err(e) => set(
+                                    &state,
+                                    false,
+                                    false,
+                                    Some(format!("Stream tidak bisa diputar: {e}")),
+                                ),
                             }
                         }
-                        Err(e) => set(&state, false, false, Some(format!("Stream tidak kebuka: {e}"))),
+                        Err(e) => set(
+                            &state,
+                            false,
+                            false,
+                            Some(format!("Stream tidak kebuka: {e}")),
+                        ),
                     }
                 }
                 Cmd::Toggle => {
@@ -223,6 +333,15 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                     }
                     // Stop disengaja (replay/ganti lagu/quit): bukan
                     // lagu habis, jangan sampai terdeteksi ended.
+                    // Tap tidak di-drop oleh stop() (rodio cuma set
+                    // flag), jadi flush terakhir (<= 85 ms) boleh
+                    // hilang dari cache; yang sudah ter-flush
+                    // tersimpan di sini.
+                    save_stream_peaks(&cur_peaks);
+                    cur_peaks = None;
+                    if let Ok(mut s) = state.lock() {
+                        s.peaks = Arc::new(Mutex::new(SharedPeaks::default()));
+                    }
                     cur_stats = None;
                     cur_duration = 0.0;
                     last_pos = 0.0;
@@ -268,7 +387,15 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                         player.set_volume(volume);
                     }
                 }
-                Cmd::SetCrossfade(on) => { crossfade = on; if !on { fade_from = None; } }
+                Cmd::SetCrossfade(on) => {
+                    crossfade = on;
+                    if !on {
+                        fade_from = None;
+                    }
+                }
+                Cmd::SetCrossfadeSecs(s) => {
+                    fade_secs = s.clamp(0.0, 12.0);
+                }
                 Cmd::SetOutput(id) => {
                     out_id = id;
                     // Sink belum kebuka (belum pernah play / lagu
@@ -296,8 +423,10 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                                         }
                                         Err(e2) => {
                                             a.device = None;
-                                            output_news(&state, format!(
-                                                "Output audio gagal dibuka: {e2}"));
+                                            output_news(
+                                                &state,
+                                                format!("Output audio gagal dibuka: {e2}"),
+                                            );
                                         }
                                     }
                                 }
@@ -308,11 +437,13 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
             }
         }
         if let Some(t0) = fade_from {
-            let k = (t0.elapsed().as_secs_f32() / 1.2).clamp(0.0, 1.0);
+            let k = (t0.elapsed().as_secs_f32() / fade_secs.max(0.1)).clamp(0.0, 1.0);
             if let Some(player) = audio.as_ref().and_then(|a| a.player.as_ref()) {
                 player.set_volume(volume * k * k * (3.0 - 2.0 * k));
             }
-            if k >= 1.0 { fade_from = None; }
+            if k >= 1.0 {
+                fade_from = None;
+            }
         }
         // Deteksi lagu habis: tadinya loaded, sekarang antrean player kosong.
         let mut drop_sink = false;
@@ -337,14 +468,22 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                 match oasis::playback::track_end(last_pos, cur_duration, eof, rerr.as_deref()) {
                     oasis::playback::TrackEnd::Ended => {
                         s.ended_seq += 1;
+                        s.failed_pos = None;
+                        s.pos_sec = 0.0;
                     }
                     oasis::playback::TrackEnd::Failed(e) => {
                         s.error = Some(e);
+                        // v0.1.55 R3: posisi DITAHAN di last_pos
+                        // (bukan 0.0) — "play ngulang dari 0:00"
+                        // sesudah putus datang dari reset ini.
+                        // Ended tetap 0 (lagu habis beneran).
+                        s.pos_sec = last_pos;
+                        s.failed_pos = Some(last_pos);
+                        s.failed_seq += 1;
                     }
                 }
                 s.playing = false;
                 s.loaded = false;
-                s.pos_sec = 0.0;
                 drop_sink = true;
             } else if loaded_now {
                 if let Some(player) = audio.as_ref().and_then(|a| a.player.as_ref()) {
@@ -356,6 +495,13 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
         }
         was_loaded = loaded_now;
         if drop_sink {
+            // Lagu habis/gagal: tap sudah flush pas decoder habis
+            // (next() -> None); simpan cache per lagu di sini.
+            save_stream_peaks(&cur_peaks);
+            cur_peaks = None;
+            if let Ok(mut s) = state.lock() {
+                s.peaks = Arc::new(Mutex::new(SharedPeaks::default()));
+            }
             // Lagu habis/gagal: lepas device sink WASAPI/cpal sampai
             // play berikutnya (ensure_player membuka lagi). Buffer
             // audio tidak perlu ditahan selama tidak ada lagu.
@@ -407,6 +553,75 @@ impl rodio::Source for SharedSource {
         Err(rodio::source::SeekError::NotSupported {
             underlying_source: "SharedSource",
         })
+    }
+}
+
+/// Tap PCM di atas decoder rodio (APK v15): tiap sampel
+/// diteruskan apa adanya ke playback, sambil `TapDriver`
+/// mengakumulasi RMS per bucket. Jalur decode TIDAK diubah:
+/// `try_seek`/`current_span_len`/`channels`/`sample_rate`/
+/// `total_duration` cuma diteruskan ke decoder dalam; seek,
+/// crossfade, dan output device tidak disentuh. Send + 'static
+/// buat `Player::append`.
+struct PeaksTap<S> {
+    inner: S,
+    driver: TapDriver,
+}
+
+impl<S: rodio::Source> PeaksTap<S> {
+    fn new(inner: S, accum: PeaksAccum, shared: Arc<Mutex<SharedPeaks>>) -> Self {
+        Self {
+            inner,
+            driver: TapDriver::new(accum, shared),
+        }
+    }
+}
+
+impl<S: rodio::Source> Iterator for PeaksTap<S> {
+    type Item = rodio::Sample;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self.inner.next() {
+            Some(s) => {
+                self.driver.push_sample(s);
+                Some(s)
+            }
+            // Decoder habis: flush sisa supaya cache lagu yang
+            // selesai natural tetap lengkap.
+            None => {
+                self.driver.flush();
+                None
+            }
+        }
+    }
+}
+
+impl<S: rodio::Source> rodio::Source for PeaksTap<S> {
+    fn current_span_len(&self) -> Option<usize> {
+        self.inner.current_span_len()
+    }
+    fn channels(&self) -> rodio::ChannelCount {
+        self.inner.channels()
+    }
+    fn sample_rate(&self) -> rodio::SampleRate {
+        self.inner.sample_rate()
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        self.inner.total_duration()
+    }
+    fn try_seek(&mut self, pos: Duration) -> Result<(), rodio::source::SeekError> {
+        // Flush dulu: sampel sebelum seek milik posisi lama.
+        self.driver.flush();
+        let r = self.inner.try_seek(pos);
+        if r.is_ok() {
+            self.driver.seek_to(pos.as_secs_f64());
+        }
+        r
+    }
+}
+
+impl<S> Drop for PeaksTap<S> {
+    fn drop(&mut self) {
+        self.driver.flush();
     }
 }
 
@@ -501,13 +716,22 @@ fn fresh_player<'a>(
                 // + kabar jujur, jangan lagu gagal total.
                 match open_device(&None, &a.shared) {
                     Ok(dev) => {
-                        output_news(state, format!(
-                            "Output pilihan tidak tersedia ({e}), pakai default: {}", dev.2));
+                        output_news(
+                            state,
+                            format!(
+                                "Output pilihan tidak tersedia ({e}), pakai default: {}",
+                                dev.2
+                            ),
+                        );
                         a.device = Some((dev.0, dev.1));
                     }
                     Err(e2) => {
-                        set(state, false, false,
-                            Some(format!("Perangkat audio tidak kebuka: {e2}")));
+                        set(
+                            state,
+                            false,
+                            false,
+                            Some(format!("Perangkat audio tidak kebuka: {e2}")),
+                        );
                         return None;
                     }
                 }
@@ -549,6 +773,24 @@ fn set(state: &Arc<Mutex<EngineState>>, playing: bool, loaded: bool, error: Opti
         s.playing = playing;
         s.loaded = loaded;
         s.pos_sec = 0.0;
+        // Lagu baru / stop / sukses = tidak ada lagi posisi
+        // gagal yang ditahan. failed_seq TIDAK di-reset
+        // (monoton, UI membedakan kegagalan segar darinya).
+        if loaded || error.is_none() {
+            s.failed_pos = None;
+        }
         s.error = error;
+    }
+}
+
+/// Simpan peaks streaming lagu yang baru selesai/berhenti/ganti
+/// ke cache per lagu (APK v15 wave-*.txt, pola JSON translate.rs).
+/// Hanya kalau ada bucket terisi; gagal tulis = diam saja,
+/// cache itu bonus, bukan syarat putar.
+fn save_stream_peaks(cur: &Option<(String, Arc<Mutex<SharedPeaks>>)>) {
+    let Some((key, shared)) = cur else { return };
+    let Ok(g) = shared.lock() else { return };
+    if g.filled() > 0 {
+        oasis::peaks::cache_peaks(key, &g.sums, &g.counts);
     }
 }

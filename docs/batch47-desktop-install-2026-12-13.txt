@@ -1,0 +1,110 @@
+# Oasis desktop 0.1.47 — install senyap + verifikasi live di laptop (TERINSTALL)
+2026-12-13, ACC Mr Wan 18:09 WIB "Gas install + publish 0.1.47 cuy".
+
+## 0. State sebelum install
+- SSH konek (ALWAN@100.121.88.3 via proxyconnect). Terinstall 0.1.46
+  (hash 0F2BD8D7...751CBD, PID 55920 sesi 1, start 17:26).
+- auth.bin sebelum: E0B05642... ; conhost sesi 1 sebelum: 20100, 31124.
+- timeline_style=2 (Garis-garis, setting Mr Wan sendiri), detail_view=1 (Card).
+
+## 1. Paket VM (terverifikasi sebelum install)
+- dist-next47/Oasis.exe 4.149.760 byte SHA-256
+  F25C09EFA9A3461F57059D3271CF5C18F7B77AD47DBB82A047A3B9FF4C9D597D (cocok tugas).
+- oasis-updater.exe SHA 47497FD58AFFFDF6E3DFBB70A1CD5E6AA931B2269ACC06C9F1A190FCA35E6042
+  (catatan: skrip install pertama saya salah ketik hash ini kekurangan satu F,
+  staging dicek ulang dan ternyata BENAR — yang salah ketik saya, bukan file).
+- WebView2Loader.dll SHA 86545B66... (sama seperti 0.1.44/45/46).
+- update-desktop.json contoh versionCode 47 (BELUM publish — jalur browser parent).
+
+## 2. Install (senyap total)
+- Staging C:\Users\Pongo\*.new47 (scp), hash staging = hash VM persis.
+- taskkill PID 55920 -> mati. Backup .bak-batch46-pre47 (exe+helper+dll).
+- Move .new47 -> C:\Users\Pongo\Oasis\, hash terinstall = hash VM persis.
+- Launch via schtasks /IT task OasisLaunch47 (18:14), proses baru PID 22568 sesi 1.
+- Catatan: ~18:20 proses 22568 sempat hilang (tidak ada event crash di
+  Application log 30 menit terakhir; kemungkinan Mr Wan menutup sendiri —
+  dia aktif memakai laptop selama verifikasi). Diluncurkan ulang via
+  schtasks yang sama -> PID 53408 sesi 1, 18:20, tetap jalan sampai akhir
+  verifikasi (~19:06).
+
+## 3. Verifikasi live (screenshot asli PrintWindow, klik PostMessage, helper pythonw)
+- Home Resona: sidebar Home/Browse/Library/History + Search + Your Library
+  (Liked songs, Downloads, Lokal) + Playlist + Pengaturan + Logout pintu-panah
+  + "Antrean 50" + "Jelajah: 38 kategori dari YouTube Music." (home47.png).
+  Sapaan "Good evening, Alwan" + "Home personal · Alwan Faiq".
+  Search bar DI KONTEN (y 110-150 + tombol Cari pasir) — titlebar bersih,
+  tidak ketutup pill Nomad. Featured card (Play/Shuffle/Tidak tertarik + dots),
+  7 chips mood (Feel good, Relax, Commute, Energize, Sad, Romance, Party),
+  grid Card 1:1 NOL ikon play di card, kartu lagu diputar tint turquoise.
+  Panel Now Playing kanan: cover 1:1, judul/artis, heart/+ /share,
+  Next in queue + Open queue, Credits (Judul/Artis/Album/Durasi/Sumber —
+  data asli), About the artist (foto + audiens bulanan + bio server).
+- Browse: strip kategori cover asli server + "Show all", Recents 5 item di
+  sidebar (browse47.png). CACAT TERLIHAT: label kategori menumpuk dengan
+  teks yang sudah ada di cover art — "Bepergian" menimpa "Feel-Good Hip Hop
+  and R&B", "Olah Raga" menimpa "Beast Mode Hip-Hop", "Romantis" menimpa
+  "Sweetheart Pop". Label ditaruh di atas cover yang sudah berisi teks.
+- Tombol slide: pill di tepi kanan strip REDUP di browse47.png, NYALA
+  terang (bg gelap + chevron putih jelas) pas hover di slidehover47-crop.png.
+- Settings: seksi berkelompok NOTIFICATIONS (SMTC jujur) / APPEARANCE
+  (Theme dropdown "Gelap netral", Sudut rounded Ringkas/Standar/Lebih rounded,
+  Carousel hero otomatis ON, Keep screen on OFF, Timeline seek dropdown) /
+  PLAYBACK (Crossfade OFF + slider 1,2 dtk, Shuffle ON, Repeat "Semua lagu").
+  Seksi bawah (Akun & update / LIRIK / REKOMENDASI / dll) BELUM di-scroll —
+  jumlah "11 seksi" belum dihitung live.
+- Timeline Garis: dropdown Timeline seek dibuka (4 gaya + preview:
+  Garis/Gelombang/Garis-garis/Gelombang mengalir). Pilih Garis ->
+  timeline_style=0, bar utama SATU kapsul turquoise kontinu + thumb pasir
+  (garis247-crop.png) — SOLID TERBUKTI. Sesudah itu DIKEMBALIKAN ke
+  Garis-garis (style 2, setting asli Mr Wan; sempat salah klik ke style 3
+  dulu, lalu diperbaiki — settings.json akhir = 2, terverifikasi).
+  Jadi: bar utama yang terlihat putus-putus di screenshot adalah setting
+  dia sendiri, BUKAN bug.
+- Back/forward: chevron back (tooltip "Kembali") Settings -> Browse;
+  forward Browse -> Settings. Keduanya jalan.
+- Play + auto-advance: klik Play memutar "Dikelilingi Cinta" – Naura
+  (tombol jadi Pause + tooltip "Pause", sidebar "Memutar ...").
+  Selama verifikasi lagu lanjut sendiri: Dikelilingi Cinta -> Pluto
+  Projector (2:53) -> Tak Istimewa (0:22) -> I Love You 3000 (1:22, 3:20)
+  -> supernatural (remix) (1:47). Antrean + auto-advance jalan.
+- Downloads: halaman "Downloaded" (Kembali + dropdown Card + "Putar semua"),
+  kosong jujur "Downloaded: 0 lagu offline." (dl47.png).
+- Queue: panel "Antrean — 50 lagu, sekarang nomor 8", baris + grip 6-titik
+  di kanan, tooltip "Seret buat urut ulang antrean" (queue47.png).
+  Drag grip TIDAK TERBUKTI reorder: sesudah drag, list sudah scroll ke
+  posisi lain ("sekarang nomor 21") dan urutan sebelum/sesudah di posisi
+  yang sama tidak bisa dibandingkan dari crop. Jangan klaim drag jalan.
+- Artist page TIDAK TERBUKTI: klik nama artis di Now Playing (Ify Alyssa)
+  dan di About the artist tidak membuka halaman artis; halaman berubah
+  (Settings -> Home) kemungkinan karena Mr Wan ikut mengklik laptop
+  selama jeda antar aksi. Perlu uji ulang saat dia tidak memakai laptop.
+- Flyout tray: TIDAK diuji ulang sesi ini (terbukti di 0.1.46, kode tidak
+  berubah di 0.1.47) — jangan klaim bukti baru.
+- In-app updater: TIDAK dibuka sesinya (Settings belum di-scroll ke
+  Akun & update). Live manifest masih 0.1.46, terinstall 0.1.47.
+- RAM sambil main: WorkingSet 56,7 MB / Private 135,4 MB / PeakWS 202,4 MB
+  — MASIH DI ATAS target <80 MB Private, jujur.
+- Login utuh: auth.bin E0B05642... TIDAK BERUBAH sebelum vs sesudah.
+- Cursor fisik tidak disentuh (klik PostMessage, screenshot PrintWindow).
+- Satu SSH sempat timeout di tengah ("Connection to UNKNOWN port 65535
+  timed out") — retry langsung konek lagi.
+- conhost sesi 1: sempat 4 proses selama verifikasi, sesudah cleanup
+  kembali 20100, 31124 (dua ekstra adalah shell SSH sementara, bukan
+  console tertinggal). Tidak ada jendela console terlihat di screenshot
+  mana pun.
+
+## 4. Cleanup
+- Semua helper .py/.ps1/.bmp/.txt saya di C:\Users\Pongo\ dihapus;
+  task schtasks OasisLaunch47 + OasisRun47 dihapus. Oasis tetap jalan
+  PID 53408 sesi 1 (lagu jalan, jangan dimatikan diam-diam).
+
+## 5. Yang masih menunggu parent (browser)
+- Publish desktop 0.1.47: upload Oasis.exe + oasis-updater.exe +
+  WebView2Loader.dll + update-desktop.json (dist-next47/) ke bywanOS/Bywan
+  oasis/ satu commit. JANGAN timpa update.json APK (live 0.1.44).
+
+## File bukti (docs/batch47/)
+home47.png, browse47.png, slidehover47-crop.png, settings47.png,
+settings247.png, tldrop47-crop.png, tldrop247-crop.png, garis247-crop.png,
+garis247.png, play47.png, back47.png, fwd47.png, artist47.png,
+artist247.png, dl47.png, queue47.png, drag47-crop.png (+ .bmp asli)

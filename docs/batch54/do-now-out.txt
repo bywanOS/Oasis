@@ -1,0 +1,2 @@
+task scheduled 06:25 : "C:\Users\Pongo\AppData\Local\Programs\Python\Python312\pythonw.exe" C:\Users\Pongo\oasis-shot.py C:\Users\Pongo\now54.bmp
+done

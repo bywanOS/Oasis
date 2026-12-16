@@ -1,0 +1,191 @@
+# Oasis desktop 0.1.44 — gabungan 0.1.43 + flyout tray
+2026-12-13. Perintah Mr Wan pagi ini (Oasis side chat, ~08:32 WIB):
+"Iya sekalian apk" + "Sama tray cuy.." — satu build desktop berisi
+SEMUA revisi: hapus semua garis divider + nav tanpa blok + toggle
+sebaris logo (0.1.43) + flyout tray baru. Main agent janji lapor
+kalau sudah jadi. Build ini VM saja — TIDAK install, TIDAK publish.
+
+## Catatan jujur soal asal kode (baca dulu)
+- Kode divider-hilang + nav-tanpa-blok + flyout SUDAH ada di tree
+  ini waktu sesi ini mulai (kerja sesi paralel di checkout yang
+  sama: flyout.rs lengkap + ter-wire, oasis.rc + Cargo.lock sudah
+  0.1.44). Tugas sesi ini: audit dari sumber, lengkapi bump versi,
+  tes, build, kemas, dokumen, runbook — BUKAN klaim menulis ulang
+  dari nol.
+- Sesi paralel itu juga sempat membangun dist-next44 duluan
+  (08:43 WIB). Sesi ini MEMBANGUN ULANG dari sumber yang sama
+  dan hash-nya PERSIS SAMA (reproduksibel, lihat BUILD) — jadi
+  paket di bawah terverifikasi dari dua build independen, bukan
+  cuma disalin.
+- Cargo.toml sempat 0.1.43 waktu sesi mulai (08:40) lalu berubah
+  jadi 0.1.44 oleh sesi paralel (08:41) — sesi ini tidak mengubah
+  isi sumber apa pun kecuali dokumen + mock (lihat bawah).
+
+## Revisi Mr Wan, satu-satu
+
+### 1. Hapus SEMUA garis divider (protes 07:53 WIB "satu-satu ngilanginnya")
+- SUDAH di tree dari kerja 0.1.43 (sesi paralel). Sesi ini AUDIT
+  ulang seluruh permukaan draw.rs (grep DrawLine / DrawRectangle /
+  DrawRoundedRectangle + baca konteks tiap situs):
+  - draw_dividers (dipanggil draw() ~477, definisi ~3277): TIDAK
+    menggambar garis apa pun — cuma hit tak terlihat drag resize +
+    tooltip + kursor resize; glyph edge handle ◨ cuma pas sidebar
+    sembunyi total (satu-satunya cara buka).
+  - draw(): stroke tepi 3 panel utama (rail, konten, Now Playing)
+    DIBUANG; panel kebaca dari beda isi PANEL() vs BG() di celah 8px.
+  - draw_nowbar(): stroke tepi player bar DIBUANG (tepi atasnya
+    dulu garis horizontal selebar window).
+  - draw_fullscreen + draw_mini: NOL DrawLine/DrawRoundedRectangle.
+  - YANG DIPERTAHANKAN, BUKAN divider (jangan dituduh satu-satu):
+    outline kartu MELAYANG (queue/sleep/more/output/detail/timeline/
+    translate/auth, 0.25-0.35), outline search pill, ring fokus
+    input (cuma pas fokus), outline seleksi lirik aktif, glyph ikon
+    titlebar (min/max/close) + outline toggle half-square, timeline
+    Garis itu sendiri.
+  - TIDAK ada perubahan kode sesi ini untuk item ini — audit saja.
+- Drag/resize tetap: hit 12px di celah antar panel, drag = resize
+  (rail 144-280, Now Playing 220-420), klik dua kali reset 176/272,
+  klik pembatas BUKAN toggle (divider_click_toggles: cuma pas
+  hidden, dites unit).
+
+### 2. Nav tanpa blok besar + toggle sebaris logo (0.1.43, sudah di tree)
+- VERIFIKASI sesi ini (bukan ubahan baru): draw_sidebar nav_y =
+  oasis::sidebar_nav_top() = 16.0 lebar DAN ciut; aktif = ikon +
+  teks TURQUOISE saja, tanpa isi blok (hover isi 0.07 cuma pas
+  tidak aktif); berlaku rail lebar/ciut + Pengaturan + Disukai/
+  Lokal/Playlist (penanda aktif, SATU penanda saja — Disukai
+  dibuka = Home nonaktif); Unduh TIDAK PERNAH aktif (tidak ada
+  halaman). Toggle ◧/◨ digambar di draw_titlebar lewat
+  oasis::sidebar_toggle_rect (logo kiri, toggle kanan menempel
+  tepi kanan rail; ciut teks "Oasis" disembunyikan biar tidak
+  ketimpa toggle); WM_NCHITTEST HTCLIENT di rect yang sama
+  (klik toggle bukan drag window).
+- Tes unit lib: sidebar_nav_top_lebar_dan_ciut_sama_16,
+  sidebar_toggle_rect_sebaris_logo_bukan_baris_sendiri — lolos.
+
+### 3. Flyout tray (BARU, 0.1.44)
+- Desain: docs/tray-flyout-feasibility-2026-12-13.md + mock
+  docs/preview-tray-flyout-mock.png (feasibility) dan
+  docs/preview-v0144-tray-flyout.png (mock 0.1.44, 900x560,
+  MOCK — bukan screenshot app; skrip + verifikasi piksel:
+  docs/preview-v0144-tray-flyout.py, rerun sesi ini OK).
+- Implementasi (src/app/flyout.rs, sudah di tree, diverifikasi
+  sesi ini): jendela WS_POPUP frameless, WS_EX_TOPMOST |
+  WS_EX_TOOLWINDOW, DWM rounded + region 28 (apply_flyout_region),
+  kelas "OasisTrayFlyout" (flyout::register_class di window
+  utama). Isi 400x232 logis: cover persegi 112 (decode ulang dari
+  app.cover_bytes cuma pas cover_key ganti; tanpa cover = logo
+  gelombang) + judul/artis/status + timeline Garis solid kapsul
+  4px + waktu kiri-kanan + kontrol repeat/prev/play besar/next/
+  heart. Geometri + posisi pure di lib (oasis::tray_flyout_rect,
+  oasis::tray_flyout_layout, TRAY_FLYOUT_W/H 400x232, GAP 8).
+- Posisi: dari tray icon rect (Shell_NotifyIconGetRect, uID 1),
+  tepi kanan flyout sejajar tepi kanan ikon tray, di atas
+  taskbar; fallback kanan-bawah work area; taskbar atas/kiri
+  jatuh ke bawah + dijepit; multi-monitor = monitor tempat tray
+  berada (work_area_for). DPI monitor tray dihitung ulang pas
+  buka (scale bisa beda dari window utama).
+- Wiring (src/app/mod.rs + actions.rs, diverifikasi):
+  - WM_TRAY klik kiri (LBUTTONUP) = flyout::open (toggle
+    buka/tutup); klik dua kali = tutup flyout + buka window
+    utama (ada kilas flyout dulu sepersekian detik — LBUTTONUP
+    jalan sebelum DBLCLK; perilaku yang diketahui, bukan bug
+    install); klik kanan = menu konteks LAMA (Buka Oasis / Keluar).
+  - Klik cover/judul/artis di flyout = buka window utama.
+  - Klik luar (WM_ACTIVATE inactive) / Esc = tutup (aturan
+    auto-hide semua popout). SATU floating saja: buka flyout
+    menutup panel melayang utama (close_floating di open);
+    buka panel melayang lain / mini / fullscreen / login =
+    flyout tutup (on_action). Aksi player (PlayPause/Next/Prev/
+    Repeat/Like/Seek) TIDAK menutup flyout — flyout tetap
+    terbuka, ikut segar lewat flyout_dirty.
+  - Seek di flyout = pola player bar: drag = preview posisi,
+    seek beneran SEKALI pas mouse dilepas (seek_commit).
+  - TIDAK muncul sendiri tiap ganti lagu — cuma klik tray.
+  - Tick: redraw 250ms HANYA saat flyout terbuka + playing
+    (atau flyout_dirty sesudah aksi/pesan); pause + tidak ada
+    aksi = tidak ada invalidate.
+  - SMTC TIDAK disentuh sama sekali.
+  - Render target + bitmap milik flyout sendiri (bitmap target
+    utama tidak boleh digambar di target lain): cover decode
+    ulang, ikon raster ulang dari mask Phosphor yang sama.
+- Tes unit lib baru (3, lolos): tray_flyout_rect_di_atas_ikon_
+  tray_taskbar_bawah, tray_flyout_rect_taskbar_atas_jatuh_ke_
+  bawah_dan_dijepit, tray_flyout_layout_cover_persegi_play_tengah.
+
+## Versi
+- Cargo.toml 0.1.43 -> 0.1.44; assets/oasis.rc FILEVERSION /
+  PRODUCTVERSION 0,1,44,0; string dalam app
+  env!("CARGO_PKG_VERSION") -> "Versi 0.1.44" (About).
+
+## Tes + build (VM, sesi ini)
+- cargo test --lib: 52 lulus, 0 gagal, 1 ignored (probe live
+  gtx, memang di-ignore).
+- cargo test --test core: 36 lulus, 0 gagal.
+  (Naik dari 0.1.43: lib 48/49 -> 52, core 33/34 -> 36 —
+  tes flyout + nav baru; tidak ada regresi.)
+- Build gnullvm llvm-mingw + crt-static (resep AGENTS.md):
+  PATH="$HOME/.cargo/bin:$HOME/workspace/.tools/llvm-mingw/bin:$PATH"
+  RUSTFLAGS="-C link-arg=-lunwind -C target-feature=+crt-static"
+  cargo build --release --target x86_64-pc-windows-gnullvm --bin Oasis
+  Hanya 2 warning yang sudah ada sebelum batch ini (romanize
+  unreachable pattern + actions.rs `fetched` tidak dibaca).
+- Rebuild sesi ini hash PERSIS SAMA dengan build sesi paralel
+  08:43 WIB — build reproduksibel dari sumber ini.
+- Paket dist-next44/ (JANGAN rebuild buat install — pakai ini):
+  - Oasis.exe 3.988.480 byte,
+    SHA-256 2b81713e61a7901082fbfcc374b9230e0cc62debfce997177b7c5a10f57312aa
+  - WebView2Loader.dll 160.880 byte,
+    SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+    (dll sama seperti dist-next40/42/43, hash sama)
+  - String di exe: "Versi 0.1.44" utuh; "OasisTrayFlyout"
+    (wide) ada; "repeat-once" ada; FILEVERSION resource
+    0.1.44.0 (pola DWORD 0x00000001 / 0x002C0000 ketemu di exe);
+    FileDescription (wide) ada.
+  - Import exe: WebView2Loader.dll langsung; TIDAK ada
+    msvcrt.dll dan TIDAK ada libunwind.dll (CRT/unwind
+    ter-link statis); api-ms-win-crt-* cuma forwarder UCRT.
+- Mock: docs/preview-v0144-tray-flyout.png 900x560 (SHA-256
+  a0362f795b95dad0be9a21f433603970907da92c66bcb4a7da20185bb71d4549)
+  + docs/preview-v0144-tray-flyout.py (verifikasi piksel:
+  Garis kontinu tebal 6px, pusat play TURQ, cover berisi,
+  celah cover|teks = PANEL murni, repeat-once "1" tanpa
+  lingkaran — semua lolos pas rerun sesi ini).
+  Catatan: PNG pertama dari sesi paralel (08:46) TERPOTONG
+  di judul "(Windows" + kotak callout Repeat-one (render dari
+  revisi skrip lama); sesi ini rerun skrip yang sama sesudah
+  skrip diperbaiki sesi paralel — PNG sekarang bersih, judul
+  + callout + footer muat penuh. Mock tetap MOCK, bukan
+  screenshot app.
+- Runbook install: docs/batch44/RUNBOOK-INSTALL-44.md
+  (foreground, sesi lain — install dari background DIBLOKIR,
+  jendela laptop-on sudah lewat ~10:00 WIB).
+
+## BELUM TERUJI (jujur, nunggu laptop Mr Wan)
+- Tampilan asli di laptop: flyout beneran muncul pas klik kiri
+  tray (posisi di atas taskbar, tidak ketutup), isi cover/judul/
+  timeline/kontrol; klik luar + Esc nutup; klik kanan tray
+  tetap menu lama; klik dua kali tray buka window utama;
+  klik cover/judul di flyout buka window utama; seek dari
+  flyout (drag preview + commit pas lepas); ganti lagu saat
+  flyout terbuka (judul/cover ikut ganti, TIDAK pop-up sendiri);
+  repeat cycle + heart toggle dari flyout; multi-monitor;
+  taskbar atas/kiri; flyout vs panel melayang lain (satu saja).
+- Divider hilang: BELUM diuji ulang di 0.1.44 di laptop
+  (0.1.43 sudah terbukti hilang di screenshot home43.png —
+  NOL piksel turquoise di kolom batas; 0.1.44 tidak mengubah
+  draw_dividers/draw()/draw_nowbar, tapi tetap perlu lihat
+  langsung).
+- Nav tanpa blok + toggle titlebar: BELUM teruji di laptop
+  (0.1.43 juga belum sempat — SSH mati 15:17 WIB sesudah
+  install 0.1.43).
+- RAM (WorkingSet + Private) lagu jalan: BELUM diukur di
+  0.1.44. Target <80 MB (AGENTS.md). Flyout nambah 1 render
+  target + decode cover 256 — ukur pas flyout dibuka.
+- Playback/SMTC: tidak disentuh batch ini, tapi tetap perlu
+  dengar lagu jalan + cek SMTC sesudah install (regresi).
+- Repeat-one cycle + Garis solid: BELUM teruji di laptop
+  sejak 0.1.42 (klik repeat di 0.1.43 MELESET, SSH mati).
+- TIDAK install, TIDAK publish manifest/APK di batch ini.
+  APK v0.1.42 (perintah "Iya sekalian apk") = kerja sesi APK,
+  bukan batch desktop ini.

@@ -1,0 +1,80 @@
+Oasis desktop batch 38 — label Home personal vs tamu + Library playlist akun
+2026-12-13 (01:xx WIB). Versi 0.1.38. TIDAK publish, TIDAK install ke laptop,
+TIDAK push git.
+
+LATAR (sudah ada sebelum batch ini, bukan kerja baru)
+- Desktop sudah punya home_personal() di src/innertube.rs (FEmusic_home auth
+  + FEmusic_liked_playlists "Playlist YouTube Music kamu" + VLLM "Lagu disukai"
+  + FEmusic_history "Riwayat putar") dan load_home() di src/app/actions.rs
+  sudah memakainya saat login, fallback Home umum + note jujur saat sesi
+  ditolak. Jadi data personal desktop sudah beda dari tamu.
+- Yang kurang: draw_home() tidak menampilkan label mode di bawah sapaan, dan
+  draw_library() tidak menampilkan kartu playlist akun (APK v31 sudah).
+
+YANG DIUBAH
+1. src/app/draw.rs — draw_home(): subtitle satu baris di bawah sapaan
+   (y 46..68, font f12, warna dim), scroll top + empty state digeser
+   54.0 -> 72.0, hero/layout lain tidak digeser:
+   - login: "Home personal · {nama akun}" (account_name sesi; kosong ->
+     "akun YouTube")
+   - tamu: "Rekomendasi umum · mode tamu — login buat yang personal"
+2. src/app/draw.rs — draw_playlist_tab() (Library): seksi
+   "Playlist YouTube Music kamu" di atas daftar playlist lokal,
+   personal-first. Kartu grid kotak sama persis pola draw_home (cover
+   544/thumbs_big, gradasi diagonal + glow pasir, judul/subtitle,
+   tombol play pasir): judul seksi f15b, kolom ikut lebar konten
+   (2..4, kartu 250+GAP), tinggi masuk total_h scroll. Klik kartu =
+   Action::HomeCard(indeks seksi, i) yang sudah ada — auth dulu
+   playlist_tracks_auth, fallback jalur tamu playlist_tracks kalau
+   token ditolak (jalur yang sama seperti klik kartu di Home).
+   - Tamu / seksi kosong / filter Album+Artis: seksi tidak tampil
+     sama sekali (bukan seksi kosong). Filter Album/Artis return lebih
+     awal seperti sebelumnya; filter Semua/Playlist menampilkan seksi.
+   - Kalau playlist lokal kosong TAPI kartu akun ada: empty state
+     "Belum ada playlist" tidak muncul, seksi akun yang tampil.
+   - Cover kartu akun tidak perlu fetch baru: fetch_home_thumbs()
+     sudah mengambil cover semua kartu playlist di home_sections.
+3. Cargo.toml: version 0.1.37 -> 0.1.38.
+   assets/oasis.rc: FILEVERSION/PRODUCTVERSION 0,1,37,0 -> 0,1,38,0.
+   String "Versi 0.1.38" (About, env CARGO_PKG_VERSION) terbukti di exe.
+4. src/innertube.rs — 2 unit test baru (fixture JSON lokal, tanpa network):
+   - parse_library_cards_grid_dedupes_and_skips_albums: kartu grid VL
+     sekali (duplikat browseId dibuang) + baris list VL = 2 kartu;
+     album MPREb dilewati; cover_url di-resize w=544.
+   - parse_library_cards_empty_and_no_vl: respons kosong + kartu
+     non-VL (UC) = kosong.
+
+TES
+- cargo test --lib (host): 39 lulus, 0 gagal, 1 ignored (37 lama + 2 baru).
+- cargo test --test core (host): 26 lulus, 0 gagal.
+- Tidak ada hasil network yang dikarang: home_personal / klik kartu akun
+  tidak diuji live di VM (butuh sesi login Mr Wan).
+
+BUILD
+- gnullvm llvm-mingw + crt-static, RUSTFLAGS="-C link-arg=-lunwind" hanya
+  untuk perintah build target Windows ini (tidak diekspor global;
+  tes host jalan tanpa RUSTFLAGS itu):
+  RUSTFLAGS="-C link-arg=-lunwind" cargo build --release
+  --target x86_64-pc-windows-gnullvm --bin Oasis
+  Selesai 3m 01s. Warning sisa 2, keduanya sudah ada sebelum batch ini:
+  romanize unreachable pattern + actions.rs `fetched` tidak dibaca.
+- Paket dist-next38/Oasis.exe + WebView2Loader.dll (dll disalin dari
+  dist-next37, file yang sama seperti batch-batch sebelumnya):
+  - Oasis.exe 3.933.696 byte,
+    SHA-256 9dead541b6df0b1d8f6b86fc8d3af611d636751583b938c935c8f7658731cab0
+  - WebView2Loader.dll 160.880 byte,
+    SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+- String di exe (strings): "Versi 0.1.38" utuh; "Home personal",
+  "mode tamu", "Playlist YouTube Music kamu" ada (tanda · / — UTF-8
+  memotong baris strings, jadi tampil sebagai fragmen).
+
+BELUM TERUJI (jujur, nunggu laptop Mr Wan)
+- Label "Home personal · {nama}" / "mode tamu" di semua theme (Gelap /
+  Terang / Pasir): posisi di bawah sapaan, tidak tabrak hero, warna dim
+  terbaca di Pasir terang.
+- Klik kartu "Playlist YouTube Music kamu" di Library saat login:
+  detail playlist kebuka + lagu bisa diputar (jalur HomeCard sama
+  seperti Home, tapi klik dari Library belum dicoba di laptop).
+- Library saat tamu: seksi akun tidak tampil, daftar lokal + empty
+  state tetap seperti semula.
+- RAM saat Library menampilkan kartu akun (cover 544, cap thumbs_big 15).

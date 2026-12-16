@@ -25,7 +25,9 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
     if depth > 8 || out.len() > 5000 {
         return;
     }
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let p = e.path();
         if p.is_dir() {

@@ -1,0 +1,235 @@
+Oasis Desktop 0.1.50 — laporan batch 50 (2026-12-13, ~21:44-23:30 WIB)
+Perintah Mr Wan: daftar 21:44 WIB (4 item) + tambahan 21:51 WIB
+(panah Resona, pill besar, divider) + tambahan 21:53 WIB (Queue ke
+panel kanan). ACC build di repo ini sudah ada (15:56 WIB).
+TIDAK publish / TIDAK install / TIDAK push. Paket di dist-next50/
+saja (contoh update-desktop.json versionCode 50, manifest live
+tetap 0.1.48/0.1.49).
+
+================================================================
+1. DAFTAR REVISI MR WAN — dan status tiap item
+================================================================
+[1] Toggle sidebar samar (21:44) + PANAH (21:51, ganti ◨/◧)
+    SELESAI (kode). Titlebar: tanpa disc background, panah ‹
+    (sidebar terbuka, klik = hide/ciutkan) / › (ciut/sembunyi,
+    klik = show/buka lagi), glyph TURQ alpha 0,35 default,
+    hover 0,85 + wash lingkaran 0,08. Edge handle kiri (satu-
+    satunya cara buka sidebar pas sembunyi) JUGA panah, tapi
+    tetap terang 0,9/1,0 (bukan faint). Tooltip tetap
+    "Lebarkan rail"/"Ciutkan rail". Arah dihitung
+    oasis::sidebar_toggle_arrow (dites unit) + geometri
+    oasis::chevron_points (dites unit).
+[2] Panel Now Playing bisa discroll + hide/show + cover responsif
+    SELESAI (kode). Isi panel sekarang digeser -np_scroll di
+    dalam clip (header "Now Playing" tetap di atas, scrollbar
+    tipis visual TURQ 0,45 di tepi kanan); wheel di atas panel
+    menggeser np_scroll (bukan list konten). Tombol hide ‹ di
+    header kanan; pas hide muncul tab › vertikal di tengah tepi
+    kanan (CARD 0,92, chevron TURQ 0,95). Cover = selebar isi
+    panel penuh (panel - PAD*2, np_cover_w), tanpa cap anggaran
+    tinggi lagi — panel dibesarin (drag pembatas 220-420) =
+    cover membesar. Konten: cover + judul/artis + Next in queue
+    + Queue + Credits (data asli saja) + About the artist.
+[3] Pengaturan + Login ke titlebar kanan atas (21:44)
+    SELESAI (kode). Dua sel 46px sebelum Min/Max/Close:
+    [gear][login][Min][Max][Close]. Gear 20px, hover TURQ 0,16,
+    tooltip "Pengaturan" -> TabSettings. Login: foto akun 28px
+    kalau login + foto ada, kalau tidak ikon pintu+panah
+    (sign-in/sign-out, headset tetap dilarang) -> AuthOpen/
+    AuthLogout, tooltip "Login YouTube"/"Logout". Sidebar bawah
+    tinggal teks status ("Antrean N" + status, 80px, kalau muat).
+    Login tetap SATU entri (aturan 17:05 WIB "jangan dobel"
+    dipatuhi — cuma pindah lokasi, per perintah 21:44 WIB yang
+    lebih baru; baris Pengaturan + pill Login sidebar DIHAPUS).
+[4] Card Home/Browse sliding kayak APK + ikon preview (21:44)
+    SELESAI (kode). Tiga strip horizontal bisa di-drag/swipe:
+    - Home: playlist tiap seksi (bukan lagu) jadi SATU baris
+      strip (dulu grid vertikal pgrid baris); lagu seksi tetap
+      grid/baris vertikal.
+    - Browse: strip kategori 180px.
+    - Artis: strip Album 120px.
+    Mekanisme sama kayak APK v6/v7/v14/v25: drag ikut jari per
+    piksel, lepas = snap animasi 300ms easeOutCubic ke langkah
+    kartu; kartu masuk melebar dari celah + fade alpha
+    0,45->1,0 (strip_card_reveal); cover parallax -dx*0,12
+    maks ±16 di dalam clip kotak (terungkap, bukan gepeng/
+    diskala); tinggi/gap tetap. Klik kartu (|geser|<6px)
+    tetap jalan (diteruskan ke hit kartu di strip_drag_end).
+    Pill slide: 48x96 (dulu 36x72), radius 24, chevron
+    +-10/+-18 stroke 3,5, bg 0,72/0,90 (hover 0,95/1,0).
+    "Ikon preview di atas search bar" — INTERPRETASI (screenshot
+    tidak ada di sesi ini): yang dimaksud = dropdown List/Card
+    persis di atas kotak cari Home (satu-satunya kontrol
+    interaktif di atas search bar itu; opsi Card = tampilan
+    cover-preview). Toggle-nya ternyata JALAN di kode — akar
+    masalahnya posisi: dropdown ditaruh di right = x+w-PAD-148
+    (asumsi pill "Putar semua" tepat 148px), padahal lebar pill
+    asli = 66 + lebar teks font (bisa >148) — kalau pill lebih
+    lebar, dropdown (didaftar sesudah pill) MENIMPA tombol
+    "Putar semua" sehingga klik Putar semua mendarat di
+    dropdown = terasa "tidak berfungsi". Perbaikan: dropdown
+    dihitung dari lebar pill ASLI (pw2 = pill_w(...), dropdown
+    di play_all.left - 8; judul dipangkas sebelum dropdown) di
+    draw_detail + draw_playlist_detail; + hover wash TURQ 0,10
+    di tombol dropdown biar ada umpan visual.
+[5] Panah slide kiri-kanan dibesarin (21:51)
+    SELESAI (kode). Pill 48x96 di semua strip (Home/Browse/
+    Artis) — panah di dalam pill gelap yang jelas kelihatan
+    kayak Resona di screenshot. (Catatan: perintah 0.1.47/0.1.48
+    yang mengunci pill 36x72 DIGANTI aturan baru ini.)
+[6] Divider garis antara nav dan Your Library (21:51)
+    SELESAI (kode). Garis polos 1px DIM 0,30, x+16..x+rw-16,
+    +12px di anggaran kolom; hanya pas header tampil (lebar
+    penuh, bukan ciut/compact). BUKAN motif gelombang — larangan
+    divider gelombang (16:20 WIB) tetap berlaku.
+[7] Queue masuk card kanan, popout dibuang (21:53)
+    SELESAI (kode). draw_queue_panel (popout 348px) DIHAPUS +
+    panggilannya di draw(). Antrean sekarang seksi inline di
+    panel kanan, sesudah kartu "Next in queue", sebelum
+    Credits: header "Queue · N lagu" + trash (hapus semua
+    KECUALI yang sedang diputar) + toggle ciut/bentang (▾/▸)
+    + close × (tutup seksi). Tiap baris 52px: grip "=" (dua
+    garis 12x2, drag reorder QueueDrag) + cover 36 + judul/
+    artis + hapus × per baris; lagu diputar highlight bg TURQ
+    0,16 + judul TURQ; klik baris = putar lagu itu; garis
+    indikator tujuan pas drag. Hapus baris lagu yang diputar =
+    lompat ke lagu berikut (atau stop + "Antrean habis." kalau
+    antrean kosong). "Open queue" di kartu Next + tombol
+    Antrean di menu titik-tiga + nowbar sekarang membuka seksi
+    ini (buka panel kalau hide + scroll ke antrean). Window
+    sempit (w<1080): antrean dibuka sebagai overlay panel kanan
+    340px + backdrop klik-luar tutup (pola floating lama).
+    Esc TIDAK lagi menutup seksi antrean (bukan floating);
+    Esc tetap menutup overlay sempit. queue.rs baru:
+    remove_at(idx) + clear_except_current() (3 tes unit).
+
+Yang TIDAK diubah (sudah fix): seek 0.1.49, slide pill
+(dibesarin 0.1.50 ini atas perintah — lihat [5]), label
+kategori di bawah kartu, List/Card (selain perbaikan posisi
+di [4]), flyout tray, in-app updater (logika; tes versinya
+ikut bump).
+
+================================================================
+2. AKAR MASALAH (yang ditemukan di kode)
+================================================================
+- Panel NP tidak bisa discroll: isi digambar posisi fix dengan
+  guard `if y+.. < bottom` — yang tidak muat hilang diam-diam,
+  tanpa scroll state sama sekali.
+- Dropdown "tidak berfungsi": posisi hardcoded asumsi 148px
+  (lihat [4] di atas) — tabrakan hit dengan "Putar semua".
+- Card tidak sliding: strip Browse/Artis cuma pill lompat
+  instan (scroll diset langsung); Home playlist malah grid
+  vertikal, bukan strip sama sekali.
+- Toggle samar: dulu disc CARD + glyph TURQ alpha 1,0.
+- Sidebar bawah menimpa di window pendek: grup Pengaturan/
+  Login butuh 182px; sekarang tinggal status 80px.
+
+================================================================
+3. BUG YANG KETANGKAP SENDIRI SEBELUM BUILD (mock preview)
+================================================================
+- chevron() pertama terbalik: left=true menggambar › (ujung
+  di kanan). Ketahuan pas cek visual mock (semua panah
+  mengarah kanan). Akar: rumus s=-1 pas left. Perbaikan:
+  geometri pindah ke oasis::chevron_points (lib, dites unit:
+  ‹ ujung x<cx, › ujung x>cx) dan draw.rs::chevron memakai
+  helper itu — tidak ada lagi rumus lokal yang bisa drift.
+  draw_slide_pill TIDAK kena (rumusnya sudah benar).
+- Dua titik cek piksel mock salah posisi (di antara lengan
+  chevron, bukan di garisnya) — diperbaiki ke titik tengah
+  lengan atas; mock 6/6 PASS sesudahnya.
+- Panel A mock: label SESUDAH menimpa ikon gear — gear/login
+  dipindah ke baris sendiri di mock (bukan bug app).
+
+================================================================
+4. BUKTI TES + BUILD (VM, bukan laptop)
+================================================================
+- cargo test --lib --offline: 93 passed, 0 failed, 1 ignored.
+  (82 awal + arrow/faint/pill/NP/strip/queue/chevron baru;
+  1 ignored lama.)
+- cargo test --test core --offline: 43 passed, 0 failed.
+  (tes sidebar_half_square lama diganti
+  sidebar_toggle_arrow_tiga_state — nama lama dihapus.)
+- cargo test --bin oasis-updater --offline: 2 passed.
+- Build Windows: RUSTFLAGS="-C link-arg=-lunwind
+  -C target-feature=+crt-static" cargo build --offline
+  --release --target x86_64-pc-windows-gnullvm — SELESAI
+  (1m19s). Warning 4 (bin) + 1 (lib), SEMUA lama
+  (romanize unreachable, parens mod.rs, fetched actions.rs,
+  search_pill_w/SearchPill dead code) — nol warning baru.
+- strings Oasis.exe: "Versi 0.1.50" ada (1x), "0.1.49" nol.
+- dist-next50/ (TIDAK publish, manifest live tidak disentuh):
+  Oasis.exe 4.160.000 byte
+    SHA-256 78fd12a35df7f752cd2b91ee7d55fe168adaaeb69443a734dda597e9593fce77
+  oasis-updater.exe 456.704 byte
+    SHA-256 b4362c663fa3dd10eb0c3eeef3f91168ea3934660b8b29125f837216efce6116
+    (berubah dari build 0.1.49 karena string versi ikut
+    terkompilasi ke lib updater — wajar)
+  WebView2Loader.dll 160.880 byte
+    SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+    (sama persis dengan dist-next49 — disalin + diverifikasi)
+  update-desktop.json: versionCode 50, versionName "0.1.50",
+  hash+size di atas sudah cocok dengan file paket.
+- Preview mock: docs/preview-v0150-desktop.py ->
+  docs/preview-v0150-desktop.png (1600x1240, 4 panel
+  sebelum/sesudah A-D), cek piksel 6/6 PASS (panah faint
+  TURQ 0,35; chevron hide DIM; pill gelap; divider DIM 0,30;
+  scrollbar thumb TURQ; cover NP). MOCK, bukan screenshot live.
+
+================================================================
+5. FILE YANG DIUBAH
+================================================================
+- src/lib.rs: SidebarArrow/sidebar_toggle_arrow,
+  sidebar_toggle_faint_alpha, slide_pill 48x96 +
+  slide_pill_alpha, titlebar_account_rects, np_cover_w,
+  np_scroll_max, detail_dropdown_overlaps_playall,
+  strip_snap/STRIP_ANIM_MS/strip_anim_pos/strip_card_reveal/
+  strip_cover_parallax, chevron_points + tes (93 lib).
+- src/queue.rs: remove_at, clear_except_current + 3 tes.
+- src/settings.rs: np_hidden persisten (default false).
+- src/app/mod.rs: Action NpToggle/StripDrag/StripLeft/
+  StripRight/QueueClear/QueueCollapse/QueueRemove + StripKind
+  (BrowseCat/ArtistAlbums/HomeSec); field np_hidden/np_scroll/
+  np_queue_y/np_scroll_to_queue/queue_collapsed/strip_* /
+  home_strip_scroll+geom/np_overlay_open; queue_open default
+  true; NCHITTEST 5 tombol titlebar; wheel panel kanan;
+  Esc tidak tutup seksi antrean.
+- src/app/actions.rs: save np_hidden; close_floating tidak
+  sentuh queue_open; QueueToggle/QueueClear/QueueCollapse/
+  QueueRemove/NpToggle/StripDrag/StripLeft/Right; pill Browse/
+  Artis jadi animasi; strip_drag_to/end (klik diteruskan);
+  tick animasi strip 300ms.
+- src/app/draw.rs: chevron() (pakai chevron_points);
+  titlebar panah faint + gear/login; sidebar divider +
+  bawah status saja; draw() hide/overlay/tab ›; draw_now_playing
+  rewrite (scroll + cover penuh + Queue inline draw_np_queue);
+  draw_queue_panel DIHAPUS; strip Home/Browse/Artis + pill
+  48x96; detail_view_dropdown hover + posisi dari pw2 asli;
+  draw_category_card (alpha, shift).
+- tests/core.rs: tes arrow baru (nama lama dihapus).
+- Cargo.toml 0.1.49 -> 0.1.50; assets/oasis.rc FILEVERSION/
+  PRODUCTVERSION 0,1,50,0; src/updater.rs tes versi -> 0.1.50/50.
+- docs/preview-v0150-desktop.py + .png; docs/batch50 ini.
+- AGENTS.md: entri 0.1.50 (panah ganti ◧/◨, faint, pill 48x96
+  ganti kunci 36x72, divider garis polos, Queue inline ganti
+  popout, titlebar Settings/Login — Login tetap SATU entri).
+
+================================================================
+6. YANG BELUM TERUJI (jujur — butuh laptop Mr Wan)
+================================================================
+- SEMUA tampilan + klik di atas BELUM dilihat di app jalan:
+  panah faint di titlebar asli, scroll panel NP, tab ›,
+  cover membesar pas panel dilebarin, gear/login titlebar,
+  strip drag + peel + snap di Home/Browse/Artis, dropdown
+  tidak lagi menimpa "Putar semua", Queue inline (drag
+  reorder, hapus, hapus semua, ciut/bentang, close), overlay
+  sempit + klik-luar tutup, divider sidebar.
+- RAM pas muter lagu (target <80 MB) — 0.1.48 terukur Private
+  129,2 MB; batch ini tidak mengubah mesin playback, tapi
+  angka 0.1.50 belum diukur.
+- In-app update end-to-end 49->50 (manifest contoh saja,
+  belum dipublish — jangan publish tanpa ACC).
+- Rasa drag (licin/berat), animasi 300ms, parallax — klaim
+  mulus butuh video app asli, mock bukan bukti gerak.
+- Window sempit <1080 (overlay) + window sangat pendek
+  (status sidebar) belum dicoba live.
+- TIDAK install, TIDAK publish, TIDAK push — sesuai perintah.

@@ -1,0 +1,7 @@
+0.0 WINDOW rect=(-1606,135,-294,936) 1312x801
+1.1 CLICK settings-gear (1150,20)
+3.4 WHEEL client=(700,400) delta=-120 x6
+4.7 SAVED C:\Users\Pongo\settings54-scroll.bmp PrintWindow=1
+4.7 CLICK more-menu (1131,740)
+6.0 SAVED C:\Users\Pongo\menu54b.bmp PrintWindow=1
+6.0 DONE

@@ -1,0 +1,71 @@
+RAM id=66716 WorkingSet=106.6MB Private=148.2MB PeakWS=127.3MB
+CPU=79.21875 start=12/14/2026 05:23:00
+APPDATA-Oasis exists: True
+  webview-login 1
+  error.log 1063
+  nomad-queue-command.json 8203
+  settings.json 7084
+
+{"volume":0.25,"last_folder":null,"shuffle":true,"repeat":"Off","queue":[{"title":"Negoro Angin","artist":"Denny 
+Caknan","album":"Negoro Angin","duration_sec":0.0,"cover_url":"https://yt3.googleusercontent.com/qVb_uk5JJ-FyTIoESoeL08
+0jtUIIvjdN-aQbRtUTREMMsenXd-txpbgtYaoYi5t3G7h_GBwT79zD5ppkEA=w544-h544-l90-rj","source":{"YouTube":{"video_id":"BLQPNaB
+klGA"}}},{"title":"Teh Hijau","artist":"Tulus","album":"Teh Hijau","duration_sec":0.0,"cover_url":"https://yt3.googleus
+ercontent.com/xrGDyYO3umAVFdsdyIM2G451xiAxCD6haJkCQel6TQlqE-XsEUCGsj_Q5Er4YjFpjWqv-_Ze-VaPPL0j=w544-h544-l90-rj","sourc
+e":{"YouTube":{"video_id":"5F28ye50-Kc"}}},{"title":"Terbelah Jadi Dua","artist":"Jeyma Monica","album":"Terbelah Jadi 
+Dua","duration_sec":0.0,"cover_url":"https://yt3.googleusercontent.com/HF7T09itvCJISgJvQGeeHDKSAMSq3V6g8b7m0NL7THT1wdCu
+pVJ9aMFqczyIo1r2h-8FQPYUoLjpMWuj=w544-h544-l90-rj","source":{"YouTube":{"video_id":"iLat8Ly2O1M"}}},{"title":"Bila Kau 
+Tak Disampingku","artist":"Sheila On 7","album":"Kisah Klasik Untuk Masa Depan","duration_sec":0.0,"cover_url":"https:/
+/yt3.googleusercontent.com/uRNMjIdr9gJMlYK3iB0ELqVQZf7zOy7CopKWBYp3oYOqH0WEI099MlplqwwPArkYa50PWRGJaxNWVgFz=w544-h544-l
+90-rj","source":{"YouTube":{"video_id":"kI_lK1hvjgs"}}},{"title":"Shape of My Heart","artist":"Backstreet 
+Boys","album":"Black & Blue","duration_sec":0.0,"cover_url":"https://yt3.googleusercontent.com/6nSKYCjwCp1f1GfgYejDk9l-
+3_65Qgc-sVtfeDyuAk1tSqeuTSnN6h-Z4cBeshn16kP_JIRs9whqlvQt6A=w544-h544-l90-rj","source":{"YouTube":{"video_id":"BLhIcQMaa
+TI"}}},{"title":"What If I Call","artist":"Alex Crichton","album":"What If I Call","duration_sec":0.0,"cover_url":"http
+s://yt3.googleusercontent.com/eQ8b5BbMQnN1eJwDn8kh0x9NDfjH2KwpOjo7UeW5ZogFw8J1P2NpvsHyf7iEseeu6ngpqZ79Jw8tDIk=w544-h544
+-l90-rj","source":{"YouTube":{"video_id":"F2PsSZKweTc"}}},{"title":"Dunia Yang Nanti","artist":"Raim Laode","album":"iq
+ro'","duration_sec":0.0,"cover_url":"https://yt3.googleusercontent.com/lri2NMO-Z9ihGrHPLowVk0CQTGYWOCV6GvsT8uf0UybSGR1k
+IFxUJfZu26yJw2PzpnRk-NyXDExNa5rc=w544-h544-l90-rj","source":{"YouTube":{"video_id":"m91LMFkmpuI"}}},{"title":"Amnesia",
+"artist":"Ajeng Febria","album":"Amnesia","duration_sec":323.0,"cover_url":"https://yt3.googleusercontent.com/3FaTiL2UP
+e3MJPE2EFM4KDOWLH0aH2JcYdWzrDYnrsoFXoTONh7JFfBrEMKqTJT5TnVjjWTDBeZOi49o=w544-h544-l90-rj","source":{"YouTube":{"video_i
+d":"524vyiSk5s4"}}},{"title":"Hannah Montana","artist":"Rex Orange County","album":"Hannah Montana","duration_sec":0.0,
+"cover_url":"https://yt3.googleusercontent.com/YZ48YhVvYax7zxUyvxiIoSed3sueTXuRmsfwuJuj4qrBE427y0kGaBECI8jyop7NQ-ZOfmgD
+3YqhqmB2=w544-h544-l90-rj","source":{"YouTube":{"video_id":"FMs5j-EWd58"}}},{"title":"Jangan Paksa 
+Rindu","artist":"Ifan Seventeen","album":"Jangan Paksa Rindu","duration_sec":0.0,"cover_url":"https://yt3.googleusercon
+tent.com/EhJCP_-PRh3_78t1fSouQ7D3mrBszq3mmXSc1JRxawuMr8C3Gq0bKC--XP1dXp4KW8UdLX09LXba8F4=w544-h544-l90-rj","source":{"Y
+ouTube":{"video_id":"D0fzGl640wE"}}},{"title":"Sesi Potret (feat. Ari Lesmana)","artist":"eè,au & Ari 
+Lesmana","album":"Sesi Potret","duration_sec":0.0,"cover_url":"https://yt3.googleusercontent.com/WnS8_TSqLTP0D5Ltvu5myp
+x6ypsFj0dM0fSNvD8vz8K_f18nAU10bNsExXoI6t6mI-zR7ezxPYv3e7w=w544-h544-l90-rj","source":{"YouTube":{"video_id":"UmBNAt4xMS
+E"}}},{"title":"Negoro Angin","artist":"Silvy Kumalasari","album":"Negoro Angin","duration_sec":0.0,"cover_url":"https:
+//yt3.googleusercontent.com/oXHrv7kvyDH1Yd59En9Ixdj1mpgGJrkiEbUujeL-5XOIVpd8w4ZDFUJ1S9jDWw5SxoCYMGFCRLAZIkxp=w544-h544-
+l90-rj","source":{"YouTube":{"video_id":"VVpL8g1oFr4"}}},{"title":"Obsessed","artist":"Mariah Carey","album":"Memoirs 
+of an imperfect Angel (International Version)","duration_sec":0.0,"cover_url":"https://yt3.googleusercontent.com/_Mh9I_
+ZQYB3F_lLZKpsQs3PfYbMUuwgijZzVSbSi8v02EVpcMOfi7uj6zsEFD6uzSiz8xzQ0Ik58caRNGg=w544-h544-l90-rj","source":{"YouTube":{"vi
+deo_id":"C8nObVkgCEM"}}},{"title":"Negoro Angin","artist":"Niken Salindry","album":"Negoro Angin","duration_sec":0.0,"c
+over_url":"https://yt3.googleusercontent.com/K5vtZeCrcNqgF8WcovqMLUs4qA4hwkTGVwTV07Tl1Rd6mpQsPpIbTFWiPtdOD79qfGR0w3_-cA
+UT3imu=w544-h544-l90-rj","source":{"YouTube":{"video_id":"KcRfqyvCg3Y"}}},{"title":"Mutiara","artist":"Ipank","album":"
+Mutiara","duration_sec":0.0,"cover_url":"https://yt3.googleusercontent.com/5jwQGpLR0huadDUYDlQ6VGQThxsp6CepkEuRkECO3SiX
+6LQz6QQ_iuJ2wPA-Paaa1nAmwcPEkgqAF2nd=w544-h544-l90-rj","source":{"YouTube":{"video_id":"WymqCKEqUFQ"}}},{"title":"2001x
+","artist":"Adrian Khalif","album":"2001x","duration_sec":0.0,"cover_url":"https://yt3.googleusercontent.com/vcPeorOAKP
+cojuofDMAV6ypIteCqD-s6xuiU4fMuriCQh6WC8vP4TmzrjKfT9KiywQcAmp2u1iUWybV6jw=w544-h544-l90-rj","source":{"YouTube":{"video_
+id":"y5finUxVU9o"}}},{"title":"Yang Terdalam","artist":"NOAH","album":"Taman Langit","duration_sec":0.0,"cover_url":"ht
+tps://yt3.googleusercontent.com/cpi4gSoVC5U5KMugYnSG_nunXIgLIJAjSjhXGaDHRZ8Akxa0zMgomusRrYomBR8jhSUnA4qRnVgCyzMBdQ=w544
+-h544-l90-rj","source":{"YouTube":{"video_id":"pyeCtmTKUPc"}}},{"title":"MMG (My Mine 
+Gueh)","artist":"Naykilla","album":"MMG (My Mine Gueh)","duration_sec":0.0,"cover_url":"https://yt3.googleusercontent.c
+om/pxZ41R8jrSjVtI3W9wCDRA6T7KOVnPHH0k1H_qktx78W8X__rn4IVqu_1ePUhLvrohB9JBWgrOXl7P9epA=w544-h544-l90-rj","source":{"YouT
+ube":{"video_id":"THd_CGvnkvk"}}},{"title":"Terbelah Jadi Dua","artist":"Yeni Inka","album":"Terbelah Jadi Dua","durati
+on_sec":0.0,"cover_url":"https://yt3.googleusercontent.com/bOsy_FqvfvELxkpHJlsW6dfAOiQwiItDqMSP-rLQphXxkKk8upZ-Dcffq3zS
+QpcGDXfoA0jozhJKvzvb=w544-h544-l90-rj","source":{"YouTube":{"video_id":"iWzvctzcpXM"}}},{"title":"Die With A 
+Smile","artist":"Lady Gaga & Bruno Mars","album":"MAYHEM","duration_sec":0.0,"cover_url":"https://yt3.googleusercontent
+.com/RFK4wHeGqwI3DndbARbRJB21IC0TcmqnrlyjxYK7T-nC8wlIVbfxNaCIFKNvSpchDKmYyVLe1RN36w=w544-h544-l90-rj","source":{"YouTub
+e":{"video_id":"DlFXDl_ROAM"}}}],"queue_index":8,"playlists":[{"name":"Lagu Disukai","tracks":[{"title":"lowkey","artis
+t":"NIKI","album":"lowkey","duration_sec":171.0,"cover_url":"https://yt3.googleusercontent.com/CryP327g2DzOw9rpj-7Kc60P
+uQSmgmStIUPxYFa3CgZSV1z_57_tb9iXZ1hM2yJbcgidIlgOtsD0aIU=w544-h544-l90-rj","source":{"YouTube":{"video_id":"HaZRGYd9mh4"
+}}}]}],"layout_rail":205.0,"layout_now":313.0,"layout_card":1.0,"layout_collapsed":false,"layout_hidden":false,"np_hidd
+en":false,"radius_factor":0.7,"close_to_tray":true,"hero_auto":true,"lyrics_auto":true,"window":{"x":-1606,"y":135,"w":
+1312,"h":801,"maximized":false},"lyrics_highlight":0,"audio_output":"wasapi:{0.0.0.00000000}.{96470c6c-20d4-405f-b686-a
+389b1436598}","np_mode":3,"detail_view":1,"lyric_translate":false,"lyric_translate_lang":"Indonesia","theme":1,"keep_sc
+reen":false,"timeline_style":1,"romanization":false,"crossfade":false,"crossfade_secs":1.2,"hide_explicit":false,"hide_
+video":false,"quality_stream":2,"video_quality":1,"update_last_check":"05:23 WIB","update_last_result":"Sudah terbaru 
+(0.1.54 / 54, live 0.1.50 / 50)","hidden_tracks":[],"hidden_artists":[],"hidden_track_names":{},"lyric_mappings":{},"au
+toplay":true,"pinned_home":[],"downloads":[]}
+
+

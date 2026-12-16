@@ -1,0 +1,2 @@
+task scheduled 05:37 : "C:\Users\Pongo\AppData\Local\Programs\Python\Python312\pythonw.exe" C:\Users\Pongo\oasis-verify54b.py
+done

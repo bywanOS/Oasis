@@ -1,0 +1,38 @@
+# Install senyap Oasis desktop 0.1.45 — GAGAL, laptop offline
+Tanggal: 2026-12-13 ~16:27-16:35 WIB. ACC gas install + publish 16:26 WIB.
+Tugas: install dist-next45/ ke laptop Mr Wan (Oasis.exe + oasis-updater.exe + WebView2Loader.dll).
+
+## Paket VM — terverifikasi cocok dengan tugas (tidak ada yang berubah di laptop)
+- dist-next45/Oasis.exe 4.033.536 byte, SHA-256 1b1200ad9e8fb7fb1f79346f89945bcb24f7456fe42471c61cfba4d9eb5184b9
+- dist-next45/oasis-updater.exe 456.704 byte, SHA-256 487fa0a16d99155470b379b7441c49c9a9ededf7dd17514ebe0f4365ded7e0f0
+- dist-next45/WebView2Loader.dll 160.880 byte, SHA-256 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+- dist-next45/update-desktop.json: versionCode 45 / versionName 0.1.45
+
+## Upaya koneksi (semua gagal)
+1. ssh langsung tanpa ProxyCommand (salah argumen proxyconnect) — gagal, bukan bukti laptop mati.
+2. docs/batch42/ssh.sh "echo SSH_OK" — "Connection timed out during banner exchange" (~20 dtk).
+3. Ulang sesudah sleep 60 dtk — timeout banner exchange lagi.
+4. Ulang sesudah sleep 90 dtk — timeout banner exchange lagi.
+5. ssh langsung ke 100.121.88.3 tanpa proxy — "Operation not permitted" (egress VM memblokir rute langsung; jalur proxy satu-satunya).
+6. tailscale ping — subcommand tidak ada di CLI VM ini.
+
+Kesimpulan: proxy CONNECT tembus, tapi sshd laptop tidak pernah mengirim banner.
+Ini kelanjutan outage yang sudah dicatat batch 43/44: SSH laptop mati sejak ~15:17 WIB
+2026-12-13. Penyebab dari sisi VM tidak diketahui (laptop bisa mati/sleep/sshd down) —
+jangan diklaim laptop mati, hanya SSH tidak menjawab.
+
+## Keadaan laptop terakhir yang diketahui (TETAP, tidak berubah)
+- Terinstall tetap 0.1.43 divider (hash 310096aa…83ae84, PID 54844 sesi 1, 15:03 WIB).
+- 0.1.45 BELUM ada di laptop: in-app update desktop, flyout tray versi gabungan,
+  nav tanpa blok + toggle sebaris logo belum terinstall dan belum terverifikasi di device.
+- Tidak ada satu file pun yang berubah di laptop: tidak ada backup, staging,
+  taskkill, atau launch yang dilakukan.
+
+## Yang perlu dilakukan
+- Coba lagi dari chat utama saat laptop Mr Wan nyala / SSH hidup kembali.
+  Install diulang penuh dari awal (staging -> cek hash -> backup 0.1.43 ->
+  ganti exe + helper + dll -> launch GUI sesi 1 -> verifikasi in-app update /
+  flyout / nav / toggle / divider / timeline / repeat-one + screenshot asli +
+  RAM + login).
+- Bagian PUBLISH (update-desktop.json + exe + helper ke GitHub) bukan bagian
+  tugas ini — itu jalur browser parent; jangan diklaim sudah publish dari sini.

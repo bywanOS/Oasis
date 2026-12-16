@@ -1,0 +1,202 @@
+# Oasis desktop 0.1.50 — install RETRY BERHASIL + verifikasi live di laptop
+2026-12-13 22:43 WIB – 2026-12-14 00:25 WIB. RETRY dari batch50-install-2026-12-13.txt
+(yang GAGAL total karena SSH mati 22:23–22:26 WIB). Kali ini SSH KONEK_OK.
+TIDAK publish, TIDAK update README, TIDAK push git — itu urusan parent (browser).
+
+## 0. Ringkasan
+- TERINSTALL 0.1.50, jalan sejak 22:50 WIB, PID 50860 sesi 1, masih jalan saat laporan ini ditulis.
+- Verifikasi live item a–i: 6 TERBUKTI penuh (a, c, f, g, h + sebagian b, e), 3 TIDAK PENUH (b scroll/wheel, d slide, e pilih List).
+- Screen recording ADA: docs/batch50/rec50.mp4 (656x400, 6fps, 42,3 dtk, 208 KB, 254 frame).
+- RAM jujur: Private 148,9 MB (23:10) → 173,3 MB (~00:25), masih DI ATAS target <80 MB.
+- CATATAN PENTING: Mr Wan tampaknya ikut memakai laptop selama verifikasi ini
+  (lihat §6) — beberapa klik sintetis saya tidak berefek, kemungkinan karena
+  dia sedang berinteraksi di saat yang sama. Semua yang di bawah ini dibedakan
+  mana yang bukti saya dan mana yang diduga dia.
+
+## 1. SSH (kendala awal)
+- Percobaan pertama GAGAL "Permission denied (publickey)": exec VM jalan sebagai
+  root, ssh mencari key di /root/.ssh. Solusi: -i /home/hatch/.ssh/id_ed25519
+  (+ UserKnownHostsFile=/home/hatch/.ssh/known_hosts, ProxyCommand proxyconnect.py).
+  Host key laptop cocok fingerprint SHA256:99D9DWIxFXmTlmrbfWtI4HnVNj7/cMVZq63iWLy2YbA.
+- Keadaan sebelum install: Oasis TIDAK jalan (0.1.49 tidak pernah terinstall —
+  batch49 hanya build VM). Terinstall masih 0.1.48 (hash C2EBB9BB…70D361).
+  auth.bin TIDAK ADA (False) — login masih putus sejak insiden batch48, bukan dari saya.
+  conhost sesi 1 sebelum: 20100, 30860, 31124, 52324.
+  settings awal: timeline_style=1 (Gelombang), detail_view=1 (Card),
+  layout_rail=275, layout_now=319, np_hidden=false, window 1312x801 di (-1671,146).
+
+## 2. Paket VM (terverifikasi sebelum install, cocok tugas)
+- dist-next50/Oasis.exe 4.160.000 byte SHA-256
+  78fd12a35df7f752cd2b91ee7d55fe168adaaeb69443a734dda597e9593fce77
+- oasis-updater.exe SHA b4362c663fa3dd10eb0c3eeef3f91168ea3934660b8b29125f837216efce6116
+- WebView2Loader.dll SHA 86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+- update-desktop.json versionCode 50 — TIDAK disentuh.
+
+## 3. Install (senyap total, pola batch 48)
+- scp 3 file → C:\Users\Pongo\*.new50, rename, hash staging = hash VM persis.
+- Oasis tidak jalan jadi tidak ada taskkill. Backup .bak-batch49-pre50 (exe+helper+dll)
+  — TETAP ADA di C:\Users\Pongo\Oasis\ (rollback).
+- Move .new50 → C:\Users\Pongo\Oasis\, hash terinstall = hash VM persis (dicek ulang
+  sesudah launch: 78FD12A3…FCE77).
+- INSIDEN SKRIP: install50.ps1 BERHENTI di `schtasks /Delete /TN OasisLaunch50`
+  ("The system cannot find the file specified") karena $ErrorActionPreference='Stop'
+  membuat NativeCommandError jadi terminating — baris /Create sesudahnya TIDAK jalan
+  (catatan batch48 mengira /Create tetap jalan; di run ini TIDAK — task tidak ada
+  saat dicek). Launch dilakukan terpisah via launch50.ps1 (ErrorActionPreference=
+  'Continue'): task OasisLaunch50 dibuat 22:50, Oasis jalan PID 50860 sesi 1.
+  Pelajaran buat batch berikut: bungkus schtasks /Delete dengan Continue, seperti
+  di launch50.ps1.
+- Kerja senyap: launch GUI langsung via schtasks sesi 1; klik/hover PostMessage +
+  screenshot PrintWindow via pythonw; cursor fisik tidak disentuh; tanpa jendela
+  console (conhost sesi 1 sesudah: 20100, 31124 — sama dengan sebelum install
+  minus 2 conhost lama 30860/52324 yang sudah tidak ada; bukan dari saya, saya
+  tidak pernah membuat conhost).
+
+## 4. Verifikasi live (screenshot asli PrintWindow, bukti di docs/batch50/)
+### (a) Panah sidebar faint ‹ › — TERBUKTI (fungsional)
+- Klik (255,20): rail 275px menciut jadi ikon-only 64px, panah jadi › (railhide50.png).
+- Klik › (48,20): rail kembali lebar + label (railshow250.png).
+- Panah ‹ terlihat di titlebar di semua screenshot (home50.png); nilai alpha
+  0,35/hover 0,85 tidak diukur piksel — hanya fungsi hide/show yang dibuktikan.
+
+### (b) Panel Now Playing scroll + hide tab + cover membesar — SEBAGIAN
+- Cover membesar TERBUKTI: drag divider konten|NP (993,400)→(893,400): panel
+  319→~420, cover ikut membesar selebar panel (npwide50.png).
+- Hide TERBUKTI 1x: klik ‹ (1273,69) → panel hilang total, tab › muncul di tepi
+  kanan tengah (nphide250.png). Show balik TERBUKTI: klik tab › (1295,410) →
+  panel kembali (npshow50.png).
+- TAPI hide GAGAL di video: klik yang sama di 36,1 dtk rekaman tidak
+  menyembunyikan panel (check-hidden.png, panel tetap ada di 36,5 dan 38 dtk).
+- Scroll panel via wheel PostMessage GAGAL TOTAL: WM_MOUSEWHEEL di (1150,400) dan
+  (1150,700), naik+turun, dengan/tanpa hover dulu — 0 piksel berubah (npscroll50/
+  npscroll350 vs sebelum, byte-identik di area panel). Scrollbar tipis TURQ memang
+  terlihat di tepi kanan panel. Panel TERLIHAT sudah ter-scroll di screenshot
+  drop50 (bagian Credits kelihatan) — hampir pasti itu scroll Mr Wan sendiri
+  dengan mouse fisik (jadi scroll jalan dari input manusia; dari synthetic wheel
+  saya tidak).
+- Divider shrink balik ke 319 GAGAL 6x via PostMessage drag (893/890/900/898/901,
+  termasuk drag lambat 24 langkah): panel nyangkut lebar. layout_now di
+  settings.json berubah sendiri selama sesi 319→420→285 (rail 275→250 juga),
+  diduga Mr Wan yang drag pakai mouse fisik. Posisi akhir panel ~285 — dibiarkan
+  apa adanya (itu setting dia, bukan saya).
+
+### (c) Gear + Login di titlebar kanan atas — TERBUKTI
+- home50.png: ikon gear + ikon pintu-panah (login) di samping minimize/maximize/
+  close. railshow50.png sempat menampilkan FOTO AVATAR akun di tempat yang sama
+  saat Home sempat personal (lihat §6).
+
+### (d) Card drag/slide + snap + peel — TIDAK TERBUKTI, ada dugaan bug
+- Drag kartu (410,550)→(250,550) di Home 2x (stills round V + video 30,6 dtk):
+  kartu TIDAK bergeser selama drag (check-slidemid.png mid-drag = posisi sama).
+- 2x drag itu BERTEPATAN dengan lagu kartu tersebut (Pulung) mulai dari 0:00 —
+  diduga drag men-trigger play seperti klik (DOWN di kartu langsung play sebelum
+  drag dikenali). Bisa juga Mr Wan yang klik di saat sama (§6), jadi ini DUGAAN,
+  bukan vonis.
+- Satu frame video (t≈33,6 dtk, saat drag balik) menunjukkan strip SUDAH bergeser
+  (5 kartu kelihatan: Pulung, Dunia Yang Nanti, Amnesia, Teh Hijau, Yang Terdalam)
+  — slide ada, tapi tidak konsisten lewat synthetic drag. Snap 300ms/peel tidak
+  bisa dinilai dari stills; video 6fps terlalu kasar untuk menilai peel.
+
+### (e) Dropdown List/Card tidak numpuk "Putar semua" — SEBAGIAN
+- Geometri TERBUKTI (diukur piksel dari drop450.png): dropdown x744–846,
+  pill "Putar semua" x856–994, y62–88 — tidak tumpang, celah ~10px.
+- Dropdown MEMBUKA: menu "List" + "Card ✓" (drop550-menu.png, + di video 16,5 dtk).
+- Klik "Putar semua" JALAN: lowkey restart 1:56→0:00 (playall50.png) — klik
+  mendarat di pill, bukan di dropdown.
+- Memilih "List" TIDAK TERBUKTI (4x percobaan): 1x menu sudah tertutup duluan
+  (jeda 2 menit antar ronde), 2x klik dropdown tidak membuka menu, 1x di video
+  menu buka tapi klik baris List (775,157) tidak mengganti tampilan.
+  detail_view tetap 1 (Card) — setting dia tidak berubah. Catatan: 3 klik pertama
+  saya ke (645,74) MELeset 150px (koordinat salah baca dari gambar kecil) —
+  tombol dropdown yang benar di (795,75); sesudah dikoreksi menu berhasil dibuka 1x.
+
+### (f) Divider Your Library — TERBUKTI
+- Garis 1px di atas "Your Library" (home50.png, railshow250.png).
+
+### (g) Queue inline di panel kanan — TERBUKTI
+- Header "Queue · N lagu" + trash + ciut/bentang + close ×, tiap baris grip "=" +
+  cover + judul/artis + hapus ×, lagu diputar highlight TURQ (semua screenshot).
+  Popout antrean sudah tidak ada. "Open queue" membuka seksi ini.
+
+### (h) Seek 0.1.49 tetap jalan — TERBUKTI
+- Klik seek (500,776) → 1:27; drag seek (400,776)→(850,776) → 4:04;
+  drag seek di video → 4:29; semua cocok rasio lane. Satu catatan: klik seek
+  pertama saat stream baru buffering (0:03) tidak lompat — seek jadi pending
+  saat loading (sesuai desain); sesudah buffering, klik seek jalan normal.
+
+### (i) RAM jujur (Get-Process, lagu diputar)
+- 23:10 WIB: WorkingSet 63,0 MB / Private 148,9 MB (PeakWS 110,9 MB).
+- ~00:25 WIB: WorkingSet 51,7 MB / Private 173,3 MB.
+- Target <80 MB Private TIDAK tercapai; Private naik ~24 MB selama ~1,5 jam
+  pemakaian (masalah lama, belum ada perbaikan di batch ini).
+
+## 5. Screen recording — ADA (dengan catatan)
+- rec50.mp4 di docs/batch50/ (656x400, 6fps, 42,3 dtk, 208 KB, 254 frame;
+  log aksi di rec50.log — 13/13 aksi terekam waktunya).
+- Rute: Home → pause (3,5 dtk) → play (6,2) → seek drag (9,6) → Liked (13,4)
+  → dropdown buka (16,2) → klik List (19,1, tidak ganti) → dropdown lagi (22,1)
+  → klik Card (24,1) → Home (27,2) → slide card (30,6) → slide balik (34,2)
+  → NP hide (36,1, tidak jalan) → NP show (39,2).
+- Cara rekam: frame-capture PrintWindow → JPEG via PIL di laptop (8fps target,
+  efektif ~5,6fps), dirakit ffmpeg di VM. ffmpeg gdigrab offset monitor kedua
+  GAGAL 0 frame ("not enough frames"); gdigrab full desktop (3840x1080) jalan
+  tapi ~0,17x speed (timelapse) — tidak dipakai. Jujur: video 6fps/656px cukup
+  untuk melihat aksi, tidak cukup halus untuk menilai peel/snap 300ms.
+- Flyout tray TIDAK ada di video (jendela terpisah di monitor utama, di luar
+  area tangkap) — dibuktikan stills saja (flyout50.png).
+
+## 6. Anomali sesi — Mr Wan tampaknya ikut memakai laptop bersamaan
+- Antara 23:00–23:04 Home flip tamu→personal (foto avatar muncul di titlebar,
+  "Home personal · Alwan Faiq") lalu 23:04–23:08 balik tamu lagi. auth.bin tetap
+  FALSE sepanjang sesi — sesi personal kemungkinan dari cookie WebView2 yang
+  masih ada (folder webview-login/EBWebView masih lengkap), bukan login baru.
+- layout_now 319→420→285 dan layout_rail 275→250 berubah tanpa klik saya;
+  Settings sempat dibuka; "Putar semua" sempat diklik (lowkey mulai); panel NP
+  sempat ter-scroll ke Credits — semua kemungkinan dia yang sedang menguji
+  fitur 0.1.50 bersamaan dengan verifikasi ini.
+- Dampak ke saya: klik sintetis kadang tidak berefek (dropdown 2x, hide 1x,
+  wheel 100%, divider shrink 6x) — bisa karena dia sedang berinteraksi saat itu,
+  atau karena input sintetis memang tidak selalu diproses sama seperti mouse
+  fisik (khususnya wheel + divider drag + baris menu). Yang dilaporkan TERBUKTI
+  di atas hanya yang terlihat di screenshot/video; yang gagal saya laporkan
+  sebagai gagal, bukan sebagai bug app.
+- Lain-lain: cover "lowkey" sempat jadi placeholder ♫ di beberapa screenshot
+  (liked250/drop250) padahal sebelumnya foto tampil (liked50) — transient,
+  kemungkinan cover gagal fetch ulang saat halaman dimuat ulang; tidak dikejar.
+- Tooltip nempel: "Ciutkan antrean" / "Tampilan daftar" kadang tetap tampil di
+  screenshot lama sesudah mouse pergi — kosmetik, sudah terlihat sejak npwide50.
+
+## 7. Keadaan akhir + cleanup
+- Oasis 0.1.50 tetap jalan PID 50860 sesi 1 (lagu Pulung diputar, repeat One),
+  di halaman Home, rail lebar, panel NP tampil. Flyout tray dibiarkan terbuka
+  di layar (tutup klik luar/Esc oleh Mr Wan) — sama seperti batch48.
+- Settings akhir: detail_view=1, timeline_style=1, rail=250, now=285,
+  collapsed=false, hidden=false, np_hidden=false.
+  Update terakhir: "Sudah terbaru (0.1.50 / 50, live 0.1.48 / 48)" —
+  manifest live MASIH 0.1.48 (belum publish).
+- Cleanup laptop: semua helper .ps1/.py/.bmp/.txt/.log/.jpg/.zip + folder rec50 +
+  task OasisA50 dihapus dari C:\Users\Pongo\. Backup .bak-batch49-pre50 tetap ada.
+  Task schtasks lama batch45 (OasisAct45a/b/d dkk) dibiarkan (bukan milik sesi ini).
+  conhost sesi 1 akhir: 20100, 31124 — tidak ada console tertinggal.
+
+## 8. Yang masih menunggu parent (browser) / tindak lanjut
+- PUBLISH 0.1.50: upload Oasis.exe + oasis-updater.exe + WebView2Loader.dll +
+  update-desktop.json (dist-next50/) ke bywanOS/Bywan oasis/ satu commit.
+  JANGAN timpa update.json APK. (Jangan publish sebelum verdict Mr Wan.)
+- Butuh verifikasi ulang (klik manusia / saat laptop tidak dipakai bersamaan):
+  pilih "List" di dropdown; scroll panel NP via wheel; drag divider mengecilkan
+  panel; slide card + snap + peel (video fps tinggi / coba langsung); NP hide
+  yang di video tidak jalan.
+- Dugaan bug buat sesi dev: drag kartu Home me-restart lagu kartu itu (2x
+  observasi, §4d). Perlu dipastikan apakah DOWN di kartu langsung play.
+- RAM Private >80 MB tetap jadi masalah terbuka.
+- Laporan gagal sebelumnya (docs/batch50-install-2026-12-13.txt) sudah digantikan
+  laporan ini — install retry BERHASIL.
+
+## File bukti (docs/batch50/)
+home50.png, play50.png, seek50b.png, seekclick50.png, railhide50.png,
+railshow250.png, home250.png, dragcard50.png, npwide50.png, nphide250.png,
+npshow50.png, npscroll50.png, npscroll350.png, liked50.png, liked250.png,
+drop550.png (+ -menu), drop450.png, playall50.png, list50.png, list250.png,
+list350.png, flyout50.png (+ .txt log tray), cur50.png, hometop50.png,
+rec50.mp4 (+ rec50.log), rectest50.log (gagal gdigrab offset), + semua .ps1/.py helper.
