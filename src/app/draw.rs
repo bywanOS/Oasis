@@ -1729,41 +1729,30 @@ impl App {
         } else {
             "--:--".to_string()
         };
-        let (dur_l, dur_r) = if drag.is_some() {
-            (r.right - 96.0, r.right - 40.0)
-        } else {
-            (r.right - 68.0, r.right - 14.0)
-        };
+        // Slot kanan dari oasis::song_row_right (fix batch 5
+        // item 8): durasi + "+" (+ "x" + gagang drag). TIDAK
+        // ADA lagi ikon "pause" di baris yang diputar — dulu
+        // digambar di r.right-76, menumpuk ke kotak "+" dan
+        // terbaca "+□□" (2 rect stroke kosong). Penanda baris
+        // diputar cukup tint + judul turquoise di atas.
+        let slots = oasis::song_row_right(
+            r.right,
+            add.is_some(),
+            remove.is_some(),
+            drag.is_some(),
+        );
         self.text(
             &dur,
             &self.f12r.clone(),
-            rect(dur_l, r.top, dur_r, r.bottom),
+            rect(slots.dur_l, r.top, slots.dur_r, r.bottom),
             &self.dim(1.0),
         );
-        if is_cur && self.playing {
-            let px = if drag.is_some() {
-                r.right - 116.0
-            } else {
-                r.right - 76.0
-            };
-            self.icon(
-                "pause",
-                px,
-                (r.top + r.bottom) / 2.0,
-                16.0,
-                color(SAND().0, SAND().1, SAND().2, 1.0),
-            );
-        }
         self.hit(r, action, None);
         // Tombol sesudah hit baris supaya menang di hit-test terbalik.
         let cy = (r.top + r.bottom) / 2.0;
-        let mut bx = r.right - 92.0;
-        if drag.is_some() {
-            bx -= 40.0;
-        }
         if let Some(act) = add {
             self.icon_btn(
-                bx,
+                slots.add_cx.unwrap(),
                 cy,
                 36.0,
                 "plus",
@@ -1772,11 +1761,10 @@ impl App {
                 act,
                 "Tambah ke playlist",
             );
-            bx -= 40.0;
         }
         if let Some(act) = remove {
             self.icon_btn(
-                bx,
+                slots.remove_cx.unwrap(),
                 cy,
                 36.0,
                 "x",
@@ -1789,7 +1777,7 @@ impl App {
         // Gagang drag 6-titik (v0.1.47, port APK v27): paling
         // kanan, didaftar paling akhir supaya menang.
         if let Some(act) = drag {
-            let (gx, gy) = (r.right - 30.0, cy);
+            let (gx, gy) = (slots.drag_cx.unwrap(), cy);
             for (dx, dy) in [
                 (-4.0, -7.0),
                 (4.0, -7.0),
