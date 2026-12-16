@@ -918,6 +918,228 @@ pub fn artist_search(name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("Artis \"{name}\" tidak ketemu di YouTube Music"))
 }
 
+/// Thumbnail artis dari server (fix batch 5 item 2, BUKTI
+/// respons nyata 2026-12-16, search "Tulus" + browse
+/// UC_DHlXllTSMB8pTC38_leFg):
+/// - RUTE B1 (utama, 1 panggilan search): kartu teratas
+///   `musicCardShelfRenderer` — pilihan server sendiri
+///   (judul persis + subjudul "Artis • … audiens bulanan"
+///   + `thumbnailCrop: MUSIC_THUMBNAIL_CROP_CIRCLE`) —
+///   avatar persegi `yt3.googleusercontent.com/…
+///   =w120-h120-p-l90-rj`. Kalau tidak ada kartu teratas,
+///   baris artis `musicResponsiveListItemRenderer` (kolom 2
+///   "Artis • … subscriber") dengan nama PERSIS.
+/// - RUTE B2 (cadangan): kalau B1 tidak bawa foto, jatuh
+///   ke `artist_page` — header
+///   `musicImmersiveHeaderRenderer.thumbnail` (APK
+///   `ap.cover`, desktop `ArtistPage.cover_url`) — contoh
+///   nyata: banner `…=w1440-h600-p-l90-rj` (lebar;
+///   `cover_url_sized` memotong jadi kotak).
+/// - RUTE (a) kartu UC `parse_home` TIDAK dipakai: kartu
+///   `musicTwoRowItemRenderer` UC memang bawa thumbnail di
+///   `/thumbnailRenderer/.../thumbnails`, tapi `home_artists`
+///   dihitung dari nama artis lagu (disukai + antrean +
+///   rekomendasi), bukan dari kartu shelf — tidak ada
+///   pemetaan nama-ke-kartu yang bisa diandalkan.
+/// - KETAT (pelajaran probe 8 artis): pencocokan nama
+///   WAJIB persis (normalisasi lowercase + spasi) — ranking
+///   longgar ("mengandung nama" / UC pertama) SALAH ARTIS:
+///   "NOAH" -> Noah Kahan, "Denny Caknan" -> NDX A.K.A,
+///   "Backstreet Boys" -> *NSYNC, "NIKI" -> Niki El Poeta.
+///   Tidak cocok persis = Err (inisial huruf), JANGAN foto
+///   orang lain. Server juga bisa kirim DUA channel satu
+///   nama ("Tulus" vs "Tulus M" UC7Q4a29…) — kartu teratas
+///   yang memutuskan (UC_DHlXll…, 51,1 jt audiens).
+/// - Avatar generik `gstatic …/artist_avatar@1200.png`
+///   (Adrian Khalif) = BUKAN foto, diperlakukan tidak ada.
+/// Nama di hasil = nama yang diminta (kunci cache),
+/// bukan teks baris.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ArtistThumb {
+    pub name: String,
+    pub browse_id: String,
+    pub cover_url: Option<String>,
+}
+
+/// Avatar generik server (siluet abu-abu, bukan foto
+/// artis): jangan pernah ditampilkan sebagai foto.
+fn is_placeholder_avatar(url: &str) -> bool {
+    url.contains("artist_avatar")
+}
+
+fn norm_name(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+/// Kartu teratas search (pilihan server sendiri): judul
+/// persis + subjudul artis + browseId UC di navigationEndpoint
+/// run judul. Balik None kalau tidak ada / tidak cocok persis.
+fn parse_top_card_thumb(data: &Value, name: &str) -> Option<ArtistThumb> {
+    fn find_card<'a>(v: &'a Value) -> Option<&'a Value> {
+        match v {
+            Value::Object(map) => {
+                if let Some(c) = map.get("musicCardShelfRenderer") {
+                    return Some(c);
+                }
+                for child in map.values() {
+                    if let Some(c) = find_card(child) {
+                        return Some(c);
+                    }
+                }
+                None
+            }
+            Value::Array(arr) => arr.iter().filter_map(find_card).next(),
+            _ => None,
+        }
+    }
+    let card = find_card(data)?;
+    let title = runs_text_at(card, "/title/runs");
+    if norm_name(&title) != norm_name(name) {
+        return None;
+    }
+    let sub = runs_text_at(card, "/subtitle/runs");
+    if !sub.to_lowercase().contains("artis") {
+        return None;
+    }
+    let mut browse_id = String::new();
+    if let Some(runs) = card.pointer("/title/runs").and_then(|r| r.as_array()) {
+        for r in runs {
+            if let Some(bid) = r
+                .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                .and_then(|b| b.as_str())
+            {
+                if bid.starts_with("UC") {
+                    browse_id = bid.to_string();
+                    break;
+                }
+            }
+        }
+    }
+    if browse_id.is_empty() {
+        return None;
+    }
+    let cover_url = card
+        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
+        .and_then(|t| t.as_array())
+        .and_then(|arr| arr.last())
+        .and_then(|t| t.get("url"))
+        .and_then(|u| u.as_str())
+        .filter(|u| !is_placeholder_avatar(u))
+        .map(|s| s.to_string());
+    Some(ArtistThumb {
+        name: title.trim().to_string(),
+        browse_id,
+        cover_url,
+    })
+}
+
+fn collect_artist_thumbs(v: &Value, out: &mut Vec<(ArtistThumb, bool)>) {
+    match v {
+        Value::Object(map) => {
+            if let Some(item) = map.get("musicResponsiveListItemRenderer") {
+                if let Some(bid) = item
+                    .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                    .and_then(|b| b.as_str())
+                {
+                    if bid.starts_with("UC") {
+                        let name = runs_text_at(
+                            item,
+                            "/flexColumns/0/musicResponsiveListItemFlexColumnRenderer/text/runs",
+                        );
+                        let sub = runs_text_at(
+                            item,
+                            "/flexColumns/1/musicResponsiveListItemFlexColumnRenderer/text/runs",
+                        );
+                        // Baris artis: subjudul "Artis/Artist • …".
+                        // Baris lagu tidak pernah punya browseId UC di
+                        // navigationEndpoint (punya watchEndpoint).
+                        let is_artist = sub.to_lowercase().contains("artis");
+                        let cover_url = item
+                            .pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
+                            .and_then(|t| t.as_array())
+                            .and_then(|arr| arr.last())
+                            .and_then(|t| t.get("url"))
+                            .and_then(|u| u.as_str())
+                            .filter(|u| !is_placeholder_avatar(u))
+                            .map(|s| s.to_string());
+                        if !name.trim().is_empty() {
+                            out.push((
+                                ArtistThumb {
+                                    name: name.trim().to_string(),
+                                    browse_id: bid.to_string(),
+                                    cover_url,
+                                },
+                                is_artist,
+                            ));
+                        }
+                    }
+                }
+            }
+            for child in map.values() {
+                collect_artist_thumbs(child, out);
+            }
+        }
+        Value::Array(arr) => {
+            for child in arr {
+                collect_artist_thumbs(child, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Cari thumbnail artis dari JSON search (murni, dites unit
+/// dari fixture — tanpa jaringan). Urutan: kartu teratas
+/// (pilihan server), lalu baris artis nama PERSIS. Tidak
+/// ada yang cocok persis = None (inisial huruf, bukan foto
+/// orang lain) — lihat doc `ArtistThumb`.
+pub fn parse_artist_search_thumb(data: &Value, name: &str) -> Option<ArtistThumb> {
+    if let Some(t) = parse_top_card_thumb(data, name) {
+        return Some(t);
+    }
+    let mut found: Vec<(ArtistThumb, bool)> = Vec::new();
+    collect_artist_thumbs(data, &mut found);
+    if found.is_empty() {
+        return None;
+    }
+    // Baris artis ("Artis • … subscriber") diutamakan;
+    // kalau tidak ada, baris UC lain tetap dipakai.
+    let artist_rows: Vec<&(ArtistThumb, bool)> =
+        found.iter().filter(|(_, a)| *a).collect();
+    let pool: Vec<&ArtistThumb> = if artist_rows.is_empty() {
+        found.iter().map(|(t, _)| t).collect()
+    } else {
+        artist_rows.into_iter().map(|(t, _)| t).collect()
+    };
+    let want = norm_name(name);
+    pool.into_iter()
+        .find(|t| norm_name(&t.name) == want)
+        .cloned()
+}
+
+/// Resolve thumbnail satu artis dari nama: search (B1),
+/// cadangan halaman artis (B2) kalau search tidak bawa
+/// foto. Err kalau nama tidak ketemu persis / tidak ada
+/// channel yang cocok — pemanggil pakai inisial huruf.
+/// `cover_url` None = server tidak kirim foto (bukan
+/// dikarang) — pemanggil tetap simpan browseId + pakai
+/// inisial huruf sebagai fallback.
+pub fn artist_thumb(name: &str) -> Result<ArtistThumb, String> {
+    let data = search_data(name, "")?;
+    let mut found = parse_artist_search_thumb(&data, name)
+        .ok_or_else(|| format!("Artis \"{name}\" tidak ketemu di YouTube Music"))?;
+    found.name = name.trim().to_string();
+    if found.cover_url.is_none() {
+        // B2: header halaman artis (APK ap.cover).
+        if let Ok(page) = artist_page(&found.browse_id) {
+            found.cover_url = page
+                .cover_url
+                .filter(|u| !is_placeholder_avatar(u));
+        }
+    }
+    Ok(found)
+}
+
 /// Radio dari satu lagu benih (port APK Innertube.radio):
 /// POST /next playlistId RDAMVM+videoId, params wAEB,
 /// isAudioOnly. Respons /next berisi playlistPanelVideoRenderer
@@ -1751,5 +1973,205 @@ mod tests {
         collect_artist_ids(&data, "Tulus", &mut found);
         assert_eq!(found.len(), 2);
         assert_eq!(found[0], ("Tulus".to_string(), "UCtulus1".to_string()));
+    }
+
+    /// Fixture meniru respons search nyata 2026-12-16
+    /// (query "Tulus"): baris artis UC7Q4a29… dengan avatar
+    /// persegi yt3 `=w60-h60` + `=w120-h120`, kolom 2
+    /// "Artis • 8,65 rb subscriber"; di bawahnya baris lagu
+    /// (watchEndpoint, tanpa UC) yang wajib diabaikan.
+    fn search_artist_fixture() -> Value {
+        json!({
+            "contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {"content": {
+                "sectionListRenderer": {"contents": [
+                    {"musicShelfRenderer": {"contents": [
+                        {"musicResponsiveListItemRenderer": {
+                            "flexColumns": [
+                                {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Tulus"}]}}},
+                                {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artis • 8,65 rb subscriber"}]}}}
+                            ],
+                            "navigationEndpoint": {"browseEndpoint": {"browseId": "UC7Q4a29g7y4eqsN1FpBYU8g"}},
+                            "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                                {"url": "https://yt3.googleusercontent.com/avatar=w60-h60-l90-rj", "width": 60, "height": 60},
+                                {"url": "https://yt3.googleusercontent.com/avatar=w120-h120-l90-rj", "width": 120, "height": 120}
+                            ]}}}
+                        }},
+                        {"musicResponsiveListItemRenderer": {
+                            "flexColumns": [
+                                {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Hati-Hati di Jalan"}]}}},
+                                {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Tulus • Manusia"}]}}}
+                            ],
+                            "navigationEndpoint": {"watchEndpoint": {"videoId": "v1"}},
+                            "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                                {"url": "https://i.ytimg.com/vi/v1/hq.jpg"}
+                            ]}}}
+                        }}
+                    ]}}
+                ]
+            }}}}]}}
+        })
+    }
+
+    #[test]
+    fn parse_artist_search_thumb_baris_artis_bawa_avatar_persegi() {
+        let t = parse_artist_search_thumb(&search_artist_fixture(), "Tulus")
+            .expect("baris artis ketemu");
+        assert_eq!(t.browse_id, "UC7Q4a29g7y4eqsN1FpBYU8g");
+        // Thumbnail TERBESAR (terakhir) = avatar 120 persegi.
+        assert_eq!(
+            t.cover_url.as_deref(),
+            Some("https://yt3.googleusercontent.com/avatar=w120-h120-l90-rj")
+        );
+    }
+
+    #[test]
+    fn parse_artist_search_thumb_tanpa_foto_tetap_bawa_id() {
+        let mut data = search_artist_fixture();
+        // Buang thumbnail baris artis: id tetap, cover None.
+        data["contents"]["tabbedSearchResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]
+            ["sectionListRenderer"]["contents"][0]["musicShelfRenderer"]["contents"][0]
+            ["musicResponsiveListItemRenderer"]["thumbnail"] = json!({});
+        let t = parse_artist_search_thumb(&data, "Tulus").expect("baris artis ketemu");
+        assert_eq!(t.browse_id, "UC7Q4a29g7y4eqsN1FpBYU8g");
+        assert!(t.cover_url.is_none());
+    }
+
+    #[test]
+    fn parse_artist_search_thumb_tanpa_baris_uc_kosong() {
+        assert!(parse_artist_search_thumb(&json!({}), "Tulus").is_none());
+        assert!(parse_artist_search_thumb(
+            &json!({"contents": [{"musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Lagu"}]}}}
+                ],
+                "navigationEndpoint": {"watchEndpoint": {"videoId": "v1"}}
+            }}]}),
+            "Tulus"
+        )
+        .is_none());
+    }
+
+    /// Kartu teratas = pilihan server (probe nyata "Tulus"):
+    /// judul persis "Tulus" + subjudul Artis, browseId
+    /// UCtop — menang atas baris "Tulus M" (channel lain).
+    #[test]
+    fn parse_artist_search_thumb_kartu_teratas_menang() {
+        let data = json!({
+            "contents": {"sectionListRenderer": {"contents": [
+                {"musicCardShelfRenderer": {
+                    "title": {"runs": [{"text": "Tulus", "navigationEndpoint": {"browseEndpoint": {"browseId": "UCtop1"}}}]},
+                    "subtitle": {"runs": [{"text": "Artis"}, {"text": " • "}, {"text": "51,1 jt audiens bulanan"}]},
+                    "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                        {"url": "https://yt3.googleusercontent.com/top=w120-h120-p-l90-rj"}
+                    ]}}}
+                }},
+                {"musicShelfRenderer": {"contents": [
+                    {"musicResponsiveListItemRenderer": {
+                        "flexColumns": [
+                            {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Tulus M"}]}}},
+                            {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artis • 8,65 rb subscriber"}]}}}
+                        ],
+                        "navigationEndpoint": {"browseEndpoint": {"browseId": "UC7Q4a29g7y4eqsN1FpBYU8g"}},
+                        "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                            {"url": "https://yt3.googleusercontent.com/row=w120-h120-l90-rj"}
+                        ]}}}
+                    }}
+                ]}}
+            ]}}
+        });
+        let t = parse_artist_search_thumb(&data, "Tulus").expect("kartu teratas ketemu");
+        assert_eq!(t.browse_id, "UCtop1", "kartu teratas, bukan baris Tulus M");
+        assert_eq!(
+            t.cover_url.as_deref(),
+            Some("https://yt3.googleusercontent.com/top=w120-h120-p-l90-rj")
+        );
+    }
+
+    /// KETAT: "NOAH" tidak boleh cocok ke "Noah Kahan"
+    /// (probe nyata) — lebih baik inisial daripada foto
+    /// orang lain. Sama untuk "Tulus" vs baris "Tulus M".
+    #[test]
+    fn parse_artist_search_thumb_tolak_nama_mirip() {
+        let data = json!({
+            "contents": [{"musicShelfRenderer": {"contents": [
+                {"musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Noah Kahan"}]}}},
+                        {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artis • 12 jt subscriber"}]}}}
+                    ],
+                    "navigationEndpoint": {"browseEndpoint": {"browseId": "UCkahan1"}},
+                    "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                        {"url": "https://yt3.googleusercontent.com/kahan=w120-h120-l90-rj"}
+                    ]}}}
+                }},
+                {"musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Tulus M"}]}}},
+                        {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artis • 8,65 rb subscriber"}]}}}
+                    ],
+                    "navigationEndpoint": {"browseEndpoint": {"browseId": "UC7Q4a29g7y4eqsN1FpBYU8g"}},
+                    "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                        {"url": "https://yt3.googleusercontent.com/m=w120-h120-l90-rj"}
+                    ]}}}
+                }}
+            ]}}]
+        });
+        assert!(
+            parse_artist_search_thumb(&data, "NOAH").is_none(),
+            "Noah Kahan bukan NOAH"
+        );
+        assert!(
+            parse_artist_search_thumb(&data, "Tulus").is_none(),
+            "Tulus M bukan Tulus (tanpa kartu teratas)"
+        );
+    }
+
+    /// Avatar generik gstatic = bukan foto (probe nyata
+    /// Adrian Khalif): id tetap, cover None.
+    #[test]
+    fn parse_artist_search_thumb_avatar_generik_bukan_foto() {
+        let data = json!({
+            "contents": [{"musicShelfRenderer": {"contents": [
+                {"musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Adrian Khalif"}]}}},
+                        {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artis"}]}}}
+                    ],
+                    "navigationEndpoint": {"browseEndpoint": {"browseId": "UCak1"}},
+                    "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                        {"url": "https://www.gstatic.com/youtube/media/ytm/images/artist_avatar@1200.png?sqp=x"}
+                    ]}}}
+                }}
+            ]}}]
+        });
+        let t = parse_artist_search_thumb(&data, "Adrian Khalif")
+            .expect("baris artis ketemu");
+        assert_eq!(t.browse_id, "UCak1");
+        assert!(t.cover_url.is_none(), "avatar generik dibuang");
+    }
+
+    #[test]
+    fn parse_artist_page_cover_url_dari_header() {
+        // Fixture yang sama dengan
+        // parse_artist_page_nama_deskripsi_statistik_lagu_album:
+        // header sudah bawa thumbnail — cover_url wajib terisi.
+        let data = json!({
+            "header": {"musicImmersiveHeaderRenderer": {
+                "title": {"runs": [{"text": "Tulus"}]},
+                "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                    {"url": "https://i.ytimg.com/cover.jpg=w=544&h=544"}
+                ]}}}
+            }},
+            "contents": {}
+        });
+        let page = parse_artist_page("UCtulus1", &data);
+        assert_eq!(page.name, "Tulus");
+        assert!(
+            page.cover_url
+                .as_deref()
+                .unwrap_or("")
+                .contains("cover.jpg"),
+            "cover header kepakai buat fallback B2"
+        );
     }
 }

@@ -576,6 +576,14 @@ pub enum Msg {
         bytes: Option<Vec<u8>>,
         big: bool,
     },
+    /// Hasil resolve thumbnail artis (fix batch 5 item 2):
+    /// `done` = nama berhasil resolve (cover_url boleh None
+    /// = server tidak kirim foto); `failed` = nama gagal
+    /// jaringan/server sesi ini (dead, jangan ulang).
+    ArtistThumbs {
+        done: Vec<oasis::innertube::ArtistThumb>,
+        failed: Vec<String>,
+    },
     PickedFolder(Option<String>),
     PickedFiles(Vec<String>),
     MvDone(Result<Option<Track>, String>),
@@ -711,6 +719,21 @@ pub struct App {
     /// rekomendasi), dihitung pas draw_home; klik kartu =
     /// halaman artis.
     pub home_artists: Vec<String>,
+    /// Thumbnail artis Home/Semua artis (fix batch 5 item 2):
+    /// nama lowercase -> cover_url server (None = server
+    /// tidak kirim foto, inisial huruf jadi fallback).
+    /// Diisi dari cache disk `artist-thumbs.json` + hasil
+    /// resolve `maybe_fetch_artist_thumbs` (sekali per nama).
+    pub artist_thumbs: std::collections::HashMap<String, Option<String>>,
+    /// Nama yang sedang di-resolve (1 worker sekuensial buat
+    /// semua nama yang hilang, jangan spawn per nama).
+    pub artist_thumb_fetching: std::collections::HashSet<String>,
+    /// Nama yang gagal resolve sesi ini (jaringan/server):
+    /// jangan dihantam ulang tiap frame; coba lagi sesi
+    /// berikut. Kegagalan TIDAK masuk cache disk.
+    pub artist_thumb_dead: std::collections::HashSet<String>,
+    /// Cache disk sudah dimuat ke `artist_thumbs` sekali.
+    pub artist_thumbs_disk_loaded: bool,
     /// Menu "+" di Your Library (v0.1.52): "New playlist"
     /// + "Import a playlist from a link".
     pub lib_plus_menu: bool,
@@ -1645,6 +1668,10 @@ pub fn run() {
             bulk_add: None,
             pinned_home: settings.pinned_home.clone(),
             home_artists: Vec::new(),
+            artist_thumbs: std::collections::HashMap::new(),
+            artist_thumb_fetching: std::collections::HashSet::new(),
+            artist_thumb_dead: std::collections::HashSet::new(),
+            artist_thumbs_disk_loaded: false,
             lib_plus_menu: false,
             import_open: false,
             import_link_text: String::new(),
