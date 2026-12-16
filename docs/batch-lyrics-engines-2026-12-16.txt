@@ -1,0 +1,106 @@
+# Batch engine lirik Oasis — 2026-12-16
+# Status: SELESAI di VM (build + tes hijau). BELUM install ke laptop,
+# BELUM terverifikasi live — install + tes manual sesudah batch 5/6.
+
+## Ringkas
+- Sebelumnya lirik cuma 1 engine: LRCLIB (lrclib.net).
+- Sekarang urutan fallback: lokal (sidecar .lrc / tag tertanam)
+  -> LRCLIB (tetap utama online) -> Kugou.
+- NetEase + QQ Music DIPROBE tapi TIDAK jadi diimplementasikan
+  (alasan jujur di bawah). Jangan klaim ada.
+
+## Provider yang ditambah
+1. LOKAL — file `.lrc` sidecar (nama sama dengan file lagu) +
+   lirik tertanam di tag (USLT / frame lirik via lofty
+   ItemKey::Lyrics / UnsyncLyrics). Sidecar menang atas tag.
+   Isi ber-tag waktu -> sinkron; isi polos -> timing merata.
+   Batas: frame SYLT ID3v2 tidak diekspos lofty sebagai string,
+   jadi SYLT murni belum terbaca — butuh sidecar .lrc.
+2. KUGOU (tanpa API key, terverifikasi live dari VM):
+   - Search: mobilecdn.kugou.com/api/v3/search/song
+   - Lirik: m.kugou.com/app/i/krc.php?cmd=100&hash=... (format KRC;
+     tag suku kata <...> dan durasi ,ms di tag waktu dibersihkan
+     jadi LRC biasa sebelum parse).
+   - Pemilihan kandidat: skor durasi + kecocokan judul/artis;
+     skor > 400 ditolak (lebih jujur kosong daripada lirik lagu salah).
+   - Live probe: "晴天" 周杰伦 -> 63 baris sinkron, baris
+     "故事的小黄花" ketemu. Dijalankan 3x: 1x gagal awal (search
+     sempat kosong/timeout — flaky sesekali), 2x lolos.
+
+## Urutan fallback (src/lyrics.rs fetch_lyrics_mapped)
+- mapping manual LRCLIB (pilihan user) dulu, kalau ada.
+- Lokal (sidecar/tag) -> sinkron langsung menang.
+- LRCLIB -> sinkron langsung menang; polos disimpan sbg cadangan.
+- Kugou -> sinkron langsung menang; polos disimpan sbg cadangan.
+- Kalau semua cuma polos: polos provider paling awal menang.
+- Provider gagal (network/parse) = lanjut ke berikut, bukan crash;
+  kegagalan jaringan dicatat ke error.log (settings::log_error).
+- Perilaku lama dipertahankan: kalau LRCLIB ketemu sinkron,
+  hasilnya SAMA seperti sebelum batch ini (Kugou tidak dipanggil).
+
+## File yang diubah / ditambah
+- src/lyrics.rs (BARU, ~19 KB): modul provider + orkestrasi +
+  9 unit test di dalam modul.
+- src/lib.rs: `pub mod lyrics;`
+- src/lrc.rs: `plain_lyrics()` publik (dipakai LRCLIB + lyrics);
+  `lrclib::plain` sekarang delegasi ke situ (perilaku sama).
+- src/lrclib.rs: `Lyrics` tambah derive `PartialEq` (buat tes);
+  `plain()` delegasi ke `lrc::plain_lyrics`.
+- src/app/actions.rs: 2 call site (refetch_lyrics + play path)
+  pindah dari `lrclib::fetch_lyrics_mapped` ke
+  `lyrics::fetch_lyrics_mapped(..., local_path)` — local_path
+  diambil dari `Source::Local` seperti pola cover di sebelahnya.
+- tests/core.rs: +3 integration test (pick_best, KRC fixture,
+  sidecar lokal).
+- tests/fixtures/uslt.mp3 (BARU, 827 byte): MP3 asli ffmpeg
+  (0,1 dtk senyap + frame USLT) buat tes tag tertanam.
+- tests/live_kugou_probe.rs (BARU, #[ignore]): probe live Kugou,
+  manual saja: cargo test --test live_kugou_probe -- --ignored.
+
+## Hasil tes (VM, 2026-12-16)
+- cargo test (penuh): lib 147 passed + 1 ignored, helper 2 passed,
+  core 45 passed, 0 failed. Sebelum batch: lib 138-ish + core 42.
+- cargo test --test live_kugou_probe -- --ignored: 1 passed
+  (63 baris sinkron). Unit test TIDAK memanggil API live.
+- rustfmt bersih untuk file yang diubah.
+
+## Yang DIPROBE tapi TIDAK diimplementasikan (jujur)
+- NetEase: lirik by-id jalan (terbukti ambil lirik 青花瓷 id 185811),
+  tapi search /api/search/get/web mengembalikan `result` terenkripsi
+  (weapi AES; 3 hipotesis kunci dites via openssl — CBC key
+  0CoJUm6Qyw8W8jud, ECB key sama, ECB key e82ckenh8dichen8 —
+  semuanya gagal) dan /api/search/pc kena anti-bot code -462
+  (verifikasi binding HP). Tanpa search, id lagu tak bisa ditemukan.
+- QQ Music: search c.y.qq.com + u.y.qq.com/musicu.fcg (POST)
+  mengembalikan code 0 tapi daftar lagu KOSONG (2x dites, query
+  Mandarin + Inggris) — kemungkinan butuh cookie/login.
+- Kuwo: search jalan, tapi endpoint lirik songinfoandlrc
+  mengembalikan status 301 "音乐查询失败" untuk semua id dites.
+- Baidu/Taihe: search suggestion kosong; endpoint lirik butuh id.
+- Genius/Musixmatch: butuh API key berbayar — tidak dipakai.
+
+## Yang jujur BELUM
+- Belum install ke laptop, belum terverifikasi live (butuh install
+  + tes manual sesudah batch 5/6): sidecar .lrc di file lokal asli,
+  USLT di koleksi Mr Wan, fallback Kugou untuk lagu yang tidak ada
+  di LRCLIB, dan perilaku saat offline (LRCLIB+Kugou gagal).
+- Kugou search sempat 1x kosong/timeout di probe live — fallback
+  menanganinya (lanjut/None, bukan crash), tapi keandalan jangka
+  panjang belum terukur.
+- INSIDEN saat pengerjaan: file src/lyrics.rs + edit lib.rs/lrc.rs/
+  lrclib.rs/actions.rs sempat HILANG/dikembalikan ke versi lama
+  di tengah jalan (terdeteksi 07:40-07:42 WIB, kemungkinan sesi
+  batch 5/6 yang jalan paralel di repo yang sama me-restore file).
+  Semua sudah diterapkan ulang + diverifikasi tes hijau + md5
+  cocok dengan backup di ~/workspace/oasis-lyrics-backup/lyrics.rs
+  ( + other-files.diff). Kalau file hilang lagi, restore dari sana.
+  Sebaiknya batch lirik ini di-commit terpisah sebelum sesi lain
+  me-restore repo lagi — butuh ACC Mr Wan (jangan push diam-diam).
+
+## Cara verifikasi live nanti (di laptop)
+1. Lagu lokal + file .lrc di sampingnya -> lirik sinkron tampil.
+2. Lagu lokal dengan USLT di tag -> lirik tampil.
+3. Lagu yang tidak ada di LRCLIB tapi ada di Kugou (mis. lagu
+   Mandarin) -> lirik sinkron tampil dari Kugou.
+4. Lagu yang ada di LRCLIB -> hasil sama seperti sebelum batch.
+5. Offline -> lirik lokal tetap tampil; online kosong jujur.

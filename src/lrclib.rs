@@ -1,7 +1,7 @@
 use crate::lrc::{parse_lrc, LyricLine};
 use serde_json::Value;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Lyrics {
     pub lines: Vec<LyricLine>,
     pub synced: bool,
@@ -255,21 +255,8 @@ pub fn fetch_lyrics(title: &str, artist: &str, album: &str, duration: f64) -> Op
 }
 
 fn plain(text: &str, duration: f64) -> Lyrics {
-    let raw: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
-    let step = if duration > 10.0 && !raw.is_empty() {
-        duration / raw.len() as f64
-    } else {
-        4.0
-    };
     Lyrics {
-        lines: raw
-            .iter()
-            .enumerate()
-            .map(|(i, l)| LyricLine {
-                at: i as f64 * step,
-                text: l.trim().to_string(),
-            })
-            .collect(),
+        lines: crate::lrc::plain_lyrics(text, duration),
         synced: false,
     }
 }
