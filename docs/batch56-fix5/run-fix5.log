@@ -1,0 +1,56 @@
+# Oasis 0.1.56 fix batch 5 — run-fix5.log (FINAL, 2026-12-16)
+# Koordinator: verifikasi akhir sesudah integrasi commit 37be30d + fix commit 0188c74.
+# PENTING: log ini ditulis ulang sesudah insiden sesi lyrics bersamaan —
+# run pertama log ini sempat merekam `cargo check` GAGAL karena working tree
+# waktu itu tercemar file in-progress sesi lain (lihat "Insiden" di laporan).
+# Angka di bawah ini adalah hasil verifikasi ULANG pada tree bersih.
+
+## 1. cargo check Windows (gnullvm) — tree bersih (stash sementara file lyrics asing)
+# $ cargo check --target x86_64-pc-windows-gnullvm
+# exit: 0
+#     Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+## 2. cargo test — PRISTINE commit 0188c74 (git archive, tanpa docs/android, tanpa lyrics.rs)
+# $ cargo test   (CARGO_TARGET_DIR terpisah, 2026-12-16 ~07:5x UTC)
+# exit: 0
+# test result: ok. 138 passed; 0 failed; 1 ignored (lib)
+# test result: ok. 0 passed; 0 failed; 0 ignored (bin Oasis)
+# test result: ok. 2 passed; 0 failed; 0 ignored (oasis-updater = "helper")
+# test result: ok. 0 passed; 0 failed; 0 ignored (probe)
+# test result: ok. 26 passed; 0 failed; 0 ignored (tests/core.rs, versi base)
+# test result: ok. 0 passed; 0 failed; 0 ignored (doc-tests)
+# Total: lib 138 + 1 ignored, helper 2, core 26, 0 gagal.
+
+## 3. cargo test — working tree saat ini (dengan modul lyrics sesi lain + core 45-test)
+# $ cargo test
+# exit: 0
+# test result: ok. 147 passed; 0 failed; 1 ignored (lib = 138 batch5 + 9 lyrics asing)
+# test result: ok. 2 passed; 0 failed; 0 ignored (updater)
+# test result: ok. 45 passed; 0 failed; 0 ignored (core = 42 batch4 + 3 lyrics asing)
+# test result: ok. 0 passed; 0 failed; 1 ignored (live_kugou_probe)
+# Angka ini BUKAN angka batch 5 — dicatat hanya sebagai bukti tree kerja hijau
+# sesudah sesi lyrics memperbaiki signaturenya (07:42 UTC).
+
+## 4. Release build gnullvm — tree bersih (stash sementara file lyrics asing)
+# $ cargo build --release --target x86_64-pc-windows-gnullvm
+# exit: 0
+# Oasis.exe:         4.346.880 byte
+#   SHA-256: 48f0905c4965c53ac78ccd03fc4d418c4d907eb7f1720464f68701c9abf463a9
+# oasis-updater.exe:   445.440 byte
+#   SHA-256: 34b5b7f31a4063e982980c4ab5ab0145d762bf36db9c9e56cae6fdd4d11129a6
+# FileVersion:    0.1.56.0  (VS_FIXEDFILEINFO, diverifikasi dari PE)
+# ProductVersion: 0.1.56.0  (VS_FIXEDFILEINFO, diverifikasi dari PE)
+# Import DLL (objdump): WebView2Loader.dll, libunwind.dll — keduanya WAJIB
+# dibundel di paket install bersama exe + updater.
+# CATATAN: build pertama batch 5 (hash 111b9db6…) DICABUT — build itu jalan
+# saat file lyrics asing masuk ke tree (07:37–07:38 UTC) dan hash-nya TIDAK
+# bisa dibuktikan murni dari commit batch 5. Hash final yang sah: 48f0905c…
+
+## 5. Git
+# 37be30d  Oasis 0.1.56 fix batch 5 INTEGRASI (merge W1–W6 + sync transport SOLID)
+# 0188c74  fix5: kembalikan tests/core.rs ke versi base (26 test)
+#          — versi 42-test butuh modul oasis::lyrics (sesi lain, belum di-commit).
+# Branch: batch5-base. Worktree worker (fix5-w1/w2/w3/w5/w6) sudah merge semua.
+# Stash stash@{0} "WIP lyrics refactor concurrent (foreign session, batch5
+# untouched)" — snapshot file lyrics sesi lain per 07:39 UTC, DIBIARKAN apa
+# adanya; jangan di-drop/di-pop tanpa koordinasi dengan sesi lyrics.
