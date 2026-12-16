@@ -874,6 +874,14 @@ pub fn np_queue_section_h(n: usize, collapsed: bool, expanded: bool) -> f32 {
     }
 }
 
+/// Tinggi menu titik-tiga player bar (v0.1.56 fix batch 3:
+/// 16 padding atas+bawah + 44 per baris; 3 baris = 148.
+/// Fix batch 5 ITEM 5: Fullscreen keluar, tinggal 2 baris
+/// (Sleep timer + Mini player) = 16 + 2*44 = 104. Pure.
+pub fn more_menu_h(rows: usize) -> f32 {
+    16.0 + rows as f32 * 44.0
+}
+
 /// Baris Queue yang kelihatan PENUH tanpa scroll dalam mode
 /// expand, dari tinggi viewport panel (`bottom - 52`).
 /// view_h 609 (jendela live 1312x801) -> 12 baris.
@@ -2024,6 +2032,20 @@ mod contrast_tests {
         assert_eq!(np_queue_section_h(0, false, true), 80.0);
         assert_eq!(np_queue_expanded_rows(300.0), 5);
         assert_eq!(np_queue_expanded_rows(40.0), 0);
+    }
+
+    #[test]
+    fn menu_titik_tiga_dua_baris_tinggi_104() {
+        // 0.1.56 fix batch 5 ITEM 5: "Fullscreen" keluar
+        // dari menu titik-tiga (duplikat tombol player bar),
+        // tinggal Sleep timer + Mini player. Tinggi menu =
+        // 16 + 2*44 = 104 (dulu 148 buat 3 baris, sebelum
+        // itu 236 buat 5 baris). "Tambah ke playlist" +
+        // "Antrean" tetap dibuang (batch 3) — bukan 4 baris.
+        assert_eq!(more_menu_h(2), 104.0);
+        assert_eq!(more_menu_h(3), 148.0);
+        assert_eq!(more_menu_h(5), 236.0);
+        assert_eq!(more_menu_h(0), 16.0);
     }
 
     #[test]

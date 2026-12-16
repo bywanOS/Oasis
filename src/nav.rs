@@ -185,6 +185,24 @@ mod tests {
     }
 
     #[test]
+    fn semua_artis_selalu_punya_history_back() {
+        // 0.1.56 fix batch 5 ITEM 3: pill "← Kembali"
+        // in-page di "Semua artis" DIHAPUS — window back
+        // (pill titlebar) sudah menangani. Invarian yang
+        // bikin hapusan ini aman: halaman ini HANYA masuk
+        // lewat nav.push(Route::AllArtists), jadi can_back()
+        // selalu true sesudah masuk; back = Home lagi.
+        let mut h = NavHistory::new();
+        assert!(!h.can_back(), "awal belum ada history");
+        h.push(Route::AllArtists);
+        assert!(
+            h.can_back(),
+            "sesudah masuk Semua artis, window back harus bisa"
+        );
+        assert_eq!(h.back(), Some(&Route::Home));
+    }
+
+    #[test]
     fn daftar_artis_masuk_history_dan_bisa_mundur_ke_home() {
         // 0.1.56 fix batch 4: link "Lihat artis" Home ->
         // Route::AllArtists; back = Home lagi (bukan
