@@ -1179,13 +1179,18 @@ impl App {
     /// (tinggi datang dari `r`, bukan lagi 40x80) — glyph
     /// chevron 28px tetap di tengah vertikal pill. Radius
     /// 24.0 dibiarkan (D2D meng-clamp ke setengah lebar).
-    /// DEFAULT KELIHATAN (bg 0.72, glyph 0.90) — di 0.1.47
-    /// bg 0.28 di atas cover foto nyaris tak terlihat, yang
-    /// kelihatan cuma glyph kecil ("tombolnya kecil banget",
-    /// Mr Wan 19:19 WIB). Pas HOVER baru TERANG (bg 0.95,
-    /// glyph 1.0) — jangan stay nyala. Pemanggil yang
-    /// memutuskan tampil/tidak: hanya pas seksi BISA
-    /// di-scroll ke arah itu.
+    /// DEFAULT KELIHATAN (bg 0.45, glyph 0.75) — v0.1.56 fix
+    /// batch 8 (revisi Mr Wan 2026-12-17 04:15 WIB, "chevron
+    /// sama pillnya dibuat lebih transparan lagi"): dulu bg
+    /// 0.72/glyph 0.90. Di 0.1.47 bg 0.28 di atas cover foto
+    /// nyaris tak terlihat, yang kelihatan cuma glyph kecil
+    /// ("tombolnya kecil banget", Mr Wan 19:19 WIB). Pas
+    /// HOVER baru TERANG (bg 0.75, glyph 1.0) — jangan stay
+    /// nyala. SELAMA animasi strip, pill memudar lagi ke bg
+    /// 0.25 (slide_pill_anim_alpha, R5) supaya kartu masuk
+    /// kelihatan tumbuh dari celah, bukan tertutup pill.
+    /// Pemanggil yang memutuskan tampil/tidak: hanya pas
+    /// seksi BISA di-scroll ke arah itu.
     fn draw_slide_pill(&mut self, r: D2D_RECT_F, left: bool, action: Action) {
         // v0.1.50 (Mr Wan 21:51 WIB): pill 48x96 — panah di
         // dalam pill gelap yang JELAS kelihatan kayak Resona
@@ -1198,11 +1203,30 @@ impl App {
         // v0.1.56 (revisi Mr Wan 04:23-04:24 WIB): pill
         // SETINGGI PENUH strip (tinggi dari `r`, dihitung
         // pemanggil via slide_pill_rect) — bukan 40x80 lagi.
-        // Default tetap redup dibanding hover (0,72/0,90 ->
+        // Default tetap redup dibanding hover (0,45/0,75 ->
+        // 0,75/1,0 — v0.1.56 fix batch 8, dulu 0,72/0,90 ->
         // 0,95/1,0) — dibesarin ukurannya, bukan cahayanya;
-        // jangan stay nyala.
+        // jangan stay nyala. v0.1.56 fix batch 8 (R5): pas
+        // strip ini sedang beranimasi, alpha dipudar ke
+        // bg 0,25 (slide_pill_anim_alpha) — pill tidak
+        // menutupi kartu yang sedang tumbuh dari celah.
         let hov = self.hov(r);
-        let (bg_a, ch_a) = oasis::slide_pill_alpha(hov);
+        let (mut bg_a, mut ch_a) = oasis::slide_pill_alpha(hov);
+        let kind = match action {
+            Action::StripLeft(k) | Action::StripRight(k) => Some(k),
+            Action::BrowseCatLeft | Action::BrowseCatRight => {
+                Some(StripKind::BrowseCat)
+            }
+            Action::ArtistAlbumsLeft | Action::ArtistAlbumsRight => {
+                Some(StripKind::ArtistAlbums)
+            }
+            _ => None,
+        };
+        if let Some(k) = kind {
+            if matches!(self.strip_anim, Some((ak, _, _, _)) if ak == k) {
+                (bg_a, ch_a) = oasis::slide_pill_anim_alpha(bg_a, ch_a);
+            }
+        }
         self.rr(r, 24.0, &self.brush(color(0.02, 0.05, 0.07, bg_a)));
         let (cx, cy) = ((r.left + r.right) / 2.0, (r.top + r.bottom) / 2.0);
         self.icon(
@@ -3666,11 +3690,12 @@ impl App {
         // kayak detail Card). 0.1.56: Home CAP 4 KOLOM (mock
         // OASIS-REFIX.svg: 4 kartu di S1/S2/S3) — detail tetap
         // maks 5, cuma Home yang di-cap. Kartu fluid ikut
-        // konten: S1 ~176, S2 ~246, S3 ~274 di window 1312.
-        // v0.1.56 fix batch 7 (R2-a): lebar kartu strip pakai
-        // strip_card_w — selalu sisakan peek ~48px kartu
-        // berikutnya di tepi kanan (dulu 4 kartu penuh mengisi
-        // view persis, tidak ada kartu terpotong saat diam).
+        // konten: S1 ~184, S2 ~254, S3 ~282 di window 1312.
+        // v0.1.56 fix batch 7 (R2-a) + batch 8 (R2: peek 48 ->
+        // 16): lebar kartu strip pakai strip_card_w — selalu
+        // sisakan peek ~16px kartu berikutnya di tepi kanan
+        // (dulu 4 kartu penuh mengisi view persis, tidak ada
+        // kartu terpotong saat diam).
         // v0.1.56 fix batch 7 (R1-a): seksi lagu Home SELALU
         // strip, lepas dari detail_view — `card_mode` dihapus;
         // total_h di bawah selalu pakai tinggi strip.
@@ -3707,8 +3732,9 @@ impl App {
             // Grid kartu playlist seksi (sudah kartu sejak dulu,
             // tidak berubah di kedua mode): kolom min 250, maks 4.
             let pcols = (((w - PAD * 2.0 + GAP) / (250.0 + GAP)).floor() as usize).clamp(2, 4);
-            // v0.1.56 fix batch 7 (R2-a): kartu playlist juga
-            // pakai strip_card_w — peek ~48px di tepi kanan.
+            // v0.1.56 fix batch 7 (R2-a) + batch 8 (R2):
+            // kartu playlist juga pakai strip_card_w — peek
+            // ~16px di tepi kanan.
             let pcard_w = oasis::strip_card_w(w - PAD * 2.0, pcols);
             // v0.1.50: playlist seksi = SATU baris strip
             // horizontal (bukan grid pgrid baris) — kartu bisa

@@ -1,0 +1,299 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="2060" viewBox="0 0 1440 2060">
+<rect width="1440" height="2060" fill="#01090C"/>
+<style>text{font-family:monospace}</style>
+<text x="20" y="34" fill="#E8F4F2" font-size="20" font-weight="bold">Oasis 0.1.56 fix batch 8 — mock frame-by-frame strip "Mix lagu" (geometri dari kode, S1 1312x801)</text>
+<text x="20" y="58" fill="#7FA3A0" font-size="13">view 208..1008 (800 px) · card 184 · step 196 · rest 0/98/294/490/686/756 · chevron 1 rest/klik · 600 ms easeInOutCubic · lantai celah 16 px · pill 0,45/0,75 (anim 0,25)</text>
+<text x="20" y="84" fill="#3ED6C5" font-size="15" font-weight="bold">FRAME 1 — POSISI DIAM BARU batch 8 (scroll 98 = rest setengah-step)</text>
+<text x="20" y="104" fill="#7FA3A0" font-size="12">kiri #1 86 px + kanan #5 114 px — parsial di KEDUA tepi (batch 7: kiri flush 0, kanan 48). Pill 40 px cuma tutupi 40 dari 114 px.</text>
+<rect x="20" y="118" width="800" height="184.0" fill="none" stroke="#7FA3A0" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="20" y="318.0" fill="#7FA3A0" font-size="11">tepi kiri 208</text>
+<text x="750" y="318.0" fill="#7FA3A0" font-size="11">tepi kanan 1008</text>
+<clipPath id="c20_84_0"><rect x="20" y="118" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_84_0)">
+<rect x="-78.0" y="118" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="0.71" stroke="#3ED6C5" stroke-opacity="0.18"/>
+<rect x="-78.0" y="118" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.13"/>
+<rect x="-78.0" y="246.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.39"/>
+<text x="-68.0" y="268.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="0.01">Negoro Angin</text>
+<text x="-68.0" y="286.0" fill="#7FA3A0" font-size="11.0" fill-opacity="0.01">Denny Caknan</text>
+<text x="-72.0" y="134.0" fill="#D9C08A" font-size="10">#1 86/0.71/0.01</text>
+</g>
+<clipPath id="c20_84_1"><rect x="20" y="118" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_84_1)">
+<rect x="118.0" y="118" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="118.0" y="118" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="118.0" y="246.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="128.0" y="268.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">Teh Hijau</text>
+<text x="128.0" y="286.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Sal Priadi</text>
+<text x="124.0" y="134.0" fill="#D9C08A" font-size="10">#2 184/1.00/1.00</text>
+</g>
+<clipPath id="c20_84_2"><rect x="20" y="118" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_84_2)">
+<rect x="314.0" y="118" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="314.0" y="118" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="314.0" y="246.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="324.0" y="268.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">Dunia Yang Nanti</text>
+<text x="324.0" y="286.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Sheila On 7</text>
+<text x="320.0" y="134.0" fill="#D9C08A" font-size="10">#3 184/1.00/1.00</text>
+</g>
+<clipPath id="c20_84_3"><rect x="20" y="118" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_84_3)">
+<rect x="510.0" y="118" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="510.0" y="118" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="510.0" y="246.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="520.0" y="268.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">All I Want for Chr</text>
+<text x="520.0" y="286.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Mariah Carey</text>
+<text x="516.0" y="134.0" fill="#D9C08A" font-size="10">#4 184/1.00/1.00</text>
+</g>
+<clipPath id="c20_84_4"><rect x="20" y="118" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_84_4)">
+<rect x="706.0" y="118" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="0.79" stroke="#3ED6C5" stroke-opacity="0.20"/>
+<rect x="706.0" y="118" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.14"/>
+<rect x="706.0" y="246.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.43"/>
+<text x="716.0" y="268.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="0.38">Jangan Paksa Rindu</text>
+<text x="716.0" y="286.0" fill="#7FA3A0" font-size="11.0" fill-opacity="0.38">Raim Laode</text>
+<text x="712.0" y="134.0" fill="#D9C08A" font-size="10">#5 114/0.79/0.48</text>
+</g>
+<rect x="780.0" y="118" width="40.0" height="184.0" rx="8" fill="#050D11" fill-opacity="0.45" stroke="#3ED6C5" stroke-opacity="0.3"/>
+<text x="800.0" y="217.0" fill="#E8F4F2" font-size="22" text-anchor="middle" fill-opacity="0.75">&#8250;</text>
+<rect x="20" y="118" width="40.0" height="184.0" rx="8" fill="#050D11" fill-opacity="0.45" stroke="#3ED6C5" stroke-opacity="0.3"/>
+<text x="40.0" y="217.0" fill="#E8F4F2" font-size="22" text-anchor="middle" fill-opacity="0.75">&#8249;</text>
+<text x="20" y="396" fill="#3ED6C5" font-size="15" font-weight="bold">FRAME 2 — POSISI DIAM BATCH 7 (scroll 0, geometri lama: card 176, step 188) — PEMBANDING</text>
+<text x="20" y="416" fill="#7FA3A0" font-size="12">kiri #1 penuh 176 (flush), kanan #5 48 px — pill lama bg 0,72 menutupi 40 dari 48 px, cuma 8 px terang kelihatan (akar #4).</text>
+<rect x="20" y="430" width="800" height="176.0" fill="none" stroke="#7FA3A0" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="20" y="622.0" fill="#7FA3A0" font-size="11">tepi kiri 208</text>
+<text x="750" y="622.0" fill="#7FA3A0" font-size="11">tepi kanan 1008</text>
+<clipPath id="c20_396_0"><rect x="20" y="430" width="800" height="176.0"/></clipPath>
+<g clip-path="url(#c20_396_0)">
+<rect x="20.0" y="430" width="176.0" height="176.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="20.0" y="430" width="176.0" height="176.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="20.0" y="550.0" width="176.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="30.0" y="572.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">Negoro Angin</text>
+<text x="30.0" y="590.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Denny Caknan</text>
+<text x="26.0" y="446.0" fill="#D9C08A" font-size="10">#1 176/1.00/1.00</text>
+</g>
+<clipPath id="c20_396_1"><rect x="20" y="430" width="800" height="176.0"/></clipPath>
+<g clip-path="url(#c20_396_1)">
+<rect x="208.0" y="430" width="176.0" height="176.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="208.0" y="430" width="176.0" height="176.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="208.0" y="550.0" width="176.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="218.0" y="572.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">Teh Hijau</text>
+<text x="218.0" y="590.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Sal Priadi</text>
+<text x="214.0" y="446.0" fill="#D9C08A" font-size="10">#2 176/1.00/1.00</text>
+</g>
+<clipPath id="c20_396_2"><rect x="20" y="430" width="800" height="176.0"/></clipPath>
+<g clip-path="url(#c20_396_2)">
+<rect x="396.0" y="430" width="176.0" height="176.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="396.0" y="430" width="176.0" height="176.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="396.0" y="550.0" width="176.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="406.0" y="572.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">Dunia Yang Nanti</text>
+<text x="406.0" y="590.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Sheila On 7</text>
+<text x="402.0" y="446.0" fill="#D9C08A" font-size="10">#3 176/1.00/1.00</text>
+</g>
+<clipPath id="c20_396_3"><rect x="20" y="430" width="800" height="176.0"/></clipPath>
+<g clip-path="url(#c20_396_3)">
+<rect x="584.0" y="430" width="176.0" height="176.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="584.0" y="430" width="176.0" height="176.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="584.0" y="550.0" width="176.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="594.0" y="572.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">All I Want for Chr</text>
+<text x="594.0" y="590.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Mariah Carey</text>
+<text x="590.0" y="446.0" fill="#D9C08A" font-size="10">#4 176/1.00/1.00</text>
+</g>
+<clipPath id="c20_396_4"><rect x="20" y="430" width="800" height="176.0"/></clipPath>
+<g clip-path="url(#c20_396_4)">
+<rect x="772.0" y="430" width="176.0" height="176.0" rx="14.0" fill="#09222C" fill-opacity="0.60" stroke="#3ED6C5" stroke-opacity="0.15"/>
+<rect x="772.0" y="430" width="176.0" height="176.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.11"/>
+<rect x="772.0" y="550.0" width="176.0" height="56.0" fill="#01090C" fill-opacity="0.33"/>
+<text x="778.0" y="446.0" fill="#D9C08A" font-size="10">#5 48/0.60/0.00</text>
+</g>
+<rect x="780.0" y="430" width="40.0" height="176.0" rx="8" fill="#050D11" fill-opacity="0.72" stroke="#3ED6C5" stroke-opacity="0.3"/>
+<text x="800.0" y="525.0" fill="#E8F4F2" font-size="22" text-anchor="middle" fill-opacity="0.90">&#8250;</text>
+<text x="20" y="700" fill="#3ED6C5" font-size="15" font-weight="bold">FRAME 3 — t=0 ms (awal slide, scroll 98, rest)</text>
+<text x="20" y="720" fill="#7FA3A0" font-size="12">easeInOutCubic(0.00) = 0.00 · scroll 98 px · kiri #1 86 px, kanan #5 114 px · pill fade ke bg 0,25 pas animasi jalan (R5)</text>
+<rect x="20" y="734" width="800" height="184.0" fill="none" stroke="#7FA3A0" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="20" y="934.0" fill="#7FA3A0" font-size="11">tepi kiri 208</text>
+<text x="750" y="934.0" fill="#7FA3A0" font-size="11">tepi kanan 1008</text>
+<clipPath id="c20_700_0"><rect x="20" y="734" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_700_0)">
+<rect x="-78.0" y="734" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="0.71" stroke="#3ED6C5" stroke-opacity="0.18"/>
+<rect x="-78.0" y="734" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.13"/>
+<rect x="-78.0" y="862.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.39"/>
+<text x="-68.0" y="884.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="0.01">Negoro Angin</text>
+<text x="-68.0" y="902.0" fill="#7FA3A0" font-size="11.0" fill-opacity="0.01">Denny Caknan</text>
+<text x="-72.0" y="750.0" fill="#D9C08A" font-size="10">#1 86/0.71/0.01</text>
+</g>
+<clipPath id="c20_700_1"><rect x="20" y="734" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_700_1)">
+<rect x="118.0" y="734" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="118.0" y="734" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="118.0" y="862.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="128.0" y="884.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">Teh Hijau</text>
+<text x="128.0" y="902.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Sal Priadi</text>
+<text x="124.0" y="750.0" fill="#D9C08A" font-size="10">#2 184/1.00/1.00</text>
+</g>
+<clipPath id="c20_700_2"><rect x="20" y="734" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_700_2)">
+<rect x="314.0" y="734" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="314.0" y="734" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="314.0" y="862.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="324.0" y="884.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">Dunia Yang Nanti</text>
+<text x="324.0" y="902.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Sheila On 7</text>
+<text x="320.0" y="750.0" fill="#D9C08A" font-size="10">#3 184/1.00/1.00</text>
+</g>
+<clipPath id="c20_700_3"><rect x="20" y="734" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_700_3)">
+<rect x="510.0" y="734" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="510.0" y="734" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="510.0" y="862.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="520.0" y="884.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">All I Want for Chr</text>
+<text x="520.0" y="902.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Mariah Carey</text>
+<text x="516.0" y="750.0" fill="#D9C08A" font-size="10">#4 184/1.00/1.00</text>
+</g>
+<clipPath id="c20_700_4"><rect x="20" y="734" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_700_4)">
+<rect x="706.0" y="734" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="0.79" stroke="#3ED6C5" stroke-opacity="0.20"/>
+<rect x="706.0" y="734" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.14"/>
+<rect x="706.0" y="862.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.43"/>
+<text x="716.0" y="884.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="0.38">Jangan Paksa Rindu</text>
+<text x="716.0" y="902.0" fill="#7FA3A0" font-size="11.0" fill-opacity="0.38">Raim Laode</text>
+<text x="712.0" y="750.0" fill="#D9C08A" font-size="10">#5 114/0.79/0.48</text>
+</g>
+<rect x="780.0" y="734" width="40.0" height="184.0" rx="8" fill="#050D11" fill-opacity="0.25" stroke="#3ED6C5" stroke-opacity="0.3"/>
+<text x="800.0" y="833.0" fill="#E8F4F2" font-size="22" text-anchor="middle" fill-opacity="0.42">&#8250;</text>
+<rect x="20" y="734" width="40.0" height="184.0" rx="8" fill="#050D11" fill-opacity="0.25" stroke="#3ED6C5" stroke-opacity="0.3"/>
+<text x="40.0" y="833.0" fill="#E8F4F2" font-size="22" text-anchor="middle" fill-opacity="0.42">&#8249;</text>
+<text x="20" y="1012" fill="#3ED6C5" font-size="15" font-weight="bold">FRAME 4 — t=300 ms (tengah, scroll 196 = 50% jarak)</text>
+<text x="20" y="1032" fill="#7FA3A0" font-size="12">easeInOutCubic(0.50) = 0.50 · scroll 196 px · kartu #6 MASUK dari celah 16 px (lantai R2), #1 sudah keluar · batch 7 di titik ini: #1 82 px / #5 142 px</text>
+<rect x="20" y="1046" width="800" height="184.0" fill="none" stroke="#7FA3A0" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="20" y="1246.0" fill="#7FA3A0" font-size="11">tepi kiri 208</text>
+<text x="750" y="1246.0" fill="#7FA3A0" font-size="11">tepi kanan 1008</text>
+<clipPath id="c20_1012_1"><rect x="20" y="1046" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_1012_1)">
+<rect x="20.0" y="1046" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="20.0" y="1046" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="20.0" y="1174.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="30.0" y="1196.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">Teh Hijau</text>
+<text x="30.0" y="1214.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Sal Priadi</text>
+<text x="26.0" y="1062.0" fill="#D9C08A" font-size="10">#2 184/1.00/1.00</text>
+</g>
+<clipPath id="c20_1012_2"><rect x="20" y="1046" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_1012_2)">
+<rect x="216.0" y="1046" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="216.0" y="1046" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="216.0" y="1174.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="226.0" y="1196.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">Dunia Yang Nanti</text>
+<text x="226.0" y="1214.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Sheila On 7</text>
+<text x="222.0" y="1062.0" fill="#D9C08A" font-size="10">#3 184/1.00/1.00</text>
+</g>
+<clipPath id="c20_1012_3"><rect x="20" y="1046" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_1012_3)">
+<rect x="412.0" y="1046" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="412.0" y="1046" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="412.0" y="1174.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="422.0" y="1196.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">All I Want for Chr</text>
+<text x="422.0" y="1214.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Mariah Carey</text>
+<text x="418.0" y="1062.0" fill="#D9C08A" font-size="10">#4 184/1.00/1.00</text>
+</g>
+<clipPath id="c20_1012_4"><rect x="20" y="1046" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_1012_4)">
+<rect x="608.0" y="1046" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="608.0" y="1046" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="608.0" y="1174.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="618.0" y="1196.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">Jangan Paksa Rindu</text>
+<text x="618.0" y="1214.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Raim Laode</text>
+<text x="614.0" y="1062.0" fill="#D9C08A" font-size="10">#5 184/1.00/1.00</text>
+</g>
+<clipPath id="c20_1012_5"><rect x="20" y="1046" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_1012_5)">
+<rect x="804.0" y="1046" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="0.50" stroke="#3ED6C5" stroke-opacity="0.12"/>
+<rect x="804.0" y="1046" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.09"/>
+<rect x="804.0" y="1174.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.27"/>
+<text x="810.0" y="1062.0" fill="#D9C08A" font-size="10">#6 16/0.50/0.00</text>
+</g>
+<rect x="780.0" y="1046" width="40.0" height="184.0" rx="8" fill="#050D11" fill-opacity="0.25" stroke="#3ED6C5" stroke-opacity="0.3"/>
+<text x="800.0" y="1145.0" fill="#E8F4F2" font-size="22" text-anchor="middle" fill-opacity="0.42">&#8250;</text>
+<rect x="20" y="1046" width="40.0" height="184.0" rx="8" fill="#050D11" fill-opacity="0.25" stroke="#3ED6C5" stroke-opacity="0.3"/>
+<text x="40.0" y="1145.0" fill="#E8F4F2" font-size="22" text-anchor="middle" fill-opacity="0.42">&#8249;</text>
+<text x="20" y="1324" fill="#3ED6C5" font-size="15" font-weight="bold">FRAME 5 — t=600 ms (akhir, scroll 294, rest baru)</text>
+<text x="20" y="1344" fill="#7FA3A0" font-size="12">easeInOutCubic(1.00) = 1.00 · scroll 294 px · kiri #2 86 px, kanan #6 114 px — rest baru simetris lagi · tidak ada ekor translasi murni</text>
+<rect x="20" y="1358" width="800" height="184.0" fill="none" stroke="#7FA3A0" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="20" y="1558.0" fill="#7FA3A0" font-size="11">tepi kiri 208</text>
+<text x="750" y="1558.0" fill="#7FA3A0" font-size="11">tepi kanan 1008</text>
+<clipPath id="c20_1324_1"><rect x="20" y="1358" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_1324_1)">
+<rect x="-78.0" y="1358" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="0.71" stroke="#3ED6C5" stroke-opacity="0.18"/>
+<rect x="-78.0" y="1358" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.13"/>
+<rect x="-78.0" y="1486.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.39"/>
+<text x="-68.0" y="1508.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="0.01">Teh Hijau</text>
+<text x="-68.0" y="1526.0" fill="#7FA3A0" font-size="11.0" fill-opacity="0.01">Sal Priadi</text>
+<text x="-72.0" y="1374.0" fill="#D9C08A" font-size="10">#2 86/0.71/0.01</text>
+</g>
+<clipPath id="c20_1324_2"><rect x="20" y="1358" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_1324_2)">
+<rect x="118.0" y="1358" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="118.0" y="1358" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="118.0" y="1486.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="128.0" y="1508.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">Dunia Yang Nanti</text>
+<text x="128.0" y="1526.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Sheila On 7</text>
+<text x="124.0" y="1374.0" fill="#D9C08A" font-size="10">#3 184/1.00/1.00</text>
+</g>
+<clipPath id="c20_1324_3"><rect x="20" y="1358" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_1324_3)">
+<rect x="314.0" y="1358" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="314.0" y="1358" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="314.0" y="1486.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="324.0" y="1508.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">All I Want for Chr</text>
+<text x="324.0" y="1526.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Mariah Carey</text>
+<text x="320.0" y="1374.0" fill="#D9C08A" font-size="10">#4 184/1.00/1.00</text>
+</g>
+<clipPath id="c20_1324_4"><rect x="20" y="1358" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_1324_4)">
+<rect x="510.0" y="1358" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="1.00" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="510.0" y="1358" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.18"/>
+<rect x="510.0" y="1486.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.55"/>
+<text x="520.0" y="1508.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="1.00">Jangan Paksa Rindu</text>
+<text x="520.0" y="1526.0" fill="#7FA3A0" font-size="11.0" fill-opacity="1.00">Raim Laode</text>
+<text x="516.0" y="1374.0" fill="#D9C08A" font-size="10">#5 184/1.00/1.00</text>
+</g>
+<clipPath id="c20_1324_5"><rect x="20" y="1358" width="800" height="184.0"/></clipPath>
+<g clip-path="url(#c20_1324_5)">
+<rect x="706.0" y="1358" width="184.0" height="184.0" rx="14.0" fill="#09222C" fill-opacity="0.79" stroke="#3ED6C5" stroke-opacity="0.20"/>
+<rect x="706.0" y="1358" width="184.0" height="184.0" rx="14.0" fill="#3ED6C5" fill-opacity="0.14"/>
+<rect x="706.0" y="1486.0" width="184.0" height="56.0" fill="#01090C" fill-opacity="0.43"/>
+<text x="716.0" y="1508.0" fill="#E8F4F2" font-size="12.0" font-weight="bold" fill-opacity="0.38">Yang Terdalam</text>
+<text x="716.0" y="1526.0" fill="#7FA3A0" font-size="11.0" fill-opacity="0.38">Peterpan</text>
+<text x="712.0" y="1374.0" fill="#D9C08A" font-size="10">#6 114/0.79/0.48</text>
+</g>
+<rect x="780.0" y="1358" width="40.0" height="184.0" rx="8" fill="#050D11" fill-opacity="0.45" stroke="#3ED6C5" stroke-opacity="0.3"/>
+<text x="800.0" y="1457.0" fill="#E8F4F2" font-size="22" text-anchor="middle" fill-opacity="0.75">&#8250;</text>
+<rect x="20" y="1358" width="40.0" height="184.0" rx="8" fill="#050D11" fill-opacity="0.45" stroke="#3ED6C5" stroke-opacity="0.3"/>
+<text x="40.0" y="1457.0" fill="#E8F4F2" font-size="22" text-anchor="middle" fill-opacity="0.75">&#8249;</text>
+<text x="20" y="1640" fill="#3ED6C5" font-size="15" font-weight="bold">FRAME 6 — Pill chevron: LAMA vs BARU vs SELAMA ANIMASI (40 px, setinggi kartu, di atas strip)</text>
+<text x="20" y="1660" fill="#7FA3A0" font-size="12">Revisi Mr Wan 2026-12-17 04:15 WIB ("chevron sama pillnya dibuat lebih transparan lagi") + R5 fade animasi. Kartu di bawah pill = #5 di rest 98 (114 px, alpha 0,79).</text>
+<text x="20" y="1674" fill="#E8F4F2" font-size="13" font-weight="bold">LAMA (batch 7)</text>
+<text x="20" y="1692" fill="#7FA3A0" font-size="11">bg 0,72 · glyph 0,90</text>
+<rect x="20" y="1702" width="114" height="114" rx="8" fill="#09222C" fill-opacity="0.79" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="20" y="1702" width="114" height="114" rx="8" fill="#3ED6C5" fill-opacity="0.14"/>
+<text x="26" y="1718" fill="#D9C08A" font-size="10">#5 114/0,79</text>
+<rect x="94" y="1702" width="40" height="114" rx="8" fill="#050D11" fill-opacity="0.72" stroke="#3ED6C5" stroke-opacity="0.3"/>
+<text x="114" y="1766.0" fill="#E8F4F2" font-size="22" text-anchor="middle" fill-opacity="0.90">&#8250;</text>
+<text x="20" y="1834" fill="#7FA3A0" font-size="11">menutupi 83% peek 48 px</text>
+<text x="300" y="1674" fill="#E8F4F2" font-size="13" font-weight="bold">BARU (batch 8, diam)</text>
+<text x="300" y="1692" fill="#7FA3A0" font-size="11">bg 0,45 · glyph 0,75</text>
+<rect x="300" y="1702" width="114" height="114" rx="8" fill="#09222C" fill-opacity="0.79" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="300" y="1702" width="114" height="114" rx="8" fill="#3ED6C5" fill-opacity="0.14"/>
+<text x="306" y="1718" fill="#D9C08A" font-size="10">#5 114/0,79</text>
+<rect x="374" y="1702" width="40" height="114" rx="8" fill="#050D11" fill-opacity="0.45" stroke="#3ED6C5" stroke-opacity="0.3"/>
+<text x="394" y="1766.0" fill="#E8F4F2" font-size="22" text-anchor="middle" fill-opacity="0.75">&#8250;</text>
+<text x="300" y="1834" fill="#7FA3A0" font-size="11">74 px dari 114 px tetap kelihatan</text>
+<text x="580" y="1674" fill="#E8F4F2" font-size="13" font-weight="bold">BARU (batch 8, animasi)</text>
+<text x="580" y="1692" fill="#7FA3A0" font-size="11">bg 0,25 · glyph 0,42</text>
+<rect x="580" y="1702" width="114" height="114" rx="8" fill="#09222C" fill-opacity="0.79" stroke="#3ED6C5" stroke-opacity="0.25"/>
+<rect x="580" y="1702" width="114" height="114" rx="8" fill="#3ED6C5" fill-opacity="0.14"/>
+<text x="586" y="1718" fill="#D9C08A" font-size="10">#5 114/0,79</text>
+<rect x="654" y="1702" width="40" height="114" rx="8" fill="#050D11" fill-opacity="0.25" stroke="#3ED6C5" stroke-opacity="0.3"/>
+<text x="674" y="1766.0" fill="#E8F4F2" font-size="22" text-anchor="middle" fill-opacity="0.42">&#8250;</text>
+<text x="580" y="1834" fill="#7FA3A0" font-size="11">kartu masuk kelihatan tumbuh</text>
+<text x="20" y="1864" fill="#7FA3A0" font-size="12">Catatan jujur: mock ini skema geometri (posisi/vis/alpha/label dihitung dari fungsi lib), BUKAN screenshot aplikasi — cover asli, font, dan warna cover tidak digambar.</text>
+<text x="20" y="1884" fill="#7FA3A0" font-size="12">Tegangan pill-vs-peek: di rest ujung (scroll 0 / max 756) peek cuma 16 px dan pill 40 px menutupinya penuh — tapi pill baru 0,45 tembus pandang,</text>
+<text x="20" y="1904" fill="#7FA3A0" font-size="12">jadi sliver tetap samar kelihatan; pill sendiri jadi isyarat gesernya.</text>
+</svg>

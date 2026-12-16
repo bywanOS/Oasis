@@ -1,0 +1,78 @@
+=== Oasis 0.1.56 fix batch 8 — run log (worktree fix7-w1, base 71c36bb) ===
+Wed Dec 16 21:26:01 UTC 2026 (tes + build pertama); artefak final di-link ulang 21:27 UTC sesudah
+pengecekan warning (touch src/lib.rs, sumber tidak berubah) — lihat catatan hash di bawah.
+
+--- cargo test --offline ---
+running 148 tests (lib)
+test result: ok. 147 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.17s
+running 0 tests (bin Oasis)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 2 tests (bin oasis-updater, helper)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+running 0 tests (bin probe-innertube)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 26 tests (tests/core.rs)
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+running 0 tests (doc-tests)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Baseline batch 7: lib 144 + helper 2 + core 26. Batch 8: lib 147 (+3 tes baru),
+helper 2, core 26 — 0 gagal.
+Tes baru: strip_rest_next_prev_chevron_mendarat_di_rest,
+strip_diam_simetri_kedua_tepi_parsial, slide_pill_alpha_lebih_transparan_dan_fade_animasi.
+Tes dimutakhirkan: strip_snap_ke_batas_kartu (rest setengah-step),
+strip_peek_kartu_berikutnya_terpotong_48px -> ..._16px (card 184, step 196, max 756),
+slide_pill_alpha di tes slide_pill_rect (0,45/0,75 + 0,75/1,0).
+
+--- build ---
+cargo build --offline --release --target x86_64-pc-windows-gnullvm
+(PATH += ~/workspace/.tools/llvm-mingw/bin — linker x86_64-w64-mingw32-clang)
+4 warnings — SEMUANYA pra-ada, bukan dari perubahan batch 8:
+  romanize.rs:10 unreachable pattern; mod.rs:2663 parens tidak perlu;
+  actions.rs:1344 `fetched` tidak pernah dibaca; mod.rs:63 search_pill_w +
+  Action::SearchPill dead code.
+-rwxrwx--- 4344320 Oasis.exe
+-rwxrwx--- 445440 oasis-updater.exe
+
+--- artefak final (di-link 21:27 UTC, sesudah pengecekan warning) ---
+7b17203537dd43f88e3551624e97304b4229ab9b2f0acd8f55a46adda5ab065c  target/x86_64-pc-windows-gnullvm/release/Oasis.exe
+27eed5d1770d0f146b7297494f2defbf7591a9d137e8bb0f4282c964db0a219f  target/x86_64-pc-windows-gnullvm/release/oasis-updater.exe
+Version resource terverifikasi di exe final: VS_FIXEDFILEINFO signature ada,
+FileVersionMS/LS = 0.1 / 56.0 (assets/oasis.rc: FILEVERSION 0,1,56,0 — tidak diubah).
+CATATAN HASH: tiap kali cargo me-link ulang sumber yang SAMA, hash exe berubah
+(97f77140... -> c3366734... -> 7b172035... untuk tiga link berurutan) karena
+PE TimeDateStamp. Jadi hash di atas adalah hash artefak di disk saat ini,
+bukan sidik jari sumber — koordinator harap verifikasi via version resource
+0.1.56.0 + rebuild, bukan kesamaan hash antar-link.
+Updater: sumbernya TIDAK disentuh (git diff kosong untuk updater); binernya ikut
+ter-link ulang oleh cargo karena lib berubah, jadi hash-nya ikut berubah dari
+build batch 7 — JANGAN ikutkan updater hasil build ini saat install; pakai
+updater yang sudah terinstall di laptop (34b5b7f3...).
+
+--- Wine (render aplikasi) — GAGAL, sama seperti batch 7 ---
+timeout 60 wine target/x86_64-pc-windows-gnullvm/release/Oasis.exe
+(prefix ~/.wine yang sudah ada)
+thread 'main' panicked at src/app/mod.rs:1492:14:
+render target: Error { code: HRESULT(0x887A0004), message: "" }
+(DXGI_ERROR_UNSUPPORTED — tidak ada device D3D / tidak ada X display di Wine
+headless.) Tidak ada frame Home yang bisa diambil dari Wine. Klaim gerak
+bersandar pada: tes unit geometri/easing + mock frame-by-frame + build hijau —
+BUKAN render aplikasi. Log Wine lengkap: /tmp/wine-fix8.log (di VM ini).
+
+--- mock frame-by-frame ---
+python3 docs/batch56-fix8/gen-frames.py
+t=0 scroll=98.0 cards=[(0, 110, 86.0, 0.71, 0.01), (1, 306, 184.0, 1.0, 1.0), (2, 502, 184.0, 1.0, 1.0), (3, 698, 184.0, 1.0, 1.0), (4, 894, 114.0, 0.79, 0.48)]
+t=300 scroll=196.0 cards=[(1, 208, 184.0, 1.0, 1.0), (2, 404, 184.0, 1.0, 1.0), (3, 600, 184.0, 1.0, 1.0), (4, 796, 184.0, 1.0, 1.0), (5, 992, 16.0, 0.5, 0.0)]
+t=600 scroll=294.0 cards=[(1, 110, 86.0, 0.71, 0.01), (2, 306, 184.0, 1.0, 1.0), (3, 502, 184.0, 1.0, 1.0), (4, 698, 184.0, 1.0, 1.0), (5, 894, 114.0, 0.79, 0.48)]
+batch7 diam: [(0, 208, 176.0), (1, 396, 176.0), (2, 584, 176.0), (3, 772, 176.0), (4, 960, 48.0)]
+strip_card_w check: (800-16-12-3*12)/4 = 184.0
+max check: 8*196-12-800 = 756
+timer kick: chevron first frame 16ms -> easeInOut(16/600) = 7.59e-05 -> 0.015 px
+timer kick: wheel first frame 16ms -> easeInOut(16/300) = 6.07e-04 -> 0.036 px dari 60
+tanpa kick worst 250ms: chevron 56.71 px (28,9%); wheel 58.89 px (98,1%)
+rsvg-convert -o docs/batch56-fix8/strip-fix8-frames.png docs/batch56-fix8/strip-fix8-frames.svg
+PNG 1440x2060, 338912 B.
+
+--- git ---
+git status (akhir): M src/app/actions.rs, M src/app/draw.rs, M src/lib.rs,
+?? docs/batch56-fix8/. TIDAK ADA commit. src/lyrics.rs, stash@{0}, worktree
+fix5-*/fix6-w1/fix7-w1 tidak disentuh; tidak ada `cargo fmt`.

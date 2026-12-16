@@ -2243,12 +2243,20 @@ impl App {
                 // klik (step dari strip_geom) — dulu satu klik
                 // melompat view-40 ~= 4 kartu dalam 300ms,
                 // mata cuma melihat lompatan, bukan singkap.
+                // v0.1.56 fix batch 8 (R4): target = posisi
+                // diam SEBELUMNYA, bukan scroll - step buta —
+                // dari posisi bukan-rest (habis wheel/drag)
+                // tetap mendarat di rest, bukan di luar rest.
                 let (_, _, step) = self.strip_geom(kind);
-                self.strip_anim_start(kind, self.strip_scroll(kind) - step);
+                let target =
+                    oasis::strip_rest_prev(self.strip_scroll(kind), step, self.strip_max(kind));
+                self.strip_anim_start(kind, target);
             }
             Action::StripRight(kind) => {
                 let (_, _, step) = self.strip_geom(kind);
-                self.strip_anim_start(kind, self.strip_scroll(kind) + step);
+                let target =
+                    oasis::strip_rest_next(self.strip_scroll(kind), step, self.strip_max(kind));
+                self.strip_anim_start(kind, target);
             }
             Action::QueueJump(i) => {
                 if self.queue.jump_to(i).is_some() {
@@ -3758,6 +3766,19 @@ impl App {
         }
         self.strip_anim_dur_ms = dur_ms;
         self.strip_anim = Some((kind, from, target, std::time::Instant::now()));
+        // v0.1.56 fix batch 8 (R1): KICK timer ke 16ms +
+        // invalidate LANGSUNG — tanpa ini animasi yang dimulai
+        // dari idle menunggu 0-250ms sampai WM_TIMER berikutnya
+        // (timer idle 250ms), dan frame pertama sudah melompat
+        // 29% (chevron 600ms) sampai 98% (wheel 300ms) jarak.
+        // tick() sendiri baru me-re-arm ke 16ms sesudah frame
+        // pertama, jadi kick harus di sini, di tempat animasi
+        // dimulai. Pola yang sama kayak hero (tick 16ms selama
+        // animasi, balik 250ms sesudahnya — lihat tick()).
+        unsafe {
+            let _ = SetTimer(self.hwnd, TIMER_TICK, 16, None);
+            let _ = InvalidateRect(self.hwnd, None, false);
+        }
     }
     /// Drag strip jalan: scroll = awal - geser jari (geser
     /// kanan = konten ikut kanan = scroll berkurang).
@@ -3770,7 +3791,9 @@ impl App {
     }
     /// Lepas drag strip: geser < 6px = KLIK (dispatch ulang
     /// hit teratas di titik lepas, kecuali hit strip
-    /// sendiri); geser jauh = SNAP ke kartu utuh + animasi.
+    /// sendiri); geser jauh = SNAP ke posisi diam terdekat
+    /// (strip_snap — v0.1.56 fix batch 8, R4: rest offset
+    /// setengah-step, bukan batas kartu) + animasi.
     pub fn strip_drag_end(&mut self, x: f32, y: f32) {
         let Some((kind, start_x, _)) = self.strip_drag.take() else {
             return;
