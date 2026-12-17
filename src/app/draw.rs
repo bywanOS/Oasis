@@ -2283,6 +2283,148 @@ impl App {
         y + card_h + GAP
     }
 
+    /// Baris lingkaran artis SATU SEKSI Home (batch 10, W4):
+    /// `section.artists` (kartu UC dari server) — pola
+    /// draw_artist_strip yang sudah ada: lingkaran 84 +
+    /// nama 28, scrollcraft tepi, pill slide setinggi kartu,
+    /// drag strip. Beda: foto dari cover_url kartu (eksak
+    /// dari server, bukan resolve by-name), fallback
+    /// artist_photo (cache artist_thumbs), lalu inisial.
+    /// Klik = HomeArtistCard(si, i) -> halaman artis via UC.
+    fn draw_section_artist_strip(
+        &mut self,
+        x: f32,
+        w: f32,
+        y: f32,
+        top: f32,
+        bottom: f32,
+        si: usize,
+        cards: &[oasis::model::PlaylistCard],
+    ) -> f32 {
+        if cards.is_empty() {
+            return y;
+        }
+        let kind = StripKind::HomeSecArtists(si);
+        let d = 84.0;
+        let card_h = 112.0;
+        let step = d + GAP;
+        let total = cards.len() as f32 * step - GAP;
+        let view = w - PAD * 2.0;
+        self.home_sec_artists_geom.insert(si, (total, view, step));
+        let max = (total - view).max(0.0);
+        let scroll = self.strip_scroll(kind).clamp(0.0, max);
+        let strip_r = rect(x + PAD, y, x + w - PAD, y + card_h);
+        let clipped = if strip_r.bottom > top && strip_r.top < bottom {
+            unsafe {
+                self.target.PushAxisAlignedClip(
+                    &strip_r,
+                    windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                );
+            }
+            true
+        } else {
+            false
+        };
+        for (i, card) in cards.iter().enumerate() {
+            let cx0 = x + PAD + i as f32 * step - scroll;
+            if cx0 + d < x + PAD || cx0 > x + w - PAD {
+                continue;
+            }
+            let (vis_w, _) = oasis::strip_card_reveal(cx0, d, x + PAD, x + w - PAD);
+            if vis_w <= 0.0 {
+                continue;
+            }
+            let (scale, dy, alpha) =
+                oasis::scrollcraft(cx0 + d / 2.0, x + PAD, x + w - PAD, vis_w / d);
+            let dd = d * scale;
+            let ccx = cx0 + d / 2.0;
+            let ccy = y + d / 2.0 + dy;
+            let r = rect(cx0, y, cx0 + d, y + card_h);
+            if r.bottom <= top || r.top >= bottom {
+                continue;
+            }
+            self.circle(
+                ccx,
+                ccy,
+                dd / 2.0,
+                &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0 * alpha)),
+            );
+            // Foto: cover_url kartu (eksak server) dulu —
+            // pola artist_photo (avatar 160, cache thumbs).
+            // Tanpa cover_url: artist_photo by-name (cache
+            // artist_thumbs). Tanpa keduanya: inisial.
+            let mut drew_photo = false;
+            if let Some(url) = &card.cover_url {
+                let sized = oasis::avatar_url_sized(url, 160);
+                if let Some(bmp) = self
+                    .thumbs_big
+                    .get(&sized)
+                    .flatten()
+                    .or_else(|| self.thumbs.get(&sized).flatten())
+                {
+                    self.cover_circle(&bmp, ccx, ccy, dd / 2.0, alpha);
+                    drew_photo = true;
+                } else if !self.thumb_fetching.contains(&sized) {
+                    self.thumb_fetching.insert(sized.clone());
+                    self.fetch_thumb_urls(vec![(sized.clone(), sized)], false);
+                }
+            }
+            if !drew_photo && !self.artist_photo(&card.title, ccx, ccy, dd / 2.0, alpha) {
+                let initial = card
+                    .title
+                    .chars()
+                    .next()
+                    .unwrap_or('?')
+                    .to_string()
+                    .to_uppercase();
+                self.text(
+                    &initial,
+                    &self.f15bc.clone(),
+                    rect(ccx - dd / 2.0, ccy - 16.0, ccx + dd / 2.0, ccy + 16.0),
+                    &self.brush(color(TURQ().0, TURQ().1, TURQ().2, alpha)),
+                );
+            }
+            self.text(
+                &card.title,
+                &self.f12c.clone(),
+                rect(cx0 - 4.0, y + d + 8.0, cx0 + d + 4.0, y + d + 28.0),
+                &self.brush(color(INK().0, INK().1, INK().2, alpha)),
+            );
+            // TANPA tooltip (pola draw_artist_strip batch 3).
+            self.hit(r, Action::HomeArtistCard(si, i), None);
+        }
+        if clipped {
+            unsafe { self.target.PopAxisAlignedClip() };
+        }
+        self.strip_rects.push((
+            kind,
+            rect(
+                strip_r.left,
+                strip_r.top + TITLEBAR_H,
+                strip_r.right,
+                strip_r.bottom + TITLEBAR_H,
+            ),
+        ));
+        self.hit(strip_r, Action::StripDrag(kind), None);
+        if max > 0.0 {
+            let (pl, pr) = (
+                oasis::slide_pill_rect(x + PAD, x + w - PAD, y, card_h, true),
+                oasis::slide_pill_rect(x + PAD, x + w - PAD, y, card_h, false),
+            );
+            if scroll > 0.0 {
+                self.draw_slide_pill(rect(pl.0, pl.1, pl.2, pl.3), true, Action::StripLeft(kind));
+            }
+            if scroll < max {
+                self.draw_slide_pill(
+                    rect(pr.0, pr.1, pr.2, pr.3),
+                    false,
+                    Action::StripRight(kind),
+                );
+            }
+        }
+        y + card_h + GAP
+    }
+
     /// Empty state Oasis (Mr Wan 16:53 WIB): logo gelombang
     /// Oasis SAJA, garis-garisnya transparan tanpa background/
     /// kartu ilustrasi splash, ukuran pas di atas judul.
@@ -3747,9 +3889,16 @@ impl App {
             } else {
                 pcard_w + GAP
             };
-            total_h +=
-                36.0 + song_strip_h(sec.songs.len()) + strip_h
-                    + GAP;
+            // Batch 10, W4: baris lingkaran artis seksi
+            // (112 = lingkaran 84 + nama 28) + GAP sesudah
+            // baris + GAP sesudah seksi — rumus SAMA kayak
+            // baris "Recommended artists" di bawah.
+            let artists_h = if sec.artists.is_empty() {
+                0.0
+            } else {
+                112.0 + GAP + GAP
+            };
+            total_h += 36.0 + song_strip_h(sec.songs.len()) + strip_h + artists_h + GAP;
         }
         // v0.1.52: artis rekomendasi dihitung dari seksi yang
         // TAMPIL (sesudah filter "tidak tertarik") — dipakai
@@ -4258,6 +4407,14 @@ impl App {
                         }
                     }
                     y += card_h + GAP;
+                }
+                // Batch 10, W4: baris lingkaran artis seksi
+                // ("Artis teratas" Charts, 40 UC) — pola baris
+                // artis Home yang sudah ada (draw_artist_strip).
+                if !section.artists.is_empty() {
+                    let artists = section.artists.clone();
+                    y = app.draw_section_artist_strip(x, w, y, top, bottom, si, &artists);
+                    y += GAP;
                 }
                 y += GAP;
             }
