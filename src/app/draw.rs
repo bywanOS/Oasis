@@ -1928,12 +1928,13 @@ impl App {
     /// 0.1.46-0.1.50). Mekanisme sama persis kayak strip
     /// playlist 0.1.50: drag ikut jari, lepas = snap 600ms
     /// easeInOutCubic (fix batch 7, dulu 300ms easeOutCubic),
-    /// peel NYINGKAP berbasis lebar 0,45->1,0
-    /// + parallax cover ±20 di dalam clip (peel_rects,
+    /// peel NYINGKAP berbasis lebar (peel_rects,
     /// v0.1.56 fix batch 4, spek §10 + APK v6/v7: tinggi/gap
     /// tetap, cover terungkap bukan di-scale; ScrollCraft
-    /// 0.1.54 dicabut di strip ini), klik (|dx|<6)
-    /// diteruskan ke hit kartu di strip_drag_end. `songs` = potongan lagu
+    /// 0.1.54 dicabut di strip ini) — v0.1.56 fix batch 9
+    /// (spek §27): cover CENTER_CROP ke rect kelihatan,
+    /// tanpa parallax, label tanpa fade, alpha tepi 1,0.
+    /// Klik (|dx|<6) diteruskan ke hit kartu di strip_drag_end. `songs` = potongan lagu
     /// seksi; `act(i)` = aksi klik kartu ke-i (indeks ASLI
     /// di seksi — pemanggil yang menggesernya, mis. quick
     /// picks +8). `id` = kunci scroll/geometri (lihat
@@ -1961,12 +1962,6 @@ impl App {
         self.home_songs_geom.insert(id, (total, view, card_w + GAP));
         let max = (total - view).max(0.0);
         let scroll = self.strip_scroll(kind).clamp(0.0, max);
-        let drag_dx = if self.strip_drag.map(|(k, _, _)| k) == Some(kind) {
-            self.strip_drag_dx
-        } else {
-            0.0
-        };
-        let shift = oasis::strip_cover_parallax(drag_dx);
         let strip_r = rect(x + PAD, y, x + w - PAD, y + card_w);
         let clipped = if strip_r.bottom > top && strip_r.top < bottom {
             unsafe {
@@ -1993,15 +1988,14 @@ impl App {
             // DICABUT di strip ini: video referensi kartu
             // tepi tingginya sama persis, cuma lebarnya
             // terpotong viewport. Hit tetap selebar kartu penuh.
+            // v0.1.56 fix batch 9 (spek §27): cover CENTER_CROP
+            // ke rect kelihatan (peel_rects) — tanpa parallax,
+            // alpha tepi 1,0.
             let (rt, cvt, vis_w, alpha) =
-                oasis::peel_rects(cx0, y, card_w, x + PAD, x + w - PAD, shift);
+                oasis::peel_rects(cx0, y, card_w, x + PAD, x + w - PAD);
             if vis_w <= 0.0 {
                 continue;
             }
-            // v0.1.56 fix batch 5 ITEM 7: label hilang total
-            // saat kartu menyempit jadi celah (peel_label_alpha),
-            // bukan serpihan teks di celah.
-            let label_a = oasis::peel_label_alpha(vis_w, card_w);
             let r = rect(rt.0, rt.1, rt.2, rt.3);
             if r.bottom <= top || r.top >= bottom {
                 continue;
@@ -2027,9 +2021,11 @@ impl App {
             }
             // Cover FULL-BLEED (v0.1.52, Mr Wan 02:25 WIB):
             // cover = kartu itu sendiri (r), tanpa inset 8px
-            // / frame di dalam kartu. Parallax ikut jari di
-            // dalam clip kartu (terungkap, bukan diskala):
-            // cov selebar kartu penuh + shift (peel_rects).
+            // / frame di dalam kartu. v0.1.56 fix batch 9
+            // (spek §27): cover CENTER_CROP ke rect kelihatan
+            // (peel_rects) — tengah cover di tengah rect
+            // kelihatan, terpotong clip kartu/strip, tanpa
+            // parallax dan tanpa diskala.
             let cov = rect(cvt.0, cvt.1, cvt.2, cvt.3);
             let cc = self.push_rounded_clip(r, RADIUS);
             self.rr(
@@ -2086,29 +2082,34 @@ impl App {
                     (1.0, BG(), 0.0),
                 ],
             );
-            // Label di-clip ke rect kartu (peel_label_rects)
-            // dan dikali label_a: hilang di celah sempit,
-            // penuh di kartu terungkap.
+            // Label (v0.1.56 fix batch 9, spek §27): TANPA
+            // fade — alpha 1,0 selalu, kepotong biasa di tepi
+            // kayak Resona. Rect layout TETAP rect kartu penuh
+            // (peel_label_rects): DrawText me-layout dari tepi
+            // kiri rect, jadi memotong kiri rect akan me-restart
+            // judul di tepi view, bukan memotongnya tengah kata.
+            // Potongan ke rect kelihatan dikerjakan DrawText
+            // CLIP (ke rect kartu) + clip strip selevel di atas
+            // (PushAxisAlignedClip strip_r = view, aktif selama
+            // loop ini) — label tampak hanya di irisan keduanya.
             let (title_r, artist_r) = oasis::peel_label_rects(rt);
             let title_b = if is_cur {
-                self.brush(color(TURQ().0, TURQ().1, TURQ().2, alpha * label_a))
+                self.brush(color(TURQ().0, TURQ().1, TURQ().2, alpha))
             } else {
-                self.brush(color(INK().0, INK().1, INK().2, alpha * label_a))
+                self.brush(color(INK().0, INK().1, INK().2, alpha))
             };
-            if label_a > 0.0 {
-                self.text(
-                    &t.title,
-                    &self.f13b.clone(),
-                    rect(title_r.0, title_r.1, title_r.2, title_r.3),
-                    &title_b,
-                );
-                self.text(
-                    &t.artist,
-                    &self.f12.clone(),
-                    rect(artist_r.0, artist_r.1, artist_r.2, artist_r.3),
-                    &self.brush(color(DIM().0, DIM().1, DIM().2, alpha * label_a)),
-                );
-            }
+            self.text(
+                &t.title,
+                &self.f13b.clone(),
+                rect(title_r.0, title_r.1, title_r.2, title_r.3),
+                &title_b,
+            );
+            self.text(
+                &t.artist,
+                &self.f12.clone(),
+                rect(artist_r.0, artist_r.1, artist_r.2, artist_r.3),
+                &self.brush(color(DIM().0, DIM().1, DIM().2, alpha)),
+            );
             self.hit(r, act(i), None);
         }
         if clipped {
@@ -4125,11 +4126,13 @@ impl App {
                 // Strip horizontal playlist (v0.1.50, Mr Wan
                 // 21:44 WIB): SATU baris, kartu bisa di-drag/
                 // swipe kayak APK — peel: kartu masuk melebar
-                // dari celah + fade, cover parallax ikut jari,
-                // bukan lompatan. Kartu ukuran sama persis
-                // (revisi 15:26 WIB), cover kotak utuh + teks
-                // fade di dalam. Lagu seksi di atas tetap
-                // grid/baris vertikal (bukan kartu cover).
+                // dari celah, cover CENTER_CROP ke rect
+                // kelihatan (v0.1.56 fix batch 9, spek §27),
+                // tanpa parallax, tanpa fade, bukan lompatan.
+                // Kartu ukuran sama persis (revisi 15:26 WIB),
+                // cover kotak utuh + teks di dalam. Lagu seksi
+                // di atas tetap grid/baris vertikal (bukan
+                // kartu cover).
                 let cols = (((w - PAD * 2.0 + GAP) / (250.0 + GAP)).floor() as usize).clamp(2, 4);
                 // v0.1.56 fix batch 7 (R2-a): kartu playlist
                 // juga pakai strip_card_w — peek ~48px kartu
@@ -4137,7 +4140,7 @@ impl App {
                 // pcard_w di total_h di atas, supaya scroll
                 // tidak kepotong/kelebihan satu strip).
                 let card_w = oasis::strip_card_w(w - PAD * 2.0, cols);
-                let card_h = card_w; // cover kotak utuh + teks fade di dalam
+                let card_h = card_w; // cover kotak utuh + teks di dalam
                 if !section.playlists.is_empty() {
                     let kind = StripKind::HomeSec(si);
                     let total = section.playlists.len() as f32 * (card_w + GAP) - GAP;
@@ -4145,8 +4148,6 @@ impl App {
                     app.home_strip_geom.insert(si, (total, view, card_w + GAP));
                     let max = (total - view).max(0.0);
                     let scroll = app.strip_scroll(kind).clamp(0.0, max);
-                    let drag_dx = if app.strip_drag.map(|(k, _, _)| k) == Some(kind) { app.strip_drag_dx } else { 0.0 };
-                    let shift = oasis::strip_cover_parallax(drag_dx);
                     let strip_r = rect(x + PAD, y, x + w - PAD, y + card_h);
                     let clipped = if strip_r.bottom > top && strip_r.top < bottom {
                         unsafe {
@@ -4166,13 +4167,13 @@ impl App {
                         // TIDAK di-scale, TIDAK turun; lebar
                         // kelihatan dipotong clip strip. Hit
                         // tetap selebar kartu penuh.
+                        // v0.1.56 fix batch 9 (spek §27): cover
+                        // CENTER_CROP ke rect kelihatan
+                        // (peel_rects) — tanpa parallax, alpha
+                        // tepi 1,0.
                         let cy0 = y;
-                        let (rt, cvt, vis_w, alpha) = oasis::peel_rects(cx0, cy0, card_w, x + PAD, x + w - PAD, shift);
+                        let (rt, cvt, vis_w, alpha) = oasis::peel_rects(cx0, cy0, card_w, x + PAD, x + w - PAD);
                         if vis_w <= 0.0 { continue; }
-                        // v0.1.56 fix batch 5 ITEM 7: label hilang
-                        // total saat kartu menyempit jadi celah
-                        // (peel_label_alpha), bukan serpihan teks.
-                        let label_a = oasis::peel_label_alpha(vis_w, card_w);
                         if cy0 + card_h > top && cy0 < bottom {
                             let r = rect(rt.0, rt.1, rt.2, rt.3);
                             app.rr(r, RADIUS, &app.brush(color(CARD().0, CARD().1, CARD().2, 0.65 * alpha)));
@@ -4183,9 +4184,9 @@ impl App {
                             // kartu itu sendiri (r), tanpa inset
                             // 8px / frame di dalam kartu. Judul/
                             // subjudul di atas fade gelap bawah.
-                            // Parallax: cover selebar kartu penuh
-                            // + shift (peel_rects), terpotong
-                            // clip kartu (terungkap, bukan diskala).
+                            // v0.1.56 fix batch 9 (spek §27):
+                            // cover CENTER_CROP ke rect kelihatan
+                            // (peel_rects), tanpa parallax.
                             let cov = rect(cvt.0, cvt.1, cvt.2, cvt.3);
                             let cc = app.push_rounded_clip(r, RADIUS);
                             app.rr(cov, RADIUS, &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0 * alpha)));
@@ -4212,13 +4213,14 @@ impl App {
                             // DIBUANG — klik kartu = buka detail
                             // (HomeCard). Judul dilebarkan penuh
                             // (dulu cov.right-52 buat lingkaran play).
-                            // Label di-clip ke rect kartu
-                            // (peel_label_rects) dan dikali label_a.
+                            // Label (v0.1.56 fix batch 9, spek §27):
+                            // TANPA fade, alpha 1,0 — rect layout
+                            // tetap rect kartu penuh, potongan ke
+                            // rect kelihatan dikerjakan DrawText
+                            // CLIP + clip strip (lihat draw_song_strip).
                             let (title_r, artist_r) = oasis::peel_label_rects(rt);
-                            if label_a > 0.0 {
-                                app.text(&card.title, &app.f13b.clone(), rect(title_r.0, title_r.1, title_r.2, title_r.3), &app.brush(color(INK().0, INK().1, INK().2, alpha * label_a)));
-                                app.text(&card.subtitle, &app.f12.clone(), rect(artist_r.0, artist_r.1, artist_r.2, artist_r.3), &app.brush(color(DIM().0, DIM().1, DIM().2, alpha * label_a)));
-                            }
+                            app.text(&card.title, &app.f13b.clone(), rect(title_r.0, title_r.1, title_r.2, title_r.3), &app.brush(color(INK().0, INK().1, INK().2, alpha)));
+                            app.text(&card.subtitle, &app.f12.clone(), rect(artist_r.0, artist_r.1, artist_r.2, artist_r.3), &app.brush(color(DIM().0, DIM().1, DIM().2, alpha)));
                             // 0.1.56 fix batch 4 (ITEM C, audit
                             // tooltip): TANPA tooltip "Lihat isi
                             // playlist" — strip kartu satu baris di
@@ -4553,7 +4555,8 @@ impl App {
                 // 0.1.47 + 17:41/17:42): geser per viewport,
                 // pill cuma pas bisa scroll, redup default.
                 // v0.1.50: + drag/swipe, animasi snap 600ms (fix batch 7),
-                // peel (fade + parallax cover) kayak APK.
+                // peel kayak APK. v0.1.56 fix batch 9 (spek §27):
+                // parallax cover DIHAPUS — cover nempel ke kartu.
                 let kind = StripKind::ArtistAlbums;
                 let card = 132.0f32;
                 let total = albums.len() as f32 * card - 12.0;
@@ -4563,12 +4566,6 @@ impl App {
                 let max = (total - view).max(0.0);
                 app.artist_albums_scroll = app.artist_albums_scroll.clamp(0.0, max);
                 let scroll = app.artist_albums_scroll;
-                let drag_dx = if app.strip_drag.map(|(k, _, _)| k) == Some(kind) {
-                    app.strip_drag_dx
-                } else {
-                    0.0
-                };
-                let shift = oasis::strip_cover_parallax(drag_dx);
                 let strip_r = rect(x + PAD, y + 44.0, x + w - PAD, y + 204.0);
                 let clipped = if strip_r.bottom > list_top && strip_r.top < bottom {
                     unsafe {
@@ -4604,7 +4601,9 @@ impl App {
                         cx0 + 120.0 - ehalf,
                         y + 44.0 + 120.0 - ehalf + edy,
                     );
-                    let cov = rect(cr.left + shift, cr.top, cr.right + shift, cr.bottom);
+                    // v0.1.56 fix batch 9 (spek §27): parallax
+                    // DIHAPUS — cover nempel 1:1 ke kartu (cov = cr).
+                    let cov = cr;
                     let cc = app.push_rounded_clip(cr, RADIUS);
                     app.rr(
                         cr,
@@ -7098,22 +7097,21 @@ impl App {
     /// "pump-up pop", Mr Wan 19:19 WIB). Grad gelap atas
     /// cover ikut DIBUANG (tidak ada teks di atas cover lagi,
     /// cover tampil utuh). Hit mencakup cover + label.
-    /// Kartu kategori Browse. `alpha`/`shift` = efek peel
-    /// strip (v0.1.50): alpha dari strip_card_reveal (kartu
-    /// masuk fade dari 0,45), shift = parallax cover
-    /// (strip_cover_parallax, cover bergeser di dalam clip
-    /// kotak r — terungkap, bukan diskala/gepeng). Grid
-    /// Show-all panggil (1.0, 0.0) = tanpa efek.
+    /// Kartu kategori Browse. `alpha` = efek peel
+    /// strip (v0.1.50): alpha dari strip_card_reveal (sejak
+    /// v0.1.56 fix batch 9 selalu 1,0 — alpha tepi dihapus,
+    /// spek §27). Parallax DIHAPUS batch 9: cover nempel 1:1
+    /// ke kartu (cov = r). Label TANPA fade batch 9, alpha
+    /// 1,0, kepotong clip strip di tepi. Grid Show-all
+    /// panggil (1.0) = tanpa efek.
     fn draw_category_card(
         &mut self,
         r: D2D_RECT_F,
         cat: &oasis::innertube::Category,
         idx: usize,
         alpha: f32,
-        shift: f32,
-        label_a: f32,
     ) {
-        let cov = rect(r.left + shift, r.top, r.right + shift, r.bottom);
+        let cov = r;
         let cc = self.push_rounded_clip(r, RADIUS);
         self.rr(
             r,
@@ -7149,22 +7147,21 @@ impl App {
             );
         }
         // v0.1.56 fix batch 5 ITEM 7: label di bawah cover
-        // (bukan di atas cover, jadi tidak butuh scrim) —
-        // tapi tetap dikali label_a: hilang di celah sempit,
-        // bukan serpihan teks di bawah celah cover.
-        if label_a > 0.0 {
-            self.text(
-                &cat.title,
-                &self.f13b.clone(),
-                rect(
-                    r.left,
-                    r.bottom + 6.0,
-                    r.right,
-                    r.bottom + oasis::CATEGORY_LABEL_H,
-                ),
-                &self.brush(color(INK().0, INK().1, INK().2, alpha * label_a)),
-            );
-        }
+        // (bukan di atas cover, jadi tidak butuh scrim).
+        // v0.1.56 fix batch 9 (spek §27): TANPA fade — alpha
+        // 1,0 selalu, kepotong biasa oleh clip strip di tepi
+        // (DrawText CLIP ke rect label + clip strip = view).
+        self.text(
+            &cat.title,
+            &self.f13b.clone(),
+            rect(
+                r.left,
+                r.bottom + 6.0,
+                r.right,
+                r.bottom + oasis::CATEGORY_LABEL_H,
+            ),
+            &self.brush(color(INK().0, INK().1, INK().2, alpha)),
+        );
         self.hit(
             rect(r.left, r.top, r.right, r.bottom + oasis::CATEGORY_LABEL_H),
             Action::CatOpen(idx),
@@ -7374,14 +7371,14 @@ impl App {
                             cat,
                             i,
                             1.0,
-                            0.0,
-                            1.0,
                         );
                     }
                 } else {
                     // Strip kategori (v0.1.50): drag/swipe +
-                    // animasi snap 600ms (fix batch 7) + peel (fade + parallax)
+                    // animasi snap 600ms (fix batch 7) + peel
                     // kayak APK — bukan lompatan instan lagi.
+                    // v0.1.56 fix batch 9 (spek §27): parallax
+                    // + fade label DIHAPUS.
                     // Drag hit didaftar sesudah kartu (menang pas
                     // tekan), pill sesudah drag (menang di zona
                     // pill). Klik (|dx|<6) diteruskan ke CatOpen
@@ -7396,12 +7393,6 @@ impl App {
                     let max = (total - view).max(0.0);
                     self.browse_cat_scroll = self.browse_cat_scroll.clamp(0.0, max);
                     let kind = StripKind::BrowseCat;
-                    let drag_dx = if self.strip_drag.map(|(k, _, _)| k) == Some(kind) {
-                        self.strip_drag_dx
-                    } else {
-                        0.0
-                    };
-                    let shift = oasis::strip_cover_parallax(drag_dx);
                     let strip_r = rect(
                         x + PAD,
                         strip_y,
@@ -7424,17 +7415,15 @@ impl App {
                         // rect layout penuh, tinggi/gap tetap,
                         // TIDAK di-scale, TIDAK turun; lebar
                         // kelihatan dipotong clip strip. Cover
-                        // di draw_category_card selebar kartu
-                        // penuh + shift (terungkap, bukan diskala).
+                        // di draw_category_card CENTER_CROP ke
+                        // rect kelihatan (v0.1.56 fix batch 9,
+                        // spek §27), tanpa parallax.
                         let (rt, _, vis_w, alpha) =
-                            oasis::peel_rects(cx0, strip_y, card, x + PAD, x + w - PAD, shift);
+                            oasis::peel_rects(cx0, strip_y, card, x + PAD, x + w - PAD);
                         if vis_w <= 0.0 {
                             continue;
                         }
-                        // v0.1.56 fix batch 5 ITEM 7: label hilang
-                        // total saat kartu menyempit jadi celah.
-                        let label_a = oasis::peel_label_alpha(vis_w, card);
-                        self.draw_category_card(rect(rt.0, rt.1, rt.2, rt.3), cat, i, alpha, shift, label_a);
+                        self.draw_category_card(rect(rt.0, rt.1, rt.2, rt.3), cat, i, alpha);
                         // Hit tetap selebar kartu penuh (didaftar
                         // sesudah, menang atas hit kecil di dalam
                         // draw_category_card).

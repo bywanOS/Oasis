@@ -1245,9 +1245,13 @@ pub fn strip_anim_pos(from: f32, to: f32, elapsed_ms: u128, dur_ms: u128) -> f32
 /// tengah penuh, tinggi/gap tetap; cover terpotong wadah
 /// jadi TERUNGKAP, bukan gepeng/scale).
 /// Kembalian: (lebar kartu yang kelihatan di viewport,
-/// alpha kartu). Penuh di dalam = (card_w, 1,0); sebagian
-/// di tepi = menyempit + meredup (alpha 0,45..1,0);
-/// di luar = (0, 0,45) -> pemanggil skip gambar.
+/// alpha kartu). v0.1.56 fix batch 9 (§27: "alignnya ttp
+/// tengah", terukur dari video Resona): alpha tepi DIHAPUS
+/// — kartu tepi terang penuh (1,0), tanpa meredup; yang
+/// berubah cuma LEBAR KELIHATAN (irisan dengan viewport).
+/// Penuh di dalam = (card_w, 1,0); sebagian di tepi =
+/// menyempit, alpha tetap 1,0; di luar = (0, 1,0) ->
+/// pemanggil skip gambar.
 pub fn strip_card_reveal(
     card_left: f32,
     card_w: f32,
@@ -1256,20 +1260,7 @@ pub fn strip_card_reveal(
 ) -> (f32, f32) {
     let vis = (card_left + card_w).min(view_right) - card_left.max(view_left);
     let vis = vis.clamp(0.0, card_w);
-    let frac = if card_w > 0.0 { vis / card_w } else { 0.0 };
-    (vis, 0.45 + 0.55 * frac)
-}
-
-/// Geser parallax cover di dalam kartu strip (v0.1.50,
-/// APK: cover bergerak beda laju dari bingkai pas drag).
-/// `drag_dx` = geser jari sejak drag mulai (px, + = kanan).
-/// Cover bergeser berlawanan 12% (maks +-20px, v0.1.56 fix
-/// batch 7 penguat sekunder dari +-16 — Resona tidak
-/// mengandalkan parallax, tapi sedikit lebih besar bikin
-/// cover terungkap lebih kebaca pas drag), dipotong
-/// clip kartu — terungkap, bukan gepeng. Pas tidak drag = 0.
-pub fn strip_cover_parallax(drag_dx: f32) -> f32 {
-    (-drag_dx * 0.12).clamp(-20.0, 20.0)
+    (vis, 1.0)
 }
 
 /// Geometri peel NYINGKAP kartu kotak (v0.1.56 fix batch 4,
@@ -1277,9 +1268,14 @@ pub fn strip_cover_parallax(drag_dx: f32) -> f32 {
 /// kartu masuk MELEBAR dari celah di tepi, keluar MENYEMPIT
 /// jadi celah, tengah penuh — yang berubah cuma LEBAR
 /// KELIHATAN (irisan dengan viewport, dipotong clip strip),
-/// TINGGI/GAP TETAP. Cover TIDAK di-scale/gepeng: digambar
-/// SELEBAR kartu penuh + geser parallax `shift`, lalu
-/// terpotong clip kartu (terungkap).
+/// TINGGI/GAP TETAP. Cover CENTER_CROP ke rect kelihatan
+/// (v0.1.56 fix batch 9, spek §27 — terukur template-match
+/// dari video Resona): cover digambar SELEBAR kartu penuh,
+/// TENGAHNYA di tengah rect kelihatan (vis_center), lalu
+/// terpotong clip kartu/strip — subjek tetap di tengah
+/// celah, bukan nempel ke kartu. Tanpa parallax (dihapus
+/// batch 9: cover Resona nempel 1:1 ke kartu, tanpa geser
+/// beda laju pas drag), tanpa scale/gepeng.
 /// Beda dari ScrollCraft 0.1.54 (skala seragam 0,82 + turun
 /// 12px di tepi — itu mengecilkan TINGGI juga, drifting
 /// dari video: kartu tepi tingginya sama persis, cuma
@@ -1287,46 +1283,33 @@ pub fn strip_cover_parallax(drag_dx: f32) -> f32 {
 /// strip avatar lingkaran (diameter mengecil, APK v24) +
 /// album artis (di luar cakupan batch ini).
 /// Kembalian: (rect kartu, rect cover, lebar kelihatan px,
-/// alpha 0,45..1,0). Rect kartu = rect layout penuh —
-/// TIDAK di-scale, TIDAK turun. `vis` = 0 kalau kartu di
-/// luar viewport (pemanggil skip gambar). Pure.
+/// alpha — selalu 1,0 sejak batch 9). Rect kartu = rect
+/// layout penuh — TIDAK di-scale, TIDAK turun. `vis` = 0
+/// kalau kartu di luar viewport (pemanggil skip gambar).
+/// Kartu utuh: cover == rect kartu (identik perilaku lama).
+/// Pure.
 pub fn peel_rects(
     card_left: f32,
     card_top: f32,
     card_w: f32,
     view_left: f32,
     view_right: f32,
-    shift: f32,
 ) -> ((f32, f32, f32, f32), (f32, f32, f32, f32), f32, f32) {
     let (vis, alpha) = strip_card_reveal(card_left, card_w, view_left, view_right);
+    let vis_left = card_left.max(view_left);
+    let vis_right = (card_left + card_w).min(view_right);
+    let vis_center = (vis_left + vis_right) / 2.0;
     (
         (card_left, card_top, card_left + card_w, card_top + card_w),
         (
-            card_left + shift,
+            vis_center - card_w / 2.0,
             card_top,
-            card_left + card_w + shift,
+            vis_center + card_w / 2.0,
             card_top + card_w,
         ),
         vis,
         alpha,
     )
-}
-
-/// Alpha label kartu strip peel (v0.1.56 fix batch 5, ITEM 7):
-/// label (judul/artis) HILANG total saat kartu menyempit jadi
-/// celah di tepi, baru muncul saat kartu cukup terungkap —
-/// pola APK v25 (teks hero padam di reveal 32%, masuk dari
-/// 42%): label yang tertinggal di celah cuma jadi serpihan
-/// teks ("ijau", "alam") yang tabrakan sama teks cover +
-/// kartu tetangga. Ambang: 0 di bawah 45% kelihatan, penuh
-/// di 80%, smoothstep di antaranya. Pure.
-pub fn peel_label_alpha(vis_w: f32, card_w: f32) -> f32 {
-    if card_w <= 0.0 {
-        return 0.0;
-    }
-    let frac = (vis_w / card_w).clamp(0.0, 1.0);
-    let t = ((frac - 0.45) / 0.35).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 /// Rect label (judul + artis) kartu lagu strip peel, di dalam
@@ -2454,21 +2437,17 @@ mod contrast_tests {
     }
 
     #[test]
-    fn strip_peel_menyempit_dan_meredup_di_tepi() {
+    fn strip_peel_menyempit_tanpa_redup_di_tepi() {
         // v0.1.50 (APK revealRow): kartu penuh di dalam =
-        // alpha 1; setengah kelihatan = lebar separuh +
-        // alpha 0,45+0,55*0,5 = 0,725; di luar = 0.
+        // alpha 1; setengah kelihatan = lebar separuh, alpha
+        // TETAP 1,0 (v0.1.56 fix batch 9, spek §27: alpha
+        // tepi dihapus — kartu tepi terang penuh kayak Resona);
+        // di luar = lebar 0, alpha tetap 1,0.
         assert_eq!(strip_card_reveal(100.0, 180.0, 100.0, 900.0), (180.0, 1.0));
-        let (v, a) = strip_card_reveal(10.0, 180.0, 100.0, 900.0);
-        assert_eq!(v, 90.0);
-        assert!((a - 0.725).abs() < 0.001, "alpha={a}");
-        assert_eq!(strip_card_reveal(950.0, 180.0, 100.0, 900.0), (0.0, 0.45));
-        // Parallax cover: lawan arah drag 12%, dijepit +-20
-        // (v0.1.56 fix batch 7: +-16 -> +-20, penguat sekunder).
-        assert_eq!(strip_cover_parallax(0.0), 0.0);
-        assert_eq!(strip_cover_parallax(100.0), -12.0);
-        assert_eq!(strip_cover_parallax(-100.0), 12.0);
-        assert_eq!(strip_cover_parallax(500.0), -20.0);
+        assert_eq!(strip_card_reveal(10.0, 180.0, 100.0, 900.0), (90.0, 1.0));
+        assert_eq!(strip_card_reveal(950.0, 180.0, 100.0, 900.0), (0.0, 1.0));
+        // Parallax DIHAPUS batch 9 (spek §27): tidak ada lagi
+        // geser cover pas drag — cover nempel 1:1 ke kartu.
     }
 
     #[test]
@@ -2476,58 +2455,86 @@ mod contrast_tests {
         // v0.1.56 fix batch 4 (spek §10 + APK v6/v7 + video
         // referensi frame demi frame): kartu tepi cuma
         // menyempit LEBAR-nya (terpotong viewport), tinggi +
-        // gap tetap, cover selebar kartu penuh + parallax
-        // (terungkap, bukan di-scale/gepeng).
-        let (r, cov, vis, a) = peel_rects(200.0, 100.0, 180.0, 100.0, 900.0, 0.0);
-        // Tengah, penuh kelihatan.
+        // gap tetap. v0.1.56 fix batch 9 (spek §27): cover
+        // CENTER_CROP ke rect kelihatan (tengah cover ==
+        // tengah rect kelihatan), alpha selalu 1,0, tanpa
+        // parallax.
+        let (r, cov, vis, a) = peel_rects(200.0, 100.0, 180.0, 100.0, 900.0);
+        // Tengah, penuh kelihatan: cover == rect kartu.
         assert_eq!(r, (200.0, 100.0, 380.0, 280.0));
         assert_eq!(cov, (200.0, 100.0, 380.0, 280.0));
         assert_eq!(vis, 180.0);
         assert_eq!(a, 1.0);
         // Setengah keluar kiri: rect layout TETAP penuh
-        // (lebar 180, tinggi 180), kelihatan separuh, alpha 0,725.
-        let (r, cov, vis, a) = peel_rects(10.0, 100.0, 180.0, 100.0, 900.0, -12.0);
+        // (lebar 180, tinggi 180), kelihatan separuh, alpha 1,0.
+        let (r, cov, vis, a) = peel_rects(10.0, 100.0, 180.0, 100.0, 900.0);
         assert_eq!(r, (10.0, 100.0, 190.0, 280.0));
         assert_eq!(vis, 90.0);
-        assert!((a - 0.725).abs() < 0.001, "alpha={a}");
-        // Cover selebar kartu penuh (180) + geser parallax -12,
-        // BUKAN menyempit ikut vis — terpotong clip kartu.
-        assert_eq!(cov, (-2.0, 100.0, 178.0, 280.0));
+        assert_eq!(a, 1.0);
+        // Cover selebar kartu penuh (180), TENGAHNYA di tengah
+        // rect kelihatan [100..190] = 145 — bukan nempel ke
+        // kartu (tengah kartu 100) dan bukan parallax.
+        assert_eq!(cov, (55.0, 100.0, 235.0, 280.0));
         assert_eq!(cov.2 - cov.0, 180.0);
-        // Celah di tepi kanan: kelihatan 20px, alpha meredup.
-        let (_, _, vis, a) = peel_rects(880.0, 100.0, 180.0, 100.0, 900.0, 0.0);
+        assert_eq!((cov.0 + cov.2) / 2.0, 145.0);
+        // Celah di tepi kanan: kelihatan 20px, alpha tetap 1,0.
+        let (_, cov, vis, a) = peel_rects(880.0, 100.0, 180.0, 100.0, 900.0);
         assert_eq!(vis, 20.0);
-        assert!(
-            (a - (0.45 + 0.55 * 20.0 / 180.0)).abs() < 0.001,
-            "alpha={a}"
-        );
-        // Di luar viewport: vis 0, alpha lantai 0,45.
-        let (_, _, vis, a) = peel_rects(950.0, 100.0, 180.0, 100.0, 900.0, 0.0);
-        assert_eq!((vis, a), (0.0, 0.45));
+        assert_eq!(a, 1.0);
+        assert_eq!((cov.0 + cov.2) / 2.0, 890.0); // tengah [880..900]
+        // Di luar viewport: vis 0, alpha tetap 1,0.
+        let (_, _, vis, a) = peel_rects(950.0, 100.0, 180.0, 100.0, 900.0);
+        assert_eq!((vis, a), (0.0, 1.0));
         // Gap tetap: dua kartu bersebelahan jarak layout-nya
         // tetap card_w + GAP walau satu di tepi.
-        let (r0, _, _, _) = peel_rects(100.0, 100.0, 180.0, 100.0, 900.0, 0.0);
-        let (r1, _, _, _) = peel_rects(100.0 + 180.0 + 12.0, 100.0, 180.0, 100.0, 900.0, 0.0);
+        let (r0, _, _, _) = peel_rects(100.0, 100.0, 180.0, 100.0, 900.0);
+        let (r1, _, _, _) = peel_rects(100.0 + 180.0 + 12.0, 100.0, 180.0, 100.0, 900.0);
         assert_eq!(r1.0 - r0.0, 192.0);
         assert_eq!(r1.2 - r1.0, r0.2 - r0.0); // lebar sama
         assert_eq!(r1.3 - r1.1, r0.3 - r0.1); // tinggi sama
     }
 
     #[test]
-    fn peel_label_alpha_hilang_di_celah_muncul_di_kartu_penuh() {
-        // v0.1.56 fix batch 5 ITEM 7: celah sempit = label
-        // hilang total (bukan serpihan teks "ijau"/"alam");
-        // kartu cukup terungkap = label penuh.
-        assert_eq!(peel_label_alpha(0.0, 180.0), 0.0);
-        assert_eq!(peel_label_alpha(20.0, 180.0), 0.0);
-        assert_eq!(peel_label_alpha(81.0, 180.0), 0.0); // 45%
-        // Transisi: sebagian, bukan lompat 0 -> 1.
-        let mid = peel_label_alpha(108.0, 180.0); // 60%
-        assert!(mid > 0.0 && mid < 1.0, "mid={mid}");
-        // Hampir penuh: label penuh.
-        assert_eq!(peel_label_alpha(144.0, 180.0), 1.0); // 80%
-        assert_eq!(peel_label_alpha(180.0, 180.0), 1.0);
-        assert_eq!(peel_label_alpha(0.0, 0.0), 0.0);
+    fn peel_rects_cover_center_di_rect_kelihatan() {
+        // v0.1.56 fix batch 9 (spek §27, "alignnya ttp
+        // tengah"): FORMULA cover_center == vis_center di
+        // semua posisi — cover selebar kartu penuh, tengahnya
+        // di tengah rect kelihatan, terpotong clip. Yang
+        // diassert FORMULA-nya, bukan piksel video persis.
+        // (a) Kartu utuh: tengah cover == tengah kartu.
+        let (_, cov, vis, a) = peel_rects(200.0, 100.0, 180.0, 100.0, 900.0);
+        assert_eq!(vis, 180.0);
+        assert_eq!((cov.0 + cov.2) / 2.0, 290.0);
+        assert_eq!(cov.2 - cov.0, 180.0);
+        assert_eq!(a, 1.0);
+        // (b) Kartu setengah keluar kiri: rect kelihatan
+        // [100..190], pusat 145.
+        let (_, cov, vis, a) = peel_rects(10.0, 100.0, 180.0, 100.0, 900.0);
+        assert_eq!(vis, 90.0);
+        assert_eq!((cov.0 + cov.2) / 2.0, 145.0);
+        assert_eq!(cov.2 - cov.0, 180.0);
+        assert_eq!(a, 1.0);
+        // (c) Kartu setengah keluar kanan: rect kelihatan
+        // [810..900], pusat 855.
+        let (_, cov, vis, a) = peel_rects(810.0, 100.0, 180.0, 100.0, 900.0);
+        assert_eq!(vis, 90.0);
+        assert_eq!((cov.0 + cov.2) / 2.0, 855.0);
+        assert_eq!(cov.2 - cov.0, 180.0);
+        assert_eq!(a, 1.0);
+        // (d) Celah sempit 108px dari kartu 240px (kasus
+        // terukur Resona §27: jendela foto [72..180] dari
+        // 240 = TENGAH, subjek utuh di tengah celah):
+        // kartu [-132..108], kelihatan [0..108], pusat 54.
+        let (_, cov, vis, a) = peel_rects(-132.0, 100.0, 240.0, 0.0, 800.0);
+        assert_eq!(vis, 108.0);
+        assert_eq!((cov.0 + cov.2) / 2.0, 54.0);
+        assert_eq!(cov, (-66.0, 100.0, 174.0, 340.0));
+        assert_eq!(cov.2 - cov.0, 240.0);
+        assert_eq!(a, 1.0);
+        // Label: alpha selalu 1,0 — fade label DIHAPUS
+        // batch 9; label digambar alpha 1,0 (brush dikali
+        // alpha peel_rects, yang di sini selalu 1,0) dan
+        // di-clip ke rect kelihatan oleh clip strip.
     }
 
     #[test]
@@ -2543,7 +2550,7 @@ mod contrast_tests {
             let mut prev: Option<(f32, f32, f32, f32)> = None;
             for i in 0..6 {
                 let left = 100.0 + i as f32 * (card_w + gap) - scroll;
-                let (r, _, vis, _) = peel_rects(left, 100.0, card_w, 100.0, 900.0, 0.0);
+                let (r, _, vis, _) = peel_rects(left, 100.0, card_w, 100.0, 900.0);
                 // Lebar/tinggi layout tetap walau menyempit kelihatan.
                 assert_eq!(r.2 - r.0, card_w, "scroll={scroll} i={i}");
                 assert_eq!(r.3 - r.1, card_w, "scroll={scroll} i={i}");
@@ -2572,7 +2579,7 @@ mod contrast_tests {
         // artis selalu di dalam rect kartu (DrawText CLIP
         // memotong ke rect ini, bukan ke rect strip).
         for left in [-150.0, 10.0, 200.0, 880.0] {
-            let (r, _, _, _) = peel_rects(left, 100.0, 180.0, 100.0, 900.0, 0.0);
+            let (r, _, _, _) = peel_rects(left, 100.0, 180.0, 100.0, 900.0);
             let (title, artist) = peel_label_rects(r);
             for lr in [title, artist] {
                 assert!(

@@ -881,8 +881,11 @@ pub struct App {
     /// STRIP_WHEEL_ANIM_MS (300) per notch (v0.1.56 fix
     /// batch 7, R3-d). Tick membaca field ini, bukan konstanta.
     pub strip_anim_dur_ms: u128,
-    /// Geser jari strip saat ini (px, + = kanan) buat
-    /// parallax cover (strip_cover_parallax). 0 pas tidak drag.
+    /// Geser jari strip saat ini (px, + = kanan) buat drag
+    /// strip (strip_drag_dx dibaca pas drag jalan, 0 pas
+    /// tidak drag). v0.1.56 fix batch 9 (spek §27): TIDAK
+    /// lagi dipakai buat parallax cover — parallax dihapus,
+    /// cover nempel 1:1 ke kartu.
     pub strip_drag_dx: f32,
     /// Offset scroll strip playlist tiap seksi Home (indeks
     /// seksi -> px). Strip Home baru di 0.1.50 (dulu grid).
