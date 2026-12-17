@@ -72,6 +72,19 @@ impl Playlist {
     }
 }
 
+/// Jenis kartu rekomendasi dari Home YouTube Music (batch 10,
+/// "perkaja isi": album/artis/video dari Explore/Charts masuk
+/// Home, bukan cuma playlist VL). Default Playlist = perilaku
+/// lama kartu VL.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum CardKind {
+    #[default]
+    Playlist,
+    Album,
+    Artist,
+    Video,
+}
+
 /// Kartu playlist rekomendasi dari Home YouTube Music.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlaylistCard {
@@ -79,10 +92,17 @@ pub struct PlaylistCard {
     pub subtitle: String,
     pub browse_id: String,
     pub cover_url: Option<String>,
+    pub kind: CardKind,
+    /// Hanya kartu Video (tanpa browseId): videoId buat diputar.
+    pub video_id: Option<String>,
 }
 
 impl PlaylistCard {
     pub fn key(&self) -> String {
+        if self.browse_id.is_empty() {
+            // Kartu Video: tidak ada browseId, kunci dari videoId.
+            return format!("vid:{}", self.video_id.as_deref().unwrap_or(""));
+        }
         format!("pl:{}", self.browse_id)
     }
 }
@@ -93,4 +113,8 @@ pub struct HomeSection {
     pub title: String,
     pub songs: Vec<Track>,
     pub playlists: Vec<PlaylistCard>,
+    /// Kartu artis (Charts "Artis teratas", kind Artist) — pisah
+    /// dari playlists supaya strip playlist tidak kecampur artis;
+    /// dirender baris artis sendiri (pekerjaan draw berikutnya).
+    pub artists: Vec<PlaylistCard>,
 }

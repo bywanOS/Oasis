@@ -834,7 +834,7 @@ impl App {
                     }
                 }
             }
-            let _ = tx.send(Msg::HomeDone(oasis::innertube::home(), None));
+            let _ = tx.send(Msg::HomeDone(oasis::innertube::home_rich(), None));
         });
     }
 

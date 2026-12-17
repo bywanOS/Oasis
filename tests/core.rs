@@ -273,9 +273,12 @@ fn parse_home_seksi_lagu_dan_playlist() {
     assert_eq!(sections[0].songs.len(), 1);
     assert_eq!(sections[0].songs[0].title, "Lagu Satu");
     assert_eq!(sections[0].songs[0].duration_sec, 251.0, "durasi fixed 4.11 = 4:11");
-    assert_eq!(sections[1].playlists.len(), 1, "album MPREb dilewati");
+    assert_eq!(sections[1].playlists.len(), 2, "album MPREb kini diterima sebagai kartu Album (batch 10)");
     assert_eq!(sections[1].playlists[0].title, "Rock 80an");
     assert_eq!(sections[1].playlists[0].browse_id, "VLRDCLAK5uy_x");
+    assert_eq!(sections[1].playlists[0].kind, oasis::model::CardKind::Playlist);
+    assert_eq!(sections[1].playlists[1].title, "Album Saja");
+    assert_eq!(sections[1].playlists[1].kind, oasis::model::CardKind::Album);
 }
 
 #[test]
@@ -375,7 +378,7 @@ fn parse_library_cards_dan_nama_akun() {
         }}
     ]}}});
     let cards = oasis::innertube::parse_library_cards(&data);
-    assert_eq!(cards.len(), 2);
+    assert_eq!(cards.len(), 2, "library tetap VL saja: album MPREb dilewati di sini");
     assert_eq!(cards[0].title, "Playlist Saya");
     assert_eq!(cards[1].browse_id, "VLPLdef");
 
@@ -642,4 +645,197 @@ fn radio_parse_panel_video_renderer() {
     assert!((tracks[0].duration_sec - 208.0).abs() < 0.01);
     assert_eq!(tracks[0].source, Source::YouTube { video_id: "w_0RyTy-GlA".into() });
     assert!(oasis::innertube::parse_radio(&serde_json::json!({})).is_empty());
+}
+
+fn rich_sections(fixture: &str) -> Vec<oasis::model::HomeSection> {
+    let raw = match fixture {
+        "home" => include_str!("fixtures/browse_FEmusic_home.json"),
+        "explore" => include_str!("fixtures/browse_FEmusic_explore.json"),
+        "charts" => include_str!("fixtures/browse_FEmusic_charts.json"),
+        _ => unreachable!(),
+    };
+    let v: serde_json::Value = serde_json::from_str(raw).unwrap();
+    oasis::innertube::parse_home(&v)
+}
+
+fn rich_titles(sections: &[oasis::model::HomeSection]) -> Vec<&str> {
+    sections.iter().map(|s| s.title.as_str()).collect()
+}
+
+#[test]
+fn batch10_parse_home_fixture_home_tetap_dua_seksi() {
+    // Fixture ASLI probe 2026-12-17 (bukan karangan).
+    let sections = rich_sections("home");
+    assert_eq!(rich_titles(&sections), vec!["Mix lagu", "Throwbacks"]);
+    assert_eq!(sections[0].songs.len(), 20);
+    assert_eq!(sections[1].playlists.len(), 10);
+    assert!(sections[1]
+        .playlists
+        .iter()
+        .all(|c| c.kind == oasis::model::CardKind::Playlist));
+    assert_eq!(sections[0].songs[0].title, "Negoro Angin");
+}
+
+#[test]
+fn batch10_parse_home_fixture_explore() {
+    let sections = rich_sections("explore");
+    // "Jenis musik & suasana" (39 tombol navigasi) bukan seksi
+    // kartu/lagu — tidak muncul di sini.
+    assert_eq!(
+        rich_titles(&sections),
+        vec![
+            "Album & single terbaru",
+            "Episode populer",
+            "Trending",
+            "Video musik terbaru"
+        ]
+    );
+    let album = &sections[0];
+    assert_eq!(album.playlists.len(), 24);
+    assert!(album
+        .playlists
+        .iter()
+        .all(|c| c.kind == oasis::model::CardKind::Album));
+    assert_eq!(album.playlists[0].title, "Valhalla Reckoning");
+    assert_eq!(album.playlists[0].browse_id, "MPREb_KYyoq6qEQvd");
+    assert_eq!(album.playlists[0].key(), "pl:MPREb_KYyoq6qEQvd");
+    assert_eq!(album.playlists[0].subtitle, "Album • RAVNLORE");
+    let ep = &sections[1];
+    assert_eq!(ep.songs.len(), 24, "episode masuk songs sebagai Track");
+    let t0 = &ep.songs[0];
+    assert_eq!(t0.title, "The Catch Up Club Eps. 47 - Brangkuttt");
+    assert_eq!(t0.artist, "The Catch Up Club [Season 1]");
+    assert_eq!(t0.duration_sec, 3720.0, "durasi '1 j, 2 mnt'");
+    assert_eq!(t0.key(), "yt:95CNI0xIlGg");
+    assert_eq!(
+        t0.source,
+        Source::YouTube {
+            video_id: "95CNI0xIlGg".into()
+        }
+    );
+    assert!(t0.cover_url.as_deref().unwrap_or("").contains("95CNI0xIlGg"));
+    let tr = &sections[2];
+    assert_eq!(tr.songs.len(), 20, "Trending langsung masuk");
+    assert_eq!(tr.songs[0].title, "Exit");
+    let vid = &sections[3];
+    assert_eq!(vid.playlists.len(), 24);
+    assert!(vid
+        .playlists
+        .iter()
+        .all(|c| c.kind == oasis::model::CardKind::Video));
+    assert_eq!(vid.playlists[0].title, "ZYARA – Love Me One More Time");
+    assert_eq!(vid.playlists[0].video_id.as_deref(), Some("UzxG3z4Iefg"));
+    assert_eq!(vid.playlists[0].browse_id, "");
+    assert_eq!(vid.playlists[0].key(), "vid:UzxG3z4Iefg");
+}
+
+#[test]
+fn batch10_parse_home_fixture_charts() {
+    let sections = rich_sections("charts");
+    // "Acara podcast teratas mingguan" (MPSP) dilewati jujur —
+    // belum ada halaman detail podcast; Top Songs tidak ada di
+    // respons tamu, jadi tidak ada seksi lagu tangga lagu.
+    assert_eq!(
+        rich_titles(&sections),
+        vec!["Tangga lagu video", "Genre", "Album teratas", "Artis teratas"]
+    );
+    assert_eq!(sections[0].playlists.len(), 4);
+    assert_eq!(sections[1].playlists.len(), 8);
+    assert!(sections[0]
+        .playlists
+        .iter()
+        .all(|c| c.kind == oasis::model::CardKind::Playlist));
+    let al = &sections[2];
+    assert_eq!(al.playlists.len(), 50);
+    assert!(al
+        .playlists
+        .iter()
+        .all(|c| c.kind == oasis::model::CardKind::Album));
+    assert_eq!(al.playlists[0].title, "NITROUS");
+    assert_eq!(al.playlists[0].browse_id, "MPREb_guBwKxyD5gR");
+    let ar = &sections[3];
+    assert_eq!(ar.artists.len(), 40, "artis masuk section.artists");
+    assert!(ar.playlists.is_empty(), "artis tidak kecampur playlist");
+    assert!(ar.songs.is_empty());
+    assert!(ar
+        .artists
+        .iter()
+        .all(|c| c.kind == oasis::model::CardKind::Artist));
+    assert_eq!(ar.artists[0].title, "Fuerza Regida");
+    assert_eq!(ar.artists[0].browse_id, "UC0kxNxFQCK6d2spPz5Sme7Q");
+    assert_eq!(ar.artists[0].subtitle, "7,39\u{a0}jt subscriber");
+}
+
+#[test]
+fn batch10_order_rich_sections_urutan_kontrak() {
+    let home = rich_sections("home");
+    let mut extra = rich_sections("explore");
+    extra.extend(rich_sections("charts"));
+    let out = oasis::innertube::order_rich_sections(home, extra);
+    assert_eq!(
+        rich_titles(&out),
+        vec![
+            "Mix lagu",
+            "Throwbacks",
+            "Trending",
+            "Album & single terbaru",
+            "Artis teratas",
+            "Album teratas",
+            "Episode populer",
+            "Tangga lagu video",
+            "Genre",
+            "Video musik terbaru",
+        ]
+    );
+    // Hitungan isi tetap: 20 + 10 + 20 lagu Trending + 24 episode
+    // + 24 album + 40 artis + 50 album + 4 + 8 playlist + 24 video.
+    assert_eq!(out[0].songs.len(), 20);
+    assert_eq!(out[2].songs.len(), 20);
+    assert_eq!(out[6].songs.len(), 24);
+    assert_eq!(out[4].artists.len(), 40);
+    assert_eq!(out[5].playlists.len(), 50);
+}
+
+#[test]
+fn batch10_order_rich_sections_dedup_dan_judul_tak_dikenal() {
+    fn sec(title: &str) -> oasis::model::HomeSection {
+        oasis::model::HomeSection {
+            title: title.into(),
+            ..Default::default()
+        }
+    }
+    // Duplikat judul di extra dibuang (dasar menang).
+    let out = oasis::innertube::order_rich_sections(
+        vec![sec("Trending")],
+        vec![sec("Trending"), sec("Genre")],
+    );
+    assert_eq!(rich_titles(&out), vec!["Trending", "Genre"]);
+    // Judul tak dikenal tetap tampil di belakang, urutan server.
+    let out = oasis::innertube::order_rich_sections(
+        vec![],
+        vec![sec("Seksi Baru"), sec("Trending")],
+    );
+    assert_eq!(rich_titles(&out), vec!["Trending", "Seksi Baru"]);
+}
+
+#[test]
+fn batch10_playlist_card_key_pl_dan_vid() {
+    let pl = oasis::model::PlaylistCard {
+        title: "X".into(),
+        subtitle: String::new(),
+        browse_id: "VLabc".into(),
+        cover_url: None,
+        kind: oasis::model::CardKind::Playlist,
+        video_id: None,
+    };
+    assert_eq!(pl.key(), "pl:VLabc");
+    let vid = oasis::model::PlaylistCard {
+        title: "Y".into(),
+        subtitle: String::new(),
+        browse_id: String::new(),
+        cover_url: None,
+        kind: oasis::model::CardKind::Video,
+        video_id: Some("UzxG3z4Iefg".into()),
+    };
+    assert_eq!(vid.key(), "vid:UzxG3z4Iefg");
 }
