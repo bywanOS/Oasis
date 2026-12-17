@@ -31,7 +31,7 @@ Oasis.
 
 ### Android
 
-![Home on Android — mock preview, not a device screenshot](https://bywan.my.id/oasis/img/apk-home-mock.png)
+![Home on Android — mock preview, not a device screenshot]
 
 ### Video
 
