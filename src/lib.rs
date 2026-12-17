@@ -135,6 +135,22 @@ mod tests {
             "https://example.com/a.jpg"
         );
     }
+
+    #[test]
+    fn parse_dur_id_text_durasi_episode_indonesia() {
+        // Contoh nyata dari fixture Explore "Episode populer".
+        assert_eq!(parse_dur_id_text("1 j, 2 mnt"), Some(3720.0));
+        assert_eq!(parse_dur_id_text("44 mnt"), Some(2640.0));
+        assert_eq!(parse_dur_id_text("12 mnt, 18 dtk"), Some(738.0));
+        assert_eq!(parse_dur_id_text("9 mnt, 51 dtk"), Some(591.0));
+        assert_eq!(parse_dur_id_text("2 j, 7 mnt"), Some(7620.0));
+        // Format titik-dua tetap jalan lewat parse_dur_text.
+        assert_eq!(parse_dur_id_text("3:57"), Some(237.0));
+        // Bukan durasi = None, bukan karangan.
+        assert_eq!(parse_dur_id_text(""), None);
+        assert_eq!(parse_dur_id_text("gajelas"), None);
+        assert_eq!(parse_dur_id_text("1 x"), None);
+    }
 }
 
 pub fn urlencode(s: &str) -> String {
@@ -172,6 +188,46 @@ pub fn parse_dur_text(t: &str) -> Option<f64> {
         total = total * 60.0 + p.parse::<f64>().ok()?;
     }
     Some(total)
+}
+
+/// Durasi teks Indonesia dari server ("1 j, 2 mnt", "44 mnt",
+/// "12 mnt, 18 dtk") — dipakai durasi episode podcast
+/// (playbackProgress.durationText). Format titik-dua ("3:57")
+/// diteruskan ke parse_dur_text. Satuan: j/jam, mnt/menit,
+/// dtk/detik. Pure, dites unit.
+pub fn parse_dur_id_text(t: &str) -> Option<f64> {
+    let t = t.trim().replace('•', " ");
+    let t = t.trim();
+    if t.is_empty() {
+        return None;
+    }
+    if t.contains(':') {
+        return parse_dur_text(t);
+    }
+    let mut total = 0f64;
+    let mut any = false;
+    for part in t.split(',') {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let mut it = part.split_whitespace();
+        let num: f64 = it.next()?.parse().ok()?;
+        let unit = it.next().unwrap_or("");
+        let mult = match unit {
+            "j" | "jam" => 3600.0,
+            "mnt" | "menit" => 60.0,
+            "dtk" | "detik" => 1.0,
+            _ => return None,
+        };
+        total += num * mult;
+        any = true;
+    }
+    if any {
+        Some(total)
+    } else {
+        None
+    }
 }
 
 /// Luminansi gamma (0..1) buat putusan kontras teks di atas fill

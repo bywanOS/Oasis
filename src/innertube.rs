@@ -1,4 +1,4 @@
-use crate::model::{HomeSection, PlaylistCard, Source, Track};
+use crate::model::{CardKind, HomeSection, PlaylistCard, Source, Track};
 use serde_json::{json, Value};
 
 // Kunci publik WEB_REMIX yang memang dikirim ke semua browser pengunjung
@@ -478,6 +478,119 @@ pub fn home() -> Result<Vec<HomeSection>, String> {
     Ok(sections)
 }
 
+/// Urutan prioritas seksi Home kaya (batch 10, INVESTIGASI.md
+/// §7): seksi Home lama dulu (Mix lagu, Throwbacks), lalu
+/// Trending, Album & single terbaru, Artis teratas, Album
+/// teratas, Episode populer, Tangga lagu video, Genre, Video
+/// musik terbaru. Judul tidak dikenal = 99 (tetap tampil di
+/// belakang, urutan server dipertahankan).
+fn rich_rank(title: &str) -> usize {
+    match title {
+        "Trending" => 3,
+        "Album & single terbaru" => 4,
+        "Artis teratas" => 5,
+        "Album teratas" => 6,
+        "Episode populer" => 7,
+        "Tangga lagu video" => 8,
+        "Genre" => 9,
+        "Video musik terbaru" => 10,
+        _ => 99,
+    }
+}
+
+/// Susun seksi Home kaya dari seksi dasar + seksi tambahan
+/// (Explore/Charts): dasar utuh di depan sesuai urutan server,
+/// tambahan diurutkan per rich_rank (stabil — urutan server
+/// dipertahankan bila rank sama), duplikat judul dibuang (dasar
+/// menang). Pure, dites unit dari fixture asli.
+pub fn order_rich_sections(
+    base: Vec<HomeSection>,
+    extra: Vec<HomeSection>,
+) -> Vec<HomeSection> {
+    let mut out: Vec<HomeSection> = base;
+    let mut ranked: Vec<(usize, usize, HomeSection)> = extra
+        .into_iter()
+        .enumerate()
+        .map(|(i, s)| (rich_rank(&s.title), i, s))
+        .collect();
+    ranked.sort_by_key(|(r, i, _)| (*r, *i));
+    for (_, _, s) in ranked {
+        if s.title.trim().is_empty() {
+            continue;
+        }
+        if out.iter().any(|x| x.title == s.title) {
+            continue;
+        }
+        out.push(s);
+    }
+    out
+}
+
+/// Home kaya tamu (batch 10 "perkaja isi"): home() + Explore
+/// (FEmusic_explore) + Charts (FEmusic_charts), urutan
+/// INVESTIGASI.md §7. Endpoint gagal = seksi itu dilewati +
+/// dicatat ke error.log, bukan fatal; error hanya kalau SEMUA
+/// endpoint gagal (UI menampilkan pesan jujur seperti home()).
+/// TIDAK MASUK: podcast MPSP (belum ada halaman detailnya),
+/// daftar lagu Top Songs Charts (tidak ada di respons tamu),
+/// liked-playlists tamu (halaman login-gate, kosong).
+pub fn home_rich() -> Result<Vec<HomeSection>, String> {
+    home_rich_with(None)
+}
+
+/// Home kaya dengan sesi login: dasar = home_personal (gagal =
+/// jatuh ke home() tamu), Explore + Charts lewat browse_auth.
+/// Belum dipanggil dari mana pun (load_home tamu memakai
+/// home_rich()); disiapkan buat wiring login berikutnya.
+pub fn home_rich_auth(cookie: &str) -> Result<Vec<HomeSection>, String> {
+    home_rich_with(Some(cookie))
+}
+
+fn home_rich_with(cookie: Option<&str>) -> Result<Vec<HomeSection>, String> {
+    let mut last_err = String::from("Home tidak bisa dimuat");
+    let base: Vec<HomeSection> = match cookie {
+        Some(c) => match home_personal(c) {
+            Ok(s) => s,
+            Err(e) => {
+                last_err = e.clone();
+                crate::settings::log_error(&format!("home_rich: home_personal gagal: {e}"));
+                match home() {
+                    Ok(s) => s,
+                    Err(e2) => {
+                        last_err = e2;
+                        Vec::new()
+                    }
+                }
+            }
+        },
+        None => match home() {
+            Ok(s) => s,
+            Err(e) => {
+                last_err = e;
+                Vec::new()
+            }
+        },
+    };
+    let mut extra: Vec<HomeSection> = Vec::new();
+    for bid in ["FEmusic_explore", "FEmusic_charts"] {
+        let res = match cookie {
+            Some(c) => browse_auth(bid, c),
+            None => browse(bid),
+        };
+        match res {
+            Ok(data) => extra.extend(parse_home(&data)),
+            Err(e) => {
+                crate::settings::log_error(&format!("home_rich: {bid} gagal: {e}"));
+            }
+        }
+    }
+    let out = order_rich_sections(base, extra);
+    if out.is_empty() {
+        return Err(last_err);
+    }
+    Ok(out)
+}
+
 pub fn parse_home(data: &Value) -> Vec<HomeSection> {
     let mut shelves: Vec<&Value> = Vec::new();
     collect_shelves(data, &mut shelves);
@@ -503,15 +616,35 @@ pub fn parse_home(data: &Value) -> Vec<HomeSection> {
                         if !section.songs.iter().any(|x: &Track| x.key() == t.key()) {
                             section.songs.push(t);
                         }
+                    } else if let Some(c) = parse_responsive_card(resp) {
+                        // Baris tanpa videoId: kartu album/artis
+                        // (Charts). Artis pisah ke section.artists.
+                        if c.kind == CardKind::Artist {
+                            section.artists.push(c);
+                        } else {
+                            section.playlists.push(c);
+                        }
                     }
                 } else if let Some(card) = item.get("musicTwoRowItemRenderer") {
                     if let Some(c) = parse_playlist_card(card) {
-                        section.playlists.push(c);
+                        if c.kind == CardKind::Artist {
+                            section.artists.push(c);
+                        } else {
+                            section.playlists.push(c);
+                        }
+                    }
+                } else if let Some(ep) = item.get("musicMultiRowListItemRenderer") {
+                    // Episode podcast (Explore "Episode populer"):
+                    // masuk songs sebagai Track yang bisa diputar.
+                    if let Some(t) = parse_episode_track(ep) {
+                        if !section.songs.iter().any(|x: &Track| x.key() == t.key()) {
+                            section.songs.push(t);
+                        }
                     }
                 }
             }
         }
-        if !section.songs.is_empty() || !section.playlists.is_empty() {
+        if !section.songs.is_empty() || !section.playlists.is_empty() || !section.artists.is_empty() {
             out.push(section);
         }
     }
@@ -538,16 +671,12 @@ fn collect_shelves<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
     }
 }
 
+/// Kartu dari `musicTwoRowItemRenderer` (batch 10 "perkaja isi"):
+/// playlist VL, album MPRE, artis UC (browseEndpoint), atau video
+/// OMV (watchEndpoint, tanpa browseId). MPSP (podcast) dan prefix
+/// lain dilewati jujur — tidak ada jalur detailnya di desktop,
+/// jangan diklik lalu kosong.
 fn parse_playlist_card(item: &Value) -> Option<PlaylistCard> {
-    let browse_id = item
-        .pointer("/navigationEndpoint/browseEndpoint/browseId")
-        .and_then(|v| v.as_str())?
-        .to_string();
-    // Hanya playlist (VL...) yang bisa dibuka isinya di sini; album
-    // MPREb dan artis UC dilewati jujur, bukan diklik lalu kosong.
-    if !browse_id.starts_with("VL") {
-        return None;
-    }
     let runs_text = |path: &str| -> String {
         item.pointer(path)
             .and_then(|r| r.as_array())
@@ -558,10 +687,6 @@ fn parse_playlist_card(item: &Value) -> Option<PlaylistCard> {
             })
             .unwrap_or_default()
     };
-    let title = runs_text("/title/runs");
-    if title.trim().is_empty() {
-        return None;
-    }
     let cover_url = item
         .pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail/thumbnails")
         .and_then(|t| t.as_array())
@@ -569,11 +694,163 @@ fn parse_playlist_card(item: &Value) -> Option<PlaylistCard> {
         .and_then(|t| t.get("url"))
         .and_then(|u| u.as_str())
         .map(|s| crate::cover_url_sized(s, 544));
+    // (a) browseEndpoint: VL playlist, MPRE album, UC artis.
+    if let Some(browse_id) = item
+        .pointer("/navigationEndpoint/browseEndpoint/browseId")
+        .and_then(|v| v.as_str())
+    {
+        let kind = if browse_id.starts_with("VL") {
+            CardKind::Playlist
+        } else if browse_id.starts_with("MPRE") {
+            CardKind::Album
+        } else if browse_id.starts_with("UC") {
+            CardKind::Artist
+        } else {
+            return None;
+        };
+        let title = runs_text("/title/runs");
+        if title.trim().is_empty() {
+            return None;
+        }
+        return Some(PlaylistCard {
+            title: title.trim().to_string(),
+            subtitle: runs_text("/subtitle/runs").trim().to_string(),
+            browse_id: browse_id.to_string(),
+            cover_url,
+            kind,
+            video_id: None,
+        });
+    }
+    // (b) watchEndpoint: kartu video (Explore "Video musik
+    // terbaru", tipe OMV). Tidak punya browseId — kunci dari
+    // videoId, bukan "pl:" kosong.
+    if let Some(video_id) = item
+        .pointer("/navigationEndpoint/watchEndpoint/videoId")
+        .and_then(|v| v.as_str())
+    {
+        let vtype = item
+            .pointer("/navigationEndpoint/watchEndpoint/watchEndpointMusicSupportedConfigs/watchEndpointMusicConfig/musicVideoType")
+            .and_then(|v| v.as_str());
+        if let Some(t) = vtype {
+            if t != "MUSIC_VIDEO_TYPE_OMV" {
+                return None;
+            }
+        }
+        let title = runs_text("/title/runs");
+        if title.trim().is_empty() {
+            return None;
+        }
+        return Some(PlaylistCard {
+            title: title.trim().to_string(),
+            subtitle: runs_text("/subtitle/runs").trim().to_string(),
+            browse_id: String::new(),
+            cover_url,
+            kind: CardKind::Video,
+            video_id: Some(video_id.to_string()),
+        });
+    }
+    None
+}
+
+/// Kartu dari `musicResponsiveListItemRenderer` TANPA videoId
+/// (Charts "Album teratas" MPRE / "Artis teratas" UC): baris
+/// list yang bukan lagu, melainkan kartu browseEndpoint.
+/// Baris DENGAN videoId = lagu (parse_item), bukan kartu.
+/// MPSP (acara podcast) dilewati — belum ada halaman detail
+/// podcast di desktop.
+fn parse_responsive_card(item: &Value) -> Option<PlaylistCard> {
+    if item
+        .pointer("/playlistItemData/videoId")
+        .and_then(|v| v.as_str())
+        .is_some()
+    {
+        return None;
+    }
+    let browse_id = item
+        .pointer("/navigationEndpoint/browseEndpoint/browseId")
+        .and_then(|v| v.as_str())?;
+    let kind = if browse_id.starts_with("MPRE") {
+        CardKind::Album
+    } else if browse_id.starts_with("UC") {
+        CardKind::Artist
+    } else if browse_id.starts_with("VL") {
+        CardKind::Playlist
+    } else {
+        return None;
+    };
+    let cols = item.get("flexColumns")?.as_array()?;
+    let title = runs(cols.first()?).join("");
+    if title.trim().is_empty() {
+        return None;
+    }
+    let subtitle = cols.get(1).map(|c| runs(c).join("")).unwrap_or_default();
+    let cover_url = item
+        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
+        .and_then(|t| t.as_array())
+        .and_then(|arr| arr.last())
+        .and_then(|t| t.get("url"))
+        .and_then(|u| u.as_str())
+        .map(|s| crate::cover_url_sized(s, 544));
     Some(PlaylistCard {
         title: title.trim().to_string(),
-        subtitle: runs_text("/subtitle/runs").trim().to_string(),
-        browse_id,
+        subtitle: subtitle.trim().to_string(),
+        browse_id: browse_id.to_string(),
         cover_url,
+        kind,
+        video_id: None,
+    })
+}
+
+/// Episode podcast dari `musicMultiRowListItemRenderer` (Explore
+/// "Episode populer") sebagai Track yang bisa diputar: videoId
+/// dari onTap.watchEndpoint, durasi dari
+/// playbackProgress.durationText ("1 j, 2 mnt"), artis = nama
+/// acara (secondTitle). Bukan episode (tipe lain / tanpa
+/// videoId) = None — seksi didrop jujur, bukan diisi lagu palsu.
+fn parse_episode_track(item: &Value) -> Option<Track> {
+    let vtype = item
+        .pointer("/onTap/watchEndpoint/watchEndpointMusicSupportedConfigs/watchEndpointMusicConfig/musicVideoType")
+        .and_then(|v| v.as_str());
+    if let Some(t) = vtype {
+        if t != "MUSIC_VIDEO_TYPE_PODCAST_EPISODE" {
+            return None;
+        }
+    }
+    let video_id = item
+        .pointer("/onTap/watchEndpoint/videoId")
+        .and_then(|v| v.as_str())?
+        .to_string();
+    let title = runs_text_at(item, "/title/runs");
+    if title.trim().is_empty() {
+        return None;
+    }
+    let artist = runs_text_at(item, "/secondTitle/runs")
+        .trim()
+        .to_string();
+    let duration = item
+        .pointer("/playbackProgress/musicPlaybackProgressRenderer/durationText/runs")
+        .and_then(|r| r.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|r| r.get("text").and_then(|t| t.as_str()))
+                .collect::<String>()
+        })
+        .and_then(|s| crate::parse_dur_id_text(&s))
+        .unwrap_or(0.0);
+    let cover_url = item
+        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
+        .and_then(|t| t.as_array())
+        .and_then(|arr| arr.last())
+        .and_then(|t| t.get("url"))
+        .and_then(|u| u.as_str())
+        .map(|s| crate::cover_url_sized(s, 544));
+    Some(Track {
+        title: title.trim().to_string(),
+        artist,
+        album: String::new(),
+        duration_sec: duration,
+        cover_url,
+        source: Source::YouTube { video_id },
     })
 }
 
@@ -798,6 +1075,8 @@ fn collect_albums<'a>(v: &'a Value, out: &mut Vec<PlaylistCard>) {
                                 subtitle: runs_text_at(item, "/subtitle/runs").trim().to_string(),
                                 browse_id: bid.to_string(),
                                 cover_url: largest_thumb(item),
+                                kind: CardKind::Album,
+                                video_id: None,
                             });
                         }
                     }
@@ -1342,8 +1621,14 @@ pub fn parse_library_cards(data: &Value) -> Vec<PlaylistCard> {
         match v {
             Value::Object(map) => {
                 if let Some(card) = map.get("musicTwoRowItemRenderer") {
+                    // Seksi library ini khusus PLAYLIST ("Playlist
+                    // YouTube Music kamu"): album/artis/video dari
+                    // parse_playlist_card tetap dilewati di sini,
+                    // walau di Home mereka diterima (batch 10).
                     if let Some(c) = parse_playlist_card(card) {
-                        if !out.iter().any(|x| x.browse_id == c.browse_id) {
+                        if c.kind == CardKind::Playlist
+                            && !out.iter().any(|x| x.browse_id == c.browse_id)
+                        {
                             out.push(c);
                         }
                     }
@@ -1375,6 +1660,8 @@ pub fn parse_library_cards(data: &Value) -> Vec<PlaylistCard> {
                                         .and_then(|t| t.get("url"))
                                         .and_then(|u| u.as_str())
                                         .map(|s| crate::cover_url_sized(s, 544)),
+                                    kind: CardKind::Playlist,
+                                    video_id: None,
                                 });
                             }
                         }
@@ -1544,6 +1831,7 @@ pub fn home_personal(cookie: &str) -> Result<Vec<HomeSection>, String> {
                 title: "Playlist YouTube Music kamu".into(),
                 songs: Vec::new(),
                 playlists: cards,
+                artists: Vec::new(),
             });
         } else if let Some(e) = auth_error(&data) {
             last_err = e;
@@ -1561,6 +1849,7 @@ pub fn home_personal(cookie: &str) -> Result<Vec<HomeSection>, String> {
                     title: title.into(),
                     songs: tracks,
                     playlists: Vec::new(),
+                    artists: Vec::new(),
                 });
             } else if let Some(e) = auth_error(&data) {
                 last_err = e;
