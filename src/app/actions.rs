@@ -51,6 +51,56 @@ fn download_update_files(
     })
 }
 
+/// Target klik kartu Home per kind (batch 10, W4 — kontrak
+/// model W3: `CardKind` + `PlaylistCard.kind`/`video_id`).
+/// Murni (tanpa self) supaya bisa dites unit.
+///
+/// CATATAN KONTRAK: brief W4 menyebut 5 varian termasuk
+/// `Episode`, tapi model W3 yang benar-benar ditulis
+/// (fix10-w3, belum commit) hanya punya 4 varian —
+/// `Playlist, Album, Artist, Video`. Episode podcast
+/// ("Episode populer") oleh W3 diparse jadi Track di
+/// `section.songs` (parse_episode_track), BUKAN kartu —
+/// jadi episode sudah bisa diputar lewat strip lagu yang
+/// ada (HomeSong), tanpa varian Episode. Kode ini mengikuti
+/// model W3 yang nyata; kalau koordinator mau varian
+/// Episode terpisah, W3 harus menambahkannya dan dispatch
+/// di sini tinggal tambah satu pola `| CardKind::Episode`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HomeCardTarget {
+    /// Buka halaman detail via jalur detail yang ada
+    /// (open_detail_by_browse -> playlist_tracks).
+    Detail,
+    /// Buka halaman artis via UC browse_id.
+    ArtistPage,
+    /// Putar langsung via video_id.
+    PlayVideo(String),
+    /// Video/Episode tanpa video_id: tidak ada yang bisa
+    /// dilakukan — pemanggil JANGAN kirim kartu mati,
+    /// tampilkan status jujur.
+    Unplayable,
+}
+
+/// Keputusan klik kartu Home dari kind-nya saja.
+pub fn home_card_target(card: &oasis::model::PlaylistCard) -> HomeCardTarget {
+    match &card.kind {
+        oasis::model::CardKind::Playlist | oasis::model::CardKind::Album => HomeCardTarget::Detail,
+        oasis::model::CardKind::Artist => HomeCardTarget::ArtistPage,
+        oasis::model::CardKind::Video => match card.video_id.as_deref() {
+            Some(vid) if !vid.trim().is_empty() => HomeCardTarget::PlayVideo(vid.to_string()),
+            _ => HomeCardTarget::Unplayable,
+        },
+    }
+}
+
+/// Artis dari subtitle kartu video/episode: bagian pertama
+/// sebelum '•' (pola yang sama kayak parse_item di
+/// innertube.rs: "Artis • Album • 3:57" -> artis).
+/// Subtitle apa adanya (mis. cuma nama artis) tetap jalan.
+pub fn video_track_artist(subtitle: &str) -> &str {
+    subtitle.split('•').next().unwrap_or("").trim()
+}
+
 impl App {
     pub fn current_track(&self) -> Option<Track> {
         self.queue.current().cloned()
@@ -380,6 +430,28 @@ impl App {
         });
     }
 
+    /// Putar satu video/episode dari kartu Home (batch 10,
+    /// W4): Track dibangun dari kartu — judul = judul kartu,
+    /// artis = bagian pertama subtitle, durasi 0 = belum
+    /// diketahui (dikoreksi StreamReady pas stream jalan,
+    /// lihat Msg::StreamReady), cover = cover kartu.
+    /// Antrean diganti isi satu lagu ini, kayak klik lagu
+    /// Home (HomeSong) yang mengganti antrean ke seksi itu.
+    pub fn play_home_video(&mut self, card: &oasis::model::PlaylistCard, video_id: &str) {
+        let track = oasis::model::Track {
+            title: card.title.clone(),
+            artist: video_track_artist(&card.subtitle).to_string(),
+            album: String::new(),
+            duration_sec: 0.0,
+            cover_url: card.cover_url.clone(),
+            source: oasis::model::Source::YouTube {
+                video_id: video_id.to_string(),
+            },
+        };
+        self.queue.set(vec![track], 0);
+        self.play_current();
+    }
+
     /// Buka detail lokal dari judul (Lagu Disukai / Downloaded /
     /// nama playlist lokal). Dipakai history + rail Downloads.
     pub fn open_local_detail(&mut self, title: &str) {
@@ -650,9 +722,20 @@ impl App {
     /// mengirim playlist itu, kartu tidak digambar; jangan
     /// karang judul "Indo Indie On Repeat".
     pub fn featured_playlist(&self) -> Option<oasis::model::PlaylistCard> {
+        // Batch 10, W4: Featured HANYA playlist/album — kartu
+        // Video/Episode/Artist tidak bisa dibuka sebagai
+        // detail (Play-nya butuh playlist_tracks). Video
+        // diputar langsung dari strip-nya (HomeCard), bukan
+        // dari Featured.
         self.home_sections
             .iter()
             .flat_map(|s| s.playlists.iter())
+            .filter(|c| {
+                matches!(
+                    &c.kind,
+                    oasis::model::CardKind::Playlist | oasis::model::CardKind::Album
+                )
+            })
             .next()
             .cloned()
     }
@@ -1646,13 +1729,40 @@ impl App {
                     .and_then(|s| s.playlists.get(idx))
                     .cloned()
                 {
-                    // v0.1.46: rute history dicatat (back balik
-                    // ke Home), muat ulang lewat helper bersama.
-                    self.nav.push(oasis::nav::Route::Detail {
-                        title: card.title.clone(),
-                        browse_id: card.browse_id.clone(),
-                    });
-                    self.open_detail_by_browse(card.title, card.browse_id);
+                    // Batch 10, W4: klik per kind — jangan
+                    // semua kartu dibuka sebagai playlist.
+                    match home_card_target(&card) {
+                        HomeCardTarget::Detail => {
+                            // v0.1.46: rute history dicatat
+                            // (back balik ke Home), muat ulang
+                            // lewat helper bersama. Album MPRE
+                            // lewat jalur yang sama
+                            // (playlist_tracks -> parse_search,
+                            // TERBUKTI probe 2026-12-17:
+                            // 8 lagu "Valhalla Reckoning",
+                            // 10 lagu "Wake the eagle").
+                            self.nav.push(oasis::nav::Route::Detail {
+                                title: card.title.clone(),
+                                browse_id: card.browse_id.clone(),
+                            });
+                            self.open_detail_by_browse(card.title.clone(), card.browse_id.clone());
+                            if matches!(&card.kind, oasis::model::CardKind::Album) {
+                                self.status = format!("Membuka album {}…", card.title);
+                            }
+                        }
+                        HomeCardTarget::ArtistPage => {
+                            self.open_artist_by_id(card.browse_id, card.title);
+                        }
+                        HomeCardTarget::PlayVideo(vid) => {
+                            self.play_home_video(&card, &vid);
+                        }
+                        HomeCardTarget::Unplayable => {
+                            self.status = format!(
+                                "\"{}\" tidak bisa diputar (server tidak kirim id videonya).",
+                                card.title
+                            );
+                        }
+                    }
                 }
             }
             Action::DetailRow(idx) => {
@@ -2821,6 +2931,19 @@ impl App {
                     self.open_artist_by_name(name);
                 }
             }
+            Action::HomeArtistCard(sec, idx) => {
+                if let Some(card) = self
+                    .home_sections
+                    .get(sec)
+                    .and_then(|s| s.artists.get(idx))
+                    .cloned()
+                {
+                    // Batch 10, W4: browse_id UC eksak dari
+                    // server — langsung halaman artis, tanpa
+                    // cari by-name (bisa salah orang).
+                    self.open_artist_by_id(card.browse_id, card.title);
+                }
+            }
             Action::AllArtists => {
                 // v0.1.56 fix batch 4: link "Lihat artis"
                 // header Home -> daftar semua artis rekomendasi
@@ -3382,6 +3505,11 @@ impl App {
             StripKind::HomeSec(i) => self.home_strip_scroll.get(&i).copied().unwrap_or(0.0),
             StripKind::HomeSongs(i) => self.home_songs_scroll.get(&i).copied().unwrap_or(0.0),
             StripKind::HomeArtists => self.home_artists_scroll,
+            StripKind::HomeSecArtists(i) => self
+                .home_sec_artists_scroll
+                .get(&i)
+                .copied()
+                .unwrap_or(0.0),
         }
     }
     /// Geometri strip (total, terlihat, step kartu) buat pill
@@ -3401,6 +3529,11 @@ impl App {
                 .copied()
                 .unwrap_or((0.0, 0.0, 0.0)),
             StripKind::HomeArtists => (self.home_artists_total, self.home_artists_view, 96.0),
+            StripKind::HomeSecArtists(i) => self
+                .home_sec_artists_geom
+                .get(&i)
+                .copied()
+                .unwrap_or((0.0, 0.0, 0.0)),
         }
     }
     pub fn strip_max(&self, kind: StripKind) -> f32 {
@@ -3420,6 +3553,9 @@ impl App {
             }
             StripKind::HomeArtists => {
                 self.home_artists_scroll = v;
+            }
+            StripKind::HomeSecArtists(i) => {
+                self.home_sec_artists_scroll.insert(i, v);
             }
         }
     }
@@ -4983,4 +5119,54 @@ pub fn compute_peaks(path: &str) -> Vec<f32> {
     }
     let (peaks, _) = acc.normalized();
     peaks.to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card(kind: oasis::model::CardKind, video_id: Option<&str>) -> oasis::model::PlaylistCard {
+        oasis::model::PlaylistCard {
+            title: "T".into(),
+            subtitle: "Artis • 3:24".into(),
+            browse_id: "VLx".into(),
+            cover_url: None,
+            kind,
+            video_id: video_id.map(|s| s.to_string()),
+        }
+    }
+
+    #[test]
+    fn home_card_target_per_kind() {
+        use oasis::model::CardKind::*;
+        assert_eq!(
+            home_card_target(&card(Playlist, None)),
+            HomeCardTarget::Detail
+        );
+        assert_eq!(home_card_target(&card(Album, None)), HomeCardTarget::Detail);
+        assert_eq!(
+            home_card_target(&card(Artist, None)),
+            HomeCardTarget::ArtistPage
+        );
+        assert_eq!(
+            home_card_target(&card(Video, Some("abc123"))),
+            HomeCardTarget::PlayVideo("abc123".to_string())
+        );
+        assert_eq!(
+            home_card_target(&card(Video, None)),
+            HomeCardTarget::Unplayable
+        );
+        assert_eq!(
+            home_card_target(&card(Video, Some("  "))),
+            HomeCardTarget::Unplayable
+        );
+    }
+
+    #[test]
+    fn video_track_artist_ambil_bagian_pertama() {
+        assert_eq!(video_track_artist("Artis • 3:24"), "Artis");
+        assert_eq!(video_track_artist("Artis"), "Artis");
+        assert_eq!(video_track_artist(""), "");
+        assert_eq!(video_track_artist("  Artis  • Album "), "Artis");
+    }
 }

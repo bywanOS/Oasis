@@ -429,6 +429,13 @@ pub enum Action {
     /// Kartu artis di strip "Recommended artists" Home
     /// (v0.1.52): indeks di home_artists.
     ArtistCard(usize),
+    /// Lingkaran artis di baris artis SATU SEKSI Home
+    /// (batch 10, W4): (indeks seksi, indeks di
+    /// section.artists). Klik = halaman artis via UC
+    /// browse_id (open_artist_by_id) — bukan by-name kayak
+    /// ArtistCard, karena kartunya sudah bawa browse_id
+    /// eksak dari server.
+    HomeArtistCard(usize, usize),
     /// Link "Lihat artis" di header seksi artis Home
     /// (v0.1.56 fix batch 4): buka daftar semua artis
     /// rekomendasi (Route::AllArtists, isi home_artists).
@@ -525,6 +532,11 @@ pub enum StripKind {
     HomeSec(usize),
     HomeSongs(usize),
     HomeArtists,
+    /// Baris lingkaran artis satu seksi Home (batch 10,
+    /// W4): section.artists — scroll/geometri per seksi,
+    /// jangan gabung dengan HomeSec (strip playlist seksi
+    /// yang sama) atau HomeArtists (baris turunan).
+    HomeSecArtists(usize),
 }
 
 /// Konteks menu ⋮ playlist (v0.1.52, port Resona).
@@ -907,6 +919,11 @@ pub struct App {
     pub home_artists_scroll: f32,
     pub home_artists_total: f32,
     pub home_artists_view: f32,
+    /// Offset scroll + geometri baris lingkaran artis PER
+    /// SEKSI Home (batch 10, W4, StripKind::HomeSecArtists):
+    /// indeks seksi -> px / (total, terlihat, step).
+    pub home_sec_artists_scroll: std::collections::HashMap<usize, f32>,
+    pub home_sec_artists_geom: std::collections::HashMap<usize, (f32, f32, f32)>,
     /// Rect strip horizontal (koordinat window, y sudah +
     /// TITLEBAR_H) buat scroll trackpad WM_MOUSEHWHEEL
     /// (v0.1.52): dicatat ulang tiap draw; strip yang
@@ -1772,6 +1789,8 @@ pub fn run() {
             home_artists_scroll: 0.0,
             home_artists_total: 0.0,
             home_artists_view: 0.0,
+            home_sec_artists_scroll: std::collections::HashMap::new(),
+            home_sec_artists_geom: std::collections::HashMap::new(),
             strip_rects: Vec::new(),
             hero_idx: 0,
             hero_prev: None,
