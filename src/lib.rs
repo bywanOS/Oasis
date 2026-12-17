@@ -1094,129 +1094,61 @@ pub fn detail_dropdown_overlaps_playall(play_all_w: f32) -> bool {
     play_all_w > 148.0
 }
 
-/// Snap offset strip horizontal ke posisi DIAM (rest)
-/// terdekat (v0.1.50, slide card kayak APK: lepas drag =
-/// pindah ke kartu utuh, bukan berhenti di tengah kartu).
-/// v0.1.56 fix batch 8 (R4): posisi diam BUKAN lagi
-/// kelipatan step (batas kartu) — tapi offset setengah-step,
-/// supaya saat diam pun ada kartu parsial di KEDUA tepi
-/// (kiri ~86px, kanan ~114px di S1), seperti Resona.
-/// Kandidat rest: 0 (awal — kiri flush, wajar karena tidak
-/// ada kartu sebelumnya), lalu half + k*step selama < max,
-/// lalu max (akhir — kanan flush). Seri (tepat di tengah
-/// dua kandidat) = kandidat yang lebih kecil (lebih dulu).
-/// `step` = lebar kartu + gap, `max` = offset maks. Pure.
-pub fn strip_snap(scroll: f32, step: f32, max: f32) -> f32 {
-    if step <= 0.0 {
-        return scroll.clamp(0.0, max.max(0.0));
-    }
-    let max = max.max(0.0);
-    let mut best = 0.0f32;
-    let mut best_d = (scroll - 0.0).abs();
-    for c in strip_rest_candidates(step, max) {
-        let d = (scroll - c).abs();
-        if d < best_d {
-            best_d = d;
-            best = c;
-        }
-    }
-    best
-}
-
-/// Kandidat posisi diam strip (v0.1.56 fix batch 8, R4):
-/// 0, lalu half-step + k*step selama < max, lalu max.
-/// Dipakai strip_snap + strip_rest_next/prev supaya ketiganya
-/// sepakat soal posisi diam yang sama. Pure.
-fn strip_rest_candidates(step: f32, max: f32) -> Vec<f32> {
-    let mut out = vec![0.0f32];
-    let half = step / 2.0;
-    let mut c = half;
-    while c < max {
-        out.push(c);
-        c += step;
-    }
-    if max > 0.0 {
-        out.push(max);
-    }
-    out
-}
-
-/// Posisi diam BERIKUTNYA sesudah `scroll` (v0.1.56 fix
-/// batch 8, R4): dipakai chevron kanan — dari posisi apa
-/// pun (diam, habis wheel, habis drag) lompat ke rest
-/// berikutnya, bukan scroll + step buta (yang mendarat di
-/// luar rest kalau posisi awal bukan rest). Tidak ada =
-/// max. Pure.
-pub fn strip_rest_next(scroll: f32, step: f32, max: f32) -> f32 {
-    if step <= 0.0 {
-        return scroll.clamp(0.0, max.max(0.0));
-    }
-    let max = max.max(0.0);
-    for c in strip_rest_candidates(step, max) {
-        if c > scroll + 0.5 {
-            return c;
-        }
-    }
-    max
-}
-
-/// Posisi diam SEBELUMNYA sebelum `scroll` (v0.1.56 fix
-/// batch 8, R4): dipakai chevron kiri. Tidak ada = 0. Pure.
-pub fn strip_rest_prev(scroll: f32, step: f32, max: f32) -> f32 {
-    if step <= 0.0 {
-        return scroll.clamp(0.0, max.max(0.0));
-    }
-    let max = max.max(0.0);
-    let mut best = 0.0f32;
-    for c in strip_rest_candidates(step, max) {
-        if c < scroll - 0.5 {
-            best = c;
-        }
-    }
-    best
-}
+/// TANPA SNAP (v0.1.56 fix batch 9, item 6): `strip_snap`,
+/// `strip_rest_next`, `strip_rest_prev` + helper
+/// `strip_rest_candidates` DIHAPUS — Resona tanpa snap
+/// (§23/§27): scroll berhenti di mana jari/chevron/wheel
+/// melepasnya, bukan ditarik ke posisi diam. Chevron =
+/// scroll +- step dijepit [0, max]; lepas drag = berhenti
+/// di situ, tanpa animasi. Tidak ada fling/momentum di
+/// jalur drag strip (strip_drag_to set scroll langsung).
 
 /// Peek permanen strip (v0.1.56 fix batch 7, R2-a; batch 8,
-/// R2: 48 -> 16): lebar kartu berikutnya yang SELALU
-/// terpotong kelihatan di tepi kanan strip saat posisi diam.
-/// Batch 7 memakai 48 — kartu masuk "mulai" dari 48px (27%
-/// kartu) dan cuma membesar, jadi "melebar dari celah" tidak
-/// pernah terjadi; 16px adalah lantai celah tipis — kartu
-/// masuk HARUS mulai dari celah 16px dan melebar saat masuk,
-/// kartu keluar menyempit jadi celah. Di posisi diam tengah
-/// (rest offset setengah-step, R4) kartu parsial kanan
-/// ~114px, jadi peek 16px cuma jadi lantai saat bergerak +
-/// di ujung strip (scroll 0 / max).
+/// R2: 48 -> 16; batch 9, item 7: 16 -> 64): lebar kartu
+/// berikutnya yang SELALU terpotong kelihatan di tepi kanan
+/// strip saat posisi diam. Batch 8 memakai 16 — lantai
+/// celah tipis yang di rest ujung (scroll 0/max) cuma
+/// menyisakan 16px di belakang pill. Resona terukur
+/// (§23/§27): kartu parsial di kedua tepi SELALU
+/// substansial ~50-90px — 64px ada di kisaran itu, jadi
+/// isyarat geser di ujung pun kebaca, bukan cuma pill.
+/// Di posisi diam tengah (scroll bebas, tanpa snap) kartu
+/// parsial kiri/kanan ikut posisi scroll apa adanya.
 ///
 /// `strip_card_w(view, cols)` = lebar kartu strip supaya
 /// celah peek-nya persis STRIP_PEEK_W: lebar isi efektif
 /// = view - PEEK - GAP (PEEK buat kartu berikutnya yang
 /// terpotong + satu GAP sebelum kartu itu), lalu dibagi
 /// rata per kolom dengan rumus card_w yang sama. Contoh
-/// view 800, 4 kolom: (800-16-12-3*12)/4 = 184; 4 kartu
-/// menempati 0..772, kartu ke-5 mulai di 784, jadi yang
-/// kelihatan di tepi kanan = 800-784 = 16 px persis.
+/// view 800, 4 kolom: (800-64-12-3*12)/4 = 172; 4 kartu
+/// menempati 0..724, kartu ke-5 mulai di 736, jadi yang
+/// kelihatan di tepi kanan = 800-736 = 64 px persis.
 /// Pure.
-pub const STRIP_PEEK_W: f32 = 16.0;
+pub const STRIP_PEEK_W: f32 = 64.0;
 
 pub fn strip_card_w(view: f32, cols: usize) -> f32 {
     let cols = cols.max(1) as f32;
     ((view - STRIP_PEEK_W - 12.0 - (cols - 1.0) * 12.0) / cols).max(0.0)
 }
 
-/// Durasi animasi slide strip (ms): pill + snap sesudah drag.
+/// Durasi animasi slide strip (ms): pill chevron.
 /// v0.1.56 fix batch 7 (R3-a): 300 -> 600 — 300ms terlalu
 /// singkat buat mata membaca singkap (chevron lama melompat
 /// ~4 kartu dalam 300ms); 600ms + easeInOutCubic bikin satu
-/// kartu masuk dari celah sempat terbaca. Wheel pakai durasi
-/// sendiri yang lebih pendek (STRIP_WHEEL_ANIM_MS).
-pub const STRIP_ANIM_MS: u128 = 600;
+/// kartu masuk dari celah sempat terbaca. v0.1.56 fix batch 9
+/// (item 5): 600 -> 1400 — Resona terukur ~1,4 dtk/kartu
+/// (§23/§27), gerak pelan; 1400/600 = 2,33x. Wheel pakai
+/// durasi sendiri yang lebih pendek (STRIP_WHEEL_ANIM_MS),
+/// dijaga proporsional yang sama.
+pub const STRIP_ANIM_MS: u128 = 1400;
 
 /// Durasi animasi wheel strip per notch (ms, v0.1.56 fix
 /// batch 7, R3-d): wheel dulu lompat instan 0ms; sekarang
 /// tiap notch dianimasikan 300ms (retarget kalau notch baru
-/// datang sebelum animasi lama selesai).
-pub const STRIP_WHEEL_ANIM_MS: u128 = 300;
+/// datang sebelum animasi lama selesai). v0.1.56 fix batch 9
+/// (item 5): 300 -> 700 — proporsional dengan STRIP_ANIM_MS
+/// (1400/600 = 2,33x; 300*2,33 = 700).
+pub const STRIP_WHEEL_ANIM_MS: u128 = 700;
 
 /// Posisi animasi strip (v0.1.50): easeInOutCubic
 /// (v0.1.56 fix batch 7: dulu easeOutCubic — lihat R3-b di
@@ -2293,129 +2225,94 @@ mod contrast_tests {
         }
     }
 
-    #[test]
-    fn strip_snap_ke_batas_kartu() {
-        // v0.1.50: lepas drag = kartu utuh, bukan tengah kartu.
-        // v0.1.56 fix batch 8 (R4): posisi diam = offset
-        // setengah-step — step 192 -> rest 0, 96, 288, 480,
-        // 672, 800 (bukan kelipatan step 0, 192, 384, ...).
-        // Seri tepat di tengah dua rest = rest yang lebih kecil.
-        assert_eq!(strip_snap(0.0, 192.0, 800.0), 0.0);
-        assert_eq!(strip_snap(100.0, 192.0, 800.0), 96.0);
-        assert_eq!(strip_snap(95.0, 192.0, 800.0), 96.0);
-        assert_eq!(strip_snap(96.0, 192.0, 800.0), 96.0);
-        assert_eq!(strip_snap(48.0, 192.0, 800.0), 0.0);
-        assert_eq!(strip_snap(49.0, 192.0, 800.0), 96.0);
-        assert_eq!(strip_snap(900.0, 192.0, 800.0), 800.0);
-        assert_eq!(strip_snap(-50.0, 192.0, 800.0), 0.0);
-    }
-
-    #[test]
-    fn strip_rest_next_prev_chevron_mendarat_di_rest() {
-        // v0.1.56 fix batch 8 (R4): chevron = rest berikutnya /
-        // sebelumnya, bukan scroll +- step buta. S1 baru: step
-        // 196, max 756 -> rest 0, 98, 294, 490, 686, 756.
-        assert_eq!(strip_rest_next(0.0, 196.0, 756.0), 98.0);
-        assert_eq!(strip_rest_next(98.0, 196.0, 756.0), 294.0);
-        assert_eq!(strip_rest_next(686.0, 196.0, 756.0), 756.0);
-        assert_eq!(strip_rest_next(756.0, 196.0, 756.0), 756.0);
-        assert_eq!(strip_rest_prev(756.0, 196.0, 756.0), 686.0);
-        assert_eq!(strip_rest_prev(98.0, 196.0, 756.0), 0.0);
-        assert_eq!(strip_rest_prev(0.0, 196.0, 756.0), 0.0);
-        // Dari posisi bukan-rest (habis wheel / drag): tetap
-        // mendarat di rest terdekat searah — dari 158 (wheel
-        // 1 notch dari rest 98), kanan -> 294, kiri -> 98.
-        assert_eq!(strip_rest_next(158.0, 196.0, 756.0), 294.0);
-        assert_eq!(strip_rest_prev(158.0, 196.0, 756.0), 98.0);
-    }
+    // TANPA SNAP (v0.1.56 fix batch 9, item 6): tes
+    // strip_snap_ke_batas_kartu + strip_rest_next_prev_chevron_
+    // mendarat_di_rest DIHAPUS bersama fns-nya — Resona tanpa
+    // snap (§23/§27), tidak ada lagi posisi diam/rest.
 
     #[test]
     fn strip_anim_ease_in_out_mendarat_pas() {
         // v0.1.56 fix batch 7 (R3-a/R3-b): 600ms easeInOutCubic
         // (dulu 300ms easeOutCubic — 70% jarak dalam 100ms
-        // pertama, mata cuma melihat lompatan). t=0 di `from`,
-        // t>=dur persis `to`; setengah waktu = setengah jarak.
-        assert_eq!(strip_anim_pos(0.0, 192.0, 0, 600), 0.0);
-        assert_eq!(strip_anim_pos(0.0, 192.0, 600, 600), 192.0);
-        assert_eq!(strip_anim_pos(0.0, 192.0, 999, 600), 192.0);
-        let mid = strip_anim_pos(0.0, 192.0, 300, 600);
+        // pertama, mata cuma melihat lompatan). v0.1.56 fix
+        // batch 9 (item 5): durasi 600 -> 1400 (chevron) /
+        // 300 -> 700 (wheel) — Resona ~1,4 dtk/kartu.
+        // t=0 di `from`, t>=dur persis `to`; setengah waktu =
+        // setengah jarak.
+        assert_eq!(strip_anim_pos(0.0, 192.0, 0, 1400), 0.0);
+        assert_eq!(strip_anim_pos(0.0, 192.0, 1400, 1400), 192.0);
+        assert_eq!(strip_anim_pos(0.0, 192.0, 9999, 1400), 192.0);
+        let mid = strip_anim_pos(0.0, 192.0, 700, 1400);
         assert!((mid - 96.0).abs() < 0.001, "mid={mid}");
         // EaseInOut simetris: 25% waktu = 6,25% jarak,
         // 75% waktu = 93,75% jarak (bukan front-loaded).
-        let q1 = strip_anim_pos(0.0, 192.0, 150, 600);
+        let q1 = strip_anim_pos(0.0, 192.0, 350, 1400);
         assert!((q1 - 12.0).abs() < 0.001, "q1={q1}");
-        let q3 = strip_anim_pos(0.0, 192.0, 450, 600);
+        let q3 = strip_anim_pos(0.0, 192.0, 1050, 1400);
         assert!((q3 - 180.0).abs() < 0.001, "q3={q3}");
-        assert_eq!(STRIP_ANIM_MS, 600);
-        assert_eq!(STRIP_WHEEL_ANIM_MS, 300);
+        assert_eq!(STRIP_ANIM_MS, 1400);
+        assert_eq!(STRIP_WHEEL_ANIM_MS, 700);
     }
 
     #[test]
-    fn strip_peek_kartu_berikutnya_terpotong_16px() {
-        // v0.1.56 fix batch 7 (R2-a) + batch 8 (R2: 48 -> 16):
-        // di posisi diam (scroll 0) kartu berikutnya SELALU
-        // terpotong STRIP_PEEK_W di tepi kanan — lantai celah
-        // tipis, bukan lagi 48px (27% kartu).
-        // view 800 (window 1312, S1), 4 kolom: card 184, step
-        // 196; kartu ke-5 mulai di 4*196 = 784, kelihatan 16.
-        assert_eq!(STRIP_PEEK_W, 16.0);
+    fn strip_peek_kartu_berikutnya_terpotong_64px() {
+        // v0.1.56 fix batch 7 (R2-a) + batch 8 (R2: 48 -> 16)
+        // + batch 9 (item 7: 16 -> 64): di posisi diam
+        // (scroll 0) kartu berikutnya SELALU terpotong
+        // STRIP_PEEK_W di tepi kanan — 64px ada di kisaran
+        // parsial Resona terukur ~50-90px (§23/§27), bukan
+        // lagi celah 16px di belakang pill.
+        // view 800 (window 1312, S1), 4 kolom: card 172, step
+        // 184; kartu ke-5 mulai di 4*184 = 736, kelihatan 64.
+        assert_eq!(STRIP_PEEK_W, 64.0);
         let cw = strip_card_w(800.0, 4);
-        assert!((cw - 184.0).abs() < 0.001, "cw={cw}");
+        assert!((cw - 172.0).abs() < 0.001, "cw={cw}");
         let step = cw + 12.0;
         let next_left = 4.0 * step;
         let (vis, _) = strip_card_reveal(next_left, cw, 0.0, 800.0);
-        assert!((vis - 16.0).abs() < 0.001, "vis={vis}");
+        assert!((vis - 64.0).abs() < 0.001, "vis={vis}");
         // Kartu terakhir tetap bisa dicapai: 8 lagu, total
-        // 8*196-12 = 1556, max 756; di max, kartu terakhir
+        // 8*184-12 = 1460, max 660; di max, kartu terakhir
         // berakhir persis di tepi kanan (tanpa ruang mati).
         let total = 8.0 * step - 12.0;
         let max = (total - 800.0).max(0.0);
-        assert!((max - 756.0).abs() < 0.001, "max={max}");
+        assert!((max - 660.0).abs() < 0.001, "max={max}");
         let last_left = 7.0 * step - max;
         assert!((last_left + cw - 800.0).abs() < 0.001, "last_right={}", last_left + cw);
-        // Snap = rest offset setengah-step (R4): dari 100 ->
-        // 98 (bukan 196), dari 700 -> 686 (bukan max 756).
-        assert_eq!(strip_snap(100.0, step, max), 98.0);
-        assert_eq!(strip_snap(700.0, step, max), 686.0);
-        // Playlist 3 kolom, view 800: card 249,33, step 261,33;
-        // kartu ke-4 mulai di 784, kelihatan 16 juga.
+        // Playlist 3 kolom, view 800: card 233,33, step
+        // 245,33; kartu ke-4 mulai di 736, kelihatan 64 juga.
         let pcw = strip_card_w(800.0, 3);
-        assert!((pcw - 249.333_33).abs() < 0.01, "pcw={pcw}");
+        assert!((pcw - 233.333_33).abs() < 0.01, "pcw={pcw}");
         let pstep = pcw + 12.0;
         let (pvis, _) = strip_card_reveal(3.0 * pstep, pcw, 0.0, 800.0);
-        assert!((pvis - 16.0).abs() < 0.01, "pvis={pvis}");
+        assert!((pvis - 64.0).abs() < 0.01, "pvis={pvis}");
     }
 
     #[test]
-    fn strip_diam_simetri_kedua_tepi_parsial() {
-        // v0.1.56 fix batch 8 (R4): di rest tengah (scroll 98,
-        // setengah-step S1) kartu parsial ada di KEDUA tepi —
-        // kiri #1 86px, kanan #5 114px — bukan cuma kanan
-        // seperti batch 7 (diam: kiri flush 0, kanan 48).
+    fn strip_tanpa_snap_parsial_kedua_tepi_di_tengah_slide() {
+        // v0.1.56 fix batch 9 (item 6): TANPA snap — tidak ada
+        // lagi rest setengah-step batch 8 (R4); scroll berhenti
+        // di mana pun, parsial kiri/kanan ikut posisi scroll
+        // apa adanya, kayak Resona (offset diam arbitrary).
+        // S1 baru: card 172, step 184, view 800.
         let cw = strip_card_w(800.0, 4);
         let step = cw + 12.0;
-        let scroll = 98.0;
-        let (lvis, _) = strip_card_reveal(0.0 - scroll, cw, 0.0, 800.0);
-        assert!((lvis - 86.0).abs() < 0.001, "lvis={lvis}");
-        let (rvis, _) = strip_card_reveal(4.0 * step - scroll, cw, 0.0, 800.0);
-        assert!((rvis - 114.0).abs() < 0.001, "rvis={rvis}");
-        // Tengah slide chevron 98 -> 294 (t=300ms, scroll 196):
-        // kartu masuk #6 baru celah 16px (lantai R2), kartu
-        // keluar #1 sudah hilang — tidak ada lagi "150ms
-        // terakhir translasi murni" batch 7: di tiap momen ada
-        // kartu parsial di salah satu tepi.
-        let mid = strip_anim_pos(98.0, 294.0, 300, 600);
-        assert!((mid - 196.0).abs() < 0.001, "mid={mid}");
-        let (evis, _) = strip_card_reveal(5.0 * step - mid, cw, 0.0, 800.0);
-        assert!((evis - 16.0).abs() < 0.001, "evis={evis}");
-        let (xvis, _) = strip_card_reveal(0.0 - mid, cw, 0.0, 800.0);
+        // Tengah slide chevron 0 -> 184 (t=700ms dari 1400,
+        // scroll 92): kiri #1 80px, kanan #5 156px — parsial
+        // di KEDUA tepi, bukan cuma kanan.
+        let mid = strip_anim_pos(0.0, step, 700, 1400);
+        assert!((mid - 92.0).abs() < 0.001, "mid={mid}");
+        let (lvis, _) = strip_card_reveal(0.0 - mid, cw, 0.0, 800.0);
+        assert!((lvis - 80.0).abs() < 0.001, "lvis={lvis}");
+        let (rvis, _) = strip_card_reveal(4.0 * step - mid, cw, 0.0, 800.0);
+        assert!((rvis - 156.0).abs() < 0.001, "rvis={rvis}");
+        // Akhir slide (scroll 184, tepat 1 step): kartu #1
+        // sudah hilang, #6 masuk 64px (= peek) — chevron
+        // geser tepat 1 step, tanpa rest.
+        let (evis, _) = strip_card_reveal(5.0 * step - step, cw, 0.0, 800.0);
+        assert!((evis - 64.0).abs() < 0.001, "evis={evis}");
+        let (xvis, _) = strip_card_reveal(0.0 - step, cw, 0.0, 800.0);
         assert_eq!(xvis, 0.0);
-        // Akhir slide (scroll 294): masuk #6 sudah 114px,
-        // keluar #2 (dulu #1) 86px — rest baru simetris lagi.
-        let (evis2, _) = strip_card_reveal(5.0 * step - 294.0, cw, 0.0, 800.0);
-        assert!((evis2 - 114.0).abs() < 0.001, "evis2={evis2}");
-        let (xvis2, _) = strip_card_reveal(1.0 * step - 294.0, cw, 0.0, 800.0);
-        assert!((xvis2 - 86.0).abs() < 0.001, "xvis2={xvis2}");
     }
 
     #[test]

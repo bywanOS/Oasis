@@ -483,12 +483,15 @@ pub enum Action {
     NpToggle,
     /// Drag/swipe strip horizontal (v0.1.50, slide card kayak
     /// APK): tekan di strip = mulai drag, geser = ikut jari
-    /// per piksel (peel), lepas = snap ke kartu utuh. Klik
-    /// tanpa geser (< 6px) = klik kartu di bawahnya.
+    /// per piksel, lepas = BERHENTI DI SITU (v0.1.56 fix
+    /// batch 9, item 6: TANPA SNAP — dulu lepas = snap ke
+    /// kartu utuh; Resona berhenti di mana jari lepas).
+    /// Klik tanpa geser (< 6px) = klik kartu di bawahnya.
     StripDrag(StripKind),
     /// Pill slide < > strip (v0.1.50): sekarang ANIMASI
-    /// 600ms easeInOut 1 kartu (fix batch 7, dulu 300ms
-    /// easeOut ~4 kartu), bukan lompatan kayak dulu.
+    /// 1400ms easeInOut 1 kartu (fix batch 9, item 5; dulu
+    /// 600ms fix batch 7, 300ms easeOut ~4 kartu), bukan
+    /// lompatan kayak dulu.
     StripLeft(StripKind),
     StripRight(StripKind),
     /// Antrean di panel kanan (v0.1.50, Mr Wan 21:53 WIB):
@@ -870,16 +873,18 @@ pub struct App {
     /// (popout draw_queue_panel DIBUANG).
     pub queue_collapsed: bool,
     /// Drag strip horizontal aktif: (strip, x mulai, scroll
-    /// mulai). Lepas = snap animasi (strip_anim).
+    /// mulai). Lepas = berhenti di situ, tanpa snap
+    /// (v0.1.56 fix batch 9, item 6).
     pub strip_drag: Option<(StripKind, f32, f32)>,
     /// Animasi slide strip: (strip, dari, ke, mulai). Tick
-    /// 16ms selama animasi (pola hero), 600ms easeInOutCubic
-    /// (v0.1.56 fix batch 7, R3-a/R3-b).
+    /// 16ms selama animasi (pola hero), 1400ms easeInOutCubic
+    /// (v0.1.56 fix batch 9, item 5: dulu 600ms).
     pub strip_anim: Option<(StripKind, f32, f32, std::time::Instant)>,
-    /// Durasi animasi strip yang sedang jalan (ms) — pill/
-    /// snap pakai STRIP_ANIM_MS (600), wheel pakai
-    /// STRIP_WHEEL_ANIM_MS (300) per notch (v0.1.56 fix
-    /// batch 7, R3-d). Tick membaca field ini, bukan konstanta.
+    /// Durasi animasi strip yang sedang jalan (ms) — chevron
+    /// pakai STRIP_ANIM_MS (1400), wheel pakai
+    /// STRIP_WHEEL_ANIM_MS (700) per notch (v0.1.56 fix
+    /// batch 9, item 5: dulu 600/300). Tick membaca field
+    /// ini, bukan konstanta.
     pub strip_anim_dur_ms: u128,
     /// Geser jari strip saat ini (px, + = kanan) buat drag
     /// strip (strip_drag_dx dibaca pas drag jalan, 0 pas
@@ -891,7 +896,7 @@ pub struct App {
     /// seksi -> px). Strip Home baru di 0.1.50 (dulu grid).
     pub home_strip_scroll: std::collections::HashMap<usize, f32>,
     /// Geometri strip Home per seksi (total, terlihat, step
-    /// kartu) dicatat pas draw, buat pill slide + snap.
+    /// kartu) dicatat pas draw, buat pill slide.
     pub home_strip_geom: std::collections::HashMap<usize, (f32, f32, f32)>,
     /// Offset scroll strip LAGU Home (v0.1.51, id lihat
     /// StripKind::HomeSongs) + geometrinya, pola sama.
@@ -2530,8 +2535,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 let x = (lparam.0 & 0xffff) as i16 as f32 / app.scale;
                 app.hero_swipe_end(x);
             }
-            // v0.1.50: lepas drag strip = snap ke kartu utuh
-            // (animasi) atau klik kartu kalau tidak geser.
+            // v0.1.50: lepas drag strip = berhenti di situ
+            // tanpa snap (fix batch 9, item 6) atau klik kartu
+            // kalau tidak geser.
             if matches!(app.drag, Some(Action::StripDrag(_))) {
                 let x = (lparam.0 & 0xffff) as i16 as f32 / app.scale;
                 let y = ((lparam.0 >> 16) & 0xffff) as i16 as f32 / app.scale;

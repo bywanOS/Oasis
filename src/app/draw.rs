@@ -1926,9 +1926,10 @@ impl App {
     /// seksi lagu Card = SATU baris horizontal yang bisa
     /// di-drag/swipe kayak APK (bukan grid vertikal diam
     /// 0.1.46-0.1.50). Mekanisme sama persis kayak strip
-    /// playlist 0.1.50: drag ikut jari, lepas = snap 600ms
-    /// easeInOutCubic (fix batch 7, dulu 300ms easeOutCubic),
-    /// peel NYINGKAP berbasis lebar (peel_rects,
+    /// playlist 0.1.50: drag ikut jari, lepas = berhenti di
+    /// situ TANPA SNAP (fix batch 9, item 6 — dulu snap
+    /// 600ms easeInOutCubic), peel NYINGKAP berbasis lebar
+    /// (peel_rects,
     /// v0.1.56 fix batch 4, spek §10 + APK v6/v7: tinggi/gap
     /// tetap, cover terungkap bukan di-scale; ScrollCraft
     /// 0.1.54 dicabut di strip ini) — v0.1.56 fix batch 9
@@ -2152,7 +2153,7 @@ impl App {
     /// Strip "Recommended artists" Home (v0.1.52, Mr Wan
     /// 02:26 + 02:29 WIB): kartu artis BULAT (lingkaran 84
     /// + nama di bawah, total 112) yang bisa di-slide kayak
-    /// strip lagu — drag, snap, peel fade + edge scale.
+    /// strip lagu — drag, tanpa snap, peel fade + edge scale.
     /// Avatar WAJIB lingkaran (APK v24): edge scale di sini
     /// mengecilkan DIAMETER, bukan lebar — tidak pernah
     /// gepeng/ellipse. Tanpa parallax (APK v25: peel HANYA
@@ -3691,12 +3692,13 @@ impl App {
         // kayak detail Card). 0.1.56: Home CAP 4 KOLOM (mock
         // OASIS-REFIX.svg: 4 kartu di S1/S2/S3) — detail tetap
         // maks 5, cuma Home yang di-cap. Kartu fluid ikut
-        // konten: S1 ~184, S2 ~254, S3 ~282 di window 1312.
+        // konten: S1 ~172, S2 ~242, S3 ~270 di window 1312
+        // (v0.1.56 fix batch 9, item 7: peek 16 -> 64).
         // v0.1.56 fix batch 7 (R2-a) + batch 8 (R2: peek 48 ->
-        // 16): lebar kartu strip pakai strip_card_w — selalu
-        // sisakan peek ~16px kartu berikutnya di tepi kanan
-        // (dulu 4 kartu penuh mengisi view persis, tidak ada
-        // kartu terpotong saat diam).
+        // 16) + batch 9 (item 7: 16 -> 64): lebar kartu strip
+        // pakai strip_card_w — selalu sisakan peek ~64px kartu
+        // berikutnya di tepi kanan (dulu 4 kartu penuh mengisi
+        // view persis, tidak ada kartu terpotong saat diam).
         // v0.1.56 fix batch 7 (R1-a): seksi lagu Home SELALU
         // strip, lepas dari detail_view — `card_mode` dihapus;
         // total_h di bawah selalu pakai tinggi strip.
@@ -3733,9 +3735,9 @@ impl App {
             // Grid kartu playlist seksi (sudah kartu sejak dulu,
             // tidak berubah di kedua mode): kolom min 250, maks 4.
             let pcols = (((w - PAD * 2.0 + GAP) / (250.0 + GAP)).floor() as usize).clamp(2, 4);
-            // v0.1.56 fix batch 7 (R2-a) + batch 8 (R2):
-            // kartu playlist juga pakai strip_card_w — peek
-            // ~16px di tepi kanan.
+            // v0.1.56 fix batch 7 (R2-a) + batch 8 (R2) +
+            // batch 9 (item 7: 16 -> 64): kartu playlist juga
+            // pakai strip_card_w — peek ~64px di tepi kanan.
             let pcard_w = oasis::strip_card_w(w - PAD * 2.0, pcols);
             // v0.1.50: playlist seksi = SATU baris strip
             // horizontal (bukan grid pgrid baris) — kartu bisa
@@ -4134,11 +4136,12 @@ impl App {
                 // di atas tetap grid/baris vertikal (bukan
                 // kartu cover).
                 let cols = (((w - PAD * 2.0 + GAP) / (250.0 + GAP)).floor() as usize).clamp(2, 4);
-                // v0.1.56 fix batch 7 (R2-a): kartu playlist
-                // juga pakai strip_card_w — peek ~48px kartu
-                // berikutnya di tepi kanan (rumus SAMA dengan
-                // pcard_w di total_h di atas, supaya scroll
-                // tidak kepotong/kelebihan satu strip).
+                // v0.1.56 fix batch 7 (R2-a) + batch 9 (item 7:
+                // 16 -> 64): kartu playlist juga pakai
+                // strip_card_w — peek ~64px kartu berikutnya
+                // di tepi kanan (rumus SAMA dengan pcard_w di
+                // total_h di atas, supaya scroll tidak
+                // kepotong/kelebihan satu strip).
                 let card_w = oasis::strip_card_w(w - PAD * 2.0, cols);
                 let card_h = card_w; // cover kotak utuh + teks di dalam
                 if !section.playlists.is_empty() {
@@ -4554,8 +4557,9 @@ impl App {
                 // Strip horizontal + pill slide (revisi Resona
                 // 0.1.47 + 17:41/17:42): geser per viewport,
                 // pill cuma pas bisa scroll, redup default.
-                // v0.1.50: + drag/swipe, animasi snap 600ms (fix batch 7),
-                // peel kayak APK. v0.1.56 fix batch 9 (spek §27):
+                // v0.1.50: + drag/swipe, animasi chevron 1400ms
+                // tanpa snap (fix batch 9, item 5/6), peel
+                // kayak APK. v0.1.56 fix batch 9 (spek §27):
                 // parallax cover DIHAPUS — cover nempel ke kartu.
                 let kind = StripKind::ArtistAlbums;
                 let card = 132.0f32;
@@ -7375,7 +7379,8 @@ impl App {
                     }
                 } else {
                     // Strip kategori (v0.1.50): drag/swipe +
-                    // animasi snap 600ms (fix batch 7) + peel
+                    // animasi chevron 1400ms tanpa snap
+                    // (fix batch 9) + peel
                     // kayak APK — bukan lompatan instan lagi.
                     // v0.1.56 fix batch 9 (spek §27): parallax
                     // + fade label DIHAPUS.
