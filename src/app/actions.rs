@@ -828,9 +828,22 @@ impl App {
             t.album.clone(),
             t.duration_sec,
         );
+        // Lirik lokal (sidecar .lrc / tag) didahulukan sebelum online
+        // — lihat oasis::lyrics::fetch_lyrics_mapped.
+        let local_path = match &t.source {
+            Source::Local { path } => Some(path.clone()),
+            _ => None,
+        };
         let tx = self.tx.clone();
         self.spawn(move || {
-            let lyrics = oasis::lrclib::fetch_lyrics_mapped(&title, &artist, &album, dur, mapping);
+            let lyrics = oasis::lyrics::fetch_lyrics_mapped(
+                &title,
+                &artist,
+                &album,
+                dur,
+                mapping,
+                local_path.as_deref(),
+            );
             let _ = tx.send(Msg::Lyrics { key, lyrics });
         });
     }
@@ -3477,7 +3490,7 @@ impl App {
         }
         // Lirik + cover di background. Lirik: mapping manual
         // (cari lirik manual v0.1.46) dipakai dulu, gagal =
-        // jatuh ke fetch otomatis.
+        // jatuh ke fetch otomatis (lokal -> LRCLIB -> Kugou).
         {
             let tx = self.tx.clone();
             let (key, title, artist, album, dur) = (
@@ -3488,9 +3501,19 @@ impl App {
                 track.duration_sec,
             );
             let mapping = self.lyric_mappings.get(&key).copied();
+            let local_path = match &track.source {
+                Source::Local { path } => Some(path.clone()),
+                _ => None,
+            };
             self.spawn(move || {
-                let lyrics =
-                    oasis::lrclib::fetch_lyrics_mapped(&title, &artist, &album, dur, mapping);
+                let lyrics = oasis::lyrics::fetch_lyrics_mapped(
+                    &title,
+                    &artist,
+                    &album,
+                    dur,
+                    mapping,
+                    local_path.as_deref(),
+                );
                 let _ = tx.send(Msg::Lyrics { key, lyrics });
             });
         }

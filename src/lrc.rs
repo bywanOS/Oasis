@@ -51,6 +51,26 @@ fn parse_tag_time(tag: &str) -> Option<f64> {
     Some(mins * 60.0 + secs)
 }
 
+/// Lirik polos (tanpa timing) jadi baris-baris dengan timing merata
+/// sepanjang durasi lagu — dipakai semua provider yang hanya
+/// mengembalikan teks polos (LRCLIB plainLyrics, tag USLT, dll).
+/// `synced` di `Lyrics` pemanggil tetap false: ini BUKAN sinkron.
+pub fn plain_lyrics(text: &str, duration: f64) -> Vec<LyricLine> {
+    let raw: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    let step = if duration > 10.0 && !raw.is_empty() {
+        duration / raw.len() as f64
+    } else {
+        4.0
+    };
+    raw.iter()
+        .enumerate()
+        .map(|(i, l)| LyricLine {
+            at: i as f64 * step,
+            text: l.trim().to_string(),
+        })
+        .collect()
+}
+
 /// Cari baris lirik yang mengandung query (case-insensitive,
 /// query kosong = tidak ada hasil). Dipakai search di panel lirik
 /// (Mr Wan 17:58 WIB): highlight semua hasil, lompat antar hasil.

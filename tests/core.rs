@@ -916,3 +916,49 @@ fn drag_anim_step_mendekat_dan_jepret() {
     assert_eq!(oasis::drag_anim_step(-59.8, -60.0, 16.0), -60.0);
     assert_eq!(oasis::drag_anim_step(10.0, 10.0, 16.0), 10.0);
 }
+
+#[test]
+fn lyrics_pick_best_sinkron_menang_atas_polos() {
+    use oasis::lrc::LyricLine;
+    use oasis::lrclib::Lyrics;
+    use oasis::lyrics::pick_best;
+    let polos = Lyrics {
+        lines: vec![LyricLine {
+            at: 0.0,
+            text: "polos".into(),
+        }],
+        synced: false,
+    };
+    let sinkron = Lyrics {
+        lines: vec![LyricLine {
+            at: 1.0,
+            text: "sinkron".into(),
+        }],
+        synced: true,
+    };
+    assert_eq!(pick_best(vec![Some(polos), Some(sinkron.clone())]), Some(sinkron));
+    assert!(pick_best(vec![None, None]).is_none());
+}
+
+#[test]
+fn lyrics_kugou_krc_fixture_jadi_sinkron() {
+    use oasis::lyrics::kugou_krc_to_lyrics;
+    let krc = "[ti:晴天]\n[ar:周杰伦]\n[00:02.25]词：周杰伦\n[00:29.26]故事的小黄花\n";
+    let got = kugou_krc_to_lyrics(krc, 269.0).expect("krc terparse");
+    assert!(got.synced);
+    assert_eq!(got.lines.len(), 2);
+    assert_eq!(got.lines[1].text, "故事的小黄花");
+}
+
+#[test]
+fn lyrics_sidecar_lrc_dipakai_untuk_file_lokal() {
+    use oasis::lyrics::local_lyrics;
+    let dir = std::env::temp_dir().join("oasis-lyrics-test-core");
+    let _ = std::fs::create_dir_all(&dir);
+    let song = dir.join("tes.mp3");
+    std::fs::write(dir.join("tes.lrc"), "[00:01.00]satu\n[00:02.00]dua\n").unwrap();
+    let got = local_lyrics(&song, 100.0).expect("sidecar ketemu");
+    assert!(got.synced);
+    assert_eq!(got.lines.len(), 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
