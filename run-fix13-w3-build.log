@@ -1,0 +1,155 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling log v0.4.35
+   Compiling rustversion v1.0.23
+   Compiling cfg-if v1.0.5
+   Compiling bitflags v1.3.2
+   Compiling bytemuck v1.25.2
+   Compiling lazy_static v1.5.1
+   Compiling arrayvec v0.7.9
+   Compiling windows-link v0.2.1
+   Compiling simdutf8 v0.1.5
+   Compiling symphonia-core v0.5.5
+   Compiling scopeguard v1.2.0
+   Compiling encoding_rs v0.8.44
+   Compiling syn v2.0.119
+   Compiling syn v3.0.10
+   Compiling multiversion_no_op v1.0.0
+   Compiling core_detect v1.0.0
+   Compiling windows-strings v0.5.1
+   Compiling symphonia-metadata v0.5.5
+   Compiling windows-result v0.4.1
+   Compiling thiserror v2.0.21
+   Compiling autocfg v1.5.1
+   Compiling version_check v0.9.5
+   Compiling num-traits v0.2.19
+   Compiling symphonia-utils-xiph v0.5.5
+   Compiling windows-threading v0.2.1
+   Compiling generic-array v0.14.7
+   Compiling windows_x86_64_gnullvm v0.52.6
+   Compiling serde_core v1.0.230
+   Compiling windows-implement v0.60.2
+   Compiling windows-interface v0.59.3
+   Compiling thiserror-impl v2.0.21
+   Compiling typenum v1.20.1
+   Compiling windows-core v0.62.2
+   Compiling windows-collections v0.3.2
+   Compiling windows-future v0.3.2
+   Compiling windows-numerics v0.3.1
+   Compiling httparse v1.10.1
+   Compiling zmij v1.0.23
+   Compiling itoa v1.0.19
+   Compiling crc32fast v1.5.6
+   Compiling windows-targets v0.52.6
+   Compiling windows v0.62.2
+   Compiling webview2-com-sys v0.39.1
+   Compiling num-integer v0.1.47
+   Compiling zeroize v1.9.2
+   Compiling adler2 v2.0.1
+   Compiling simd-adler32 v0.3.10
+   Compiling base64ct v1.8.3
+   Compiling native-tls v0.2.18
+   Compiling serde_json v1.0.157
+   Compiling paste v1.0.15
+   Compiling extended v0.1.0
+   Compiling bytes v1.12.2
+   Compiling serde v1.0.230
+   Compiling cpal v0.18.2
+   Compiling symphonia-format-riff v0.5.5
+   Compiling http v1.6.0
+   Compiling pem-rfc7468 v1.0.0
+   Compiling miniz_oxide v0.9.1
+   Compiling num-bigint v0.4.8
+   Compiling windows-result v0.1.2
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling serde_derive v1.0.230
+   Compiling windows-implement v0.57.0
+   Compiling windows-interface v0.57.0
+   Compiling symphonia-codec-vorbis v0.5.5
+   Compiling symphonia-format-isomp4 v0.5.5
+   Compiling symphonia-bundle-flac v0.5.5
+   Compiling symphonia-format-ogg v0.5.5
+   Compiling symphonia-bundle-mp3 v0.5.5
+   Compiling symphonia-codec-pcm v0.5.5
+   Compiling symphonia-codec-aac v0.5.5
+   Compiling base64 v0.23.1
+   Compiling dasp_sample v0.11.0
+   Compiling memchr v2.8.4
+   Compiling schannel v0.1.31
+   Compiling byteorder v1.5.1
+   Compiling ogg_pager v0.8.0
+   Compiling symphonia v0.5.5
+   Compiling ureq-proto v0.7.2
+   Compiling windows-core v0.57.0
+   Compiling digest v0.10.7
+   Compiling num-rational v0.4.2
+   Compiling flate2 v1.1.11
+   Compiling der v0.8.3
+   Compiling rustls-pki-types v1.16.0
+   Compiling lofty_attr v0.14.0
+   Compiling webview2-com-macros v0.8.1
+   Compiling oasis v0.1.57 (/home/hatch/workspace/music-player-bywan-fix13-w3)
+   Compiling utf8-zero v0.8.1
+   Compiling cpufeatures v0.2.17
+   Compiling data-encoding v2.11.1
+   Compiling percent-encoding v2.3.2
+   Compiling ureq v3.6.0
+   Compiling lofty v0.26.0
+   Compiling sha2 v0.10.9
+   Compiling windows v0.57.0
+   Compiling rodio v0.23.0
+   Compiling webview2-com v0.39.1
+warning: unreachable pattern
+  --> src/romanize.rs:10:73
+   |
+10 |             'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' | 'ǎ' | 'à' => {
+   |             --- matches all the relevant values                         ^^^ no value can reach this
+   |
+   = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: `oasis` (lib) generated 1 warning
+warning: unnecessary parentheses around `if` condition
+    --> src/app/mod.rs:2765:23
+     |
+2765 |             } else if (app.search_focus && (app.tab == Tab::YouTube || app.tab == Tab::Home)) {
+     |                       ^                                                                     ^
+     |
+     = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+     |
+2765 -             } else if (app.search_focus && (app.tab == Tab::YouTube || app.tab == Tab::Home)) {
+2765 +             } else if app.search_focus && (app.tab == Tab::YouTube || app.tab == Tab::Home) {
+     |
+
+warning: value assigned to `fetched` is never read
+    --> src/app/actions.rs:1492:31
+     |
+1492 |             let mut fetched = 0usize; // kueri build_queries yang sudah dicoba
+     |                               ^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `search_pill_w` is never used
+  --> src/app/mod.rs:63:8
+   |
+63 | pub fn search_pill_w(w: f32) -> f32 {
+   |        ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: variant `SearchPill` is never constructed
+   --> src/app/mod.rs:296:5
+    |
+208 | pub enum Action {
+    |          ------ variant in this enum
+...
+296 |     SearchPill,
+    |     ^^^^^^^^^^
+    |
+    = note: `Action` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: `oasis` (bin "Oasis") generated 4 warnings (run `cargo fix --bin "Oasis" -p oasis` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 3m 04s

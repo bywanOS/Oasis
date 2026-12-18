@@ -704,17 +704,22 @@ pub fn song_row_right(
 
 /// Layout baris 1 header panel lirik (0.1.56 fix batch 3,
 /// Mr Wan 04:35 WIB — header "padat", judul "Lirik" ketimpa
-/// pill "Cari lirik manual"): judul kiri + pill manual +
+/// pill "Cari lirik manual"): judul kiri + kontrol manual +
 /// pill bahasa (translate) kanan, gap 8 antar elemen, PAD 16
-/// di tepi. `title_w`/`manual_w`/`pill_w` = lebar terukur
-/// runtime (text_w / pill_w / translate_pill_w) — bukan
-/// asumsi. Kalau pill manual utuh tidak muat (panel NP
-/// 272px: butuh ~340px), pill manual jadi IKON saja
-/// (search 40x40, tooltip "Cari lirik manual" tetap) supaya
-/// judul tidak pernah ke-clip — D2D DrawText pakai CLIP,
-/// dulu di 272 judul "Lirik" hilang total (rect judul
-/// terbalik: manual mulai di x-21, kiri panel).
-/// `manual_icon_only` = true berarti gambar ikon saja.
+/// di tepi. `pill_w` = lebar terukur runtime
+/// (translate_pill_w) — bukan asumsi.
+/// 0.1.57 fix batch 13 (Mr Wan 2026-12-19 01:17 WIB —
+/// dobel "Cari lirik": pill teks "Cari lirik manual" baris 1
+/// + kotak "Cari di lirik…" baris 2, ikon + kata sama):
+/// kontrol manual SELALU tombol ikon search 40x40 — jalur
+/// `manual_icon_only` yang dulu cuma dipakai pas panel
+/// sempit, sekarang dipakai di semua lebar; pill teks penuh
+/// dihapus, kotak "Cari di lirik…" baris 2 jadi satu-satunya
+/// kotak cari penuh. Tooltip "Cari lirik manual" tetap.
+/// `manual_icon_only` selalu true; `manual_left`/
+/// `manual_right` = rect ikon 40x40; `title_right` = tepi
+/// kanan rect judul (judul tidak pernah ke-clip: panel
+/// tersempit 220 masih menyisakan 16+38+8+40+8+78+16 = 204).
 pub struct LyricsHeader {
     pub manual_icon_only: bool,
     pub manual_left: f32,
@@ -722,27 +727,16 @@ pub struct LyricsHeader {
     pub title_right: f32,
 }
 
-pub fn lyrics_header_layout(w: f32, title_w: f32, manual_w: f32, pill_w: f32) -> LyricsHeader {
+pub fn lyrics_header_layout(w: f32, pill_w: f32) -> LyricsHeader {
     let translate_left = w - 16.0 - pill_w;
     let manual_right = translate_left - 8.0;
-    let full_left = manual_right - manual_w;
-    if full_left - 8.0 >= 16.0 + title_w {
-        LyricsHeader {
-            manual_icon_only: false,
-            manual_left: full_left,
-            manual_right,
-            title_right: full_left - 8.0,
-        }
-    } else {
-        // Ikon saja 40x40 — judul + translate tetap muat
-        // (panel tersempit 220: 16+38+8+40+8+78+16 = 204).
-        let icon_left = manual_right - 40.0;
-        LyricsHeader {
-            manual_icon_only: true,
-            manual_left: icon_left,
-            manual_right,
-            title_right: icon_left - 8.0,
-        }
+    // Ikon saja 40x40 — selalu (fix13).
+    let icon_left = manual_right - 40.0;
+    LyricsHeader {
+        manual_icon_only: true,
+        manual_left: icon_left,
+        manual_right,
+        title_right: icon_left - 8.0,
     }
 }
 
@@ -2403,25 +2397,36 @@ mod contrast_tests {
     #[test]
     fn lyrics_header_layout_tidak_pernah_ke_clip() {
         // 0.1.56 fix batch 3: baris 1 header lirik — judul +
-        // pill manual + pill bahasa. Lebar runtime tipikal
-        // (Segoe UI): judul "Lirik" ~34, manual ~182, bahasa
-        // "Mati" ~76 — total butuh 340, pas-pasan di panel
-        // overlay 340 (aturan ikut lebar runtime, bukan angka
-        // asumsi ini); panel NP 272 tidak muat — pill manual
-        // jadi ikon saja, judul tetap utuh.
-        let full = lyrics_header_layout(340.0, 34.0, 182.0, 76.0);
-        assert!(!full.manual_icon_only);
-        assert!(full.title_right - 16.0 >= 34.0);
-        assert_eq!(full.manual_right, 340.0 - 16.0 - 76.0 - 8.0);
-        let narrow = lyrics_header_layout(272.0, 34.0, 182.0, 76.0);
-        assert!(narrow.manual_icon_only);
-        assert!(narrow.title_right - 16.0 >= 34.0);
-        assert_eq!(narrow.manual_right, 272.0 - 16.0 - 76.0 - 8.0);
-        assert_eq!(narrow.manual_right - narrow.manual_left, 40.0);
-        // Panel tersempit 220 tetap muat ikon saja.
-        let min = lyrics_header_layout(220.0, 34.0, 182.0, 76.0);
-        assert!(min.manual_icon_only);
-        assert!(min.title_right - 16.0 >= 34.0);
+        // kontrol manual + pill bahasa. Lebar runtime tipikal
+        // (Segoe UI): judul "Lirik" ~34, bahasa "Mati" ~76.
+        // 0.1.57 fix batch 13: kontrol manual SELALU ikon
+        // saja 40x40 (dulu cuma pas panel sempit) — di lebar
+        // berapa pun judul tetap utuh, rect judul tidak bisa
+        // terbalik.
+        for w in [220.0, 272.0, 340.0, 420.0] {
+            let lay = lyrics_header_layout(w, 76.0);
+            assert!(lay.manual_icon_only);
+            assert!(lay.title_right - 16.0 >= 34.0);
+            assert_eq!(lay.manual_right, w - 16.0 - 76.0 - 8.0);
+            assert_eq!(lay.manual_right - lay.manual_left, 40.0);
+            assert_eq!(lay.title_right, lay.manual_left - 8.0);
+        }
+    }
+
+    #[test]
+    fn lyrics_header_manual_selalu_ikon_bukan_pill_teks() {
+        // 0.1.57 fix batch 13 (Mr Wan 2026-12-19 01:17 WIB,
+        // dobel "Cari lirik"): panel LEBAR pun (420 — dulu
+        // pill teks "Cari lirik manual" penuh ~182px) kontrol
+        // manual tetap ikon search 40x40, bukan pill teks.
+        // Kunci regresi: kalau ada yang mengembalikan cabang
+        // pill penuh, tes ini merah.
+        let wide = lyrics_header_layout(420.0, 76.0);
+        assert!(wide.manual_icon_only);
+        assert_eq!(wide.manual_right - wide.manual_left, 40.0);
+        // Ikon berakhir 8px sebelum pill bahasa, pill bahasa
+        // berakhir di w-PAD.
+        assert_eq!(wide.manual_right, 420.0 - 16.0 - 76.0 - 8.0);
     }
 
     #[test]
