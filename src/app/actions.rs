@@ -1147,7 +1147,8 @@ impl App {
     }
 
     /// Pasang update yang sudah diunduh + terverifikasi: tulis
-    /// pending.json, luncurkan helper detached, lalu keluar.
+    /// pending.json, luncurkan helper TERELEVASI (verb "runas",
+    /// satu prompt UAC), lalu keluar.
     /// Musik BERHENTI di sini (app keluar, helper ganti exe,
     /// app jalan lagi) — by design, jangan diklaim update
     /// jalan sambil lagu tetap muter.
@@ -1172,11 +1173,16 @@ impl App {
             return;
         }
         let pending_path = oasis::updater::pending_path();
-        match std::process::Command::new(&helper)
-            .arg(&pending_path)
-            .spawn()
-        {
-            Ok(_) => {
+        // Batch 12, pendekatan A (laporan UAC §4A): helper HARUS
+        // jalan terelevasi, kalau tidak ia tidak bisa menimpa
+        // Oasis.exe di Program Files (Access denied). Satu prompt
+        // UAC per update, tepat di momen ini. Tolak UAC (1223) =
+        // status jujur "Update dibatalkan di prompt UAC", app
+        // JANGAN keluar — quit hanya sesudah launch OK, seperti
+        // urutan lama (spawn biasa diganti `runas`, BUKAN dihapus
+        // urutannya). Spawn biasa TIDAK BOLEH dipakai lagi di sini.
+        match oasis::updater::launch_elevated_helper(&helper, &pending_path) {
+            Ok(()) => {
                 self.save_settings();
                 self.quit = true;
                 unsafe {
@@ -1184,7 +1190,7 @@ impl App {
                 }
             }
             Err(e) => {
-                self.status = format!("Update batal: helper gagal diluncurkan: {e}");
+                self.status = e.message();
             }
         }
     }

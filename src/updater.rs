@@ -13,12 +13,15 @@
 //! - Semua fungsi di sini murni / tanpa Win32, jadi dites unit
 //!   di VM Linux (`cargo test --lib`, `cargo test --test core`).
 //!   Yang butuh Win32 cuma helper (`src/bin/oasis-updater.rs`)
-//!   dan wiring UI (`src/app/`).
+//!   dan wiring UI (`src/app/`) — KECUALI satu fungsi:
+//!   `launch_elevated_helper` (batch 12, § elevasi di bawah)
+//!   yang #[cfg(windows)] dan memanggil ShellExecuteExW langsung;
+//!   bagian murninya (pemetaan kode + pesan) yang dites di host.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Manifest desktop, file TERPISAH dari manifest Android:
 /// https://bywan.my.id/oasis/update-desktop.json
@@ -288,6 +291,119 @@ pub fn take_update_result() -> Option<UpdateResult> {
     UpdateResult::from_json(&text).ok()
 }
 
+// --- Elevasi helper update via UAC (pendekatan A, batch 12) ---
+// Laporan: ~/workspace/oasis-uac-investigation.md §4A.
+// Masalah: update in-app PASTI gagal di Program Files kalau
+// helper jalan tanpa elevasi — `swap_file` (rename Oasis.exe)
+// ditolak Access denied. Solusi: helper diluncurkan terelevasi
+// via ShellExecuteExW verb "runas" (satu prompt UAC per update,
+// tepat sesudah user klik "Update sekarang").
+// PENGECUALIAN dari aturan modul ("semua fungsi di sini murni /
+// tanpa Win32"): `launch_elevated_helper` di bawah ini
+// #[cfg(windows)] dan memanggil Win32 langsung; yang dites unit
+// di host (VM Linux) adalah bagian murninya — pemetaan kode
+// error (`classify_elevated_launch_error`) + pesan status
+// (`ElevatedLaunchError::message`). Perilaku runtime Windows
+// (prompt UAC muncul, tolak = 1223, helper jalan terelevasi)
+// TIDAK bisa dibuktikan di VM — harus dites live di laptop.
+
+/// `GetLastError()` sesudah user menekan "No"/"Batal" di prompt
+/// UAC: ERROR_CANCELLED.
+pub const UAC_CANCELLED: u32 = 1223;
+
+/// Gagal meluncurkan helper terelevasi. `Cancelled` = user
+/// menolak prompt UAC (bukan error app); `Failed(kode)` = gagal
+/// lain, kode mentah Windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ElevatedLaunchError {
+    Cancelled,
+    Failed(u32),
+}
+
+impl ElevatedLaunchError {
+    /// Pesan satu baris buat status/Settings — jujur, tanpa
+    /// mengarang. `Cancelled` TIDAK menyebut "gagal" sebagai
+    /// kesalahan app: update memang dibatalkan user di UAC.
+    pub fn message(&self) -> String {
+        match self {
+            ElevatedLaunchError::Cancelled => "Update dibatalkan di prompt UAC".into(),
+            ElevatedLaunchError::Failed(code) => {
+                format!("Update batal: helper gagal diluncurkan (kode Windows {code})")
+            }
+        }
+    }
+}
+
+/// Pemetaan murni kode `GetLastError()` -> hasil peluncuran.
+/// 1223 (ERROR_CANCELLED) = tolak UAC; kode lain = gagal.
+pub fn classify_elevated_launch_error(code: u32) -> ElevatedLaunchError {
+    if code == UAC_CANCELLED {
+        ElevatedLaunchError::Cancelled
+    } else {
+        ElevatedLaunchError::Failed(code)
+    }
+}
+
+/// Luncurkan `oasis-updater.exe` TERELEVASI (verb "runas",
+/// `pending_path` sebagai argumen), helper tanpa console
+/// (`nShow` = SW_HIDE). Ok = prompt UAC diterima + helper jalan;
+/// app pemanggil BOLEH keluar sesudah ini (urutan lama dipertahankan:
+/// quit hanya sesudah spawn OK). Err = helper TIDAK jalan; app
+/// JANGAN keluar, status jujur dari `ElevatedLaunchError::message`.
+/// Handle proses helper (SEE_MASK_NOCLOSEPROCESS) ditutup segera —
+/// kita tidak menunggu helper selesai.
+#[cfg(windows)]
+pub fn launch_elevated_helper(
+    helper: &Path,
+    pending_path: &Path,
+) -> Result<(), ElevatedLaunchError> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{CloseHandle, GetLastError};
+    use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    let file: Vec<u16> = helper
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let params: Vec<u16> = pending_path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let verb: Vec<u16> = "runas".encode_utf16().chain(std::iter::once(0)).collect();
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: PCWSTR(verb.as_ptr()),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(params.as_ptr()),
+        nShow: 0, // SW_HIDE (helper tanpa console, windows_subsystem = "windows")
+        ..Default::default()
+    };
+    let launched = unsafe { ShellExecuteExW(&mut info) };
+    if launched.is_err() {
+        let code = unsafe { GetLastError() }.0;
+        return Err(classify_elevated_launch_error(code));
+    }
+    if !info.hProcess.is_invalid() {
+        unsafe {
+            let _ = CloseHandle(info.hProcess);
+        }
+    }
+    Ok(())
+}
+
+/// Bukan Windows (host tes VM Linux): tidak ada UAC /
+// ShellExecuteExW — peluncuran terelevasi tidak bisa jalan.
+#[cfg(not(windows))]
+pub fn launch_elevated_helper(
+    _helper: &Path,
+    _pending_path: &Path,
+) -> Result<(), ElevatedLaunchError> {
+    Err(ElevatedLaunchError::Failed(0))
+}
+
 /// Ambil manifest live (cache-buster + no-cache kayak APK
 /// v0.1.36: CDN/GitHub Pages bisa menyajikan manifest lama
 /// sampai 10 menit). Jaringan gagal = Err jujur.
@@ -374,6 +490,18 @@ pub fn download_verified(
 /// TIDAK jalan saat itu, jadi filenya tidak terkunci (helper
 /// tidak bisa menimpa dirinya sendiri selagi jalan).
 /// Kembalian: Some(pesan) kalau ada helper baru yang dipasang.
+///
+/// KEPUTUSAN SADAR (batch 12, pendekatan A — BUKAN bug):
+/// helper DIPATOK ke versi installer. Di Program Files,
+/// `fs::write` ke samping exe DITOLAK buat proses tanpa elevasi,
+/// jadi fungsi ini gagal diam-diam (`Err(_) => None`) dan helper
+/// baru TIDAK PERNAH terpasang lewat jalur in-app — helper baru
+/// hanya masuk lewat Setup installer (yang jalan terelevasi).
+/// Ini disengaja: update exe+loader tidak lewat jalur ini
+/// (mereka diganti helper yang terelevasi), jadi gagal diam-diam
+/// di sini tidak merusak update. JANGAN "memperbaiki" ini dengan
+/// meluncurkan helper kedua yang terelevasi dari start-up —
+/// prompt UAC tiap buka app bukan perilaku yang dimau.
 pub fn install_staged_helper() -> Option<String> {
     let staged = updates_dir().join("oasis-updater.exe");
     let staged_bytes = std::fs::read(&staged).ok()?;
@@ -550,5 +678,36 @@ mod tests {
         // kalau ini gagal, Cargo.toml belum dibump.
         assert_eq!(current_version_name(), "0.1.56");
         assert_eq!(current_version_code(), 56);
+    }
+
+    #[test]
+    fn uac_batal_peta_1223_dan_pesan_jujur() {
+        // Batch 12 (a): pemetaan murni kode GetLastError() —
+        // dites di host, tanpa Win32. 1223 = user tolak prompt
+        // UAC (ERROR_CANCELLED); kode lain = gagal biasa.
+        assert_eq!(UAC_CANCELLED, 1223);
+        assert_eq!(
+            classify_elevated_launch_error(1223),
+            ElevatedLaunchError::Cancelled
+        );
+        assert_eq!(
+            classify_elevated_launch_error(5),
+            ElevatedLaunchError::Failed(5)
+        );
+        assert_eq!(
+            classify_elevated_launch_error(0),
+            ElevatedLaunchError::Failed(0)
+        );
+        assert_eq!(
+            ElevatedLaunchError::Cancelled.message(),
+            "Update dibatalkan di prompt UAC"
+        );
+        assert_eq!(
+            ElevatedLaunchError::Failed(5).message(),
+            "Update batal: helper gagal diluncurkan (kode Windows 5)"
+        );
+        // Pesan batal-UAC TIDAK boleh menyebut "gagal" sebagai
+        // kesalahan app — penolakan user bukan error.
+        assert!(!ElevatedLaunchError::Cancelled.message().contains("gagal"));
     }
 }
