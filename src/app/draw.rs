@@ -9160,33 +9160,24 @@ None,
         // (lyrics_header_layout, dites unit) dari lebar runtime
         // — dulu pill manual mulai di luar panel (x-21 di panel
         // 272) dan judul "Lirik" ke-clip/hilang total (DrawText
-        // CLIP, rect judul terbalik). Panel sempit: pill manual
-        // jadi ikon search saja, tooltip tetap.
-        let title_w = self.text_w("Lirik", &self.f15b.clone());
-        let manual_w = self.pill_w(true, "Cari lirik manual");
-        let lay = oasis::lyrics_header_layout(w, title_w, manual_w, pill_w);
-        if lay.manual_icon_only {
-            self.icon_btn(
-                x + (lay.manual_left + lay.manual_right) / 2.0,
-                30.0,
-                40.0,
-                "search",
-                20.0,
-                color(INK().0, INK().1, INK().2, 0.9),
-                Action::LyricSearchManual,
-                "Cari lirik manual",
-            );
-        } else {
-            let manual = rect(x + lay.manual_left, 10.0, x + lay.manual_right, 50.0);
-            self.pill_btn(
-                manual,
-                Some("search"),
-                "Cari lirik manual",
-                color(CARD().0, CARD().1, CARD().2, 1.0),
-                color(INK().0, INK().1, INK().2, 1.0),
-                Action::LyricSearchManual,
-            );
-        }
+        // CLIP, rect judul terbalik). 0.1.57 fix batch 13
+        // (Mr Wan 2026-12-19 01:17 WIB, dobel "Cari lirik"):
+        // kontrol manual SELALU tombol ikon search 40x40
+        // (jalur manual_icon_only yang dulu cuma pas panel
+        // sempit) — pill teks "Cari lirik manual" dihapus,
+        // kotak "Cari di lirik…" baris 2 jadi satu-satunya
+        // kotak cari penuh. Tooltip tetap.
+        let lay = oasis::lyrics_header_layout(w, pill_w);
+        self.icon_btn(
+            x + (lay.manual_left + lay.manual_right) / 2.0,
+            30.0,
+            40.0,
+            "search",
+            20.0,
+            color(INK().0, INK().1, INK().2, 0.9),
+            Action::LyricSearchManual,
+            "Cari lirik manual",
+        );
         self.text(
             "Lirik",
             &self.f15b.clone(),
