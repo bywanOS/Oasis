@@ -65,6 +65,8 @@ pub struct Settings {
     pub audio_output: Option<String>,
     /// Mode fullscreen desktop adaptasi APK v31-32:
     /// 0 Both, 1 Cover, 2 Lirik, 3 Video (MV samar).
+    /// Batch 12, W1: + 4 Poster (cover gede + judul gede,
+    /// minimal).
     #[serde(default)]
     pub np_mode: u8,
     /// Tampilan daftar (v0.1.46, port APK v26/v31):

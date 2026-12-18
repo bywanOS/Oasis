@@ -1118,6 +1118,132 @@ pub fn np_queue_section_h(n: usize, collapsed: bool, expanded: bool) -> f32 {
     }
 }
 
+/// Panel Audio Pipeline / Signal Path (batch 12, W1): baris
+/// read-only info stream yang lagi jalan, di Now Playing.
+/// Datum yang TIDAK tersedia dari engine tampil "—",
+/// jangan dikarang. Enam baris tetap — tinggi kartu
+/// turunan jumlah baris, jangan drift dari draw_now_playing.
+pub const NP_PIPELINE_ROWS: usize = 6;
+
+/// Tinggi kartu Audio Pipeline: baris mulai y+36 (header
+/// y+12..y+34, pola kartu Credits), pitch 17, pad bawah 2.
+pub fn np_pipeline_card_h() -> f32 {
+    36.0 + NP_PIPELINE_ROWS as f32 * 17.0 + 2.0
+}
+
+/// Codec dari itag YouTube (cadangan kalau mimeType server
+/// tidak bawa codecs=): hanya itag audio yang map-nya
+/// sudah mapan — 139/140/141 AAC, 249/250/251 Opus,
+/// 171/172 Vorbis. Itag lain = None ("—"), jangan tebak.
+pub fn codec_from_itag(itag: i64) -> Option<&'static str> {
+    match itag {
+        139 | 140 | 141 => Some("AAC"),
+        249 | 250 | 251 => Some("Opus"),
+        171 | 172 => Some("Vorbis"),
+        _ => None,
+    }
+}
+
+/// Codec dari mimeType innertube ("audio/mp4;
+/// codecs=\"mp4a.40.2\""). Yang tidak dikenal = None ("—" di
+/// panel) — jangan tebak codec dari mime yang ambigu (webm
+/// tanpa codecs= bisa opus/vorbis; mp4 tanpa codecs= bisa
+/// AAC/ALAC).
+pub fn codec_from_mime(mime: &str) -> Option<&'static str> {
+    let m = mime.to_ascii_lowercase();
+    if m.contains("mp4a") || m.contains("aac") {
+        Some("AAC")
+    } else if m.contains("opus") {
+        Some("Opus")
+    } else if m.contains("vorbis") {
+        Some("Vorbis")
+    } else if m.contains("flac") {
+        Some("FLAC")
+    } else if m.contains("mp3") || m.contains("mpeg") {
+        Some("MP3")
+    } else if m.contains("wav") || m.contains("pcm") {
+        Some("WAV")
+    } else {
+        None
+    }
+}
+
+/// Bitrate bps -> "128 kbps"; tidak ada/nol/negatif = "—".
+pub fn format_bitrate(bps: Option<i64>) -> String {
+    match bps {
+        Some(b) if b > 0 => format!("{} kbps", (b + 500) / 1000),
+        _ => "—".to_string(),
+    }
+}
+
+/// Sample rate Hz -> "44.1 kHz" / "48 kHz"; tidak ada = "—".
+pub fn format_sample_rate(hz: Option<u32>) -> String {
+    match hz {
+        Some(h) if h > 0 => {
+            if h % 1000 == 0 {
+                format!("{} kHz", h / 1000)
+            } else {
+                format!("{:.1} kHz", h as f32 / 1000.0)
+            }
+        }
+        _ => "—".to_string(),
+    }
+}
+
+/// Bit depth -> "16-bit"; tidak ada = "—".
+pub fn format_bit_depth(bits: Option<u8>) -> String {
+    match bits {
+        Some(b) if b > 0 => format!("{b}-bit"),
+        _ => "—".to_string(),
+    }
+}
+
+/// Baris panel Audio Pipeline, urutan tetap: Codec,
+/// Bitrate, Sample rate, Bit depth, Decoder, Output.
+/// Decoder SELALU Symphonia (rodio) — itu decoder yang
+/// dipakai engine, bukan tebakan per lagu.
+pub fn stream_rows(
+    codec: Option<&str>,
+    bitrate_bps: Option<i64>,
+    sample_rate_hz: Option<u32>,
+    bit_depth: Option<u8>,
+    output: Option<&str>,
+) -> Vec<(&'static str, String)> {
+    vec![
+        ("Codec", codec.unwrap_or("—").to_string()),
+        ("Bitrate", format_bitrate(bitrate_bps)),
+        ("Sample rate", format_sample_rate(sample_rate_hz)),
+        ("Bit depth", format_bit_depth(bit_depth)),
+        ("Decoder", "Symphonia (rodio)".to_string()),
+        ("Output", output.unwrap_or("—").to_string()),
+    ]
+}
+
+/// Indeks seksi Riwayat server di Home (batch 12, W1:
+/// sumber seksi "Dengarkan lagi"). Predikat sama kayak
+/// Recents di rail (judul mengandung "riwayat", tanpa
+/// peduli besar-kecil huruf) — bukan judul baru.
+pub fn replay_section_index(sections: &[crate::model::HomeSection]) -> Option<usize> {
+    sections
+        .iter()
+        .position(|s| s.title.to_lowercase().contains("riwayat"))
+}
+
+/// Geometri layout Poster fullscreen (batch 12, W1):
+/// cover kotak di tengah + judul gede + artis di bawahnya.
+/// Kembalian (cover_top, cover_side, title_top, artist_top).
+/// Gap cover->judul 16, judul 40 + gap 8 -> artis 28:
+/// semua kelipatan 4. Cover tidak nabrak dropdown mode
+/// (atas, 56) atau seek (bawah, ch-92).
+pub fn poster_layout(w: f32, ch: f32) -> (f32, f32, f32, f32) {
+    let avail_top = 64.0;
+    let avail_bottom = ch - 184.0;
+    let side = (w * 0.40).min(avail_bottom - avail_top).max(96.0);
+    let cover_top = avail_top + ((avail_bottom - avail_top - side) / 2.0).max(0.0);
+    let title_top = cover_top + side + 16.0;
+    (cover_top, side, title_top, title_top + 48.0)
+}
+
 /// Tinggi menu titik-tiga player bar (v0.1.56 fix batch 3:
 /// 16 padding atas+bawah + 44 per baris; 3 baris = 148.
 /// Fix batch 5 ITEM 5: Fullscreen keluar, tinggal 2 baris
@@ -3024,5 +3150,105 @@ mod contrast_tests {
         let (x, y, below) = tooltip_place(6.0, 34.0, 80.0, 100.0, 400.0, 60.0, 40.0);
         assert!(!below);
         assert_eq!((x, y), (60.0, 4.0));
+    }
+
+    #[test]
+    fn codec_dari_mime_innertube_dan_ambigu_jadi_none() {
+        // Batch 12 W1: mime asli innertube selalu bawa codecs=.
+        assert_eq!(
+            codec_from_mime("audio/mp4; codecs=\"mp4a.40.2\""),
+            Some("AAC")
+        );
+        assert_eq!(codec_from_mime("audio/webm; codecs=\"opus\""), Some("Opus"));
+        assert_eq!(
+            codec_from_mime("audio/webm; codecs=\"vorbis\""),
+            Some("Vorbis")
+        );
+        assert_eq!(codec_from_mime("audio/mpeg"), Some("MP3"));
+        // Ambigu (tanpa codecs=): jangan tebak — None = "—".
+        assert_eq!(codec_from_mime("audio/mp4"), None);
+        assert_eq!(codec_from_mime("audio/webm"), None);
+        assert_eq!(codec_from_mime(""), None);
+        // Cadangan itag: hanya itag audio yang map-nya mapan.
+        assert_eq!(codec_from_itag(140), Some("AAC"));
+        assert_eq!(codec_from_itag(251), Some("Opus"));
+        assert_eq!(codec_from_itag(171), Some("Vorbis"));
+        assert_eq!(codec_from_itag(137), None);
+        assert_eq!(codec_from_itag(0), None);
+    }
+
+    #[test]
+    fn format_stream_datum_kosong_jadi_strip() {
+        assert_eq!(format_bitrate(Some(128_000)), "128 kbps");
+        assert_eq!(format_bitrate(Some(129_024)), "129 kbps");
+        assert_eq!(format_bitrate(None), "—");
+        assert_eq!(format_bitrate(Some(0)), "—");
+        assert_eq!(format_sample_rate(Some(44_100)), "44.1 kHz");
+        assert_eq!(format_sample_rate(Some(48_000)), "48 kHz");
+        assert_eq!(format_sample_rate(None), "—");
+        assert_eq!(format_bit_depth(Some(16)), "16-bit");
+        assert_eq!(format_bit_depth(Some(24)), "24-bit");
+        assert_eq!(format_bit_depth(None), "—");
+    }
+
+    #[test]
+    fn stream_rows_enam_baris_urutan_tetap_dan_jujur() {
+        // Batch 12 W1: stream AAC 128k 44.1kHz, bit depth
+        // tidak tersedia dari engine (stream) = "—".
+        let rows = stream_rows(Some("AAC"), Some(128_000), Some(44_100), None, None);
+        assert_eq!(rows.len(), NP_PIPELINE_ROWS);
+        assert_eq!(rows[0], ("Codec", "AAC".to_string()));
+        assert_eq!(rows[1], ("Bitrate", "128 kbps".to_string()));
+        assert_eq!(rows[2], ("Sample rate", "44.1 kHz".to_string()));
+        assert_eq!(rows[3], ("Bit depth", "—".to_string()));
+        assert_eq!(rows[4], ("Decoder", "Symphonia (rodio)".to_string()));
+        assert_eq!(rows[5], ("Output", "—".to_string()));
+        // Tidak ada stream sama sekali: semua "—" kecuali decoder.
+        let rows = stream_rows(None, None, None, None, Some("Speaker (default sistem)"));
+        assert_eq!(rows[0].1, "—");
+        assert_eq!(rows[4].1, "Symphonia (rodio)");
+        assert_eq!(rows[5].1, "Speaker (default sistem)");
+        // Tinggi kartu turunan jumlah baris.
+        assert_eq!(np_pipeline_card_h(), 140.0);
+    }
+
+    #[test]
+    fn replay_section_dari_judul_riwayat_case_insensitive() {
+        // Batch 12 W1: sumber "Dengarkan lagi" = seksi
+        // Riwayat server yang sudah ada, bukan data baru.
+        let secs = vec![
+            crate::model::HomeSection {
+                title: "Mix buat kamu".into(),
+                ..Default::default()
+            },
+            crate::model::HomeSection {
+                title: "Riwayat putar".into(),
+                ..Default::default()
+            },
+        ];
+        assert_eq!(replay_section_index(&secs), Some(1));
+        let secs = vec![crate::model::HomeSection {
+            title: "RIWAYAT".into(),
+            ..Default::default()
+        }];
+        assert_eq!(replay_section_index(&secs), Some(0));
+        let secs: Vec<crate::model::HomeSection> = vec![];
+        assert_eq!(replay_section_index(&secs), None);
+    }
+
+    #[test]
+    fn poster_layout_cover_tengah_judul_artis_di_bawah() {
+        // Batch 12 W1: jendela live 1312x801 — cover 524.8
+        // (40% lebar), tidak nabrak dropdown (atas 56)
+        // atau seek (bawah ch-92 = 709).
+        let (ct, side, tt, at) = poster_layout(1312.0, 801.0);
+        assert!((side - 524.8).abs() < 0.01, "side={side}");
+        assert!(ct >= 64.0, "cover_top={ct}");
+        assert!((tt - (ct + side + 16.0)).abs() < 0.01);
+        assert!((at - (tt + 48.0)).abs() < 0.01);
+        assert!(at + 28.0 <= 801.0 - 92.0, "artist bottom={}", at + 28.0);
+        // Jendela kecil: cover dijepit 96, tidak negatif.
+        let (_, side2, _, _) = poster_layout(640.0, 480.0);
+        assert!(side2 >= 96.0);
     }
 }

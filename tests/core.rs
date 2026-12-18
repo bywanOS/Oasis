@@ -108,6 +108,14 @@ fn innertube_parse_player_pilih_audio_terbaik_dan_error_jujur() {
     // symphonia tidak bisa decode opus (gagal nyata di laptop 2026-12-10).
     assert_eq!(info.itag, 140);
     assert_eq!(info.content_length, Some(3836898));
+    // Batch 12 W1: bitrate server ikut StreamInfo buat panel
+    // Audio Pipeline; codec mime bare "audio/mp4" tanpa
+    // codecs= tetap AAC lewat cadangan itag 140.
+    assert_eq!(info.bitrate, Some(129578));
+    assert_eq!(
+        oasis::codec_from_mime(&info.mime).or_else(|| oasis::codec_from_itag(info.itag)),
+        Some("AAC")
+    );
     let bad = serde_json::json!({"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "Sign in to confirm you're not a bot"}});
     let err = oasis::innertube::parse_player(&bad, "IOS").unwrap_err();
     assert!(err.contains("LOGIN_REQUIRED"));

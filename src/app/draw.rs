@@ -4099,6 +4099,11 @@ None,
             .iter()
             .position(|s| !s.songs.is_empty())
             .unwrap_or(0);
+        // Batch 12 W1: indeks seksi Riwayat server — sumber
+        // seksi "Dengarkan lagi". Seksi Riwayat TIDAK dirender
+        // lagi di bawah judul servernya (loop di bawah
+        // melewatinya), diganti strip "Dengarkan lagi".
+        let replay_idx = oasis::replay_section_index(&sections);
         let first = &sections[first_idx];
         let grid_n = first.songs.len().min(8);
         let quick_n = first.songs.len().saturating_sub(8).min(10);
@@ -4147,6 +4152,12 @@ None,
             if si == first_idx {
                 continue;
             }
+            // Batch 12 W1: seksi Riwayat dirender sebagai
+            // "Dengarkan lagi" (blok sendiri di bawah), bukan
+            // di loop ini — total_h-nya dihitung di sana.
+            if Some(si) == replay_idx {
+                continue;
+            }
             // Grid kartu playlist seksi (sudah kartu sejak dulu,
             // tidak berubah di kedua mode): kolom min 250, maks 4.
             let pcols = (((w - PAD * 2.0 + GAP) / (250.0 + GAP)).floor() as usize).clamp(2, 4);
@@ -4178,6 +4189,14 @@ None,
         // total_h + strip di bawah. Disematkan: judul 36 +
         // strip + GAP (Card = strip, List = baris).
         self.home_artists = self.home_artists_ranked(&sections);
+        // Batch 12 W1: "Dengarkan lagi" — judul 36 + strip +
+        // GAP, sama kayak seksi lain. Riwayat kosong (tidak
+        // ada seksi / lagunya habis difilter) = 0, seksi
+        // tidak tampil sama sekali.
+        let replay_n = replay_idx.map_or(0, |ri| sections[ri].songs.len());
+        if replay_n > 0 {
+            total_h += 36.0 + song_strip_h(replay_n) + GAP;
+        }
         // Foto artis (fix batch 5 item 2): resolve nama yang
         // belum ada di cache — sekali per nama, worker
         // sekuensial, gagal = dead sesi ini.
@@ -4533,9 +4552,30 @@ None,
                 y = app.draw_artist_strip(x, w, y, top, bottom);
                 y += GAP;
             }
+            // Batch 12 W1: "Dengarkan lagi" — strip lagu dari
+            // seksi Riwayat server (sudah difilter "tidak
+            // tertarik" kayak seksi lain). Strip id 1003
+            // (1000 grid pertama, 1001 quick picks, 1002
+            // Disematkan). Klik kartu = putar (HomeSong
+            // indeks seksi Riwayat asli). Riwayat kosong =
+            // seksi tidak tampil sama sekali.
+            if let Some(ri) = replay_idx {
+                let songs = sections[ri].songs.clone();
+                if !songs.is_empty() {
+                    if y + 36.0 > top && y < bottom {
+                        app.text("Dengarkan lagi", &app.f15b.clone(), rect(x + PAD, y, x + w - PAD, y + 32.0), &app.ink(1.0));
+                    }
+                    y += 36.0;
+                    y = app.draw_song_strip(x, w, y, top, bottom, &songs, 1003, card_w, |i| Action::HomeSong(ri, i));
+                    y += GAP;
+                }
+            }
             // Seksi lain (playlist rekomendasi / personal) apa adanya.
             for (si, section) in sections.iter().enumerate() {
                 if si == first_idx { continue; }
+                // Batch 12 W1: seksi Riwayat sudah tampil
+                // sebagai "Dengarkan lagi" di atas.
+                if Some(si) == replay_idx { continue; }
                 if y + 36.0 > top && y < bottom {
                     app.text(&section.title, &app.f15b.clone(), rect(x + PAD, y, x + w - PAD, y + 32.0), &app.ink(1.0));
                 }
@@ -8063,13 +8103,21 @@ None,
         } else {
             0.0
         };
+        // Batch 12 W1: kartu Audio Pipeline di bawah Credits
+        // (kartu 140 + celah 16), hanya kalau ada lagu — tanpa
+        // lagu panel tidak tampil (bukan kartu penuh "—").
+        let pipeline_h = if !expanded && track.is_some() {
+            oasis::np_pipeline_card_h() + 16.0
+        } else {
+            0.0
+        };
         // Tinggi isi (dari y=52): normal = cover + judul/artis
-        // 78 + Next 108 + Credits 140 + pad 16; expand =
+        // 78 + Next 108 + Credits 140 + Pipeline + pad 16; expand =
         // Queue saja + pad 16.
         let content_h = if expanded {
             queue_h + 16.0
         } else {
-            cov_w + 78.0 + 108.0 + 140.0 + 16.0
+            cov_w + 78.0 + 108.0 + 140.0 + pipeline_h + 16.0
         };
         let view_top = 52.0;
         let view_h = (bottom - view_top).max(0.0);
@@ -8406,6 +8454,65 @@ None,
                     &self.ink(0.95),
                 );
             }
+        }
+        // --- Audio Pipeline (batch 12, W1): info stream yang
+        // lagi jalan, read-only. Datum yang tidak tersedia =
+        // "—" (stream_rows di lib). Hanya kalau ada lagu;
+        // mode expand (Queue penuh) menyembunyikan kartu ini
+        // sama kayak Credits. y masih di atas kartu Credits:
+        // Pipeline mulai sesudah Credits 124 + celah 16.
+        if !expanded && track.is_some() {
+            y += 140.0;
+            let card_h = oasis::np_pipeline_card_h();
+            let card = rect(x + PAD, y, x + w - PAD, y + card_h);
+            if vis(card.top, card.bottom) {
+                self.rr(
+                    card,
+                    RADIUS,
+                    &self.brush(color(CARD().0, CARD().1, CARD().2, 0.65)),
+                );
+                self.text(
+                    "Audio Pipeline",
+                    &self.f13b.clone(),
+                    rect(
+                        card.left + 16.0,
+                        card.top + 12.0,
+                        card.right - 16.0,
+                        card.top + 34.0,
+                    ),
+                    &self.ink(1.0),
+                );
+                let snap = self.engine.snapshot();
+                let (codec, br, sr, bd) = match &snap.stream {
+                    Some(f) => (
+                        f.codec.as_deref(),
+                        f.bitrate_bps,
+                        f.sample_rate_hz,
+                        f.bit_depth,
+                    ),
+                    None => (None, None, None, None),
+                };
+                let rows = oasis::stream_rows(codec, br, sr, bd, snap.output_device.as_deref());
+                debug_assert_eq!(rows.len(), oasis::NP_PIPELINE_ROWS);
+                for (i, (k, v)) in rows.iter().enumerate() {
+                    let ry = card.top + 36.0 + i as f32 * 17.0;
+                    self.text(
+                        k,
+                        &self.f12.clone(),
+                        rect(card.left + 16.0, ry, card.left + 96.0, ry + 17.0),
+                        &self.dim(1.0),
+                    );
+                    self.text(
+                        v,
+                        &self.f12.clone(),
+                        rect(card.left + 100.0, ry, card.right - 16.0, ry + 17.0),
+                        &self.ink(0.95),
+                    );
+                }
+            }
+            // y tidak dimajukan: tidak ada seksi lagi di bawah
+            // Pipeline di NP normal (pola yang sama kayak kartu
+            // Credits di atas yang juga tidak memajukan y).
         }
         // 0.1.56 fix batch: seksi About the artist DIHAPUS
         // dari NP normal (SVG OASIS-REFIX: teks "About" 0x,
@@ -10425,7 +10532,10 @@ None,
         // gelombang resonansi tidak beraturan organik seperti
         // logo Oasis, radius dimodulasi sinus bertumpuk beda
         // frekuensi + fase jalan, mengembang sambil memudar.
-        let show_vinyl = self.np_mode != 2;
+        // Batch 12 W1: mode Poster (4) juga tanpa vinyl —
+        // cover-nya digambar kotak besar di tengah (blok
+        // Poster di bawah), bukan lingkaran.
+        let show_vinyl = self.np_mode != 2 && self.np_mode != 4;
         // Judul/artis/lirik/kontrol fullscreen ADAPTIF: latar =
         // warna cover digelapkan 0.55 (bukan PANEL/BG theme) ->
         // cover gelap = INK gelap tidak terbaca di theme apa pun.
@@ -10603,7 +10713,10 @@ None,
                 ),
                 &self.brush(fs_dim),
             );
-        } else {
+        } else if self.np_mode != 4 {
+            // Judul/artis kecil di atas (mode Lirik). Mode
+            // Poster menggambar judul gedenya sendiri di
+            // bawah, jadi cabang ini dilewati buat mode 4.
             self.text(
                 &title,
                 &self.f15bc.clone(),
@@ -10617,6 +10730,41 @@ None,
                 &self.brush(fs_dim),
             );
         }
+        // Poster (batch 12, W1): cover gede di tengah +
+        // judul gede + artis, minimal — tanpa vinyl, tanpa
+        // lirik. Seek/kontrol/volume di bawah tetap jalan
+        // (digambar sesudah blok ini, sama kayak mode lain).
+        if self.np_mode == 4 {
+            let (ct, side, tt, at) = oasis::poster_layout(w, ch);
+            let cov = rect((w - side) / 2.0, ct, (w + side) / 2.0, ct + side);
+            self.rr(
+                cov,
+                RADIUS,
+                &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
+            );
+            match &self.cover_bmp {
+                Some(bmp) => self.cover_rounded(bmp, cov, 1.0, RADIUS),
+                None => self.icon(
+                    "music",
+                    (cov.left + cov.right) / 2.0,
+                    (cov.top + cov.bottom) / 2.0,
+                    64.0,
+                    color(TURQ().0, TURQ().1, TURQ().2, 0.8),
+                ),
+            }
+            self.text(
+                &title,
+                &self.f28bcwrap.clone(),
+                rect(16.0, tt, w - 16.0, tt + 40.0),
+                &self.brush(fs_ink),
+            );
+            self.text(
+                &artist,
+                &self.f15bc.clone(),
+                rect(16.0, at, w - 16.0, at + 28.0),
+                &self.brush(fs_dim),
+            );
+        }
         // Kanan: lirik gede, baris aktif center + middle.
         let (lx, lw) = if self.np_mode == 2 {
             (w * 0.16, w * 0.68)
@@ -10625,7 +10773,7 @@ None,
         };
         let mid_y = ch * 0.44;
         match &self.lyrics {
-            _ if self.np_mode == 1 => {}
+            _ if self.np_mode == 1 || self.np_mode == 4 => {}
             Some(l) if !l.lines.is_empty() => {
                 let active = oasis::lrc::active_line(&l.lines, self.pos_sec).unwrap_or(0);
                 // Slot melebar kalau terjemahan tampil biar
@@ -10878,8 +11026,9 @@ None,
             Action::FullscreenToggle,
             "Keluar fullscreen (Esc)",
         );
-        // Dropdown mode Both/Cover/Lirik/Video (bukan pill).
-        let modes = ["Both", "Cover", "Lirik", "Video"];
+        // Dropdown mode Both/Cover/Lirik/Video/Poster (bukan pill).
+        // Batch 12, W1: + Poster.
+        let modes = ["Both", "Cover", "Lirik", "Video", "Poster"];
         let dd = rect(20.0, 8.0, 150.0, 48.0);
         self.rr(
             dd,
@@ -10887,7 +11036,7 @@ None,
             &self.brush(color(CARD().0, CARD().1, CARD().2, 0.92)),
         );
         self.text(
-            modes[self.np_mode.min(3) as usize],
+            modes[self.np_mode.min(4) as usize],
             &self.f13b.clone(),
             rect(dd.left + 16.0, dd.top, dd.right - 28.0, dd.bottom),
             &self.ink(1.0),
@@ -10915,7 +11064,7 @@ None,
             );
         }
         if self.np_menu {
-            let panel = rect(20.0, 54.0, 190.0, 54.0 + 4.0 * 44.0 + 12.0);
+            let panel = rect(20.0, 54.0, 190.0, 54.0 + 5.0 * 44.0 + 12.0);
             // Backdrop auto-hide klik luar (audit batch 32:
             // menu mode batch 31 stay kebuka klik luar).
             self.floating(w, ch, panel, Action::NpMenu);
