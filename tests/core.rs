@@ -928,6 +928,7 @@ fn lyrics_pick_best_sinkron_menang_atas_polos() {
             text: "polos".into(),
         }],
         synced: false,
+        provider: "LRCLIB",
     };
     let sinkron = Lyrics {
         lines: vec![LyricLine {
@@ -935,8 +936,12 @@ fn lyrics_pick_best_sinkron_menang_atas_polos() {
             text: "sinkron".into(),
         }],
         synced: true,
+        provider: "LRCLIB",
     };
-    assert_eq!(pick_best(vec![Some(polos), Some(sinkron.clone())]), Some(sinkron));
+    assert_eq!(
+        pick_best(vec![Some(polos), Some(sinkron.clone())]),
+        Some(sinkron)
+    );
     assert!(pick_best(vec![None, None]).is_none());
 }
 
