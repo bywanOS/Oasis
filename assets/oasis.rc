@@ -1,0 +1,24 @@
+// Ikon + identitas exe Oasis. Logo gelombang final Mr Wan;
+// regenerasi scripts/make-icon.py, jangan edit ico manual.
+1 ICON "oasis.ico"
+2 ICON "oasis-tray.ico"
+
+1 VERSIONINFO
+FILEVERSION 0,1,56,0
+PRODUCTVERSION 0,1,56,0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "FileDescription", "Oasis - Open Audio Streaming & Internal Songs"
+            VALUE "ProductName", "Oasis"
+            VALUE "OriginalFilename", "Oasis.exe"
+            VALUE "InternalName", "Oasis"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

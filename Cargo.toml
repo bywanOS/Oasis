@@ -1,0 +1,80 @@
+[package]
+name = "oasis"
+version = "0.1.56"
+edition = "2021"
+description = "Oasis — Open Audio Streaming & Internal Songs: YouTube Music + file lokal, Rust + Win32/Direct2D, ringan."
+
+[lib]
+name = "oasis"
+path = "src/lib.rs"
+
+[[bin]]
+name = "Oasis"
+path = "src/main.rs"
+
+[[bin]]
+name = "probe-innertube"
+path = "src/bin/probe.rs"
+
+[[bin]]
+name = "oasis-updater"
+path = "src/bin/oasis-updater.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# SHA-256 buat verifikasi file update desktop (v0.1.45).
+# Kecil, tanpa dependensi sistem; dipakai lib + tes VM Linux.
+sha2 = "0.10"
+# TLS: Windows pakai Schannel bawaan OS (native-tls), BUKAN rustls+aws-lc.
+# Default ureq menyalakan rustls (aws-lc-rs) + webpki-roots; itu baseline
+# heap/kode yang tidak perlu di Windows dan tidak dipakai Nomad juga.
+# Non-Windows (probe di VM Linux) tetap rustls+platform-verifier.
+ureq = { version = "3", default-features = false, features = ["json", "gzip"] }
+# lofty tanpa id3v2_compression_support: frame ID3 terkompresi langka,
+# flate2 tidak perlu ikut hanya buat itu (gzip ureq tetap bawa flate2).
+lofty = { version = "0.26", default-features = false }
+
+[target.'cfg(windows)'.dependencies.ureq]
+version = "3"
+default-features = false
+features = ["json", "gzip", "native-tls-no-default"]
+
+[target.'cfg(not(windows))'.dependencies.ureq]
+version = "3"
+default-features = false
+features = ["json", "gzip", "rustls", "platform-verifier"]
+
+[target.'cfg(windows)'.dependencies]
+# Login simpel kayak Resona (gas Mr Wan 2026-12-10 15:07 WIB):
+# jendela WebView2 HANYA selama login, tutup = mati. webview2-com
+# butuh windows 0.62, app utama tetap windows 0.57 (dua versi hidup
+# berdampingan, login.rs pakai alias windows62).
+webview2-com = "0.39"
+windows62 = { package = "windows", version = "0.62", features = [
+  "Win32_Foundation", "Win32_System_Com", "Win32_System_LibraryLoader",
+  "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi",
+] }
+# Codec seperlunya: AAC/m4a (stream YTM), mp3, flac, vorbis/ogg, wav/pcm
+# (lokal). symphonia-all ikut membawa alac/adpcm/aiff/caf/mkv/mp1/mp2
+# yang tidak pernah dipakai. Opus memang tidak ada di symphonia.
+rodio = { version = "0.23", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
+windows = { version = "0.57", features = [
+  "Foundation", "Foundation_Numerics",
+  "Media", "Media_Control", "Storage_Streams",
+  "Win32_Foundation", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common",
+  "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi",
+  "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_LibraryLoader",
+  "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging", "Win32_System_WinRT",
+  "Win32_System_ProcessStatus", "Win32_System_Threading",
+  "Win32_Security_Cryptography", "Win32_System_Memory",
+  "Win32_System_DataExchange", "Win32_System_Power",
+] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
