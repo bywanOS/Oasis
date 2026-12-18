@@ -43,6 +43,40 @@ impl App {
             );
         }
     }
+    /// Outline AMBER baris yang di-drag (fix11 W1, video
+    /// Nomad): rounded rect SAND 2px, radius baris yang sama
+    /// (RADIUS * radius_factor). SAND() = pasir Oasis — di
+    /// theme gelap #F2C078, sekeluarga sama kuning/amber
+    /// outline video; di theme terang lebih gelap supaya
+    /// tetap kontras.
+    fn drag_outline(&self, r: D2D_RECT_F, rad: f32) {
+        let rad = rad * self.radius_factor;
+        unsafe {
+            let _ = self.target.DrawRoundedRectangle(
+                &D2D1_ROUNDED_RECT {
+                    rect: r,
+                    radiusX: rad,
+                    radiusY: rad,
+                },
+                &self.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
+                2.0,
+                None,
+            );
+        }
+    }
+    /// Garis PUTUS-PUTUS horizontal (fix11 W1, video Nomad):
+    /// penanda posisi drop. Segmen 12px + jeda 8px, tebal
+    /// 2px, warna SAND. Digambar manual per segmen (bukan
+    /// stroke style D2D) supaya tidak ada state brush baru.
+    fn dashed_line(&self, x0: f32, x1: f32, y: f32) {
+        let b = self.brush(color(SAND().0, SAND().1, SAND().2, 0.9));
+        let mut x = x0;
+        while x < x1 {
+            let xe = (x + 12.0).min(x1);
+            self.fill(rect(x, y - 1.0, xe, y + 1.0), &b);
+            x += 20.0;
+        }
+    }
     /// Gradasi DIAGONAL multi-arah asli D2D (Mr Wan 17:59 WIB:
     /// jangan atas-bawah doang). Brush linear dari p0 ke p1
     /// (boleh diagonal), stop warna/alpha bebas, diisi ke
@@ -1667,6 +1701,9 @@ impl App {
 
     /// Satu baris lagu, dipakai Search/Home/Detail/Playlist/Lokal.
     /// `add` = aksi tombol + (tambah ke playlist), `remove` = tombol x.
+    /// `lifted` (fix11 W1) = baris yang sedang di-drag: bg CARD
+    /// 0.92 + outline SAND, kontrol (+/×/grip/durasi) tetap
+    /// digambar lengkap TANPA hit (klik tidak jalan selama drag).
     fn song_row(
         &mut self,
         x: f32,
@@ -1677,26 +1714,35 @@ impl App {
         add: Option<Action>,
         remove: Option<Action>,
         drag: Option<Action>,
+        lifted: bool,
     ) {
         let r = rect(x + PAD, y + 2.0, x + w - PAD, y + ROW_H - 2.0);
         let is_cur = self.current_track().map(|c| c.key()) == Some(t.key());
-        self.rr(
-            r,
-            RADIUS,
-            &self.brush(color(PANEL().0, PANEL().1, PANEL().2, 1.0)),
-        );
-        self.grad_card(
-            rect(r.left + 2.0, r.top + 2.0, r.right - 2.0, r.bottom - 2.0),
-            RADIUS,
-            0.34,
-        );
-        if is_cur {
+        if lifted {
+            self.rr(
+                r,
+                RADIUS,
+                &self.brush(color(CARD().0, CARD().1, CARD().2, 0.92)),
+            );
+        } else {
+            self.rr(
+                r,
+                RADIUS,
+                &self.brush(color(PANEL().0, PANEL().1, PANEL().2, 1.0)),
+            );
+            self.grad_card(
+                rect(r.left + 2.0, r.top + 2.0, r.right - 2.0, r.bottom - 2.0),
+                RADIUS,
+                0.34,
+            );
+        }
+        if is_cur && !lifted {
             self.rr(
                 r,
                 RADIUS,
                 &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.14)),
             );
-        } else if self.hov(r) {
+        } else if self.hov(r) && !lifted {
             self.rr(
                 r,
                 RADIUS,
@@ -1777,32 +1823,57 @@ impl App {
             rect(slots.dur_l, r.top, slots.dur_r, r.bottom),
             &self.dim(1.0),
         );
-        self.hit(r, action, None);
+        // `lifted`: kontrol tetap digambar (ikon saja, tanpa
+        // hit) — baris terangkat satu unit utuh; klik tidak
+        // jalan selama drag berlangsung.
+        if !lifted {
+            self.hit(r, action, None);
+        }
         // Tombol sesudah hit baris supaya menang di hit-test terbalik.
         let cy = (r.top + r.bottom) / 2.0;
         if let Some(act) = add {
-            self.icon_btn(
-                slots.add_cx.unwrap(),
-                cy,
-                36.0,
-                "plus",
-                18.0,
-                color(INK().0, INK().1, INK().2, 0.85),
-                act,
-                "Tambah ke playlist",
-            );
+            if lifted {
+                self.icon(
+                    "plus",
+                    slots.add_cx.unwrap(),
+                    cy,
+                    18.0,
+                    color(INK().0, INK().1, INK().2, 0.85),
+                );
+            } else {
+                self.icon_btn(
+                    slots.add_cx.unwrap(),
+                    cy,
+                    36.0,
+                    "plus",
+                    18.0,
+                    color(INK().0, INK().1, INK().2, 0.85),
+                    act,
+                    "Tambah ke playlist",
+                );
+            }
         }
         if let Some(act) = remove {
-            self.icon_btn(
-                slots.remove_cx.unwrap(),
-                cy,
-                36.0,
-                "x",
-                18.0,
-                color(INK().0, INK().1, INK().2, 0.85),
-                act,
-                "Keluarkan dari playlist",
-            );
+            if lifted {
+                self.icon(
+                    "x",
+                    slots.remove_cx.unwrap(),
+                    cy,
+                    18.0,
+                    color(INK().0, INK().1, INK().2, 0.85),
+                );
+            } else {
+                self.icon_btn(
+                    slots.remove_cx.unwrap(),
+                    cy,
+                    36.0,
+                    "x",
+                    18.0,
+                    color(INK().0, INK().1, INK().2, 0.85),
+                    act,
+                    "Keluarkan dari playlist",
+                );
+            }
         }
         // Gagang drag 6-titik (v0.1.47, port APK v27): paling
         // kanan, didaftar paling akhir supaya menang.
@@ -1823,11 +1894,16 @@ impl App {
                     &self.brush(color(DIM().0, DIM().1, DIM().2, 0.9)),
                 );
             }
-            self.hit(
-                rect(r.right - 48.0, r.top, r.right - 12.0, r.bottom),
-                act,
-                Some("Seret buat urut ulang playlist"),
-            );
+            if !lifted {
+                self.hit(
+                    rect(r.right - 48.0, r.top, r.right - 12.0, r.bottom),
+                    act,
+                    Some("Seret buat urut ulang playlist"),
+                );
+            }
+        }
+        if lifted {
+            self.drag_outline(r, RADIUS);
         }
     }
 
@@ -3580,8 +3656,9 @@ impl App {
                                 t,
                                 Action::HomeSong(si, i),
                                 Some(Action::AddMenu(2, si, i)),
+None,
                                 None,
-                                None,
+                                false,
                             );
                         }
                         y += ROW_H;
@@ -4698,8 +4775,9 @@ impl App {
                         t,
                         Action::ArtistSong(i),
                         Some(Action::AddMenu(4, i, 0)),
+None,
                         None,
-                        None,
+                        false,
                     );
                 }
                 y += ROW_H;
@@ -5048,8 +5126,9 @@ impl App {
                         t,
                         Action::DetailRow(i),
                         Some(Action::AddMenu(3, i, 0)),
+None,
                         None,
-                        None,
+                        false,
                     );
                 }
                 y += ROW_H;
@@ -6010,7 +6089,7 @@ impl App {
                 let shown_n = results.len().min(4);
                 let mut ry = cy;
                 for (i, t) in results.iter().take(4).enumerate() {
-                    app.song_row(x + px, pw, ry, t, Action::BuilderRow(i), None, None, None);
+                    app.song_row(x + px, pw, ry, t, Action::BuilderRow(i), None, None, None, false);
                     ry += ROW_H;
                 }
                 let total = oasis::builder::total_duration(&results);
@@ -6289,20 +6368,59 @@ impl App {
             // pertama = y, pitch ROW_H (v0.1.47, port APK v27).
             // Card mode tidak ada gagang (urut ulang di List).
             app.drag_geom_pl = Some((y + TITLEBAR_H, ROW_H));
+            // FEEL drag (fix11 W1): baris yang di-drag TIDAK
+            // digambar di slotnya — digambar TERANGKAT sesudah
+            // loop (di atas baris lain, di DALAM clip list);
+            // baris lain digeser halus via drag_row_cur.
+            let drag_from = app.pl_drag.map(|(from, _)| from);
+            let mut dragged: Option<usize> = None;
             for (i, t) in tracks.iter().enumerate() {
-                if y + ROW_H > top && y < bottom {
+                if drag_from == Some(i) {
+                    dragged = Some(i);
+                    y += ROW_H;
+                    continue;
+                }
+                let off = if drag_from.is_some() {
+                    app.drag_row_cur.get(i).copied().unwrap_or(0.0)
+                } else {
+                    0.0
+                };
+                let ry = y + off;
+                if ry + ROW_H > top && ry < bottom {
                     app.song_row(
                         x,
                         w,
-                        y,
+                        ry,
                         t,
                         Action::PlRow(i),
                         None,
                         Some(Action::PlRowRemove(i)),
                         Some(Action::PlDrag(i)),
+                        false,
                     );
                 }
                 y += ROW_H;
+            }
+            // Garis putus-putus drop + baris terangkat.
+            if let Some(from) = drag_from {
+                if let Some(di) = dragged {
+                    if let Some(line_y) = app.drag_line_y {
+                        if line_y > top && line_y < bottom {
+                            app.dashed_line(x + PAD + 8.0, x + w - PAD - 8.0, line_y);
+                        }
+                    }
+                    app.song_row(
+                        x,
+                        w,
+                        app.drag_lift_top,
+                        &tracks[di],
+                        Action::PlRow(from),
+                        None,
+                        Some(Action::PlRowRemove(from)),
+                        Some(Action::PlDrag(from)),
+                        true,
+                    );
+                }
             }
         });
     }
@@ -7672,8 +7790,9 @@ impl App {
                         t,
                         Action::Row(i),
                         Some(Action::AddMenu(kind, i, 0)),
+None,
                         None,
-                        None,
+                        false,
                     );
                 }
                 y += ROW_H;
@@ -8373,155 +8492,36 @@ impl App {
         let cur = self.queue.current_index().unwrap_or(0);
         // Geometri drag: baris pertama yang TAMPIL (indeks +
         // y gambarnya) — update_drag_target menghitung tujuan
-        // dari posisi mouse window (y + TITLEBAR_H).
+        // dari posisi mouse window (y + TITLEBAR_H). Dicatat
+        // dari SLOT (tanpa geser animasi): slot grid-nya tetap
+        // walau baris bergeser membuka celah.
         let mut first_visible: Option<(f32, usize)> = None;
+        // FEEL drag (fix11 W1): baris yang di-drag TIDAK
+        // digambar di slotnya — digambar TERANGKAT sesudah
+        // loop (di atas baris lain); baris lain digeser halus
+        // via drag_row_cur (animasi di tick, bukan lompat).
+        let drag_from = self.queue_drag.map(|(from, _)| from);
+        let mut dragged: Option<Track> = None;
         for i in 0..total {
             let t = self.queue.tracks[i].clone();
             // Baris setinggi pitch-4 (normal 48, expand 40).
-            let row = rect(x + PAD + 8.0, y, x + w - PAD - 8.0, y + pitch - 4.0);
+            let slot = rect(x + PAD + 8.0, y, x + w - PAD - 8.0, y + pitch - 4.0);
+            if vis(slot.top, slot.bottom) && first_visible.is_none() {
+                first_visible = Some((y, i));
+            }
+            if drag_from == Some(i) {
+                dragged = Some(t);
+                y += pitch;
+                continue;
+            }
+            let off = if drag_from.is_some() {
+                self.drag_row_cur.get(i).copied().unwrap_or(0.0)
+            } else {
+                0.0
+            };
+            let row = rect(slot.left, slot.top + off, slot.right, slot.bottom + off);
             if vis(row.top, row.bottom) {
-                if first_visible.is_none() {
-                    first_visible = Some((y, i));
-                }
-                if i == cur {
-                    self.rr(
-                        row,
-                        RADIUS,
-                        &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.16)),
-                    );
-                } else if self.hov(row) {
-                    self.rr(
-                        row,
-                        RADIUS,
-                        &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.07)),
-                    );
-                }
-                // Gagang drag Lucide grip-vertical (6 titik 2x3,
-                // 0.1.56 fix batch 3, Mr Wan 04:35 WIB) — ganti
-                // "=" gambar tangan (2 bar persegi). Zona hit
-                // drag tetap row.left..+28 (QueueDrag).
-                let gy = (row.top + row.bottom) / 2.0;
-                self.icon(
-                    "grip-vertical",
-                    row.left + 14.0,
-                    gy,
-                    20.0,
-                    color(DIM().0, DIM().1, DIM().2, 0.9),
-                );
-                // Cover 36. v0.1.51: fallback thumbs_big lalu
-                // cover_bmp lagu yang diputar — di 0.1.50 baris
-                // antrean cuma pakai thumbs kecil, lagu yang
-                // diputar tampil ikon ♪ padahal cover besarnya
-                // sudah ada di panel (npwide50.png).
-                let th = rect(
-                    row.left + 28.0,
-                    row.top + 6.0,
-                    row.left + 64.0,
-                    row.bottom - 6.0,
-                );
-                self.rr(
-                    th,
-                    RADIUS_SM,
-                    &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
-                );
-                let bmp_opt = self
-                    .thumbs
-                    .get(&t.key())
-                    .flatten()
-                    .or_else(|| self.thumbs_big.get(&t.key()).flatten())
-                    .or_else(|| {
-                        if i == cur {
-                            self.cover_bmp.clone()
-                        } else {
-                            None
-                        }
-                    });
-                match bmp_opt.as_ref() {
-                    Some(bmp) => self.cover_rounded(bmp, th, 1.0, RADIUS_SM),
-                    None => {
-                        // v0.1.54: lazy fetch — thumb antrean
-                        // cuma di-fetch buat lagu Home
-                        // (fetch_thumbs_for, cap 24), jadi
-                        // baris antrean dari tempat lain cuma
-                        // ♪ (regresi live 0.1.52: baris 2-7).
-                        // Pola sama kayak foto artis: fetch
-                        // sekali (thumb_fetching), cover muncul
-                        // pas Msg::Thumb datang.
-                        if let Some(url) = &t.cover_url {
-                            let key = t.key();
-                            if !self.thumb_fetching.contains(&key) {
-                                self.thumb_fetching.insert(key.clone());
-                                self.fetch_thumb_urls(
-                                    vec![(key, oasis::cover_url_sized(url, 160))],
-                                    false,
-                                );
-                            }
-                        }
-                        self.icon(
-                            "music",
-                            (th.left + th.right) / 2.0,
-                            (th.top + th.bottom) / 2.0,
-                            16.0,
-                            color(DIM().0, DIM().1, DIM().2, 0.8),
-                        );
-                    }
-                }
-                let tc = if i == cur {
-                    color(TURQ().0, TURQ().1, TURQ().2, 1.0)
-                } else {
-                    color(INK().0, INK().1, INK().2, 1.0)
-                };
-                // Belah judul/artis di tengah baris (normal
-                // 26, expand 22) — dua baris tetap muat di
-                // baris rapat 40px.
-                let mid = row.top + pitch * 0.5;
-                self.text(
-                    &t.title,
-                    &self.f13b.clone(),
-                    rect(th.right + 8.0, row.top + 4.0, row.right - 36.0, mid),
-                    &self.brush(tc),
-                );
-                self.text(
-                    &t.artist,
-                    &self.f12.clone(),
-                    rect(th.right + 8.0, mid, row.right - 36.0, row.bottom - 4.0),
-                    &self.dim(1.0),
-                );
-                self.hit(row, Action::QueueJump(i), Some("Putar lagu ini"));
-                // Gagang drag didaftar sesudah hit baris (menang
-                // di zona grip); hapus × sesudah gagang.
-                self.hit(
-                    rect(row.left, row.top, row.left + 28.0, row.bottom),
-                    Action::QueueDrag(i),
-                    Some("Seret buat urut ulang antrean"),
-                );
-                let dpad = if expanded { 6.0 } else { 8.0 };
-                let del = rect(
-                    row.right - 32.0,
-                    row.top + dpad,
-                    row.right - 4.0,
-                    row.bottom - dpad,
-                );
-                self.icon(
-                    "x",
-                    (del.left + del.right) / 2.0,
-                    (row.top + row.bottom) / 2.0,
-                    15.0,
-                    color(DIM().0, DIM().1, DIM().2, 1.0),
-                );
-                self.hit(del, Action::QueueRemove(i), Some("Hapus dari antrean"));
-                // Indikator tujuan pas drag aktif.
-                if self.queue_drag.map(|(_, to)| to) == Some(i) {
-                    self.fill(
-                        rect(
-                            row.left + 8.0,
-                            row.top - 1.0,
-                            row.right - 8.0,
-                            row.top + 1.0,
-                        ),
-                        &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
-                    );
-                }
+                self.draw_queue_row(i, &t, row, pitch, cur, expanded, false);
             }
             y += pitch;
         }
@@ -8531,7 +8531,182 @@ impl App {
             // meleset satu baris di mode expand.
             self.drag_geom_queue = Some((fy + TITLEBAR_H, pitch, fi));
         }
+        // Garis putus-putus drop + baris terangkat (di atas
+        // semua baris lain; garis dulu supaya baris bisa
+        // menutupinya pas duduk pas di slotnya, kayak f_030).
+        if let Some((from, _)) = self.queue_drag {
+            if let Some(t) = dragged {
+                if let Some(line_y) = self.drag_line_y {
+                    if vis(line_y - 2.0, line_y + 2.0) {
+                        self.dashed_line(x + PAD + 16.0, x + w - PAD - 16.0, line_y);
+                    }
+                }
+                let lift = rect(
+                    x + PAD + 8.0,
+                    self.drag_lift_top,
+                    x + w - PAD - 8.0,
+                    self.drag_lift_top + pitch - 4.0,
+                );
+                self.draw_queue_row(from, &t, lift, pitch, cur, expanded, true);
+            }
+        }
         y
+    }
+
+    /// Satu baris antrean (grip + cover + judul/artis + ×).
+    /// `lifted` = baris yang sedang di-drag: bg CARD 0.92 +
+    /// outline SAND, TANPA hit (klik tidak jalan selama drag)
+    /// dan tanpa tint hover; kontrol (cover, judul, ×, grip)
+    /// tetap digambar lengkap — baris terangkat itu satu unit
+    /// utuh, bukan cuma teksnya (video Nomad: toggle ikut
+    /// baris yang di-drag).
+    fn draw_queue_row(
+        &mut self,
+        i: usize,
+        t: &Track,
+        row: D2D_RECT_F,
+        pitch: f32,
+        cur: usize,
+        expanded: bool,
+        lifted: bool,
+    ) {
+        if lifted {
+            self.rr(
+                row,
+                RADIUS,
+                &self.brush(color(CARD().0, CARD().1, CARD().2, 0.92)),
+            );
+        } else if i == cur {
+            self.rr(
+                row,
+                RADIUS,
+                &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.16)),
+            );
+        } else if self.hov(row) {
+            self.rr(
+                row,
+                RADIUS,
+                &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.07)),
+            );
+        }
+        // Gagang drag Lucide grip-vertical (6 titik 2x3,
+        // 0.1.56 fix batch 3, Mr Wan 04:35 WIB) — ganti
+        // "=" gambar tangan (2 bar persegi). Zona hit
+        // drag tetap row.left..+28 (QueueDrag).
+        let gy = (row.top + row.bottom) / 2.0;
+        self.icon(
+            "grip-vertical",
+            row.left + 14.0,
+            gy,
+            20.0,
+            color(DIM().0, DIM().1, DIM().2, 0.9),
+        );
+        // Cover 36. v0.1.51: fallback thumbs_big lalu
+        // cover_bmp lagu yang diputar — di 0.1.50 baris
+        // antrean cuma pakai thumbs kecil, lagu yang
+        // diputar tampil ikon ♪ padahal cover besarnya
+        // sudah ada di panel (npwide50.png).
+        let th = rect(
+            row.left + 28.0,
+            row.top + 6.0,
+            row.left + 64.0,
+            row.bottom - 6.0,
+        );
+        self.rr(
+            th,
+            RADIUS_SM,
+            &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
+        );
+        let bmp_opt = self
+            .thumbs
+            .get(&t.key())
+            .flatten()
+            .or_else(|| self.thumbs_big.get(&t.key()).flatten())
+            .or_else(|| {
+                if i == cur {
+                    self.cover_bmp.clone()
+                } else {
+                    None
+                }
+            });
+        match bmp_opt.as_ref() {
+            Some(bmp) => self.cover_rounded(bmp, th, 1.0, RADIUS_SM),
+            None => {
+                // v0.1.54: lazy fetch — thumb antrean
+                // cuma di-fetch buat lagu Home
+                // (fetch_thumbs_for, cap 24), jadi
+                // baris antrean dari tempat lain cuma
+                // ♪ (regresi live 0.1.52: baris 2-7).
+                // Pola sama kayak foto artis: fetch
+                // sekali (thumb_fetching), cover muncul
+                // pas Msg::Thumb datang.
+                if let Some(url) = &t.cover_url {
+                    let key = t.key();
+                    if !self.thumb_fetching.contains(&key) {
+                        self.thumb_fetching.insert(key.clone());
+                        self.fetch_thumb_urls(vec![(key, oasis::cover_url_sized(url, 160))], false);
+                    }
+                }
+                self.icon(
+                    "music",
+                    (th.left + th.right) / 2.0,
+                    (th.top + th.bottom) / 2.0,
+                    16.0,
+                    color(DIM().0, DIM().1, DIM().2, 0.8),
+                );
+            }
+        }
+        let tc = if i == cur {
+            color(TURQ().0, TURQ().1, TURQ().2, 1.0)
+        } else {
+            color(INK().0, INK().1, INK().2, 1.0)
+        };
+        // Belah judul/artis di tengah baris (normal
+        // 26, expand 22) — dua baris tetap muat di
+        // baris rapat 40px.
+        let mid = row.top + pitch * 0.5;
+        self.text(
+            &t.title,
+            &self.f13b.clone(),
+            rect(th.right + 8.0, row.top + 4.0, row.right - 36.0, mid),
+            &self.brush(tc),
+        );
+        self.text(
+            &t.artist,
+            &self.f12.clone(),
+            rect(th.right + 8.0, mid, row.right - 36.0, row.bottom - 4.0),
+            &self.dim(1.0),
+        );
+        if !lifted {
+            self.hit(row, Action::QueueJump(i), Some("Putar lagu ini"));
+            // Gagang drag didaftar sesudah hit baris (menang
+            // di zona grip); hapus × sesudah gagang.
+            self.hit(
+                rect(row.left, row.top, row.left + 28.0, row.bottom),
+                Action::QueueDrag(i),
+                Some("Seret buat urut ulang antrean"),
+            );
+        }
+        let dpad = if expanded { 6.0 } else { 8.0 };
+        let del = rect(
+            row.right - 32.0,
+            row.top + dpad,
+            row.right - 4.0,
+            row.bottom - dpad,
+        );
+        self.icon(
+            "x",
+            (del.left + del.right) / 2.0,
+            (row.top + row.bottom) / 2.0,
+            15.0,
+            color(DIM().0, DIM().1, DIM().2, 1.0),
+        );
+        if !lifted {
+            self.hit(del, Action::QueueRemove(i), Some("Hapus dari antrean"));
+        }
+        if lifted {
+            self.drag_outline(row, RADIUS);
+        }
     }
 
     /// Pill bahasa terjemahan (APK v28 header lirik): label

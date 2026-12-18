@@ -839,3 +839,80 @@ fn batch10_playlist_card_key_pl_dan_vid() {
     };
     assert_eq!(vid.key(), "vid:UzxG3z4Iefg");
 }
+
+/// Drag-reorder feel (fix11 W1): geometri murni di lib.rs.
+/// Angka patokan dari video Nomad: list_top 100, pitch 60,
+/// 12 baris — baris Dashboard (from=1) di-drag.
+#[test]
+fn drag_target_diam_tetap_dan_pindah_pas_lewat_batas() {
+    // Diam: tengah slot sendiri (100 + 1.5*60 = 190) -> tetap 1.
+    assert_eq!(oasis::drag_target(190.0, 100.0, 60.0, 0, 12), 1);
+    // Tengah baru melewati batas slot 1|2 (220) -> 2.
+    assert_eq!(oasis::drag_target(221.0, 100.0, 60.0, 0, 12), 2);
+    // Tengah masih di slot 1 (219) -> tetap 1.
+    assert_eq!(oasis::drag_target(219.0, 100.0, 60.0, 0, 12), 1);
+    // Di ujung atas/bawah dijepit, tidak kabur.
+    assert_eq!(oasis::drag_target(-500.0, 100.0, 60.0, 0, 12), 0);
+    assert_eq!(oasis::drag_target(9999.0, 100.0, 60.0, 0, 12), 11);
+    // first != 0 (antrean: baris pertama tampil indeks 3).
+    assert_eq!(oasis::drag_target(190.0, 100.0, 60.0, 3, 12), 4);
+    assert_eq!(oasis::drag_target(100.0, 100.0, 60.0, 3, 12), 3);
+}
+
+#[test]
+fn drag_row_shift_buka_celah_satu_pitch() {
+    let p = 60.0;
+    // from=1 -> target=4: baris 2,3,4 naik satu pitch.
+    assert_eq!(oasis::drag_row_shift(0, 1, 4, p), 0.0);
+    assert_eq!(oasis::drag_row_shift(2, 1, 4, p), -60.0);
+    assert_eq!(oasis::drag_row_shift(3, 1, 4, p), -60.0);
+    assert_eq!(oasis::drag_row_shift(4, 1, 4, p), -60.0);
+    assert_eq!(oasis::drag_row_shift(5, 1, 4, p), 0.0);
+    // from=4 -> target=1: baris 1,2,3 turun satu pitch.
+    assert_eq!(oasis::drag_row_shift(0, 4, 1, p), 0.0);
+    assert_eq!(oasis::drag_row_shift(1, 4, 1, p), 60.0);
+    assert_eq!(oasis::drag_row_shift(2, 4, 1, p), 60.0);
+    assert_eq!(oasis::drag_row_shift(3, 4, 1, p), 60.0);
+    assert_eq!(oasis::drag_row_shift(5, 4, 1, p), 0.0);
+    // Baris yang di-drag + target == from: tidak geser.
+    assert_eq!(oasis::drag_row_shift(1, 1, 4, p), 0.0);
+    assert_eq!(oasis::drag_row_shift(2, 1, 1, p), 0.0);
+    // Ujung: dari 0 ke akhir (11) — semua di antaranya naik.
+    assert_eq!(oasis::drag_row_shift(5, 0, 11, p), -60.0);
+    assert_eq!(oasis::drag_row_shift(11, 0, 11, p), -60.0);
+}
+
+#[test]
+fn drag_drop_line_y_tepi_atas_slot_tujuan() {
+    assert_eq!(oasis::drag_drop_line_y(100.0, 60.0, 0), 100.0);
+    assert_eq!(oasis::drag_drop_line_y(100.0, 60.0, 4), 340.0);
+    // Ujung akhir: di bawah baris terakhir (100 + 11*60).
+    assert_eq!(oasis::drag_drop_line_y(100.0, 60.0, 11), 760.0);
+}
+
+#[test]
+fn drag_lift_top_ikut_kursor_dan_dijepit() {
+    // Kursor 300, pegang 20px dari tepi atas baris -> 280.
+    assert_eq!(oasis::drag_lift_top(300.0, 20.0, 100.0, 820.0, 56.0), 280.0);
+    // Kelewat atas: dijepit di list_top - setengah baris.
+    assert_eq!(oasis::drag_lift_top(0.0, 20.0, 100.0, 820.0, 56.0), 72.0);
+    // Kelewat bawah: dijepit di list_bottom - setengah baris.
+    assert_eq!(
+        oasis::drag_lift_top(9999.0, 20.0, 100.0, 820.0, 56.0),
+        792.0
+    );
+}
+
+#[test]
+fn drag_anim_step_mendekat_dan_jepret() {
+    // Dari 0 ke -60: satu langkah 16ms bergerak sebagian,
+    // tidak langsung sampai (halus, bukan lompat).
+    let s1 = oasis::drag_anim_step(0.0, -60.0, 16.0);
+    assert!(s1 < 0.0 && s1 > -60.0);
+    // Makin dekat makin kecil langkahnya (eksponensial).
+    let s2 = oasis::drag_anim_step(s1, -60.0, 16.0);
+    assert!((s2 - s1).abs() < (s1 - 0.0).abs());
+    // Sudah < 0,5px dari target = jepret pas, berhenti.
+    assert_eq!(oasis::drag_anim_step(-59.8, -60.0, 16.0), -60.0);
+    assert_eq!(oasis::drag_anim_step(10.0, 10.0, 16.0), 10.0);
+}

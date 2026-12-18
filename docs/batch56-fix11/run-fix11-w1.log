@@ -1,0 +1,1702 @@
+=== cargo fmt --check (file yang diubah) ===
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/artist_thumbs.rs:95:
+         let p = tmp_path("miss-hit");
+         let _ = std::fs::remove_file(&p);
+         assert!(cached_at(&p, "Tulus").is_none());
+-        cache_at(&p, "Tulus", "UCtulus1", Some("https://x/tulus=w120-h120-l90-rj".into()));
++        cache_at(
++            &p,
++            "Tulus",
++            "UCtulus1",
++            Some("https://x/tulus=w120-h120-l90-rj".into()),
++        );
+         let hit = cached_at(&p, "tulus").expect("hit case-insensitive");
+         assert_eq!(hit.browse_id, "UCtulus1");
+         assert_eq!(
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:503:
+ /// tambahan diurutkan per rich_rank (stabil — urutan server
+ /// dipertahankan bila rank sama), duplikat judul dibuang (dasar
+ /// menang). Pure, dites unit dari fixture asli.
+-pub fn order_rich_sections(
+-    base: Vec<HomeSection>,
+-    extra: Vec<HomeSection>,
+-) -> Vec<HomeSection> {
++pub fn order_rich_sections(base: Vec<HomeSection>, extra: Vec<HomeSection>) -> Vec<HomeSection> {
+     let mut out: Vec<HomeSection> = base;
+     let mut ranked: Vec<(usize, usize, HomeSection)> = extra
+         .into_iter()
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:644:
+                 }
+             }
+         }
+-        if !section.songs.is_empty() || !section.playlists.is_empty() || !section.artists.is_empty() {
++        if !section.songs.is_empty() || !section.playlists.is_empty() || !section.artists.is_empty()
++        {
+             out.push(section);
+         }
+     }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:824:
+     if title.trim().is_empty() {
+         return None;
+     }
+-    let artist = runs_text_at(item, "/secondTitle/runs")
+-        .trim()
+-        .to_string();
++    let artist = runs_text_at(item, "/secondTitle/runs").trim().to_string();
+     let duration = item
+         .pointer("/playbackProgress/musicPlaybackProgressRenderer/durationText/runs")
+         .and_then(|r| r.as_array())
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:1247:
+ }
+ 
+ fn norm_name(s: &str) -> String {
+-    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
++    s.split_whitespace()
++        .collect::<Vec<_>>()
++        .join(" ")
++        .to_lowercase()
+ }
+ 
+ /// Kartu teratas search (pilihan server sendiri): judul
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:1383:
+     }
+     // Baris artis ("Artis • … subscriber") diutamakan;
+     // kalau tidak ada, baris UC lain tetap dipakai.
+-    let artist_rows: Vec<&(ArtistThumb, bool)> =
+-        found.iter().filter(|(_, a)| *a).collect();
++    let artist_rows: Vec<&(ArtistThumb, bool)> = found.iter().filter(|(_, a)| *a).collect();
+     let pool: Vec<&ArtistThumb> = if artist_rows.is_empty() {
+         found.iter().map(|(t, _)| t).collect()
+     } else {
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:1411:
+     if found.cover_url.is_none() {
+         // B2: header halaman artis (APK ap.cover).
+         if let Ok(page) = artist_page(&found.browse_id) {
+-            found.cover_url = page
+-                .cover_url
+-                .filter(|u| !is_placeholder_avatar(u));
++            found.cover_url = page.cover_url.filter(|u| !is_placeholder_avatar(u));
+         }
+     }
+     Ok(found)
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:2433:
+                 }}
+             ]}}]
+         });
+-        let t = parse_artist_search_thumb(&data, "Adrian Khalif")
+-            .expect("baris artis ketemu");
++        let t = parse_artist_search_thumb(&data, "Adrian Khalif").expect("baris artis ketemu");
+         assert_eq!(t.browse_id, "UCak1");
+         assert!(t.cover_url.is_none(), "avatar generik dibuang");
+     }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:87:
+             let first = parts[0];
+             let mut owned: Vec<String> = parts.iter().map(|s| s.to_string()).collect();
+             if first.starts_with('w')
+-                && first[1..].chars().next().is_some_and(|c| c.is_ascii_digit())
++                && first[1..]
++                    .chars()
++                    .next()
++                    .is_some_and(|c| c.is_ascii_digit())
+             {
+                 owned[0] = format!("w{size}");
+                 if parts.len() > 1
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:102:
+                 return format!("{}={}", &url[..eq], owned.join("-"));
+             }
+             if first.starts_with('s')
+-                && first[1..].chars().next().is_some_and(|c| c.is_ascii_digit())
++                && first[1..]
++                    .chars()
++                    .next()
++                    .is_some_and(|c| c.is_ascii_digit())
+             {
+                 owned[0] = format!("s{size}");
+                 return format!("{}={}", &url[..eq], owned.join("-"));
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:1228:
+     current + diff * k
+ }
+ 
+-
+ /// Tumpang-tindih dropdown List/Card vs pill "Putar semua"
+ /// di halaman detail (v0.1.50, "ikon preview di atas search
+ /// bar tidak berfungsi"): dropdown lama ditaruh di
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:2121:
+         assert_eq!(tb - tt, 653.0); // tinggi panel penuh 8..661
+         assert_eq!(tl - cr, TAB_STRIP_PAD); // gap konten -> tab
+         assert_eq!(1312.0 - 8.0 - tr, TAB_STRIP_PAD); // gap tab -> tepi
+-        // Teks halaman artis maks x+w-PAD = cr-16 = 1234: 32px
+-        // sebelum tab (dulu teks jalan sampai 1288 = di bawah tab).
++                                                      // Teks halaman artis maks x+w-PAD = cr-16 = 1234: 32px
++                                                      // sebelum tab (dulu teks jalan sampai 1288 = di bawah tab).
+         assert_eq!(cr - 16.0, 1234.0);
+         assert!(cr - 16.0 < tl);
+         // --- NP tersembunyi, w=1920 ---
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:2294:
+         assert!(skip_fwd[48 * 96 + 48] > 200, "skip-forward tidak isi penuh");
+         assert!(pause[48 * 96 + 32] > 200, "pause bar kiri tidak isi penuh");
+         assert!(pause[48 * 96 + 64] > 200, "pause bar kanan tidak isi penuh");
+-        assert!(pause[48 * 96 + 48] < 40, "pause celah antar bar harus kosong");
++        assert!(
++            pause[48 * 96 + 48] < 40,
++            "pause celah antar bar harus kosong"
++        );
+         assert!(heart_fill[48 * 96 + 48] > 200, "heart-fill tidak penuh");
+     }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:2428:
+         let max = (total - 800.0).max(0.0);
+         assert!((max - 660.0).abs() < 0.001, "max={max}");
+         let last_left = 7.0 * step - max;
+-        assert!((last_left + cw - 800.0).abs() < 0.001, "last_right={}", last_left + cw);
++        assert!(
++            (last_left + cw - 800.0).abs() < 0.001,
++            "last_right={}",
++            last_left + cw
++        );
+         // Playlist 3 kolom, view 800: card 233,33, step
+         // 245,33; kartu ke-4 mulai di 736, kelihatan 64 juga.
+         let pcw = strip_card_w(800.0, 3);
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:2534:
+         assert_eq!(vis, 20.0);
+         assert_eq!(a, 1.0);
+         assert_eq!((cov.0 + cov.2) / 2.0, 890.0); // tengah [880..900]
+-        // Di luar viewport: vis 0, alpha tetap 1,0.
++                                                  // Di luar viewport: vis 0, alpha tetap 1,0.
+         let (_, _, vis, a) = peel_rects(950.0, 100.0, 180.0, 100.0, 900.0);
+         assert_eq!((vis, a), (0.0, 1.0));
+         // Gap tetap: dua kartu bersebelahan jarak layout-nya
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:2776:
+             assert_eq!(t.0, 16.0, "judul mulai di PAD, konten {content_w}");
+             assert_eq!(l.2, content_w - 16.0, "link nempel tepi kanan isi");
+             assert_eq!(l.0, content_w - 16.0 - 90.0);
+-            assert!(t.2 + 12.0 <= l.0, "judul-link gap >= GAP 12, konten {content_w}");
++            assert!(
++                t.2 + 12.0 <= l.0,
++                "judul-link gap >= GAP 12, konten {content_w}"
++            );
+             assert_eq!(t.3 - t.1, 32.0);
+             assert_eq!(l.3 - l.1, 32.0);
+         }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/nav.rs:18:
+     Local,
+     History,
+     Settings,
+-    Detail { title: String, browse_id: String },
+-    LocalDetail { title: String },
+-    Search { query: String },
+-    Artist { browse_id: String, name: String },
+-    Radio { title: String },
++    Detail {
++        title: String,
++        browse_id: String,
++    },
++    LocalDetail {
++        title: String,
++    },
++    Search {
++        query: String,
++    },
++    Artist {
++        browse_id: String,
++        name: String,
++    },
++    Radio {
++        title: String,
++    },
+     /// Daftar semua artis rekomendasi Home (v0.1.56 fix
+     /// batch 4): isi = home_artists yang sudah ada, tanpa
+     /// data baru. Unit (tanpa payload): daftar dibaca live
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/nav.rs:284:
+     // (b) history kosong + halaman artis terbuka = tutup overlay.
+     #[test]
+     fn back6_history_kosong_artis_terbuka_tutup_overlay() {
+-        assert!(overlay_open(false, true, false), "artist_page saja = overlay");
++        assert!(
++            overlay_open(false, true, false),
++            "artist_page saja = overlay"
++        );
+         assert_eq!(back_step(false, true), BackStep::CloseOverlay);
+-        assert!(can_go_back(false, true), "window back aktif saat fallback berlaku");
++        assert!(
++            can_go_back(false, true),
++            "window back aktif saat fallback berlaku"
++        );
+     }
+ 
+     // (c) history kosong + detail terbuka = tutup overlay.
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/nav.rs:293:
+     #[test]
+     fn back6_history_kosong_detail_terbuka_tutup_overlay() {
+         assert!(overlay_open(true, false, false), "detail saja = overlay");
+-        assert!(overlay_open(false, false, true), "all_artists saja = overlay");
++        assert!(
++            overlay_open(false, false, true),
++            "all_artists saja = overlay"
++        );
+         assert!(overlay_open(true, true, true));
+         assert_eq!(back_step(false, true), BackStep::CloseOverlay);
+         assert!(can_go_back(false, true));
+error: unexpected closing delimiter: `}`
+     --> /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/draw.rs:10977:1
+      |
+ 1718 |     ) {
+      |       - this delimiter might not be properly closed...
+...
+ 1757 |         }
+      |         - ...as it matches this but it has different indentation
+...
+10977 | }
+      | ^ unexpected closing delimiter
+
+Error writing files: failed to resolve mod `draw`: cannot parse /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/draw.rs
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:9:
+         album: String::new(),
+         duration_sec: 100.0,
+         cover_url: None,
+-        source: Source::Local { path: format!("/{n}.mp3") },
++        source: Source::Local {
++            path: format!("/{n}.mp3"),
++        },
+     }
+ }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:28:
+ 
+ #[test]
+ fn lirik_search_case_insensitive_dan_query_kosong() {
+-    let lines = parse_lrc("[00:01.00]Kulepas semua\n[00:03.00]tak akan kuulangi\n[00:05.00]KULEPAS lagi\n");
++    let lines =
++        parse_lrc("[00:01.00]Kulepas semua\n[00:03.00]tak akan kuulangi\n[00:05.00]KULEPAS lagi\n");
+     assert_eq!(find_matches(&lines, "kulepas"), vec![0, 2]);
+     assert_eq!(find_matches(&lines, "  TAK "), vec![1]);
+     assert!(find_matches(&lines, "").is_empty());
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:41:
+     q.set(vec![track("a"), track("b")], 0);
+     assert_eq!(q.current().unwrap().title, "a");
+     assert_eq!(q.advance(true).unwrap().title, "b");
+-    assert!(q.advance(true).is_none(), "auto di ujung repeat off harus berhenti");
++    assert!(
++        q.advance(true).is_none(),
++        "auto di ujung repeat off harus berhenti"
++    );
+     assert_eq!(q.back().unwrap().title, "a");
+ }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:50:
+     let mut q = Queue::new();
+     q.set(vec![track("a"), track("b")], 1);
+     q.repeat = Repeat::One;
+-    assert_eq!(q.advance(true).unwrap().title, "b", "auto repeat one menahan lagu");
+-    assert_eq!(q.advance(false).unwrap().title, "a", "manual next tetap maju");
++    assert_eq!(
++        q.advance(true).unwrap().title,
++        "b",
++        "auto repeat one menahan lagu"
++    );
++    assert_eq!(
++        q.advance(false).unwrap().title,
++        "a",
++        "manual next tetap maju"
++    );
+     q.repeat = Repeat::All;
+     q.jump_to(1);
+     assert_eq!(q.advance(true).unwrap().title, "a");
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:150:
+ fn status_smtc_dari_state_engine() {
+     use oasis::playback::PlaybackState::*;
+     // Belum pernah play (antrean restore): Stopped, bukan Playing.
+-    assert_eq!(oasis::playback::PlaybackState::from_engine(false, false, false, false), Stopped);
++    assert_eq!(
++        oasis::playback::PlaybackState::from_engine(false, false, false, false),
++        Stopped
++    );
+     // Stream masih diambil sesudah tekan play: Playing.
+-    assert_eq!(oasis::playback::PlaybackState::from_engine(true, false, false, false), Playing);
+-    assert_eq!(oasis::playback::PlaybackState::from_engine(true, true, true, false), Playing);
++    assert_eq!(
++        oasis::playback::PlaybackState::from_engine(true, false, false, false),
++        Playing
++    );
++    assert_eq!(
++        oasis::playback::PlaybackState::from_engine(true, true, true, false),
++        Playing
++    );
+     // Inti bug 2026-12-10: pause harus Paused, rate 0.
+     let paused = oasis::playback::PlaybackState::from_engine(true, true, false, false);
+     assert_eq!(paused, Paused);
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:160:
+     assert_eq!(paused.rate(), 0.0);
+     assert_eq!(Playing.rate(), 1.0);
+     // Error decoder/stream: Stopped.
+-    assert_eq!(oasis::playback::PlaybackState::from_engine(true, false, false, true), Stopped);
++    assert_eq!(
++        oasis::playback::PlaybackState::from_engine(true, false, false, true),
++        Stopped
++    );
+ }
+ 
+ #[test]
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:168:
+     // (area kiri, atas, kanan, bawah) beberapa ukuran jendela/panel.
+     for (l, t, r, b) in [
+         (208.0, 72.0, 1180.0, 656.0),
+-        (208.0, 72.0, 840.0, 656.0),   // panel lirik terbuka
+-        (208.0, 72.0, 848.0, 324.0),   // jendela kecil 640x420
++        (208.0, 72.0, 840.0, 656.0), // panel lirik terbuka
++        (208.0, 72.0, 848.0, 324.0), // jendela kecil 640x420
+         (0.0, 0.0, 500.0, 300.0),
+     ] {
+         let (cx, icon_cy, tr) = oasis::playback::empty_state_layout(l, t, r, b);
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:177:
+         let area_cy = (t + b) / 2.0;
+         assert!((cx - area_cx).abs() < 0.01, "ikon tidak center horizontal");
+         // Rect teks simetris terhadap pusat area.
+-        assert!(((tr.0 + tr.2) / 2.0 - area_cx).abs() < 0.01, "teks tidak center horizontal");
++        assert!(
++            ((tr.0 + tr.2) / 2.0 - area_cx).abs() < 0.01,
++            "teks tidak center horizontal"
++        );
+         // Grup ikon(44)+gap(12)+teks(20)=76, pusat grup = pusat area.
+         let group_top = icon_cy - 22.0;
+         let group_bottom = tr.3;
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:184:
+         assert!((group_bottom - group_top - 76.0).abs() < 0.01);
+-        assert!(((group_top + group_bottom) / 2.0 - area_cy).abs() < 0.01, "grup tidak center vertikal");
++        assert!(
++            ((group_top + group_bottom) / 2.0 - area_cy).abs() < 0.01,
++            "grup tidak center vertikal"
++        );
+         // Gap ikon->teks tepat 12.
+         assert!((tr.1 - (icon_cy + 22.0) - 12.0).abs() < 0.01);
+     }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:191:
+ #[test]
+ fn cover_url_dikecilkan_ke_ukuran_tampil() {
+     assert_eq!(
+-        oasis::cover_url_sized("https://yt3.googleusercontent.com/abc=w544-h544-l90-rj", 120),
++        oasis::cover_url_sized(
++            "https://yt3.googleusercontent.com/abc=w544-h544-l90-rj",
++            120
++        ),
+         "https://yt3.googleusercontent.com/abc=w120-h120-l90-rj"
+     );
+     assert_eq!(
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:214:
+ fn akhir_lagu_putus_di_tengah_bukan_habis() {
+     use oasis::playback::{track_end, TrackEnd};
+     // Kasus bug 2026-12-10: stream 403 di ~65 detik dari lagu 237 detik.
+-    match track_end(65.0, 237.0, false, Some("stream putus di tengah lagu: http status: 403")) {
++    match track_end(
++        65.0,
++        237.0,
++        false,
++        Some("stream putus di tengah lagu: http status: 403"),
++    ) {
+         TrackEnd::Failed(e) => assert!(e.contains("403")),
+         TrackEnd::Ended => panic!("putus di tengah tidak boleh dianggap habis"),
+     }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:223:
+     // File lokal selesai di ujung durasi.
+     assert_eq!(track_end(236.5, 237.0, false, None), TrackEnd::Ended);
+     // Berhenti jauh sebelum ujung tanpa error reader = gagal jujur.
+-    assert!(matches!(track_end(40.0, 237.0, false, None), TrackEnd::Failed(_)));
++    assert!(matches!(
++        track_end(40.0, 237.0, false, None),
++        TrackEnd::Failed(_)
++    ));
+     // Durasi tidak diketahui + EOF = habis.
+     assert_eq!(track_end(0.0, 0.0, true, None), TrackEnd::Ended);
+ }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:272:
+     assert_eq!(sections[0].title, "Mix lagu");
+     assert_eq!(sections[0].songs.len(), 1);
+     assert_eq!(sections[0].songs[0].title, "Lagu Satu");
+-    assert_eq!(sections[0].songs[0].duration_sec, 251.0, "durasi fixed 4.11 = 4:11");
+-    assert_eq!(sections[1].playlists.len(), 2, "album MPREb kini diterima sebagai kartu Album (batch 10)");
++    assert_eq!(
++        sections[0].songs[0].duration_sec, 251.0,
++        "durasi fixed 4.11 = 4:11"
++    );
++    assert_eq!(
++        sections[1].playlists.len(),
++        2,
++        "album MPREb kini diterima sebagai kartu Album (batch 10)"
++    );
+     assert_eq!(sections[1].playlists[0].title, "Rock 80an");
+     assert_eq!(sections[1].playlists[0].browse_id, "VLRDCLAK5uy_x");
+-    assert_eq!(sections[1].playlists[0].kind, oasis::model::CardKind::Playlist);
++    assert_eq!(
++        sections[1].playlists[0].kind,
++        oasis::model::CardKind::Playlist
++    );
+     assert_eq!(sections[1].playlists[1].title, "Album Saja");
+     assert_eq!(sections[1].playlists[1].kind, oasis::model::CardKind::Album);
+ }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:314:
+     std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+     let isi = r#"{"volume":0.5,"last_folder":null,"shuffle":true,"repeat":"All","queue":[],"queue_index":0,"playlists":[{"name":"Favorit","tracks":[]}]}"#;
+     std::fs::write(&legacy, isi).unwrap();
+-    assert!(oasis::settings::migrate_settings(&new, &legacy), "migrasi pertama jalan");
+-    assert_eq!(std::fs::read_to_string(&new).unwrap(), isi, "isi utuh pindah");
++    assert!(
++        oasis::settings::migrate_settings(&new, &legacy),
++        "migrasi pertama jalan"
++    );
++    assert_eq!(
++        std::fs::read_to_string(&new).unwrap(),
++        isi,
++        "isi utuh pindah"
++    );
+     assert!(legacy.exists(), "file lama tidak dihapus");
+     let s: oasis::settings::Settings =
+         serde_json::from_str(&std::fs::read_to_string(&new).unwrap()).unwrap();
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:352:
+     let t = &sections[0].songs[0];
+     assert_eq!(t.artist, "Denny Caknan");
+     assert_eq!(t.album, "Negoro Angin", "album dari flex ketiga");
+-    assert_eq!(t.duration_sec, 0.0, "durasi Home memang tidak dikirim server");
++    assert_eq!(
++        t.duration_sec, 0.0,
++        "durasi Home memang tidak dikirim server"
++    );
+ }
+ 
+ #[test]
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:378:
+         }}
+     ]}}});
+     let cards = oasis::innertube::parse_library_cards(&data);
+-    assert_eq!(cards.len(), 2, "library tetap VL saja: album MPREb dilewati di sini");
++    assert_eq!(
++        cards.len(),
++        2,
++        "library tetap VL saja: album MPREb dilewati di sini"
++    );
+     assert_eq!(cards[0].title, "Playlist Saya");
+     assert_eq!(cards[1].browse_id, "VLPLdef");
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:388:
+             "channelHandle": {"runs": [{"text": "@mrwan"}]}
+         }}}
+     }}}]});
+-    assert_eq!(oasis::innertube::parse_account_name(&menu).as_deref(), Some("Mr Wan"));
+-    assert_eq!(oasis::innertube::parse_account_name(&serde_json::json!({})), None);
++    assert_eq!(
++        oasis::innertube::parse_account_name(&menu).as_deref(),
++        Some("Mr Wan")
++    );
++    assert_eq!(
++        oasis::innertube::parse_account_name(&serde_json::json!({})),
++        None
++    );
+ }
+ 
+ #[test]
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:476:
+         album: String::new(),
+         duration_sec,
+         cover_url: None,
+-        source: Source::YouTube { video_id: id.into() },
++        source: Source::YouTube {
++            video_id: id.into(),
++        },
+     }
+ }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:486:
+     let song = yt_track("songid00001", "Negoro Angin", "Denny Caknan", 237.0);
+ 
+     // MV resmi: embel-embel dibuang, judul inti persis, selisih 13 dtk.
+-    let mv = yt_track("mvExact0001", "Negoro Angin (Official Music Video)", "Denny Caknan", 250.0);
++    let mv = yt_track(
++        "mvExact0001",
++        "Negoro Angin (Official Music Video)",
++        "Denny Caknan",
++        250.0,
++    );
+     assert_eq!(music_video_score(&song, &mv), Some(13.0));
+     // Judul lagu terkandung di judul MV: boleh, kena penalti 20.
+-    let mv2 = yt_track("mvContain01", "Denny Caknan - Negoro Angin Official MV", "Denny Caknan", 237.0);
++    let mv2 = yt_track(
++        "mvContain01",
++        "Denny Caknan - Negoro Angin Official MV",
++        "Denny Caknan",
++        237.0,
++    );
+     assert_eq!(music_video_score(&song, &mv2), Some(20.0));
+     // Artis feat di lagu, kandidat artis utama saja: cocok.
+-    let song_feat = yt_track("songid00002", "Negoro Angin", "Denny Caknan feat. Someone", 237.0);
++    let song_feat = yt_track(
++        "songid00002",
++        "Negoro Angin",
++        "Denny Caknan feat. Someone",
++        237.0,
++    );
+     assert!(music_video_score(&song_feat, &mv).is_some());
+ 
+     // Tolak: videoId sama (itu lagu audionya sendiri).
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:499:
+-    let sama = yt_track("songid00001", "Negoro Angin (Official Music Video)", "Denny Caknan", 237.0);
++    let sama = yt_track(
++        "songid00001",
++        "Negoro Angin (Official Music Video)",
++        "Denny Caknan",
++        237.0,
++    );
+     assert_eq!(music_video_score(&song, &sama), None);
+     // Tolak: embel-embel terlarang yang tidak ada di judul lagu.
+     for judul in [
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:511:
+         "Negoro Angin (Slowed)",
+     ] {
+         let cand = yt_track("mvBad000001", judul, "Denny Caknan", 237.0);
+-        assert_eq!(music_video_score(&song, &cand), None, "harus ditolak: {judul}");
++        assert_eq!(
++            music_video_score(&song, &cand),
++            None,
++            "harus ditolak: {judul}"
++        );
+     }
+     // Kata terlarang yang memang bagian judul lagu tidak menolak.
+     let song_live = yt_track("songid00003", "Live Forever", "Denny Caknan", 237.0);
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:518:
+-    let mv_live = yt_track("mvLive00001", "Live Forever (Official Music Video)", "Denny Caknan", 240.0);
++    let mv_live = yt_track(
++        "mvLive00001",
++        "Live Forever (Official Music Video)",
++        "Denny Caknan",
++        240.0,
++    );
+     assert!(music_video_score(&song_live, &mv_live).is_some());
+ 
+     // Tolak: judul inti beda / artis beda / artis kosong.
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:522:
+-    let beda_judul = yt_track("mvDiff00001", "Lagu Lain (Official Music Video)", "Denny Caknan", 237.0);
++    let beda_judul = yt_track(
++        "mvDiff00001",
++        "Lagu Lain (Official Music Video)",
++        "Denny Caknan",
++        237.0,
++    );
+     assert_eq!(music_video_score(&song, &beda_judul), None);
+-    let beda_artis = yt_track("mvDiff00002", "Negoro Angin (Official Music Video)", "Artis Lain", 237.0);
++    let beda_artis = yt_track(
++        "mvDiff00002",
++        "Negoro Angin (Official Music Video)",
++        "Artis Lain",
++        237.0,
++    );
+     assert_eq!(music_video_score(&song, &beda_artis), None);
+-    let artis_kosong = yt_track("mvDiff00003", "Negoro Angin (Official Music Video)", "", 237.0);
++    let artis_kosong = yt_track(
++        "mvDiff00003",
++        "Negoro Angin (Official Music Video)",
++        "",
++        237.0,
++    );
+     assert_eq!(music_video_score(&song, &artis_kosong), None);
+ 
+     // Durasi: selisih tepat 45 dtk lolos, 46 ditolak.
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:530:
+-    let pas45 = yt_track("mvDur000001", "Negoro Angin (Official Music Video)", "Denny Caknan", 282.0);
++    let pas45 = yt_track(
++        "mvDur000001",
++        "Negoro Angin (Official Music Video)",
++        "Denny Caknan",
++        282.0,
++    );
+     assert_eq!(music_video_score(&song, &pas45), Some(45.0));
+-    let lewat45 = yt_track("mvDur000002", "Negoro Angin (Official Music Video)", "Denny Caknan", 283.0);
++    let lewat45 = yt_track(
++        "mvDur000002",
++        "Negoro Angin (Official Music Video)",
++        "Denny Caknan",
++        283.0,
++    );
+     assert_eq!(music_video_score(&song, &lewat45), None);
+     // Durasi kandidat tidak diketahui: tidak menolak (paritas APK),
+     // tapi penalti 999 bikin dia kalah dari kandidat berdurasi jelas.
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:536:
+-    let tak_tahu = yt_track("mvDur000003", "Negoro Angin (Official Music Video)", "Denny Caknan", 0.0);
++    let tak_tahu = yt_track(
++        "mvDur000003",
++        "Negoro Angin (Official Music Video)",
++        "Denny Caknan",
++        0.0,
++    );
+     assert_eq!(music_video_score(&song, &tak_tahu), Some(999.0));
+ }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:566:
+     ]}}});
+     let picked = oasis::innertube::pick_music_video(&song, &data).expect("MV ketemu");
+     assert_eq!(picked.title, "Negoro Angin (Official Music Video)");
+-    assert_eq!(picked.source, Source::YouTube { video_id: "mvExact0001".into() });
++    assert_eq!(
++        picked.source,
++        Source::YouTube {
++            video_id: "mvExact0001".into()
++        }
++    );
+     assert_eq!(picked.artist, "Denny Caknan");
+     assert_eq!(picked.duration_sec, 250.0);
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:575:
+         item("atvExact001", "Negoro Angin", "Denny Caknan • 3:57", "MUSIC_VIDEO_TYPE_ATV")
+     ]});
+     assert_eq!(oasis::innertube::pick_music_video(&song, &hanya_atv), None);
+-    assert_eq!(oasis::innertube::pick_music_video(&song, &serde_json::json!({})), None);
++    assert_eq!(
++        oasis::innertube::pick_music_video(&song, &serde_json::json!({})),
++        None
++    );
+ }
+ 
+ #[test]
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:592:
+         album: String::new(),
+         duration_sec: 200.0,
+         cover_url: None,
+-        source: Source::YouTube { video_id: id.into() },
++        source: Source::YouTube {
++            video_id: id.into(),
++        },
+     };
+     let (out, skipped) = merge(
+         vec![vec![t("v1"), t("v2")], vec![t("v1")]],
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:643:
+     assert_eq!(tracks[0].artist, "Pamungkas");
+     assert_eq!(tracks[0].album, "Walk the Talk");
+     assert!((tracks[0].duration_sec - 208.0).abs() < 0.01);
+-    assert_eq!(tracks[0].source, Source::YouTube { video_id: "w_0RyTy-GlA".into() });
++    assert_eq!(
++        tracks[0].source,
++        Source::YouTube {
++            video_id: "w_0RyTy-GlA".into()
++        }
++    );
+     assert!(oasis::innertube::parse_radio(&serde_json::json!({})).is_empty());
+ }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:713:
+             video_id: "95CNI0xIlGg".into()
+         }
+     );
+-    assert!(t0.cover_url.as_deref().unwrap_or("").contains("95CNI0xIlGg"));
++    assert!(t0
++        .cover_url
++        .as_deref()
++        .unwrap_or("")
++        .contains("95CNI0xIlGg"));
+     let tr = &sections[2];
+     assert_eq!(tr.songs.len(), 20, "Trending langsung masuk");
+     assert_eq!(tr.songs[0].title, "Exit");
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:737:
+     // respons tamu, jadi tidak ada seksi lagu tangga lagu.
+     assert_eq!(
+         rich_titles(&sections),
+-        vec!["Tangga lagu video", "Genre", "Album teratas", "Artis teratas"]
++        vec![
++            "Tangga lagu video",
++            "Genre",
++            "Album teratas",
++            "Artis teratas"
++        ]
+     );
+     assert_eq!(sections[0].playlists.len(), 4);
+     assert_eq!(sections[1].playlists.len(), 8);
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:811:
+     );
+     assert_eq!(rich_titles(&out), vec!["Trending", "Genre"]);
+     // Judul tak dikenal tetap tampil di belakang, urutan server.
+-    let out = oasis::innertube::order_rich_sections(
+-        vec![],
+-        vec![sec("Seksi Baru"), sec("Trending")],
+-    );
++    let out =
++        oasis::innertube::order_rich_sections(vec![], vec![sec("Seksi Baru"), sec("Trending")]);
+     assert_eq!(rich_titles(&out), vec!["Trending", "Seksi Baru"]);
+ }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:897:
+     // Kelewat atas: dijepit di list_top - setengah baris.
+     assert_eq!(oasis::drag_lift_top(0.0, 20.0, 100.0, 820.0, 56.0), 72.0);
+     // Kelewat bawah: dijepit di list_bottom - setengah baris.
+-    assert_eq!(oasis::drag_lift_top(9999.0, 20.0, 100.0, 820.0, 56.0), 792.0);
++    assert_eq!(
++        oasis::drag_lift_top(9999.0, 20.0, 100.0, 820.0, 56.0),
++        792.0
++    );
+ }
+ 
+ #[test]
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/artist_thumbs.rs:95:
+         let p = tmp_path("miss-hit");
+         let _ = std::fs::remove_file(&p);
+         assert!(cached_at(&p, "Tulus").is_none());
+-        cache_at(&p, "Tulus", "UCtulus1", Some("https://x/tulus=w120-h120-l90-rj".into()));
++        cache_at(
++            &p,
++            "Tulus",
++            "UCtulus1",
++            Some("https://x/tulus=w120-h120-l90-rj".into()),
++        );
+         let hit = cached_at(&p, "tulus").expect("hit case-insensitive");
+         assert_eq!(hit.browse_id, "UCtulus1");
+         assert_eq!(
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:503:
+ /// tambahan diurutkan per rich_rank (stabil — urutan server
+ /// dipertahankan bila rank sama), duplikat judul dibuang (dasar
+ /// menang). Pure, dites unit dari fixture asli.
+-pub fn order_rich_sections(
+-    base: Vec<HomeSection>,
+-    extra: Vec<HomeSection>,
+-) -> Vec<HomeSection> {
++pub fn order_rich_sections(base: Vec<HomeSection>, extra: Vec<HomeSection>) -> Vec<HomeSection> {
+     let mut out: Vec<HomeSection> = base;
+     let mut ranked: Vec<(usize, usize, HomeSection)> = extra
+         .into_iter()
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:644:
+                 }
+             }
+         }
+-        if !section.songs.is_empty() || !section.playlists.is_empty() || !section.artists.is_empty() {
++        if !section.songs.is_empty() || !section.playlists.is_empty() || !section.artists.is_empty()
++        {
+             out.push(section);
+         }
+     }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:824:
+     if title.trim().is_empty() {
+         return None;
+     }
+-    let artist = runs_text_at(item, "/secondTitle/runs")
+-        .trim()
+-        .to_string();
++    let artist = runs_text_at(item, "/secondTitle/runs").trim().to_string();
+     let duration = item
+         .pointer("/playbackProgress/musicPlaybackProgressRenderer/durationText/runs")
+         .and_then(|r| r.as_array())
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:1247:
+ }
+ 
+ fn norm_name(s: &str) -> String {
+-    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
++    s.split_whitespace()
++        .collect::<Vec<_>>()
++        .join(" ")
++        .to_lowercase()
+ }
+ 
+ /// Kartu teratas search (pilihan server sendiri): judul
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:1383:
+     }
+     // Baris artis ("Artis • … subscriber") diutamakan;
+     // kalau tidak ada, baris UC lain tetap dipakai.
+-    let artist_rows: Vec<&(ArtistThumb, bool)> =
+-        found.iter().filter(|(_, a)| *a).collect();
++    let artist_rows: Vec<&(ArtistThumb, bool)> = found.iter().filter(|(_, a)| *a).collect();
+     let pool: Vec<&ArtistThumb> = if artist_rows.is_empty() {
+         found.iter().map(|(t, _)| t).collect()
+     } else {
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:1411:
+     if found.cover_url.is_none() {
+         // B2: header halaman artis (APK ap.cover).
+         if let Ok(page) = artist_page(&found.browse_id) {
+-            found.cover_url = page
+-                .cover_url
+-                .filter(|u| !is_placeholder_avatar(u));
++            found.cover_url = page.cover_url.filter(|u| !is_placeholder_avatar(u));
+         }
+     }
+     Ok(found)
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/innertube.rs:2433:
+                 }}
+             ]}}]
+         });
+-        let t = parse_artist_search_thumb(&data, "Adrian Khalif")
+-            .expect("baris artis ketemu");
++        let t = parse_artist_search_thumb(&data, "Adrian Khalif").expect("baris artis ketemu");
+         assert_eq!(t.browse_id, "UCak1");
+         assert!(t.cover_url.is_none(), "avatar generik dibuang");
+     }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:87:
+             let first = parts[0];
+             let mut owned: Vec<String> = parts.iter().map(|s| s.to_string()).collect();
+             if first.starts_with('w')
+-                && first[1..].chars().next().is_some_and(|c| c.is_ascii_digit())
++                && first[1..]
++                    .chars()
++                    .next()
++                    .is_some_and(|c| c.is_ascii_digit())
+             {
+                 owned[0] = format!("w{size}");
+                 if parts.len() > 1
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:102:
+                 return format!("{}={}", &url[..eq], owned.join("-"));
+             }
+             if first.starts_with('s')
+-                && first[1..].chars().next().is_some_and(|c| c.is_ascii_digit())
++                && first[1..]
++                    .chars()
++                    .next()
++                    .is_some_and(|c| c.is_ascii_digit())
+             {
+                 owned[0] = format!("s{size}");
+                 return format!("{}={}", &url[..eq], owned.join("-"));
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:1228:
+     current + diff * k
+ }
+ 
+-
+ /// Tumpang-tindih dropdown List/Card vs pill "Putar semua"
+ /// di halaman detail (v0.1.50, "ikon preview di atas search
+ /// bar tidak berfungsi"): dropdown lama ditaruh di
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:2121:
+         assert_eq!(tb - tt, 653.0); // tinggi panel penuh 8..661
+         assert_eq!(tl - cr, TAB_STRIP_PAD); // gap konten -> tab
+         assert_eq!(1312.0 - 8.0 - tr, TAB_STRIP_PAD); // gap tab -> tepi
+-        // Teks halaman artis maks x+w-PAD = cr-16 = 1234: 32px
+-        // sebelum tab (dulu teks jalan sampai 1288 = di bawah tab).
++                                                      // Teks halaman artis maks x+w-PAD = cr-16 = 1234: 32px
++                                                      // sebelum tab (dulu teks jalan sampai 1288 = di bawah tab).
+         assert_eq!(cr - 16.0, 1234.0);
+         assert!(cr - 16.0 < tl);
+         // --- NP tersembunyi, w=1920 ---
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:2294:
+         assert!(skip_fwd[48 * 96 + 48] > 200, "skip-forward tidak isi penuh");
+         assert!(pause[48 * 96 + 32] > 200, "pause bar kiri tidak isi penuh");
+         assert!(pause[48 * 96 + 64] > 200, "pause bar kanan tidak isi penuh");
+-        assert!(pause[48 * 96 + 48] < 40, "pause celah antar bar harus kosong");
++        assert!(
++            pause[48 * 96 + 48] < 40,
++            "pause celah antar bar harus kosong"
++        );
+         assert!(heart_fill[48 * 96 + 48] > 200, "heart-fill tidak penuh");
+     }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:2428:
+         let max = (total - 800.0).max(0.0);
+         assert!((max - 660.0).abs() < 0.001, "max={max}");
+         let last_left = 7.0 * step - max;
+-        assert!((last_left + cw - 800.0).abs() < 0.001, "last_right={}", last_left + cw);
++        assert!(
++            (last_left + cw - 800.0).abs() < 0.001,
++            "last_right={}",
++            last_left + cw
++        );
+         // Playlist 3 kolom, view 800: card 233,33, step
+         // 245,33; kartu ke-4 mulai di 736, kelihatan 64 juga.
+         let pcw = strip_card_w(800.0, 3);
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:2534:
+         assert_eq!(vis, 20.0);
+         assert_eq!(a, 1.0);
+         assert_eq!((cov.0 + cov.2) / 2.0, 890.0); // tengah [880..900]
+-        // Di luar viewport: vis 0, alpha tetap 1,0.
++                                                  // Di luar viewport: vis 0, alpha tetap 1,0.
+         let (_, _, vis, a) = peel_rects(950.0, 100.0, 180.0, 100.0, 900.0);
+         assert_eq!((vis, a), (0.0, 1.0));
+         // Gap tetap: dua kartu bersebelahan jarak layout-nya
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/lib.rs:2776:
+             assert_eq!(t.0, 16.0, "judul mulai di PAD, konten {content_w}");
+             assert_eq!(l.2, content_w - 16.0, "link nempel tepi kanan isi");
+             assert_eq!(l.0, content_w - 16.0 - 90.0);
+-            assert!(t.2 + 12.0 <= l.0, "judul-link gap >= GAP 12, konten {content_w}");
++            assert!(
++                t.2 + 12.0 <= l.0,
++                "judul-link gap >= GAP 12, konten {content_w}"
++            );
+             assert_eq!(t.3 - t.1, 32.0);
+             assert_eq!(l.3 - l.1, 32.0);
+         }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/nav.rs:18:
+     Local,
+     History,
+     Settings,
+-    Detail { title: String, browse_id: String },
+-    LocalDetail { title: String },
+-    Search { query: String },
+-    Artist { browse_id: String, name: String },
+-    Radio { title: String },
++    Detail {
++        title: String,
++        browse_id: String,
++    },
++    LocalDetail {
++        title: String,
++    },
++    Search {
++        query: String,
++    },
++    Artist {
++        browse_id: String,
++        name: String,
++    },
++    Radio {
++        title: String,
++    },
+     /// Daftar semua artis rekomendasi Home (v0.1.56 fix
+     /// batch 4): isi = home_artists yang sudah ada, tanpa
+     /// data baru. Unit (tanpa payload): daftar dibaca live
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/nav.rs:284:
+     // (b) history kosong + halaman artis terbuka = tutup overlay.
+     #[test]
+     fn back6_history_kosong_artis_terbuka_tutup_overlay() {
+-        assert!(overlay_open(false, true, false), "artist_page saja = overlay");
++        assert!(
++            overlay_open(false, true, false),
++            "artist_page saja = overlay"
++        );
+         assert_eq!(back_step(false, true), BackStep::CloseOverlay);
+-        assert!(can_go_back(false, true), "window back aktif saat fallback berlaku");
++        assert!(
++            can_go_back(false, true),
++            "window back aktif saat fallback berlaku"
++        );
+     }
+ 
+     // (c) history kosong + detail terbuka = tutup overlay.
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/nav.rs:293:
+     #[test]
+     fn back6_history_kosong_detail_terbuka_tutup_overlay() {
+         assert!(overlay_open(true, false, false), "detail saja = overlay");
+-        assert!(overlay_open(false, false, true), "all_artists saja = overlay");
++        assert!(
++            overlay_open(false, false, true),
++            "all_artists saja = overlay"
++        );
+         assert!(overlay_open(true, true, true));
+         assert_eq!(back_step(false, true), BackStep::CloseOverlay);
+         assert!(can_go_back(false, true));
+error: unexpected closing delimiter: `}`
+     --> /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/draw.rs:10977:1
+      |
+ 1718 |     ) {
+      |       - this delimiter might not be properly closed...
+...
+ 1757 |         }
+      |         - ...as it matches this but it has different indentation
+...
+10977 | }
+      | ^ unexpected closing delimiter
+
+Error writing files: failed to resolve mod `draw`: cannot parse /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/draw.rs
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/actions.rs:606:
+     pub fn maybe_fetch_artist_thumbs(&mut self) {
+         if !self.artist_thumbs_disk_loaded {
+             self.artist_thumbs_disk_loaded = true;
+-            for e in oasis::artist_thumbs::load_entries_at(&oasis::artist_thumbs::cache_path())
+-            {
++            for e in oasis::artist_thumbs::load_entries_at(&oasis::artist_thumbs::cache_path()) {
+                 self.artist_thumbs.insert(e.key, e.cover_url);
+             }
+         }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/actions.rs:2400:
+                 // geser tepat 1 step dari posisi apa pun
+                 // (bukan rest berikutnya/sebelumnya batch 8).
+                 let (_, _, step) = self.strip_geom(kind);
+-                let target =
+-                    (self.strip_scroll(kind) - step).clamp(0.0, self.strip_max(kind));
++                let target = (self.strip_scroll(kind) - step).clamp(0.0, self.strip_max(kind));
+                 self.strip_anim_start(kind, target);
+             }
+             Action::StripRight(kind) => {
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/actions.rs:2408:
+                 // v0.1.56 fix batch 9 (item 6): TANPA SNAP —
+                 // target = scroll + step dijepit [0, max].
+                 let (_, _, step) = self.strip_geom(kind);
+-                let target =
+-                    (self.strip_scroll(kind) + step).clamp(0.0, self.strip_max(kind));
++                let target = (self.strip_scroll(kind) + step).clamp(0.0, self.strip_max(kind));
+                 self.strip_anim_start(kind, target);
+             }
+             Action::QueueJump(i) => {
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/actions.rs:3556:
+             StripKind::HomeSec(i) => self.home_strip_scroll.get(&i).copied().unwrap_or(0.0),
+             StripKind::HomeSongs(i) => self.home_songs_scroll.get(&i).copied().unwrap_or(0.0),
+             StripKind::HomeArtists => self.home_artists_scroll,
+-            StripKind::HomeSecArtists(i) => self
+-                .home_sec_artists_scroll
+-                .get(&i)
+-                .copied()
+-                .unwrap_or(0.0),
++            StripKind::HomeSecArtists(i) => {
++                self.home_sec_artists_scroll.get(&i).copied().unwrap_or(0.0)
++            }
+         }
+     }
+     /// Geometri strip (total, terlihat, step kartu) buat pill
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/actions.rs:3640:
+                 Some((k, _, to, _)) if k == kind => to,
+                 _ => self.strip_scroll(kind),
+             };
+-            self.strip_anim_start_dur(
+-                kind,
+-                base + delta / 2.0,
+-                oasis::STRIP_WHEEL_ANIM_MS,
+-            );
++            self.strip_anim_start_dur(kind, base + delta / 2.0, oasis::STRIP_WHEEL_ANIM_MS);
+         }
+     }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/actions.rs:4259:
+                 self.strip_set_scroll(kind, to);
+                 self.strip_anim = None;
+             } else {
+-                self.strip_set_scroll(
+-                    kind,
+-                    oasis::strip_anim_pos(from, to, el, dur),
+-                );
++                self.strip_set_scroll(kind, oasis::strip_anim_pos(from, to, el, dur));
+                 strip_animating = true;
+             }
+         }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/actions.rs:4282:
+             let step = |cur: f32, tgt: f32| oasis::drag_anim_step(cur, tgt, dt);
+             if let Some((from, to)) = self.queue_drag {
+                 let n = self.queue.tracks.len();
+-                let pitch =
+-                    oasis::np_queue_pitch(self.queue_expanded && self.queue_open);
++                let pitch = oasis::np_queue_pitch(self.queue_expanded && self.queue_open);
+                 if self.drag_row_cur.len() != n {
+                     self.drag_row_cur.resize(n, 0.0);
+                 }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/actions.rs:4325:
+                     self.drag_row_cur[i] = next;
+                 }
+                 if let Some((top, _)) = self.drag_geom_pl {
+-                    let tgt =
+-                        oasis::drag_drop_line_y(top - TITLEBAR_H, ROW_H, to);
++                    let tgt = oasis::drag_drop_line_y(top - TITLEBAR_H, ROW_H, to);
+                     if let Some(cur) = self.drag_line_y {
+                         let next = step(cur, tgt);
+                         if (next - cur).abs() > 0.001 {
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/actions.rs:4925:
+                     for t in done {
+                         self.artist_thumb_fetching
+                             .remove(&oasis::artist_thumbs::key_of(&t.name));
+-                        oasis::artist_thumbs::cache(
+-                            &t.name,
+-                            &t.browse_id,
+-                            t.cover_url.clone(),
+-                        );
+-                        self.artist_thumbs.insert(
+-                            oasis::artist_thumbs::key_of(&t.name),
+-                            t.cover_url,
+-                        );
++                        oasis::artist_thumbs::cache(&t.name, &t.browse_id, t.cover_url.clone());
++                        self.artist_thumbs
++                            .insert(oasis::artist_thumbs::key_of(&t.name), t.cover_url);
+                     }
+                     for n in failed {
+                         let key = oasis::artist_thumbs::key_of(&n);
+error: unexpected closing delimiter: `}`
+     --> /home/hatch/workspace/music-player-bywan-fix11-w1/src/app/draw.rs:10977:1
+      |
+ 1718 |     ) {
+      |       - this delimiter might not be properly closed...
+...
+ 1757 |         }
+      |         - ...as it matches this but it has different indentation
+...
+10977 | }
+      | ^ unexpected closing delimiter
+
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:9:
+         album: String::new(),
+         duration_sec: 100.0,
+         cover_url: None,
+-        source: Source::Local { path: format!("/{n}.mp3") },
++        source: Source::Local {
++            path: format!("/{n}.mp3"),
++        },
+     }
+ }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:28:
+ 
+ #[test]
+ fn lirik_search_case_insensitive_dan_query_kosong() {
+-    let lines = parse_lrc("[00:01.00]Kulepas semua\n[00:03.00]tak akan kuulangi\n[00:05.00]KULEPAS lagi\n");
++    let lines =
++        parse_lrc("[00:01.00]Kulepas semua\n[00:03.00]tak akan kuulangi\n[00:05.00]KULEPAS lagi\n");
+     assert_eq!(find_matches(&lines, "kulepas"), vec![0, 2]);
+     assert_eq!(find_matches(&lines, "  TAK "), vec![1]);
+     assert!(find_matches(&lines, "").is_empty());
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:41:
+     q.set(vec![track("a"), track("b")], 0);
+     assert_eq!(q.current().unwrap().title, "a");
+     assert_eq!(q.advance(true).unwrap().title, "b");
+-    assert!(q.advance(true).is_none(), "auto di ujung repeat off harus berhenti");
++    assert!(
++        q.advance(true).is_none(),
++        "auto di ujung repeat off harus berhenti"
++    );
+     assert_eq!(q.back().unwrap().title, "a");
+ }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:50:
+     let mut q = Queue::new();
+     q.set(vec![track("a"), track("b")], 1);
+     q.repeat = Repeat::One;
+-    assert_eq!(q.advance(true).unwrap().title, "b", "auto repeat one menahan lagu");
+-    assert_eq!(q.advance(false).unwrap().title, "a", "manual next tetap maju");
++    assert_eq!(
++        q.advance(true).unwrap().title,
++        "b",
++        "auto repeat one menahan lagu"
++    );
++    assert_eq!(
++        q.advance(false).unwrap().title,
++        "a",
++        "manual next tetap maju"
++    );
+     q.repeat = Repeat::All;
+     q.jump_to(1);
+     assert_eq!(q.advance(true).unwrap().title, "a");
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:150:
+ fn status_smtc_dari_state_engine() {
+     use oasis::playback::PlaybackState::*;
+     // Belum pernah play (antrean restore): Stopped, bukan Playing.
+-    assert_eq!(oasis::playback::PlaybackState::from_engine(false, false, false, false), Stopped);
++    assert_eq!(
++        oasis::playback::PlaybackState::from_engine(false, false, false, false),
++        Stopped
++    );
+     // Stream masih diambil sesudah tekan play: Playing.
+-    assert_eq!(oasis::playback::PlaybackState::from_engine(true, false, false, false), Playing);
+-    assert_eq!(oasis::playback::PlaybackState::from_engine(true, true, true, false), Playing);
++    assert_eq!(
++        oasis::playback::PlaybackState::from_engine(true, false, false, false),
++        Playing
++    );
++    assert_eq!(
++        oasis::playback::PlaybackState::from_engine(true, true, true, false),
++        Playing
++    );
+     // Inti bug 2026-12-10: pause harus Paused, rate 0.
+     let paused = oasis::playback::PlaybackState::from_engine(true, true, false, false);
+     assert_eq!(paused, Paused);
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:160:
+     assert_eq!(paused.rate(), 0.0);
+     assert_eq!(Playing.rate(), 1.0);
+     // Error decoder/stream: Stopped.
+-    assert_eq!(oasis::playback::PlaybackState::from_engine(true, false, false, true), Stopped);
++    assert_eq!(
++        oasis::playback::PlaybackState::from_engine(true, false, false, true),
++        Stopped
++    );
+ }
+ 
+ #[test]
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:168:
+     // (area kiri, atas, kanan, bawah) beberapa ukuran jendela/panel.
+     for (l, t, r, b) in [
+         (208.0, 72.0, 1180.0, 656.0),
+-        (208.0, 72.0, 840.0, 656.0),   // panel lirik terbuka
+-        (208.0, 72.0, 848.0, 324.0),   // jendela kecil 640x420
++        (208.0, 72.0, 840.0, 656.0), // panel lirik terbuka
++        (208.0, 72.0, 848.0, 324.0), // jendela kecil 640x420
+         (0.0, 0.0, 500.0, 300.0),
+     ] {
+         let (cx, icon_cy, tr) = oasis::playback::empty_state_layout(l, t, r, b);
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:177:
+         let area_cy = (t + b) / 2.0;
+         assert!((cx - area_cx).abs() < 0.01, "ikon tidak center horizontal");
+         // Rect teks simetris terhadap pusat area.
+-        assert!(((tr.0 + tr.2) / 2.0 - area_cx).abs() < 0.01, "teks tidak center horizontal");
++        assert!(
++            ((tr.0 + tr.2) / 2.0 - area_cx).abs() < 0.01,
++            "teks tidak center horizontal"
++        );
+         // Grup ikon(44)+gap(12)+teks(20)=76, pusat grup = pusat area.
+         let group_top = icon_cy - 22.0;
+         let group_bottom = tr.3;
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:184:
+         assert!((group_bottom - group_top - 76.0).abs() < 0.01);
+-        assert!(((group_top + group_bottom) / 2.0 - area_cy).abs() < 0.01, "grup tidak center vertikal");
++        assert!(
++            ((group_top + group_bottom) / 2.0 - area_cy).abs() < 0.01,
++            "grup tidak center vertikal"
++        );
+         // Gap ikon->teks tepat 12.
+         assert!((tr.1 - (icon_cy + 22.0) - 12.0).abs() < 0.01);
+     }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:191:
+ #[test]
+ fn cover_url_dikecilkan_ke_ukuran_tampil() {
+     assert_eq!(
+-        oasis::cover_url_sized("https://yt3.googleusercontent.com/abc=w544-h544-l90-rj", 120),
++        oasis::cover_url_sized(
++            "https://yt3.googleusercontent.com/abc=w544-h544-l90-rj",
++            120
++        ),
+         "https://yt3.googleusercontent.com/abc=w120-h120-l90-rj"
+     );
+     assert_eq!(
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:214:
+ fn akhir_lagu_putus_di_tengah_bukan_habis() {
+     use oasis::playback::{track_end, TrackEnd};
+     // Kasus bug 2026-12-10: stream 403 di ~65 detik dari lagu 237 detik.
+-    match track_end(65.0, 237.0, false, Some("stream putus di tengah lagu: http status: 403")) {
++    match track_end(
++        65.0,
++        237.0,
++        false,
++        Some("stream putus di tengah lagu: http status: 403"),
++    ) {
+         TrackEnd::Failed(e) => assert!(e.contains("403")),
+         TrackEnd::Ended => panic!("putus di tengah tidak boleh dianggap habis"),
+     }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:223:
+     // File lokal selesai di ujung durasi.
+     assert_eq!(track_end(236.5, 237.0, false, None), TrackEnd::Ended);
+     // Berhenti jauh sebelum ujung tanpa error reader = gagal jujur.
+-    assert!(matches!(track_end(40.0, 237.0, false, None), TrackEnd::Failed(_)));
++    assert!(matches!(
++        track_end(40.0, 237.0, false, None),
++        TrackEnd::Failed(_)
++    ));
+     // Durasi tidak diketahui + EOF = habis.
+     assert_eq!(track_end(0.0, 0.0, true, None), TrackEnd::Ended);
+ }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:272:
+     assert_eq!(sections[0].title, "Mix lagu");
+     assert_eq!(sections[0].songs.len(), 1);
+     assert_eq!(sections[0].songs[0].title, "Lagu Satu");
+-    assert_eq!(sections[0].songs[0].duration_sec, 251.0, "durasi fixed 4.11 = 4:11");
+-    assert_eq!(sections[1].playlists.len(), 2, "album MPREb kini diterima sebagai kartu Album (batch 10)");
++    assert_eq!(
++        sections[0].songs[0].duration_sec, 251.0,
++        "durasi fixed 4.11 = 4:11"
++    );
++    assert_eq!(
++        sections[1].playlists.len(),
++        2,
++        "album MPREb kini diterima sebagai kartu Album (batch 10)"
++    );
+     assert_eq!(sections[1].playlists[0].title, "Rock 80an");
+     assert_eq!(sections[1].playlists[0].browse_id, "VLRDCLAK5uy_x");
+-    assert_eq!(sections[1].playlists[0].kind, oasis::model::CardKind::Playlist);
++    assert_eq!(
++        sections[1].playlists[0].kind,
++        oasis::model::CardKind::Playlist
++    );
+     assert_eq!(sections[1].playlists[1].title, "Album Saja");
+     assert_eq!(sections[1].playlists[1].kind, oasis::model::CardKind::Album);
+ }
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:314:
+     std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+     let isi = r#"{"volume":0.5,"last_folder":null,"shuffle":true,"repeat":"All","queue":[],"queue_index":0,"playlists":[{"name":"Favorit","tracks":[]}]}"#;
+     std::fs::write(&legacy, isi).unwrap();
+-    assert!(oasis::settings::migrate_settings(&new, &legacy), "migrasi pertama jalan");
+-    assert_eq!(std::fs::read_to_string(&new).unwrap(), isi, "isi utuh pindah");
++    assert!(
++        oasis::settings::migrate_settings(&new, &legacy),
++        "migrasi pertama jalan"
++    );
++    assert_eq!(
++        std::fs::read_to_string(&new).unwrap(),
++        isi,
++        "isi utuh pindah"
++    );
+     assert!(legacy.exists(), "file lama tidak dihapus");
+     let s: oasis::settings::Settings =
+         serde_json::from_str(&std::fs::read_to_string(&new).unwrap()).unwrap();
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:352:
+     let t = &sections[0].songs[0];
+     assert_eq!(t.artist, "Denny Caknan");
+     assert_eq!(t.album, "Negoro Angin", "album dari flex ketiga");
+-    assert_eq!(t.duration_sec, 0.0, "durasi Home memang tidak dikirim server");
++    assert_eq!(
++        t.duration_sec, 0.0,
++        "durasi Home memang tidak dikirim server"
++    );
+ }
+ 
+ #[test]
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:378:
+         }}
+     ]}}});
+     let cards = oasis::innertube::parse_library_cards(&data);
+-    assert_eq!(cards.len(), 2, "library tetap VL saja: album MPREb dilewati di sini");
++    assert_eq!(
++        cards.len(),
++        2,
++        "library tetap VL saja: album MPREb dilewati di sini"
++    );
+     assert_eq!(cards[0].title, "Playlist Saya");
+     assert_eq!(cards[1].browse_id, "VLPLdef");
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:388:
+             "channelHandle": {"runs": [{"text": "@mrwan"}]}
+         }}}
+     }}}]});
+-    assert_eq!(oasis::innertube::parse_account_name(&menu).as_deref(), Some("Mr Wan"));
+-    assert_eq!(oasis::innertube::parse_account_name(&serde_json::json!({})), None);
++    assert_eq!(
++        oasis::innertube::parse_account_name(&menu).as_deref(),
++        Some("Mr Wan")
++    );
++    assert_eq!(
++        oasis::innertube::parse_account_name(&serde_json::json!({})),
++        None
++    );
+ }
+ 
+ #[test]
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:476:
+         album: String::new(),
+         duration_sec,
+         cover_url: None,
+-        source: Source::YouTube { video_id: id.into() },
++        source: Source::YouTube {
++            video_id: id.into(),
++        },
+     }
+ }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:486:
+     let song = yt_track("songid00001", "Negoro Angin", "Denny Caknan", 237.0);
+ 
+     // MV resmi: embel-embel dibuang, judul inti persis, selisih 13 dtk.
+-    let mv = yt_track("mvExact0001", "Negoro Angin (Official Music Video)", "Denny Caknan", 250.0);
++    let mv = yt_track(
++        "mvExact0001",
++        "Negoro Angin (Official Music Video)",
++        "Denny Caknan",
++        250.0,
++    );
+     assert_eq!(music_video_score(&song, &mv), Some(13.0));
+     // Judul lagu terkandung di judul MV: boleh, kena penalti 20.
+-    let mv2 = yt_track("mvContain01", "Denny Caknan - Negoro Angin Official MV", "Denny Caknan", 237.0);
++    let mv2 = yt_track(
++        "mvContain01",
++        "Denny Caknan - Negoro Angin Official MV",
++        "Denny Caknan",
++        237.0,
++    );
+     assert_eq!(music_video_score(&song, &mv2), Some(20.0));
+     // Artis feat di lagu, kandidat artis utama saja: cocok.
+-    let song_feat = yt_track("songid00002", "Negoro Angin", "Denny Caknan feat. Someone", 237.0);
++    let song_feat = yt_track(
++        "songid00002",
++        "Negoro Angin",
++        "Denny Caknan feat. Someone",
++        237.0,
++    );
+     assert!(music_video_score(&song_feat, &mv).is_some());
+ 
+     // Tolak: videoId sama (itu lagu audionya sendiri).
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:499:
+-    let sama = yt_track("songid00001", "Negoro Angin (Official Music Video)", "Denny Caknan", 237.0);
++    let sama = yt_track(
++        "songid00001",
++        "Negoro Angin (Official Music Video)",
++        "Denny Caknan",
++        237.0,
++    );
+     assert_eq!(music_video_score(&song, &sama), None);
+     // Tolak: embel-embel terlarang yang tidak ada di judul lagu.
+     for judul in [
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:511:
+         "Negoro Angin (Slowed)",
+     ] {
+         let cand = yt_track("mvBad000001", judul, "Denny Caknan", 237.0);
+-        assert_eq!(music_video_score(&song, &cand), None, "harus ditolak: {judul}");
++        assert_eq!(
++            music_video_score(&song, &cand),
++            None,
++            "harus ditolak: {judul}"
++        );
+     }
+     // Kata terlarang yang memang bagian judul lagu tidak menolak.
+     let song_live = yt_track("songid00003", "Live Forever", "Denny Caknan", 237.0);
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:518:
+-    let mv_live = yt_track("mvLive00001", "Live Forever (Official Music Video)", "Denny Caknan", 240.0);
++    let mv_live = yt_track(
++        "mvLive00001",
++        "Live Forever (Official Music Video)",
++        "Denny Caknan",
++        240.0,
++    );
+     assert!(music_video_score(&song_live, &mv_live).is_some());
+ 
+     // Tolak: judul inti beda / artis beda / artis kosong.
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:522:
+-    let beda_judul = yt_track("mvDiff00001", "Lagu Lain (Official Music Video)", "Denny Caknan", 237.0);
++    let beda_judul = yt_track(
++        "mvDiff00001",
++        "Lagu Lain (Official Music Video)",
++        "Denny Caknan",
++        237.0,
++    );
+     assert_eq!(music_video_score(&song, &beda_judul), None);
+-    let beda_artis = yt_track("mvDiff00002", "Negoro Angin (Official Music Video)", "Artis Lain", 237.0);
++    let beda_artis = yt_track(
++        "mvDiff00002",
++        "Negoro Angin (Official Music Video)",
++        "Artis Lain",
++        237.0,
++    );
+     assert_eq!(music_video_score(&song, &beda_artis), None);
+-    let artis_kosong = yt_track("mvDiff00003", "Negoro Angin (Official Music Video)", "", 237.0);
++    let artis_kosong = yt_track(
++        "mvDiff00003",
++        "Negoro Angin (Official Music Video)",
++        "",
++        237.0,
++    );
+     assert_eq!(music_video_score(&song, &artis_kosong), None);
+ 
+     // Durasi: selisih tepat 45 dtk lolos, 46 ditolak.
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:530:
+-    let pas45 = yt_track("mvDur000001", "Negoro Angin (Official Music Video)", "Denny Caknan", 282.0);
++    let pas45 = yt_track(
++        "mvDur000001",
++        "Negoro Angin (Official Music Video)",
++        "Denny Caknan",
++        282.0,
++    );
+     assert_eq!(music_video_score(&song, &pas45), Some(45.0));
+-    let lewat45 = yt_track("mvDur000002", "Negoro Angin (Official Music Video)", "Denny Caknan", 283.0);
++    let lewat45 = yt_track(
++        "mvDur000002",
++        "Negoro Angin (Official Music Video)",
++        "Denny Caknan",
++        283.0,
++    );
+     assert_eq!(music_video_score(&song, &lewat45), None);
+     // Durasi kandidat tidak diketahui: tidak menolak (paritas APK),
+     // tapi penalti 999 bikin dia kalah dari kandidat berdurasi jelas.
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:536:
+-    let tak_tahu = yt_track("mvDur000003", "Negoro Angin (Official Music Video)", "Denny Caknan", 0.0);
++    let tak_tahu = yt_track(
++        "mvDur000003",
++        "Negoro Angin (Official Music Video)",
++        "Denny Caknan",
++        0.0,
++    );
+     assert_eq!(music_video_score(&song, &tak_tahu), Some(999.0));
+ }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:566:
+     ]}}});
+     let picked = oasis::innertube::pick_music_video(&song, &data).expect("MV ketemu");
+     assert_eq!(picked.title, "Negoro Angin (Official Music Video)");
+-    assert_eq!(picked.source, Source::YouTube { video_id: "mvExact0001".into() });
++    assert_eq!(
++        picked.source,
++        Source::YouTube {
++            video_id: "mvExact0001".into()
++        }
++    );
+     assert_eq!(picked.artist, "Denny Caknan");
+     assert_eq!(picked.duration_sec, 250.0);
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:575:
+         item("atvExact001", "Negoro Angin", "Denny Caknan • 3:57", "MUSIC_VIDEO_TYPE_ATV")
+     ]});
+     assert_eq!(oasis::innertube::pick_music_video(&song, &hanya_atv), None);
+-    assert_eq!(oasis::innertube::pick_music_video(&song, &serde_json::json!({})), None);
++    assert_eq!(
++        oasis::innertube::pick_music_video(&song, &serde_json::json!({})),
++        None
++    );
+ }
+ 
+ #[test]
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:592:
+         album: String::new(),
+         duration_sec: 200.0,
+         cover_url: None,
+-        source: Source::YouTube { video_id: id.into() },
++        source: Source::YouTube {
++            video_id: id.into(),
++        },
+     };
+     let (out, skipped) = merge(
+         vec![vec![t("v1"), t("v2")], vec![t("v1")]],
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:643:
+     assert_eq!(tracks[0].artist, "Pamungkas");
+     assert_eq!(tracks[0].album, "Walk the Talk");
+     assert!((tracks[0].duration_sec - 208.0).abs() < 0.01);
+-    assert_eq!(tracks[0].source, Source::YouTube { video_id: "w_0RyTy-GlA".into() });
++    assert_eq!(
++        tracks[0].source,
++        Source::YouTube {
++            video_id: "w_0RyTy-GlA".into()
++        }
++    );
+     assert!(oasis::innertube::parse_radio(&serde_json::json!({})).is_empty());
+ }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:713:
+             video_id: "95CNI0xIlGg".into()
+         }
+     );
+-    assert!(t0.cover_url.as_deref().unwrap_or("").contains("95CNI0xIlGg"));
++    assert!(t0
++        .cover_url
++        .as_deref()
++        .unwrap_or("")
++        .contains("95CNI0xIlGg"));
+     let tr = &sections[2];
+     assert_eq!(tr.songs.len(), 20, "Trending langsung masuk");
+     assert_eq!(tr.songs[0].title, "Exit");
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:737:
+     // respons tamu, jadi tidak ada seksi lagu tangga lagu.
+     assert_eq!(
+         rich_titles(&sections),
+-        vec!["Tangga lagu video", "Genre", "Album teratas", "Artis teratas"]
++        vec![
++            "Tangga lagu video",
++            "Genre",
++            "Album teratas",
++            "Artis teratas"
++        ]
+     );
+     assert_eq!(sections[0].playlists.len(), 4);
+     assert_eq!(sections[1].playlists.len(), 8);
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:811:
+     );
+     assert_eq!(rich_titles(&out), vec!["Trending", "Genre"]);
+     // Judul tak dikenal tetap tampil di belakang, urutan server.
+-    let out = oasis::innertube::order_rich_sections(
+-        vec![],
+-        vec![sec("Seksi Baru"), sec("Trending")],
+-    );
++    let out =
++        oasis::innertube::order_rich_sections(vec![], vec![sec("Seksi Baru"), sec("Trending")]);
+     assert_eq!(rich_titles(&out), vec!["Trending", "Seksi Baru"]);
+ }
+ 
+Diff in /home/hatch/workspace/music-player-bywan-fix11-w1/tests/core.rs:897:
+     // Kelewat atas: dijepit di list_top - setengah baris.
+     assert_eq!(oasis::drag_lift_top(0.0, 20.0, 100.0, 820.0, 56.0), 72.0);
+     // Kelewat bawah: dijepit di list_bottom - setengah baris.
+-    assert_eq!(oasis::drag_lift_top(9999.0, 20.0, 100.0, 820.0, 56.0), 792.0);
++    assert_eq!(
++        oasis::drag_lift_top(9999.0, 20.0, 100.0, 820.0, 56.0),
++        792.0
++    );
+ }
+ 
+ #[test]
+fmt exit: 1
+=== cargo test (host, penuh) ===
+test parse_account_photo_thumbnail_terbesar_dan_account_info ... ok
+test parse_home_album_dari_flex_ketiga_bukan_pemutaran ... ok
+test parse_home_seksi_lagu_dan_playlist ... ok
+test parse_library_cards_dan_nama_akun ... ok
+test pick_music_video_hanya_omv_dan_skor_terkecil ... ok
+test playlist_lokal_tambah_duplikat_hapus_dan_simpan_muat ... ok
+test queue_next_prev_repeat_off_berhenti_di_ujung ... ok
+test queue_repeat_one_dan_all ... ok
+test queue_shuffle_lagu_pilihan_tetap_pertama_dan_semua_kebagian ... ok
+test radio_parse_panel_video_renderer ... ok
+test scan_lokal_hanya_audio_dan_metadata_fallback_nama_file ... ok
+test seek_dijepit_ekor_dan_vonis_akhir_sesudah_seek_ke_ujung ... ok
+test status_smtc_dari_state_engine ... ok
+test batch10_parse_home_fixture_explore ... ok
+test batch10_parse_home_fixture_charts ... ok
+test batch10_order_rich_sections_urutan_kontrak ... ok
+
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+   Doc-tests oasis
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== cargo check Windows gnu bin ===
+...
+10977 | }
+      | ^ unexpected closing delimiter
+
+error: could not compile `oasis` (bin "Oasis") due to 1 previous error
+=== cargo check Windows gnu tests ===
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `oasis` (test "core") generated 1 warning (run `cargo fix --test "core" -p oasis` to apply 1 suggestion)
+warning: `oasis` (lib test) generated 1 warning (1 duplicate)
+=== cargo test (host, penuh) ===
+running 147 tests
+test result: ok. 146 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.40s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 2 tests
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 37 tests
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+=== cargo build release gnullvm ===
+      | ^ unexpected closing delimiter
+
+error: could not compile `oasis` (bin "Oasis") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+=== exe ===
+ls: cannot access 'target/x86_64-pc-windows-gnullvm/release/Oasis.exe': No such file or directory
+sha256sum: target/x86_64-pc-windows-gnullvm/release/Oasis.exe: No such file or directory
+=== cargo check Windows gnu bin (ulang, sesudah perbaiki song_row + strip guard) ===
+    |     ^^^^^^^^^^
+    |
+    = note: `Action` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: `oasis` (bin "Oasis") generated 4 warnings (run `cargo fix --bin "Oasis" -p oasis` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.86s
+=== cargo check Windows gnu tests (ulang) ===
+warning: `oasis` (test "core") generated 1 warning (run `cargo fix --test "core" -p oasis` to apply 1 suggestion)
+warning: `oasis` (bin "Oasis" test) generated 4 warnings (4 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.03s
+=== cargo test (host, penuh, ulang) ===
+running 147 tests
+test result: ok. 146 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.28s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 2 tests
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 37 tests
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+=== cargo build release gnullvm (ulang) ===
+
+warning: `oasis` (bin "Oasis") generated 4 warnings (run `cargo fix --bin "Oasis" -p oasis` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 1m 38s
+=== exe ===
+-rwxrwx--- 2 root nogroup 4362240 Dec 18 12:11 target/x86_64-pc-windows-gnullvm/release/Oasis.exe
+-rwxrwx--- 2 root nogroup  445440 Dec 18 12:09 target/x86_64-pc-windows-gnullvm/release/oasis-updater.exe
+7b17466fa30ce15c7315ee59b3f0e5fd8d4a0d5b03587ff224760f98d831207f  target/x86_64-pc-windows-gnullvm/release/Oasis.exe
+=== cargo check Windows gnu bin (final, sesudah rapikan fmt) ===
+warning: `oasis` (bin "Oasis") generated 4 warnings (run `cargo fix --bin "Oasis" -p oasis` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.89s
+=== cargo build release gnullvm (final) ===
+warning: `oasis` (bin "Oasis") generated 4 warnings (run `cargo fix --bin "Oasis" -p oasis` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 1m 07s
+=== exe ===
+-rwxrwx--- 2 root nogroup 4362240 Dec 18 12:14 target/x86_64-pc-windows-gnullvm/release/Oasis.exe
+9cf98cf3c682e06b9ceca4ed1ee015da78b581de53250a3a1f41f19cfd0f25ab  target/x86_64-pc-windows-gnullvm/release/Oasis.exe
+FileVersion: 0.1.56.0
+ProductVersion: 0.1.56.0
+=== cargo test (host, penuh, FINAL) ===
+running 147 tests
+test result: ok. 146 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.23s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 2 tests
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 37 tests
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

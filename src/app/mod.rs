@@ -1118,6 +1118,19 @@ pub struct App {
     /// draw buat hitung tujuan dari posisi mouse.
     pub queue_drag: Option<(usize, usize)>,
     pub pl_drag: Option<(usize, usize)>,
+    /// Drag FEEL (v0.1.56 fix batch 11 W1, video Nomad):
+    /// `drag_grab_dy` = jarak kursor dari tepi atas baris
+    /// pas mousedown (koordinat window, ikut TITLEBAR_H);
+    /// `drag_lift_top` = tepi atas baris terangkat (konten);
+    /// `drag_row_cur` = geser-y kini tiap baris (animasi
+    /// menuju drag_row_shift); `drag_line_y` = y kini garis
+    /// putus-putus drop (animasi mengejar target); semua
+    /// di-reset pas drag mulai/selesai.
+    pub drag_grab_dy: f32,
+    pub drag_lift_top: f32,
+    pub drag_row_cur: Vec<f32>,
+    pub drag_line_y: Option<f32>,
+    pub drag_anim_last: Option<std::time::Instant>,
     /// (y baris pertama, tinggi baris, indeks lagu pertama
     /// yang tampil) panel antrean; (y, tinggi) baris playlist
     /// lokal. Koordinat konten (sudah termasuk TITLEBAR_H).
@@ -1908,6 +1921,11 @@ pub fn run() {
             lyric_cand_busy: false,
             queue_drag: None,
             pl_drag: None,
+            drag_grab_dy: 0.0,
+            drag_lift_top: 0.0,
+            drag_row_cur: Vec::new(),
+            drag_line_y: None,
+            drag_anim_last: None,
             drag_geom_queue: None,
             drag_geom_pl: None,
             thumb_fetching: std::collections::HashSet::new(),
