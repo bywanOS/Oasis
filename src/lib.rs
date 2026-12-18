@@ -1321,6 +1321,89 @@ pub fn strip_anim_pos(from: f32, to: f32, elapsed_ms: u128, dur_ms: u128) -> f32
     from + (to - from) * e
 }
 
+/// Animasi ikon Lucide (v0.1.56 fix batch 11 W2, Mr Wan
+/// 2026-12-18 18:42 WIB: "jadiin icon-iconnya itu animated
+/// lucide dong.."). Fungsi MURNI di sini — progress dari t,
+/// nilai eased, interpolasi morph — supaya bisa dites unit
+/// tanpa window/Direct2D. State + pemicu hidup di App
+/// (src/app/mod.rs + actions.rs), gambar di draw.rs.
+///
+/// Aturan: animasi HARUS KELIHATAN (bukan halus tak kasat
+/// mata — pelajaran Space), dan HANYA pada perubahan state /
+/// interaksi nyata: play<->pause, like, ganti mode putar,
+/// nav jadi aktif. Tanpa looping, tanpa animasi ikon yang
+/// tidak punya state. Durasi ikut token motion Emil (<300ms).
+/// Reduced motion (Windows SPI_GETCLIENTAREAANIMATION,
+/// App.reduced_motion) = animasi dimatikan di pemicu, bukan
+/// di sini — helper ini tidak tahu soal itu.
+
+/// Durasi animasi ikon (ms): play morph 250, heart pop 300,
+/// mode flip 220, nav pop 250.
+pub const ICON_ANIM_PLAY_MS: u128 = 250;
+pub const ICON_ANIM_HEART_MS: u128 = 300;
+pub const ICON_ANIM_MODE_MS: u128 = 220;
+pub const ICON_ANIM_NAV_MS: u128 = 250;
+
+/// Progress animasi 0..1 dari elapsed/durasi (dijepit).
+/// dur 0 = langsung selesai (1,0).
+pub fn icon_anim_t(elapsed_ms: u128, dur_ms: u128) -> f32 {
+    if dur_ms == 0 || elapsed_ms >= dur_ms {
+        return 1.0;
+    }
+    elapsed_ms as f32 / dur_ms as f32
+}
+
+/// easeInOutCubic murni — kurva yang sama dengan
+/// strip_anim_pos (v0.1.50): 50% jarak di ~50% waktu, jadi
+/// gerakannya terbaca, bukan lompatan di 100ms pertama.
+/// Sengaja tidak dipakai ulang dari strip_anim_pos supaya
+/// fungsi strip yang sudah terbukti tidak disentuh.
+pub fn ease_in_out_cubic(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    if t < 0.5 {
+        4.0 * t * t * t
+    } else {
+        1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+    }
+}
+
+/// Morph play <-> pause (mask Lucide SOLID verbatim —
+///
+/// CATATAN JUJUR: mask ikon di sini RASTER 96x96
+/// (assets/icons/*.alpha), bukan path vektor — interpolasi
+/// vertex path Lucide tidak mungkin tanpa membawa data path
+/// ke biner. Morph = crossfade + jepit horizontal (squeeze)
+/// dari DUA mask asli: ikon lama menyempit + memudar,
+/// ikon baru melebar + muncul. Di tengah (t=0,5) keduanya
+/// setengah alpha + lebar 0,6 — terbaca sebagai perubahan
+/// bentuk, bukan ganti gambar mendadak.
+/// Kembalian: (alpha_dari, alpha_ke, scale_x_dari, scale_x_ke).
+pub fn icon_morph(t: f32) -> (f32, f32, f32, f32) {
+    let e = ease_in_out_cubic(t);
+    (1.0 - e, e, 1.0 - 0.8 * e, 0.2 + 0.8 * e)
+}
+
+/// Pop scale hati / nav aktif: 1 -> 1+peak -> 1 (sinus,
+/// puncak TEPAT di tengah). `show_to` = sudah lewat tengah
+/// (t>=0,5) — di titik puncak itulah glyph bertukar
+/// (outline -> fill, atau ikon nav baru), jadi pergantian
+/// tidak kelihatan sebagai kedip, melainkan sebagai puncak
+/// pop. Kembalian: (scale, show_to).
+pub fn icon_pop(t: f32, peak: f32) -> (f32, bool) {
+    let t = t.clamp(0.0, 1.0);
+    (1.0 + peak * (std::f32::consts::PI * t).sin(), t >= 0.5)
+}
+
+/// Flip tombol mode putar: skala seragam menciut ke 0,55
+/// di tengah lalu membesar lagi; ikon bertukar di tengah
+/// (show_to). Beda dari pop (yang MEMBESAR dulu): flip =
+/// mengecil dulu, jadi mata membedakan ganti mode dari
+/// pop hati/nav. Kembalian: (scale, show_to).
+pub fn icon_flip(t: f32) -> (f32, bool) {
+    let t = t.clamp(0.0, 1.0);
+    (1.0 - 0.45 * (std::f32::consts::PI * t).sin(), t >= 0.5)
+}
+
 /// Efek peel kartu strip ala APK (v0.1.50, revealRow APK
 /// v6/v7: kartu masuk melebar dari celah, keluar menyempit,
 /// tengah penuh, tinggi/gap tetap; cover terpotong wadah
@@ -2401,6 +2484,107 @@ mod contrast_tests {
         assert!((q3 - 180.0).abs() < 0.001, "q3={q3}");
         assert_eq!(STRIP_ANIM_MS, 1400);
         assert_eq!(STRIP_WHEEL_ANIM_MS, 700);
+    }
+
+    #[test]
+    fn icon_anim_t_dijepit_0_sampai_1() {
+        // v0.1.56 fix batch 11 W2: progress mentah, dijepit.
+        assert_eq!(icon_anim_t(0, 250), 0.0);
+        assert_eq!(icon_anim_t(125, 250), 0.5);
+        assert_eq!(icon_anim_t(250, 250), 1.0);
+        assert_eq!(icon_anim_t(9999, 250), 1.0);
+        assert_eq!(icon_anim_t(100, 0), 1.0);
+    }
+
+    #[test]
+    fn icon_anim_ease_in_out_cubic_simetris() {
+        // v0.1.56 fix batch 11 W2: kurva sama dengan strip —
+        // 0->0, tengah->0,5, 1->1; 25% waktu = 6,25% jarak.
+        assert_eq!(ease_in_out_cubic(0.0), 0.0);
+        assert_eq!(ease_in_out_cubic(1.0), 1.0);
+        assert!((ease_in_out_cubic(0.5) - 0.5).abs() < 0.001);
+        assert!((ease_in_out_cubic(0.25) - 0.0625).abs() < 0.001);
+        assert!((ease_in_out_cubic(0.75) - 0.9375).abs() < 0.001);
+        assert_eq!(ease_in_out_cubic(-1.0), 0.0);
+        assert_eq!(ease_in_out_cubic(2.0), 1.0);
+    }
+
+    #[test]
+    fn icon_morph_play_pause_crossfade_squeeze() {
+        // v0.1.56 fix batch 11 W2: morph = crossfade +
+        // jepit-X dari DUA mask Lucide SOLID verbatim.
+        // Awal: ikon lama penuh (alpha 1, lebar 1), ikon baru
+        // nyaris tidak ada (alpha 0, lebar 0,2). Akhir:
+        // kebalikannya. Tengah: keduanya setengah alpha +
+        // lebar 0,6 — terbaca sebagai perubahan bentuk.
+        let (fa, ta, fsx, tsx) = icon_morph(0.0);
+        assert!((fa - 1.0).abs() < 0.001, "fa={fa}");
+        assert!((ta - 0.0).abs() < 0.001, "ta={ta}");
+        assert!((fsx - 1.0).abs() < 0.001, "fsx={fsx}");
+        assert!((tsx - 0.2).abs() < 0.001, "tsx={tsx}");
+        let (fa, ta, fsx, tsx) = icon_morph(1.0);
+        assert!((fa - 0.0).abs() < 0.001, "fa={fa}");
+        assert!((ta - 1.0).abs() < 0.001, "ta={ta}");
+        assert!((fsx - 0.2).abs() < 0.001, "fsx={fsx}");
+        assert!((tsx - 1.0).abs() < 0.001, "tsx={tsx}");
+        let (fa, ta, fsx, tsx) = icon_morph(0.5);
+        assert!((fa - 0.5).abs() < 0.001, "fa={fa}");
+        assert!((ta - 0.5).abs() < 0.001, "ta={ta}");
+        assert!((fsx - 0.6).abs() < 0.001, "fsx={fsx}");
+        assert!((tsx - 0.6).abs() < 0.001, "tsx={tsx}");
+        // Alpha selalu berjumlah 1 (tidak ada kedip gelap /
+        // terang berlebih di tengah), lebar tidak pernah 0.
+        for t in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let (fa, ta, fsx, tsx) = icon_morph(t);
+            assert!((fa + ta - 1.0).abs() < 0.001, "t={t}");
+            assert!(fsx > 0.0 && tsx > 0.0, "t={t}");
+        }
+        // Durasi token: semua di bawah 300ms (Emil).
+        assert!(ICON_ANIM_PLAY_MS <= 300);
+        assert!(ICON_ANIM_HEART_MS <= 300);
+        assert!(ICON_ANIM_MODE_MS <= 300);
+        assert!(ICON_ANIM_NAV_MS <= 300);
+    }
+
+    #[test]
+    fn icon_pop_hati_puncak_di_tengah_tukar_glyph() {
+        // v0.1.56 fix batch 11 W2: pop 1 -> 1,3 -> 1,
+        // puncak TEPAT di tengah; glyph bertukar di tengah
+        // (show_to), bukan di awal/akhir.
+        let (s, to) = icon_pop(0.0, 0.30);
+        assert!((s - 1.0).abs() < 0.001, "s={s}");
+        assert!(!to);
+        let (s, to) = icon_pop(0.5, 0.30);
+        assert!((s - 1.3).abs() < 0.001, "s={s}");
+        assert!(to);
+        let (s, to) = icon_pop(1.0, 0.30);
+        assert!((s - 1.0).abs() < 0.001, "s={s}");
+        assert!(to);
+        // Sebelum tengah glyph lama, sesudah tengah glyph baru.
+        assert!(!icon_pop(0.49, 0.30).1);
+        assert!(icon_pop(0.5, 0.30).1);
+        // Nav pakai peak lebih kecil (0,18) — tetap kelihatan,
+        // tidak meledak.
+        let (s, _) = icon_pop(0.5, 0.18);
+        assert!((s - 1.18).abs() < 0.001, "s={s}");
+    }
+
+    #[test]
+    fn icon_flip_mode_menciut_dulu_baru_tukar() {
+        // v0.1.56 fix batch 11 W2: flip = mengecil ke 0,55
+        // di tengah (beda arah dari pop yang membesar),
+        // ikon bertukar di tengah.
+        let (s, to) = icon_flip(0.0);
+        assert!((s - 1.0).abs() < 0.001, "s={s}");
+        assert!(!to);
+        let (s, to) = icon_flip(0.5);
+        assert!((s - 0.55).abs() < 0.001, "s={s}");
+        assert!(to);
+        let (s, to) = icon_flip(1.0);
+        assert!((s - 1.0).abs() < 0.001, "s={s}");
+        assert!(to);
+        assert!(!icon_flip(0.49).1);
+        assert!(icon_flip(0.5).1);
     }
 
     #[test]

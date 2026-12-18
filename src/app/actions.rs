@@ -1671,6 +1671,8 @@ impl App {
             Action::Noop => {}
             Action::TabHome => {
                 self.tab = Tab::Home;
+                // v0.1.56 fix batch 11 W2: pop ikon nav aktif.
+                self.icon_anim_nav(self.tab);
                 self.detail = None;
                 self.artist_page = None;
                 self.all_artists_open = false;
@@ -1681,6 +1683,8 @@ impl App {
             }
             Action::TabYt => {
                 self.tab = Tab::YouTube;
+                // v0.1.56 fix batch 11 W2: pop ikon nav aktif.
+                self.icon_anim_nav(self.tab);
                 self.builder_open = false;
                 self.list_scroll = 0.0;
                 self.nav.push(oasis::nav::Route::Explore);
@@ -1688,12 +1692,16 @@ impl App {
             }
             Action::TabPlaylist => {
                 self.tab = Tab::Playlist;
+                // v0.1.56 fix batch 11 W2: pop ikon nav aktif.
+                self.icon_anim_nav(self.tab);
                 self.builder_open = false;
                 self.list_scroll = 0.0;
                 self.nav.push(oasis::nav::Route::Library);
             }
             Action::TabPlaylistCreate => {
                 self.tab = Tab::Playlist;
+                // v0.1.56 fix batch 11 W2: pop ikon nav aktif.
+                self.icon_anim_nav(self.tab);
                 self.pl_open = None;
                 self.builder_open = false;
                 self.list_scroll = 0.0;
@@ -2064,6 +2072,8 @@ impl App {
                     PlayMode::Shuffle
                 };
                 self.queue.set_play_mode(next);
+                // v0.1.56 fix batch 11 W2: flip tombol mode.
+                self.icon_anim_mode(next);
                 self.status = next.label().to_string() + ".";
                 self.save_settings();
             }
@@ -2078,6 +2088,8 @@ impl App {
                     _ => PlayMode::RepeatAll,
                 };
                 self.queue.set_play_mode(next);
+                // v0.1.56 fix batch 11 W2: flip tombol mode.
+                self.icon_anim_mode(next);
                 self.status = match self.queue.repeat {
                     Repeat::Off => "Repeat mati.".into(),
                     Repeat::All => "Repeat semua.".into(),
@@ -2090,6 +2102,8 @@ impl App {
                 // — Off -> Shuffle -> Repeat All -> Repeat One.
                 let next = self.queue.play_mode().cycle();
                 self.queue.set_play_mode(next);
+                // v0.1.56 fix batch 11 W2: flip tombol mode.
+                self.icon_anim_mode(next);
                 self.status = next.label().to_string() + ".";
                 self.save_settings();
             }
@@ -2148,6 +2162,8 @@ impl App {
             }
             Action::TabHistory => {
                 self.tab = Tab::History;
+                // v0.1.56 fix batch 11 W2: pop ikon nav aktif.
+                self.icon_anim_nav(self.tab);
                 self.detail = None;
                 self.artist_page = None;
                 self.builder_open = false;
@@ -3282,6 +3298,8 @@ impl App {
             // (fetch ulang, lagu restart dari nol).
             self.pending_pause = !self.pending_pause;
             self.playing = !self.pending_pause;
+            // v0.1.56 fix batch 11 W2: morph play<->pause.
+            self.icon_anim_play(self.playing);
             self.smtc_push(if self.playing {
                 oasis::playback::PlaybackState::Playing
             } else {
@@ -3300,6 +3318,8 @@ impl App {
         }
         self.engine.send(Cmd::Toggle);
         self.playing = !snap.playing;
+        // v0.1.56 fix batch 11 W2: morph play<->pause.
+        self.icon_anim_play(self.playing);
         // Dorong status eksplisit sekarang juga, jangan tunggu snapshot
         // engine (race itu yang bikin status SMTC bohong).
         self.smtc_push(if self.playing {
@@ -3717,6 +3737,15 @@ impl App {
             self.status = format!("\"{}\" masuk Lagu Disukai.", t.title);
         }
         self.save_settings();
+        // v0.1.56 fix batch 11 W2: heart pop — cuma kalau
+        // lagu yang di-toggle = lagu yang sedang diputar
+        // (hati nowbar + header NP-nya yang kelihatan).
+        // TrackLike dari menu lagu lain tidak memicu pop di
+        // hati lagu sekarang (key beda, kick menolak).
+        if self.current_track().map(|c| c.key()) == Some(t.key()) {
+            let liked_now = self.is_liked(t);
+            self.icon_anim_heart(&t.key(), liked_now);
+        }
     }
 
     /// Klik kanan di atas lagu (v0.1.52): cari hit teratas
@@ -3981,6 +4010,176 @@ impl App {
             let dx = x - start_x;
             self.strip_drag_dx = dx;
             self.strip_set_scroll(kind, start_scroll - dx);
+        }
+    }
+
+    /// Animasi ikon Lucide (v0.1.56 fix batch 11 W2).
+    /// GATE TUNGGAL: animasi ikon cuma jalan kalau
+    /// `!self.reduced_motion` (Windows
+    /// SPI_GETCLIENTAREAANIMATION). Tidak ada setting
+    /// "Kurangi animasi" di settings.rs — kalau nanti Mr Wan
+    /// minta toggle, sambungnya DI SINI (satu fungsi), bukan
+    /// di tiap pemicu. Reduced motion = base langsung di-set
+    /// ke tujuan (state akhir tetap benar, tanpa gerak).
+    /// Pemicu no-op kalau: animasi slot itu sudah jalan
+    /// (pemicu pertama menang — tick edge-detect akan
+    /// me-reconcile sesudah animasi selesai), atau tujuan
+    /// sudah sama dengan base (tidak ada perubahan state).
+    /// Kick SELALU diikuti SetTimer 16ms + invalidate
+    /// langsung (pola strip_anim_start_dur batch 8 R1) —
+    /// tanpa ini frame pertama animasi menunggu 0-250ms
+    /// sampai WM_TIMER idle berikutnya.
+    pub fn icon_anim_enabled(&self) -> bool {
+        !self.reduced_motion
+    }
+    fn icon_anim_kick(&mut self) {
+        unsafe {
+            let _ = SetTimer(self.hwnd, TIMER_TICK, 16, None);
+            let _ = InvalidateRect(self.hwnd, None, false);
+        }
+    }
+    /// Play <-> pause morph (ikon SOLID play/pause).
+    pub fn icon_anim_play(&mut self, to: bool) {
+        if !self.icon_anim_enabled() {
+            self.icon_play_base = to;
+            return;
+        }
+        if self.icon_play_anim.is_some() || self.icon_play_base == to {
+            return;
+        }
+        self.icon_play_anim = Some((to, std::time::Instant::now()));
+        self.icon_anim_kick();
+    }
+    /// Heart pop — cuma kalau lagu YANG SAMA berubah
+    /// liked-nya. Ganti lagu = base pindah diam-diam (hati
+    /// lagu baru tampil di statenya sendiri, tanpa pop).
+    pub fn icon_anim_heart(&mut self, key: &str, to_liked: bool) {
+        match &self.icon_heart_base {
+            Some((k, _)) if k != key => {
+                self.icon_heart_base = Some((key.to_string(), to_liked));
+                return;
+            }
+            _ => {}
+        }
+        if !self.icon_anim_enabled() {
+            self.icon_heart_base = Some((key.to_string(), to_liked));
+            return;
+        }
+        if self.icon_heart_anim.is_some() {
+            return;
+        }
+        if let Some((_, liked)) = &self.icon_heart_base {
+            if *liked == to_liked {
+                return;
+            }
+        }
+        self.icon_heart_anim = Some((key.to_string(), to_liked, std::time::Instant::now()));
+        self.icon_anim_kick();
+    }
+    /// Mode putar flip (Off/Shuffle/Repeat All/Repeat One).
+    pub fn icon_anim_mode(&mut self, to: PlayMode) {
+        if !self.icon_anim_enabled() {
+            self.icon_mode_base = to;
+            return;
+        }
+        if self.icon_mode_anim.is_some() || self.icon_mode_base == to {
+            return;
+        }
+        self.icon_mode_anim = Some((to, std::time::Instant::now()));
+        self.icon_anim_kick();
+    }
+    /// Nav aktif pop — cuma 4 tab nav utama yang punya ikon
+    /// (Home/Browse/Library/History). Local/Settings: base
+    /// dicatat, animasi tidak dimulai (tidak ada ikon yang
+    /// bisa di-pop).
+    pub fn icon_anim_nav(&mut self, to: Tab) {
+        if !matches!(to, Tab::Home | Tab::YouTube | Tab::Playlist | Tab::History) {
+            self.icon_nav_base = to;
+            return;
+        }
+        if !self.icon_anim_enabled() {
+            self.icon_nav_base = to;
+            return;
+        }
+        if self.icon_nav_anim.is_some() || self.icon_nav_base == to {
+            return;
+        }
+        self.icon_nav_anim = Some((to, std::time::Instant::now()));
+        self.icon_anim_kick();
+    }
+    /// Ada animasi ikon yang masih jalan? Dipakai tick buat
+    /// timer 16ms + invalidate (pola hero/strip/vinyl).
+    pub fn icon_animating(&self) -> bool {
+        self.icon_play_anim.is_some()
+            || self.icon_heart_anim.is_some()
+            || self.icon_mode_anim.is_some()
+            || self.icon_nav_anim.is_some()
+    }
+    /// Mendaratkan animasi ikon yang durasinya sudah habis:
+    /// base = tujuan, slot dikosongkan. Dipanggil tick di
+    /// awal — draw sendiri menjepit progress ke 1,0, jadi
+    /// frame di antara habis dan tick berikutnya tetap
+    /// menggambar state akhir yang benar.
+    pub fn icon_anim_expire(&mut self) {
+        let now = std::time::Instant::now();
+        if let Some((to, start)) = self.icon_play_anim {
+            if now.duration_since(start).as_millis() >= oasis::ICON_ANIM_PLAY_MS {
+                self.icon_play_base = to;
+                self.icon_play_anim = None;
+            }
+        }
+        if let Some((key, to, start)) = self.icon_heart_anim.take() {
+            if now.duration_since(start).as_millis() >= oasis::ICON_ANIM_HEART_MS {
+                self.icon_heart_base = Some((key, to));
+            } else {
+                self.icon_heart_anim = Some((key, to, start));
+            }
+        }
+        if let Some((to, start)) = self.icon_mode_anim {
+            if now.duration_since(start).as_millis() >= oasis::ICON_ANIM_MODE_MS {
+                self.icon_mode_base = to;
+                self.icon_mode_anim = None;
+            }
+        }
+        if let Some((to, start)) = self.icon_nav_anim {
+            if now.duration_since(start).as_millis() >= oasis::ICON_ANIM_NAV_MS {
+                self.icon_nav_base = to;
+                self.icon_nav_anim = None;
+            }
+        }
+    }
+    /// Edge-detect perubahan state yang datang BUKAN dari
+    /// klik tombol (SMTC/media key, engine snapshot, sleep
+    /// timer habis, go_back/restore nav, ganti lagu) — tanpa
+    /// ini ikon berubah diam-diam tanpa animasi. Dipanggil
+    /// tick sesudah event SMTC diproses. Pemicu klik langsung
+    /// (toggle_play/toggle_like_track/handler mode/tab) tetap
+    /// memanggil icon_anim_* sendiri supaya animasi mulai
+    /// TANPA menunggu tick berikutnya (latensi 0, bukan
+    /// 0-250ms); kick di sini idempotent, jadi tidak dobel.
+    pub fn icon_anim_edge_detect(&mut self) {
+        if self.playing != self.icon_play_base {
+            self.icon_anim_play(self.playing);
+        }
+        let mode = self.queue.play_mode();
+        if mode != self.icon_mode_base {
+            self.icon_anim_mode(mode);
+        }
+        if self.tab != self.icon_nav_base {
+            self.icon_anim_nav(self.tab);
+        }
+        if let Some(t) = self.current_track() {
+            let liked = self.is_liked(&t);
+            match &self.icon_heart_base {
+                Some((k, l)) if *k == t.key() => {
+                    if *l != liked {
+                        self.icon_anim_heart(&t.key(), liked);
+                    }
+                }
+                _ => {
+                    self.icon_heart_base = Some((t.key(), liked));
+                }
+            }
         }
     }
     /// Lepas drag strip: geser < 6px = KLIK (dispatch ulang
@@ -4356,7 +4555,14 @@ impl App {
             .as_secs_f32()
             .clamp(0.0, 0.05);
         self.vinyl_last = vinyl_now;
-        if self.fullscreen {
+        // v0.1.56 fix batch 11 W2: reduced motion dibaca
+        // SETIAP tick, bukan cuma pas fullscreen — dulu
+        // `if self.fullscreen` di sini, jadi di window normal
+        // reduced_motion tidak pernah diperbarui (tetap false
+        // dari init) dan gerbang animasi ikon tidak akan
+        // pernah menutup. Satu panggilan SPI per tick (250ms
+        // idle) = murah.
+        {
             let mut anim_on: i32 = 1;
             unsafe {
                 let _ = SystemParametersInfoW(
@@ -4385,6 +4591,15 @@ impl App {
         }
         let vinyl_animating =
             self.fullscreen && !self.reduced_motion && (self.playing || self.vinyl_speed > 0.0);
+        // Animasi ikon Lucide (v0.1.56 fix batch 11 W2):
+        // mendaratkan yang sudah habis + menangkap perubahan
+        // state yang datang bukan dari klik (SMTC, engine,
+        // sleep timer, go_back). Timer 16ms + invalidate di
+        // bawah ikut kondisi yang sama kayak hero/strip/
+        // vinyl — selesai balik 250ms, idle tetap hemat.
+        self.icon_anim_expire();
+        self.icon_anim_edge_detect();
+        let icon_animating = self.icon_animating();
         // Slide carousel halus (Mr Wan 19:29 WIB): timer tick
         // 250ms bikin animasi patah 4fps. Pas animasi jalan
         // timer dipercepat 16ms (~60fps), selesai balik 250ms
@@ -4394,7 +4609,7 @@ impl App {
             let _ = SetTimer(
                 self.hwnd,
                 TIMER_TICK,
-                if hero_animating || vinyl_animating || strip_animating || drag_animating {
+                if hero_animating || vinyl_animating || strip_animating || drag_animating || icon_animating {
                     16
                 } else {
                     250
@@ -4412,6 +4627,7 @@ impl App {
             || hero_animating
             || vinyl_animating
             || strip_animating
+            || icon_animating
         {
             unsafe {
                 let _ = InvalidateRect(self.hwnd, None, false);
