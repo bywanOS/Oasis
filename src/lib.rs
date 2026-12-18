@@ -1531,6 +1531,293 @@ pub fn icon_flip(t: f32) -> (f32, bool) {
     (1.0 - 0.45 * (std::f32::consts::PI * t).sin(), t >= 0.5)
 }
 
+/// Hover micro-animation ikon Lucide (batch 13 W2, definisi
+/// diterjemahkan dari lucide-animated, MIT — lihat
+/// docs/batch56-fix13/ICON-INVESTIGATION.md; angka disalin
+/// verbatim dari dokumen W1, bukan dari kode situs).
+/// Fungsi MURNI di sini — progress dari elapsed, nilai
+/// transform — supaya bisa dites unit tanpa window/Direct2D.
+/// State (kapan mouse masuk, instans tombol mana) hidup di
+/// App (src/app/mod.rs + actions.rs), gambar di draw.rs
+/// (icon_hover_at -> icon_at_rot).
+///
+/// Dua keluarga, persis pola situs:
+/// - KEYFRAME: jalan SEKALI selama durasi situs lalu kembali
+///   identitas (play, heart, search, 4x chevron, moon,
+///   folder-open, check, arrow-left/right + log-in/log-out
+///   adaptasi). Mouse masih di atas sesudah selesai = diam
+///   (situs tidak loop, kecuali heart repeat 2 = 3 putaran).
+/// - SPRING: menuju target lalu TAHAN selama hover
+///   (settings 180, plus 180, compass 360, maximize scale
+///   1,08, download y+2 adaptasi). Keluar hover = kembali
+///   normal SEKETIKA (snap — penyederhanaan jujur: situs
+///   menganimasikan balik ke normal lewat spring yang sama,
+///   Oasis belum punya animasi "leave"; snap tidak kelihatan
+///   buat rotate 180/360 karena glyph-nya simetris, dan buat
+///   translate cuma 2px).
+/// Satuan geser = px ABSOLUT verbatim dari dokumen W1
+/// (situs size 28); TIDAK di-skala ke ukuran ikon Oasis.
+/// Skala animasi (sx/sy) diterapkan TERHADAP pusat bbox
+/// (sama kayak icon_at batch 11).
+/// Reduced motion = gerbang di App (icon_anim_enabled),
+/// bukan di sini — helper ini tidak tahu soal itu.
+
+/// Transform hover satu frame: geser (px), putar (derajat,
+/// searah jarum jam, terhadap pusat bbox), skala seragam,
+/// opacity. Identitas = (0, 0, 0, 1, 1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HoverXform {
+    pub dx: f32,
+    pub dy: f32,
+    pub rot_deg: f32,
+    pub scale: f32,
+    pub opacity: f32,
+}
+
+impl HoverXform {
+    pub const IDENTITY: HoverXform = HoverXform {
+        dx: 0.0,
+        dy: 0.0,
+        rot_deg: 0.0,
+        scale: 1.0,
+        opacity: 1.0,
+    };
+
+    pub fn is_identity(&self) -> bool {
+        *self == HoverXform::IDENTITY
+    }
+}
+
+/// Interpolasi linear antar keyframe `values` pada `times`
+/// (0..1, naik, panjang sama). `t` dijepit 0..1.
+/// `ease_in_out` = tiap segmen dilewatkan easeInOutCubic
+/// (dipakai kalau situs menyebut ease "easeInOut": moon,
+/// folder-open); kalau tidak, linear — dokumen W1 tidak
+/// menyebut easing buat keyframe lain, jadi linear adalah
+/// asumsi yang didokumentasikan, bukan karangan situs.
+fn hover_keyframes(times: &[f32], values: &[f32], t: f32, ease_in_out: bool) -> f32 {
+    debug_assert_eq!(times.len(), values.len());
+    debug_assert!(times.len() >= 2);
+    let t = t.clamp(0.0, 1.0);
+    if t <= times[0] {
+        return values[0];
+    }
+    for i in 1..times.len() {
+        if t <= times[i] {
+            let span = (times[i] - times[i - 1]).max(f32::EPSILON);
+            let mut u = (t - times[i - 1]) / span;
+            if ease_in_out {
+                u = ease_in_out_cubic(u);
+            }
+            return values[i - 1] + (values[i] - values[i - 1]) * u;
+        }
+    }
+    *values.last().unwrap()
+}
+
+/// Pegas underdamped analitik 0 -> 1 (solusi eksak, bukan
+/// integrasi numerik — deterministik, bisa dites unit).
+/// x(t) = 1 - e^(-zw t) * (cos(wd t) + z/sqrt(1-z^2) *
+/// sin(wd t)), w = sqrt(k/m), z = c / (2 sqrt(k m)).
+/// Overshoot ikut z (makin kecil z, makin jauh lewat
+/// target lalu balik — itu perilaku spring situs, bukan
+/// bug). z >= 1 (overdamped/kritis) = fallback
+/// 1 - e^(-w t) (tanpa overshoot).
+pub fn hover_spring(t_sec: f32, stiffness: f32, damping: f32, mass: f32) -> f32 {
+    let t_sec = t_sec.max(0.0);
+    let k = stiffness.max(0.0);
+    let m = mass.max(0.0001);
+    let c = damping.max(0.0);
+    let w = (k / m).sqrt();
+    if w <= 0.0 {
+        return 1.0;
+    }
+    let z = c / (2.0 * (k * m).sqrt());
+    if z >= 1.0 {
+        return 1.0 - (-w * t_sec).exp();
+    }
+    let wd = w * (1.0 - z * z).sqrt();
+    let env = (-z * w * t_sec).exp();
+    let osc = (wd * t_sec).cos() + (z / (1.0 - z * z).sqrt()) * (wd * t_sec).sin();
+    1.0 - env * osc
+}
+
+/// Waktu (ms) sampai pegas menetap dalam 1% dari target:
+/// amplop e^(-zw t) = 0,01 -> t = ln(100) / (z w).
+/// Dijepit [100, 3000] ms. Ini durasi animasi hover buat
+/// ikon spring (settings 921, plus 614, compass 614,
+/// maximize 368, download 921 — dihitung, bukan ditebak).
+pub fn hover_spring_settle_ms(stiffness: f32, damping: f32, mass: f32) -> u128 {
+    let k = stiffness.max(0.0);
+    let m = mass.max(0.0001);
+    let c = damping.max(0.0);
+    let w = (k / m).sqrt();
+    if w <= 0.0 {
+        return 100;
+    }
+    let z = c / (2.0 * (k * m).sqrt());
+    if z <= 0.0 {
+        return 3000;
+    }
+    let ms = (100.0f32.ln() / (z * w) * 1000.0).round() as u128;
+    ms.clamp(100, 3000)
+}
+
+/// Durasi animasi hover (ms) buat satu ikon; None = tidak
+/// ada definisi hover (ikon diam / pertahankan batch 11).
+/// Keyframe = durasi situs. Spring = waktu menetap.
+/// Heart = 450ms x 3 putaran (repeat 2 Motion = 2x ulang
+/// sesudah putaran pertama).
+pub fn icon_hover_duration_ms(name: &str) -> Option<u128> {
+    match name {
+        "play" => Some(500),
+        "heart" => Some(450 * 3),
+        "settings" => Some(hover_spring_settle_ms(50.0, 10.0, 1.0)),
+        "search" => Some(1000),
+        "chevron-down" | "chevron-up" | "chevron-left" | "chevron-right" => Some(500),
+        "plus" => Some(hover_spring_settle_ms(100.0, 15.0, 1.0)),
+        "moon" => Some(1200),
+        "folder-open" => Some(600),
+        "compass" => Some(hover_spring_settle_ms(120.0, 15.0, 1.0)),
+        "check" => Some(400),
+        "download" => Some(hover_spring_settle_ms(200.0, 10.0, 1.0)),
+        "arrow-left" | "arrow-right" | "log-in" | "log-out" => Some(400),
+        "maximize" => Some(hover_spring_settle_ms(250.0, 25.0, 1.0)),
+        _ => None,
+    }
+}
+
+/// Ikon yang animasi hover-nya bertipe SPRING (menuju
+/// target + tahan selama hovered): settings, plus,
+/// compass, download, maximize. Keyframe (play, heart,
+/// search, chevron, moon, folder-open, check, arrow,
+/// log-in/out) jalan sekali lalu selesai.
+fn is_spring_hover(name: &str) -> bool {
+    matches!(
+        name,
+        "settings" | "plus" | "compass" | "download" | "maximize"
+    )
+}
+/// Transform hover pada `elapsed_ms` sesudah mouse masuk.
+/// `hovered` = mouse MASIH di atas tombol.
+/// Keyframe: jalan sekali lalu None (identitas).
+/// Spring: menuju target + TAHAN (Some(target)) selama
+/// hovered; kalau sudah tidak hovered = None.
+/// None = tidak ada animasi (identitas / bukan ikon
+/// beranimasi / animasi keyframe sudah selesai).
+///
+/// Angka per ikon (verbatim dokumen W1 — situs size 28,
+/// px absolut):
+/// - play: x [0,-1,2,0], rot [0,-10,0,0], 500ms,
+///   times [0,0.2,0.5,1].
+/// - heart: scale [1,1.08,1], 450ms, repeat 2 (3 putaran).
+/// - settings: rot 180 spring (stiffness 50, damping 10).
+/// - search: x [0,0,-3,0], y [0,-4,0,0], 1000ms
+///   (bounce 0.3 situs TIDAK terwakili — celah, lihat laporan).
+/// - chevron-*: [0,+/-2,0] 500ms, times [0,0.4,1].
+/// - plus: rot 180 spring (100, 15).
+/// - moon: rot [0,-10,10,-5,5,0], 1200ms, easeInOut.
+/// - folder-open: rot [0,-8,6,-4,0], 600ms, easeInOut.
+/// - compass: rot 360 spring (120, 15) — lingkaran luar
+///   simetris putar, jadi whole-mask praktis identik.
+/// - check (SEBAGIAN): scale [0.5,1] + opacity [0,1],
+///   400ms; bagian draw pathLength situs tidak bisa.
+/// - download (ADAPTASI): y +2 spring (200, 10, mass 1);
+///   baki ikut turun — tidak sama persis dengan situs.
+/// - arrow-left (ADAPTASI): x [0,3,0], 400ms; batang
+///   tidak memendek kayak morph situs.
+/// - arrow-right (ADAPTASI): x [0,-3,0], 400ms (cermin).
+/// - log-in (ADAPTASI, situs "login"): x [0,3,0], 400ms;
+///   pintu ikut geser.
+/// - log-out (ADAPTASI, situs "logout"): x [0,-3,0], 400ms.
+/// - maximize (ADAPTASI): scale 1,08 spring (250, 25)
+///   ganti empat sudut menyebar.
+pub fn icon_hover_xform(name: &str, elapsed_ms: u128, hovered: bool) -> Option<HoverXform> {
+    let dur = icon_hover_duration_ms(name)?;
+    if elapsed_ms >= dur as u128 && !is_spring_hover(name) {
+        return None;
+    }
+    if !hovered && is_spring_hover(name) {
+        return None;
+    }
+    let t = elapsed_ms as f32 / dur as f32;
+    let mut xf = HoverXform::IDENTITY;
+    match name {
+        "play" => {
+            let times = [0.0, 0.2, 0.5, 1.0];
+            xf.dx = hover_keyframes(&times, &[0.0, -1.0, 2.0, 0.0], t, false);
+            xf.rot_deg = hover_keyframes(&times, &[0.0, -10.0, 0.0, 0.0], t, false);
+        }
+        "heart" => {
+            // 3 putaran x 450ms; tiap putaran scale [1,1.08,1].
+            let cycle = (elapsed_ms % 450) as f32 / 450.0;
+            xf.scale = hover_keyframes(&[0.0, 0.5, 1.0], &[1.0, 1.08, 1.0], cycle, false);
+        }
+        "settings" => {
+            xf.rot_deg = 180.0 * hover_spring(elapsed_ms as f32 / 1000.0, 50.0, 10.0, 1.0);
+        }
+        "search" => {
+            let times = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0];
+            xf.dx = hover_keyframes(&times, &[0.0, 0.0, -3.0, 0.0], t, false);
+            xf.dy = hover_keyframes(&times, &[0.0, -4.0, 0.0, 0.0], t, false);
+        }
+        "chevron-down" => {
+            xf.dy = hover_keyframes(&[0.0, 0.4, 1.0], &[0.0, 2.0, 0.0], t, false);
+        }
+        "chevron-up" => {
+            xf.dy = hover_keyframes(&[0.0, 0.4, 1.0], &[0.0, -2.0, 0.0], t, false);
+        }
+        "chevron-left" => {
+            xf.dx = hover_keyframes(&[0.0, 0.4, 1.0], &[0.0, -2.0, 0.0], t, false);
+        }
+        "chevron-right" => {
+            xf.dx = hover_keyframes(&[0.0, 0.4, 1.0], &[0.0, 2.0, 0.0], t, false);
+        }
+        "plus" => {
+            xf.rot_deg = 180.0 * hover_spring(elapsed_ms as f32 / 1000.0, 100.0, 15.0, 1.0);
+        }
+        "moon" => {
+            let times = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0];
+            xf.rot_deg = hover_keyframes(&times, &[0.0, -10.0, 10.0, -5.0, 5.0, 0.0], t, true);
+        }
+        "folder-open" => {
+            let times = [0.0, 0.25, 0.5, 0.75, 1.0];
+            xf.rot_deg = hover_keyframes(&times, &[0.0, -8.0, 6.0, -4.0, 0.0], t, true);
+        }
+        "compass" => {
+            xf.rot_deg = 360.0 * hover_spring(elapsed_ms as f32 / 1000.0, 120.0, 15.0, 1.0);
+        }
+        "check" => {
+            let e = ease_in_out_cubic(t);
+            xf.scale = 0.5 + 0.5 * e;
+            xf.opacity = e;
+        }
+        "download" => {
+            xf.dy = 2.0 * hover_spring(elapsed_ms as f32 / 1000.0, 200.0, 10.0, 1.0);
+        }
+        "arrow-left" => {
+            xf.dx = hover_keyframes(&[0.0, 0.5, 1.0], &[0.0, 3.0, 0.0], t, false);
+        }
+        "arrow-right" => {
+            xf.dx = hover_keyframes(&[0.0, 0.5, 1.0], &[0.0, -3.0, 0.0], t, false);
+        }
+        "log-in" => {
+            xf.dx = hover_keyframes(&[0.0, 0.5, 1.0], &[0.0, 3.0, 0.0], t, false);
+        }
+        "log-out" => {
+            xf.dx = hover_keyframes(&[0.0, 0.5, 1.0], &[0.0, -3.0, 0.0], t, false);
+        }
+        "maximize" => {
+            xf.scale = 1.0 + 0.08 * hover_spring(elapsed_ms as f32 / 1000.0, 250.0, 25.0, 1.0);
+        }
+        _ => return None,
+    }
+    if xf.is_identity() {
+        return None;
+    }
+    Some(xf)
+}
+
 /// Efek peel kartu strip ala APK (v0.1.50, revealRow APK
 /// v6/v7: kartu masuk melebar dari celah, keluar menyempit,
 /// tengah penuh, tinggi/gap tetap; cover terpotong wadah
@@ -2712,6 +2999,204 @@ mod contrast_tests {
         assert!(to);
         assert!(!icon_flip(0.49).1);
         assert!(icon_flip(0.5).1);
+    }
+
+    #[test]
+    fn hover_spring_mulai_0_menetap_1_dan_waktu_menetap() {
+        // Batch 13 W2: pegas analitik 0 -> 1; waktu menetap
+        // 1% = ln(100)/(z*w) — dihitung, bukan ditebak:
+        // settings (50/10) 921ms, plus (100/15) 614ms,
+        // compass (120/15) 614ms, maximize (250/25) 368ms,
+        // download (200/10) 921ms.
+        assert!((hover_spring(0.0, 50.0, 10.0, 1.0) - 0.0).abs() < 0.001);
+        assert!((hover_spring(10.0, 50.0, 10.0, 1.0) - 1.0).abs() < 0.001);
+        assert_eq!(hover_spring_settle_ms(50.0, 10.0, 1.0), 921);
+        assert_eq!(hover_spring_settle_ms(100.0, 15.0, 1.0), 614);
+        assert_eq!(hover_spring_settle_ms(120.0, 15.0, 1.0), 614);
+        assert_eq!(hover_spring_settle_ms(250.0, 25.0, 1.0), 368);
+        assert_eq!(hover_spring_settle_ms(200.0, 10.0, 1.0), 921);
+        // Overshoot itu perilaku spring, bukan bug: download
+        // (z=0,35) lewat target ~30% di puncak pertama.
+        let peak = hover_spring(0.2375, 200.0, 10.0, 1.0);
+        assert!(peak > 1.2 && peak < 1.35, "peak={peak}");
+        // Settle di semua spring situs = nilai target.
+        for (k, c) in [
+            (50.0, 10.0),
+            (100.0, 15.0),
+            (120.0, 15.0),
+            (250.0, 25.0),
+            (200.0, 10.0),
+        ] {
+            let settle = hover_spring_settle_ms(k, c, 1.0);
+            let v = hover_spring(settle as f32 / 1000.0, k, c, 1.0);
+            assert!((v - 1.0).abs() < 0.02, "k={k} c={c} v={v}");
+        }
+    }
+
+    #[test]
+    fn hover_keyframes_play_wiggle_verbatim_w1() {
+        // Batch 13 W2 (W1 §1a): play x [0,-1,2,0],
+        // rotate [0,-10,0,0], 500ms, times [0,0.2,0.5,1].
+        assert_eq!(icon_hover_duration_ms("play"), Some(500));
+        // t=0 = identitas -> None (tidak ada transform).
+        assert_eq!(icon_hover_xform("play", 0, true), None);
+        let xf = icon_hover_xform("play", 100, true).unwrap();
+        assert!((xf.dx - -1.0).abs() < 0.001, "dx={}", xf.dx);
+        assert!((xf.rot_deg - -10.0).abs() < 0.001, "rot={}", xf.rot_deg);
+        let xf = icon_hover_xform("play", 250, true).unwrap();
+        assert!((xf.dx - 2.0).abs() < 0.001, "dx={}", xf.dx);
+        assert!((xf.rot_deg - 0.0).abs() < 0.001, "rot={}", xf.rot_deg);
+        // Selesai (500ms) = kembali normal.
+        assert_eq!(icon_hover_xform("play", 500, true), None);
+        assert_eq!(icon_hover_xform("play", 9999, true), None);
+    }
+
+    #[test]
+    fn hover_chevron_empat_arah_dua_px() {
+        // Batch 13 W2 (W1 §1a): chevron [0,+/-2,0], 500ms,
+        // times [0,0.4,1] — puncak di t=0,4 (200ms).
+        for (name, dx, dy) in [
+            ("chevron-down", 0.0, 2.0),
+            ("chevron-up", 0.0, -2.0),
+            ("chevron-left", -2.0, 0.0),
+            ("chevron-right", 2.0, 0.0),
+        ] {
+            assert_eq!(icon_hover_duration_ms(name), Some(500));
+            let xf = icon_hover_xform(name, 200, true).unwrap();
+            assert!((xf.dx - dx).abs() < 0.001, "{name} dx={}", xf.dx);
+            assert!((xf.dy - dy).abs() < 0.001, "{name} dy={}", xf.dy);
+            assert_eq!(icon_hover_xform(name, 500, true), None);
+        }
+    }
+
+    #[test]
+    fn hover_heart_tiga_putaran_scale_108() {
+        // Batch 13 W2 (W1 §1a): heart scale [1,1.08,1],
+        // 450ms, repeat 2 Motion = 3 putaran = 1350ms.
+        assert_eq!(icon_hover_duration_ms("heart"), Some(1350));
+        for start in [0, 450, 900] {
+            let xf = icon_hover_xform("heart", start + 225, true).unwrap();
+            assert!(
+                (xf.scale - 1.08).abs() < 0.001,
+                "start={start} s={}",
+                xf.scale
+            );
+        }
+        assert_eq!(icon_hover_xform("heart", 1350, true), None);
+    }
+
+    #[test]
+    fn hover_spring_settings_180_tahan_selama_hover() {
+        // Batch 13 W2 (W1 §1a): settings rot 180 spring
+        // (50/10) — menuju target, TAHAN selama hovered,
+        // kembali normal kalau sudah tidak hovered (snap).
+        assert_eq!(icon_hover_duration_ms("settings"), Some(921));
+        assert_eq!(icon_hover_xform("settings", 0, true), None);
+        let xf = icon_hover_xform("settings", 921, true).unwrap();
+        assert!((xf.rot_deg - 180.0).abs() < 2.0, "rot={}", xf.rot_deg);
+        let xf = icon_hover_xform("settings", 5000, true).unwrap();
+        assert!((xf.rot_deg - 180.0).abs() < 0.01, "rot={}", xf.rot_deg);
+        assert_eq!(icon_hover_xform("settings", 5000, false), None);
+    }
+
+    #[test]
+    fn hover_search_moon_folder_check_verbatim_w1() {
+        // search: x [0,0,-3,0], y [0,-4,0,0], 1000ms.
+        assert_eq!(icon_hover_duration_ms("search"), Some(1000));
+        let xf = icon_hover_xform("search", 500, true).unwrap();
+        assert!((xf.dx - -1.5).abs() < 0.001, "dx={}", xf.dx);
+        assert!((xf.dy - -2.0).abs() < 0.001, "dy={}", xf.dy);
+        assert_eq!(icon_hover_xform("search", 1000, true), None);
+        // moon: rot [0,-10,10,-5,5,0], 1200ms, easeInOut.
+        assert_eq!(icon_hover_duration_ms("moon"), Some(1200));
+        let xf = icon_hover_xform("moon", 600, true).unwrap();
+        assert!((xf.rot_deg - 2.5).abs() < 0.001, "rot={}", xf.rot_deg);
+        assert_eq!(icon_hover_xform("moon", 1200, true), None);
+        // folder-open: rot [0,-8,6,-4,0], 600ms, easeInOut.
+        assert_eq!(icon_hover_duration_ms("folder-open"), Some(600));
+        let xf = icon_hover_xform("folder-open", 300, true).unwrap();
+        assert!((xf.rot_deg - 6.0).abs() < 0.001, "rot={}", xf.rot_deg);
+        // check SEBAGIAN: scale [0.5,1] + opacity [0,1], 400ms.
+        assert_eq!(icon_hover_duration_ms("check"), Some(400));
+        let xf = icon_hover_xform("check", 0, true).unwrap();
+        assert!((xf.scale - 0.5).abs() < 0.001, "s={}", xf.scale);
+        assert!((xf.opacity - 0.0).abs() < 0.001, "o={}", xf.opacity);
+        let xf = icon_hover_xform("check", 200, true).unwrap();
+        assert!((xf.scale - 0.75).abs() < 0.001, "s={}", xf.scale);
+        assert!((xf.opacity - 0.5).abs() < 0.001, "o={}", xf.opacity);
+        assert_eq!(icon_hover_xform("check", 400, true), None);
+    }
+
+    #[test]
+    fn hover_adaptasi_terlabel_bukan_klaim_situs() {
+        // Batch 13 W2 (W1 §4): adaptasi whole-mask — angka
+        // transform-nya dari situs, tapi glyph utuh ikut
+        // bergerak (situs cuma menggerakkan sub-path).
+        // download: y +2 spring (200/10/1), tahan.
+        assert_eq!(icon_hover_duration_ms("download"), Some(921));
+        let xf = icon_hover_xform("download", 921, true).unwrap();
+        assert!((xf.dy - 2.0).abs() < 0.05, "dy={}", xf.dy);
+        // arrow-left/right: translateX [0,+/-3,0], 400ms.
+        for (name, dx) in [("arrow-left", 3.0), ("arrow-right", -3.0)] {
+            assert_eq!(icon_hover_duration_ms(name), Some(400));
+            let xf = icon_hover_xform(name, 200, true).unwrap();
+            assert!((xf.dx - dx).abs() < 0.001, "{name} dx={}", xf.dx);
+        }
+        // log-in/log-out (situs "login"/"logout"): [0,+/-3,0].
+        for (name, dx) in [("log-in", 3.0), ("log-out", -3.0)] {
+            assert_eq!(icon_hover_duration_ms(name), Some(400));
+            let xf = icon_hover_xform(name, 200, true).unwrap();
+            assert!((xf.dx - dx).abs() < 0.001, "{name} dx={}", xf.dx);
+        }
+        // maximize: scale 1,08 spring (250/25), tahan.
+        assert_eq!(icon_hover_duration_ms("maximize"), Some(368));
+        let xf = icon_hover_xform("maximize", 368, true).unwrap();
+        assert!((xf.scale - 1.08).abs() < 0.005, "s={}", xf.scale);
+        // compass: rot 360 spring (120/15), tahan.
+        assert_eq!(icon_hover_duration_ms("compass"), Some(614));
+        let xf = icon_hover_xform("compass", 614, true).unwrap();
+        assert!((xf.rot_deg - 360.0).abs() < 4.0, "rot={}", xf.rot_deg);
+    }
+
+    #[test]
+    fn hover_tanpa_definisi_tidak_ada_animasi() {
+        // Batch 13 W2 (W1 §1b/§1c + §4): 21 ikon tanpa
+        // definisi + yang tidak portabel 1:1 (pause, x,
+        // history, eye-off, home, grip-vertical) = None.
+        // volume-2 juga None — situs "volume" glyph-nya beda.
+        for name in [
+            "pause",
+            "x",
+            "history",
+            "eye-off",
+            "house",
+            "grip-vertical",
+            "shuffle",
+            "repeat",
+            "repeat-1",
+            "volume-2",
+            "volume-x",
+            "skip-back",
+            "skip-forward",
+            "library",
+            "music",
+            "share",
+            "trash-2",
+            "ellipsis",
+            "list-music",
+            "list-plus",
+            "quote",
+            "picture-in-picture-2",
+            "layout-list",
+            "panel-right-close",
+            "view-card",
+            "panel-collapse",
+            "heart-outline",
+            "heart-fill",
+        ] {
+            assert_eq!(icon_hover_duration_ms(name), None, "{name}");
+            assert_eq!(icon_hover_xform(name, 100, true), None, "{name}");
+        }
     }
 
     #[test]

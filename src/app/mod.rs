@@ -936,6 +936,16 @@ pub struct App {
     /// tetap dicatat, animasi tidak dimulai.
     pub icon_nav_anim: Option<(Tab, std::time::Instant)>,
     pub icon_nav_base: Tab,
+    /// Hover micro-animation Lucide (batch 13 W2):
+    /// (nama ikon, pusat x, pusat y) -> saat mouse masuk.
+    /// Kunci per INSTANS tombol (bukan per nama) — ikon
+    /// yang sama di dua tempat (mis. "search" sidebar +
+    /// kotak cari Home) punya entri sendiri-sendiri.
+    /// Entri dihapus pas mouse keluar (di draw, lewat
+    /// icon_hover_xform_for) atau di-prune tick kalau
+    /// sudah lewat durasi + grace (ikon tidak digambar
+    /// lagi — menu ditutup, halaman pindah).
+    pub icon_hover: Vec<((&'static str, i32, i32), std::time::Instant)>,
     /// Geser jari strip saat ini (px, + = kanan) buat drag
     /// strip (strip_drag_dx dibaca pas drag jalan, 0 pas
     /// tidak drag). v0.1.56 fix batch 9 (spek §27): TIDAK
@@ -1850,6 +1860,7 @@ pub fn run() {
             icon_mode_base: init_mode,
             icon_nav_anim: None,
             icon_nav_base: Tab::Home,
+            icon_hover: Vec::new(),
             strip_drag_dx: 0.0,
             home_strip_scroll: std::collections::HashMap::new(),
             home_strip_geom: std::collections::HashMap::new(),
