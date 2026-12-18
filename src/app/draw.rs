@@ -470,6 +470,30 @@ impl App {
     }
 
     pub fn icon(&mut self, name: &'static str, cx: f32, cy: f32, size: f32, c: D2D1_COLOR_F) {
+        self.icon_at(name, cx, cy, size, c, 1.0, 1.0, 1.0);
+    }
+
+    /// Ikon Lucide dengan transformasi (v0.1.56 fix batch 11
+    /// W2, animasi ikon): `sx`/`sy` = skala terhadap pusat
+    /// bbox (1,0 = normal), `opacity` = pengali alpha gambar
+    /// (1,0 = penuh). Opacity LEWAT argumen DrawBitmap,
+    /// BUKAN dibakar ke warna — kalau dibakar ke warna, tiap
+    /// nilai alpha bikin entri cache bitmap baru (key ikut
+    /// rgba) dan 15 frame animasi menendang 30 entri cache
+    /// lain keluar (cache cuma 40). Mask + normalisasi optik
+    /// SAMA PERSIS kayak icon() — animasi tidak mengubah
+    /// gambar dasarnya, cuma transformasinya.
+    pub fn icon_at(
+        &mut self,
+        name: &'static str,
+        cx: f32,
+        cy: f32,
+        size: f32,
+        c: D2D1_COLOR_F,
+        sx: f32,
+        sy: f32,
+        opacity: f32,
+    ) {
         // Mask alpha Lucide 96x96 ditint warna, box-average downscale (pola Nomad).
         let px = ((size * 3.0).round() as usize).clamp(24, 96);
         let key = format!("{name}:{px}:{:.2}:{:.2}:{:.2}:{:.2}", c.r, c.g, c.b, c.a);
@@ -530,37 +554,36 @@ impl App {
         // 87px dari mask 96) jadi nominal sama terlihat beda
         // gede. Dimensi bbox terbesar dinormalkan ke 0,84*size
         // dan pusat bbox ditaruh tepat di (cx,cy) semua ikon.
+        // Skala animasi (sx/sy) diterapkan TERHADAP pusat
+        // bbox itu — ikon membesar/menciut dari tengahnya,
+        // bukan bergeser.
         let (bx, by, bw, bh) = icon_bbox(name);
         let scale = size * 0.84 / bw.max(bh);
-        let drawn = 96.0 * scale;
+        let drawn_w = 96.0 * scale * sx;
+        let drawn_h = 96.0 * scale * sy;
         let dst = rect(
-            cx - (bx + bw / 2.0) * scale,
-            cy - (by + bh / 2.0) * scale,
-            cx - (bx + bw / 2.0) * scale + drawn,
-            cy - (by + bh / 2.0) * scale + drawn,
+            cx - (bx + bw / 2.0) * scale * sx,
+            cy - (by + bh / 2.0) * scale * sy,
+            cx - (bx + bw / 2.0) * scale * sx + drawn_w,
+            cy - (by + bh / 2.0) * scale * sy + drawn_h,
         );
         unsafe {
             self.target.DrawBitmap(
                 &bmp,
                 Some(&dst),
-                1.0,
+                opacity.clamp(0.0, 1.0),
                 D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
                 None,
             );
         }
     }
 
-    fn icon_btn(
-        &mut self,
-        cx: f32,
-        cy: f32,
-        box_size: f32,
-        icon: &'static str,
-        icon_size: f32,
-        c: D2D1_COLOR_F,
-        action: Action,
-        tip: &'static str,
-    ) {
+    /// Wash hover + rect tombol ikon (v0.1.56 fix batch 11
+    /// W2): diekstrak dari icon_btn supaya tombol ikon
+    /// beranimasi (play/heart/mode) memakai wash + hit yang
+    /// SAMA PERSIS, tanpa menduplikasi 6 baris di tiap
+    /// helper.
+    fn icon_btn_bg(&mut self, cx: f32, cy: f32, box_size: f32) -> D2D_RECT_F {
         let r = rect(
             cx - box_size / 2.0,
             cy - box_size / 2.0,
@@ -574,8 +597,151 @@ impl App {
                 &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.14)),
             );
         }
+        r
+    }
+
+    fn icon_btn(
+        &mut self,
+        cx: f32,
+        cy: f32,
+        box_size: f32,
+        icon: &'static str,
+        icon_size: f32,
+        c: D2D1_COLOR_F,
+        action: Action,
+        tip: &'static str,
+    ) {
+        let r = self.icon_btn_bg(cx, cy, box_size);
         self.icon(icon, cx, cy, icon_size, c);
         self.hit(r, action, Some(tip));
+    }
+
+    /// Tombol play/pause BERANIMASI (v0.1.56 fix batch 11
+    /// W2): morph crossfade + jepit-X dari DUA mask Lucide
+    /// SOLID verbatim (oasis::icon_morph) selama
+    /// ICON_ANIM_PLAY_MS. Di luar animasi = icon_btn biasa
+    /// (play kalau pause, pause kalau playing). Box/hover/
+    /// hit/tooltip SAMA kayak sebelum animasi ada — cuma
+    /// gambar ikonnya yang bergerak.
+    fn icon_btn_play(&mut self, cx: f32, cy: f32, box_size: f32, icon_size: f32, c: D2D1_COLOR_F) {
+        let r = self.icon_btn_bg(cx, cy, box_size);
+        if let Some((to, start)) = self.icon_play_anim {
+            let t = oasis::icon_anim_t(start.elapsed().as_millis(), oasis::ICON_ANIM_PLAY_MS);
+            let (fa, ta, fsx, tsx) = oasis::icon_morph(t);
+            // `to` = state playing yang dituju: playing ->
+            // ikon pause, pause -> ikon play.
+            let (from, to_name) = if to {
+                ("play", "pause")
+            } else {
+                ("pause", "play")
+            };
+            self.icon_at(from, cx, cy, icon_size, c, fsx, 1.0, fa);
+            self.icon_at(to_name, cx, cy, icon_size, c, tsx, 1.0, ta);
+        } else {
+            self.icon(
+                if self.playing { "pause" } else { "play" },
+                cx,
+                cy,
+                icon_size,
+                c,
+            );
+        }
+        self.hit(
+            r,
+            Action::PlayPause,
+            Some(if self.playing { "Pause" } else { "Play" }),
+        );
+    }
+
+    /// Tombol hati BERANIMASI (v0.1.56 fix batch 11 W2):
+    /// pop scale 1 -> 1,3 -> 1 (oasis::icon_pop), glyph
+    /// bertukar TEPAT di puncak (outline <-> fill pasir).
+    /// `liked` + warna = state SEKARANG (sesudah toggle);
+    /// animasi hanya jalan kalau slot heart aktif DAN
+    /// key-nya = lagu sekarang (cek di sini, supaya hati
+    /// lagu lain yang kebetulan digambar tidak ikut pop).
+    /// Di luar animasi = icon_btn biasa.
+    fn icon_btn_heart(
+        &mut self,
+        cx: f32,
+        cy: f32,
+        box_size: f32,
+        icon_size: f32,
+        liked: bool,
+        action: Action,
+        tip: &'static str,
+    ) {
+        let r = self.icon_btn_bg(cx, cy, box_size);
+        let cur_key = self.current_track().map(|t| t.key());
+        let anim_here = match (&self.icon_heart_anim, &cur_key) {
+            (Some((k, _, _)), Some(ck)) if k == ck => true,
+            _ => false,
+        };
+        if anim_here {
+            let (to_liked, start) = match &self.icon_heart_anim {
+                Some((_, to, start)) => (*to, *start),
+                None => (liked, std::time::Instant::now()),
+            };
+            let t = oasis::icon_anim_t(start.elapsed().as_millis(), oasis::ICON_ANIM_HEART_MS);
+            let (scale, show_to) = oasis::icon_pop(t, 0.30);
+            // Warna ikut state: fill pasir kalau disukai,
+            // outline INK kalau belum (aturan 22:39 WIB).
+            // Sebelum tengah = glyph LAMA (kebalikan tujuan),
+            // sesudah tengah = glyph BARU (tujuan).
+            let fill_c = color(SAND().0, SAND().1, SAND().2, 1.0);
+            let out_c = color(INK().0, INK().1, INK().2, 0.9);
+            let show_liked = if show_to { to_liked } else { !to_liked };
+            let (name, col) = if show_liked {
+                ("heart-fill", fill_c)
+            } else {
+                ("heart-outline", out_c)
+            };
+            self.icon_at(name, cx, cy, icon_size, col, scale, scale, 1.0);
+        } else if liked {
+            self.icon(
+                "heart-fill",
+                cx,
+                cy,
+                icon_size,
+                color(SAND().0, SAND().1, SAND().2, 1.0),
+            );
+        } else {
+            self.icon(
+                "heart-outline",
+                cx,
+                cy,
+                icon_size,
+                color(INK().0, INK().1, INK().2, 0.9),
+            );
+        }
+        self.hit(r, action, Some(tip));
+    }
+
+    /// Tombol mode putar BERANIMASI (v0.1.56 fix batch 11
+    /// W2): flip — skala menciut ke 0,55 di tengah lalu
+    /// membesar lagi (oasis::icon_flip), ikon bertukar di
+    /// tengah (ikon lama = base/mode sebelum ganti, ikon
+    /// baru = mode tujuan). Warna ikut mode SEKARANG
+    /// (TURQ aktif / DIM mati) — warna tidak dianimasikan,
+    /// bentuknya yang bergerak. Di luar animasi =
+    /// icon_btn biasa. Off dan Repeat All SAMA-SAMA ikon
+    /// "repeat" (PlayMode::icon) — flip tetap jalan karena
+    /// warnanya berubah (DIM -> TURQ) + skala bergerak.
+    fn icon_btn_mode(&mut self, cx: f32, cy: f32, box_size: f32, icon_size: f32, c: D2D1_COLOR_F) {
+        let r = self.icon_btn_bg(cx, cy, box_size);
+        if let Some((to_mode, start)) = self.icon_mode_anim {
+            let t = oasis::icon_anim_t(start.elapsed().as_millis(), oasis::ICON_ANIM_MODE_MS);
+            let (scale, show_to) = oasis::icon_flip(t);
+            let name = if show_to {
+                to_mode.icon()
+            } else {
+                self.icon_mode_base.icon()
+            };
+            self.icon_at(name, cx, cy, icon_size, c, scale, scale, 1.0);
+        } else {
+            self.icon(self.queue.play_mode().icon(), cx, cy, icon_size, c);
+        }
+        self.hit(r, Action::PlayMode, Some("Mode putar"));
     }
 
     /// Tombol ikon konteks player bar: Lucide semua
@@ -1320,11 +1486,41 @@ impl App {
             } else {
                 color(DIM().0, DIM().1, DIM().2, 1.0)
             };
+            // v0.1.56 fix batch 11 W2: pop ikon nav yang BARU
+            // jadi aktif (scale 1 -> 1,18 -> 1, 250ms) —
+            // penanda aktif tetap ikon+teks TURQ tanpa blok
+            // (aturan 0.1.43), pop-nya cuma gerakan.
+            let nav_scale = match self.icon_nav_anim {
+                Some((atab, start)) if atab == *tab => {
+                    let t =
+                        oasis::icon_anim_t(start.elapsed().as_millis(), oasis::ICON_ANIM_NAV_MS);
+                    oasis::icon_pop(t, 0.18).0
+                }
+                _ => 1.0,
+            };
             if collapsed {
-                self.icon(icon, x + rw / 2.0, y + 22.0, 20.0, c);
+                self.icon_at(
+                    icon,
+                    x + rw / 2.0,
+                    y + 22.0,
+                    20.0,
+                    c,
+                    nav_scale,
+                    nav_scale,
+                    1.0,
+                );
                 self.hit(r, *action, Some(label));
             } else {
-                self.icon(icon, r.left + 28.0, y + 22.0, 20.0, c);
+                self.icon_at(
+                    icon,
+                    r.left + 28.0,
+                    y + 22.0,
+                    20.0,
+                    c,
+                    nav_scale,
+                    nav_scale,
+                    1.0,
+                );
                 self.text(
                     label,
                     &self.f13b.clone(),
@@ -7834,29 +8030,20 @@ impl App {
                 &self.ink(1.0),
             );
             if !narrow {
-                if liked {
-                    self.icon_btn(
-                        x + w - PAD - 98.0,
-                        y + 13.0,
-                        36.0,
-                        "heart-fill",
-                        20.0,
-                        color(SAND().0, SAND().1, SAND().2, 1.0),
-                        Action::LikeCurrent,
-                        "Keluarkan dari Lagu Disukai",
-                    );
-                } else {
-                    self.icon_btn(
-                        x + w - PAD - 98.0,
-                        y + 13.0,
-                        36.0,
-                        "heart-outline",
-                        20.0,
-                        color(INK().0, INK().1, INK().2, 0.9),
-                        Action::LikeCurrent,
-                        "Suka lagu ini",
-                    );
-                }
+                // v0.1.56 fix batch 11 W2: heart pop beranimasi.
+                self.icon_btn_heart(
+                    x + w - PAD - 98.0,
+                    y + 13.0,
+                    36.0,
+                    20.0,
+                    liked,
+                    Action::LikeCurrent,
+                    if liked {
+                        "Keluarkan dari Lagu Disukai"
+                    } else {
+                        "Suka lagu ini"
+                    },
+                );
                 self.icon_btn(
                     x + w - PAD - 58.0,
                     y + 13.0,
@@ -7895,29 +8082,20 @@ impl App {
                 &self.dim(1.0),
             );
             if narrow {
-                if liked {
-                    self.icon_btn(
-                        x + w - PAD - 98.0,
-                        y + 11.0,
-                        36.0,
-                        "heart-fill",
-                        20.0,
-                        color(SAND().0, SAND().1, SAND().2, 1.0),
-                        Action::LikeCurrent,
-                        "Keluarkan dari Lagu Disukai",
-                    );
-                } else {
-                    self.icon_btn(
-                        x + w - PAD - 98.0,
-                        y + 11.0,
-                        36.0,
-                        "heart-outline",
-                        20.0,
-                        color(INK().0, INK().1, INK().2, 0.9),
-                        Action::LikeCurrent,
-                        "Suka lagu ini",
-                    );
-                }
+                // v0.1.56 fix batch 11 W2: heart pop beranimasi.
+                self.icon_btn_heart(
+                    x + w - PAD - 98.0,
+                    y + 11.0,
+                    36.0,
+                    20.0,
+                    liked,
+                    Action::LikeCurrent,
+                    if liked {
+                        "Keluarkan dari Lagu Disukai"
+                    } else {
+                        "Suka lagu ini"
+                    },
+                );
                 self.icon_btn(
                     x + w - PAD - 58.0,
                     y + 11.0,
@@ -9197,29 +9375,20 @@ impl App {
             // Hati OUTLINE saat belum disukai, FILL penuh pasir
             // saat disukai (Mr Wan 22:39 WIB). Toggle masuk/
             // keluar Lagu Disukai persisten.
-            if liked {
-                self.icon_btn(
-                    row.heart_cx,
-                    cy,
-                    40.0,
-                    "heart-fill",
-                    21.0,
-                    color(SAND().0, SAND().1, SAND().2, 1.0),
-                    Action::LikeCurrent,
-                    "Keluarkan dari Lagu Disukai",
-                );
-            } else {
-                self.icon_btn(
-                    row.heart_cx,
-                    cy,
-                    40.0,
-                    "heart-outline",
-                    21.0,
-                    color(INK().0, INK().1, INK().2, 0.9),
-                    Action::LikeCurrent,
-                    "Suka lagu ini",
-                );
-            }
+            // v0.1.56 fix batch 11 W2: heart pop beranimasi.
+            self.icon_btn_heart(
+                row.heart_cx,
+                cy,
+                40.0,
+                21.0,
+                liked,
+                Action::LikeCurrent,
+                if liked {
+                    "Keluarkan dari Lagu Disukai"
+                } else {
+                    "Suka lagu ini"
+                },
+            );
             // list-plus = tambah lagu yang diputar ke playlist
             // (Action::AddCurrent, alur add_menu yang sudah ada;
             // fungsi DIKONFIRMASI Mr Wan 02:56 WIB: klik muncul
@@ -9293,15 +9462,13 @@ impl App {
             Action::Prev,
             "Sebelumnya",
         );
-        self.icon_btn(
+        // v0.1.56 fix batch 11 W2: morph play<->pause.
+        self.icon_btn_play(
             row.play_cx,
             cy,
             48.0,
-            if self.playing { "pause" } else { "play" },
             28.0,
             color(INK().0, INK().1, INK().2, 1.0),
-            Action::PlayPause,
-            if self.playing { "Pause" } else { "Play" },
         );
         self.icon_btn(
             row.next_cx,
@@ -9325,16 +9492,8 @@ impl App {
         } else {
             color(TURQ().0, TURQ().1, TURQ().2, 1.0)
         };
-        self.icon_btn(
-            row.mode_cx,
-            cy,
-            36.0,
-            mode.icon(),
-            20.0,
-            mode_c,
-            Action::PlayMode,
-            "Mode putar",
-        );
+        // v0.1.56 fix batch 11 W2: flip tombol mode.
+        self.icon_btn_mode(row.mode_cx, cy, 36.0, 20.0, mode_c);
         // Kanan: queue (list-music = QueueToggle, buka expanded
         // queue), lirik (quote, ukuran optik 20 SAMA kayak
         // ikon bar lain — fix batch 5 ITEM 9, Mr Wan 14:09 WIB:
@@ -10461,15 +10620,13 @@ impl App {
         );
         // Play TANPA lingkaran (v0.1.54, Mr Wan 04:28 WIB) —
         // ikon 32px fs_ink langsung, hover wash icon_btn.
-        self.icon_btn(
+        // v0.1.56 fix batch 11 W2: morph play<->pause.
+        self.icon_btn_play(
             ccx,
             ccy,
             56.0,
-            if self.playing { "pause" } else { "play" },
             32.0,
             color(fs_ink.r, fs_ink.g, fs_ink.b, 1.0),
-            Action::PlayPause,
-            if self.playing { "Pause" } else { "Play" },
         );
         self.icon_btn(
             ccx + 60.0,
@@ -10727,16 +10884,8 @@ impl App {
         );
         // Play TANPA lingkaran (v0.1.54, Mr Wan 04:28 WIB) —
         // ikon 26px INK langsung, hover wash icon_btn.
-        self.icon_btn(
-            ccx,
-            ccy,
-            42.0,
-            if self.playing { "pause" } else { "play" },
-            26.0,
-            color(INK().0, INK().1, INK().2, 1.0),
-            Action::PlayPause,
-            if self.playing { "Pause" } else { "Play" },
-        );
+        // v0.1.56 fix batch 11 W2: morph play<->pause.
+        self.icon_btn_play(ccx, ccy, 42.0, 26.0, color(INK().0, INK().1, INK().2, 1.0));
         self.icon_btn(
             ccx + 56.0,
             ccy,

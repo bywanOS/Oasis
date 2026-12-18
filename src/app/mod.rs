@@ -898,6 +898,39 @@ pub struct App {
     /// batch 9, item 5: dulu 600/300). Tick membaca field
     /// ini, bukan konstanta.
     pub strip_anim_dur_ms: u128,
+    /// Animasi ikon Lucide (v0.1.56 fix batch 11 W2, Mr Wan
+    /// 2026-12-18 18:42 WIB: "jadiin icon-iconnya itu
+    /// animated lucide dong.."). SATU slot per ikon yang
+    /// punya state — play<->pause, hati like, mode putar,
+    /// nav aktif. Pola sama kayak strip_anim: Option +
+    /// `*_base` (state terakhir yang sudah mendarat) +
+    /// pemicu di actions.rs + expire/edge-detect di tick.
+    /// Isi anim = (tujuan, mulai); `from` = base saat
+    /// animasi dimulai (play/hati cuma 2 state, jadi
+    /// from = !to; mode/nav baca base).
+    /// Reduced motion = pemicu no-op + base langsung
+    /// di-set (lihat icon_anim_* di actions.rs).
+    /// TIDAK ADA setting "Kurangi animasi" di settings.rs
+    /// — gerbangnya cuma App.reduced_motion (Windows
+    /// SPI_GETCLIENTAREAANIMATION), satu titik sambung
+    /// buat nanti.
+    /// Play: tujuan = state playing baru (true = ikon
+    /// pause yang dituju).
+    pub icon_play_anim: Option<(bool, std::time::Instant)>,
+    pub icon_play_base: bool,
+    /// Hati: (key lagu, tujuan liked, mulai). Key ikut
+    /// supaya ganti lagu TIDAK memicu pop — pop cuma
+    /// kalau lagu YANG SAMA berubah liked-nya.
+    pub icon_heart_anim: Option<(String, bool, std::time::Instant)>,
+    pub icon_heart_base: Option<(String, bool)>,
+    /// Mode putar: tujuan = PlayMode baru.
+    pub icon_mode_anim: Option<(PlayMode, std::time::Instant)>,
+    pub icon_mode_base: PlayMode,
+    /// Nav: tab yang BARU jadi aktif (pop di ikon itu).
+    /// Local/Settings tidak punya ikon nav utama — base
+    /// tetap dicatat, animasi tidak dimulai.
+    pub icon_nav_anim: Option<(Tab, std::time::Instant)>,
+    pub icon_nav_base: Tab,
     /// Geser jari strip saat ini (px, + = kanan) buat drag
     /// strip (strip_drag_dx dibaca pas drag jalan, 0 pas
     /// tidak drag). v0.1.56 fix batch 9 (spek §27): TIDAK
@@ -1543,6 +1576,10 @@ pub fn run() {
         if !settings.queue.is_empty() {
             queue.set(settings.queue.clone(), settings.queue_index);
         }
+        // v0.1.56 fix batch 11 W2: mode awal (hasil restore
+        // settings) dibaca DI SINI — queue dipindah ke struct
+        // di bawah, jadi tidak bisa dibaca sesudahnya.
+        let init_mode = queue.play_mode();
         let app = Box::new(App {
             hwnd,
             factory,
@@ -1781,6 +1818,17 @@ pub fn run() {
             strip_drag: None,
             strip_anim: None,
             strip_anim_dur_ms: oasis::STRIP_ANIM_MS,
+            icon_play_anim: None,
+            icon_play_base: false,
+            icon_heart_anim: None,
+            icon_heart_base: None,
+            icon_mode_anim: None,
+            // Base mode = mode hasil restore settings (bukan
+            // Off mentah) — kalau tidak, tick pertama langsung
+            // memicu flip palsu.
+            icon_mode_base: init_mode,
+            icon_nav_anim: None,
+            icon_nav_base: Tab::Home,
             strip_drag_dx: 0.0,
             home_strip_scroll: std::collections::HashMap::new(),
             home_strip_geom: std::collections::HashMap::new(),
