@@ -1136,6 +1136,98 @@ pub fn np_queue_expanded_rows(view_h: f32) -> usize {
     ((view_h - 44.0) / np_queue_pitch(true)).floor() as usize
 }
 
+/// Drag-reorder FEEL (v0.1.56 fix batch 11 W1, referensi video
+/// Nomad "NAV MODULES - DRAG TO REORDER", Talk 2162): baris
+/// yang di-drag TERANGKAT mengikuti kursor (outline amber +
+/// bg sedikit lebih terang), GARIS PUTUS-PUTUS amber di
+/// posisi drop, baris lain GESER HALUS membuka celah (bukan
+/// lompat). Mekanisme pindahnya SUDAH ada (queue_drag/pl_drag
+/// + commit_drag); yang baru di sini cuma geometri feel-nya.
+/// Semua fungsi murni (tanpa Win32) + dites unit.
+///
+/// Konvensi: `list_top` = tepi atas slot 0 (koordinat konten,
+/// tanpa TITLEBAR_H); `pitch` = tinggi satu slot (52 normal /
+/// 44 expand antrean, ROW_H playlist); `count` = jumlah baris;
+/// `from` = indeks asal baris yang di-drag; `target` = indeks
+/// AKHIR (dipakai langsung oleh queue.move_to / move_track).
+/// Warna amber outline + garis = token SAND() (pasir Oasis),
+/// bukan konstanta baru — di theme gelap (0.949, 0.753, 0.471)
+/// = #F2C078, sekeluarga sama kuning/amber video; di theme
+/// Pasir terang SAND() lebih gelap (0.725, 0.478, 0.118)
+/// supaya tetap kontras di bg terang.
+///
+/// Posisi drop dari TENGAH baris yang di-drag: target berubah
+/// pas tengah baris melewati batas antar slot (baris lebih
+/// dari setengah masuk slot berikutnya). Di posisi diam
+/// (tengah baris = tengah slotnya sendiri) hasilnya = `from`,
+/// jadi baris tidak "pindah sendiri" sebelum digeser.
+/// `first` = indeks baris pertama yang geometrinya dipakai
+/// (antrean: baris pertama yang tampil; playlist: 0).
+pub fn drag_target(center_y: f32, list_top: f32, pitch: f32, first: usize, count: usize) -> usize {
+    if count == 0 || pitch <= 0.0 {
+        return 0;
+    }
+    let rel = (center_y - list_top) / pitch;
+    let slot = rel.floor() as i32;
+    (first as i32 + slot).clamp(0, count.saturating_sub(1) as i32) as usize
+}
+
+/// Geser (px, + = turun) baris NON-drag di indeks `index`
+/// selama baris `from` di-drag ke `target`: baris di antara
+/// asal dan tujuan bergeser SATU pitch membuka celah, yang
+/// lain diam. Dipakai sebagai TARGET animasi (nilai kini
+/// didekati halus lewat drag_anim_step, bukan dipasang
+/// langsung — itu yang bikin "no jumping").
+pub fn drag_row_shift(index: usize, from: usize, target: usize, pitch: f32) -> f32 {
+    if index == from || from == target {
+        return 0.0;
+    }
+    // Indeks baris ini di daftar "sisa" (tanpa baris drag).
+    let r = if index < from { index } else { index - 1 };
+    // Slot baris ini sesudah celah dibuka: di depan target
+    // tetap, di belakang target mundur satu slot.
+    let slot = if r < target { r } else { r + 1 };
+    (slot as f32 - index as f32) * pitch
+}
+
+/// Y garis putus-putus drop: tepi atas slot tujuan. Di ujung
+/// akhir (= atas slot terakhir) garisnya jatuh persis di
+/// bawah baris terakhir — sama kayak frame f_014 video.
+pub fn drag_drop_line_y(list_top: f32, pitch: f32, target: usize) -> f32 {
+    list_top + target as f32 * pitch
+}
+
+/// Tepi atas baris terangkat: kursor minus jarak pegang
+/// (grab_dy, diukur pas mousedown), dijepit supaya baris
+/// tidak kabur keluar daftar — boleh menjorok setengah baris
+/// ke atas/bawah (video: baris sempat menimpa header pas
+/// ditarik ke paling atas, f_017/f_031).
+pub fn drag_lift_top(
+    cursor_y: f32,
+    grab_dy: f32,
+    list_top: f32,
+    list_bottom: f32,
+    row_h: f32,
+) -> f32 {
+    (cursor_y - grab_dy).clamp(list_top - row_h * 0.5, list_bottom - row_h * 0.5)
+}
+
+/// Satu langkah animasi geser halus: dekati target secara
+/// eksponensial (tau ~70ms -> ~140ms ke ~85% jarak, sama
+/// kayak "drag row geser 140ms" APK v33). `dt_ms` = waktu
+/// sejak langkah sebelumnya (dijepit pemanggil 0..100).
+/// Jepret pas kalau sudah < 0,5px supaya animasi berhenti
+/// bersih, bukan merayap tanpa henti.
+pub fn drag_anim_step(current: f32, target: f32, dt_ms: f32) -> f32 {
+    let diff = target - current;
+    if diff.abs() < 0.5 {
+        return target;
+    }
+    let dt = dt_ms.clamp(0.0, 100.0);
+    let k = 1.0 - (-dt / 70.0).exp();
+    current + diff * k
+}
+
 /// Tumpang-tindih dropdown List/Card vs pill "Putar semua"
 /// di halaman detail (v0.1.50, "ikon preview di atas search
 /// bar tidak berfungsi"): dropdown lama ditaruh di

@@ -858,18 +858,48 @@ impl App {
                 }
             }
         }
+        // Feel drag selesai: animasi geser + garis drop reset.
+        self.drag_row_cur.clear();
+        self.drag_line_y = None;
+        self.drag_anim_last = None;
+    }
+
+    /// Awal drag reorder (dipanggil dari on_action pas grip
+    /// ditekan): catat jarak pegang + siapkan animasi feel.
+    /// `row_top` = tepi atas baris (konten), `r` = hit grip.
+    fn drag_start(&mut self, n: usize, row_top: f32) {
+        self.drag_grab_dy = self.mouse.1 - (row_top + TITLEBAR_H);
+        self.drag_lift_top = row_top;
+        self.drag_row_cur = vec![0.0; n];
+        self.drag_line_y = None;
+        self.drag_anim_last = Some(std::time::Instant::now());
     }
 
     /// Hitung tujuan drag dari posisi mouse (dipanggil tiap
-    /// mousemove pas drag aktif). `y` = koordinat konten
+    /// mousemove pas drag aktif). `y` = koordinat window
     /// (sudah termasuk TITLEBAR_H, sama kayak geometri draw).
+    /// Tujuan dihitung dari TENGAH baris terangkat (bukan
+    /// ujung kursor) — stabil di mana pun grip dipegang;
+    /// baris terangkat + garis drop dicatat buat draw.
     pub fn update_drag_target(&mut self, y: f32) {
         if let Some((from, _)) = self.queue_drag {
             if let Some((top, row_h, start)) = self.drag_geom_queue {
-                let rel = ((y - top) / row_h).floor() as i32;
                 let n = self.queue.tracks.len();
-                let to = (start as i32 + rel).clamp(0, n.saturating_sub(1) as i32) as usize;
+                let list_top = top - TITLEBAR_H - start as f32 * row_h;
+                self.drag_lift_top = oasis::drag_lift_top(
+                    y - TITLEBAR_H,
+                    self.drag_grab_dy,
+                    list_top,
+                    list_top + n as f32 * row_h,
+                    row_h,
+                );
+                let center = y - self.drag_grab_dy + row_h / 2.0;
+                let to = oasis::drag_target(center, top, row_h, start, n);
                 self.queue_drag = Some((from, to));
+                let line = oasis::drag_drop_line_y(list_top, row_h, to);
+                if self.drag_line_y.is_none() {
+                    self.drag_line_y = Some(line);
+                }
             }
         }
         if let Some((from, _)) = self.pl_drag {
@@ -880,9 +910,21 @@ impl App {
                         .get(open)
                         .map(|p| p.tracks.len())
                         .unwrap_or(0);
-                    let rel = ((y - top) / row_h).floor() as i32;
-                    let to = rel.clamp(0, n.saturating_sub(1) as i32) as usize;
+                    let list_top = top - TITLEBAR_H;
+                    self.drag_lift_top = oasis::drag_lift_top(
+                        y - TITLEBAR_H,
+                        self.drag_grab_dy,
+                        list_top,
+                        list_top + n as f32 * row_h,
+                        row_h,
+                    );
+                    let center = y - self.drag_grab_dy + row_h / 2.0;
+                    let to = oasis::drag_target(center, top, row_h, 0, n);
                     self.pl_drag = Some((from, to));
+                    let line = oasis::drag_drop_line_y(list_top, row_h, to);
+                    if self.drag_line_y.is_none() {
+                        self.drag_line_y = Some(line);
+                    }
                 }
             }
         }
@@ -2980,10 +3022,19 @@ impl App {
                 }
             }
             Action::QueueDrag(i) => {
+                let n = self.queue.tracks.len();
                 self.queue_drag = Some((i, i));
+                // r = hit grip (tepi atas = tepi atas baris).
+                self.drag_start(n, r.top);
             }
             Action::PlDrag(i) => {
+                let n = self
+                    .pl_open
+                    .and_then(|o| self.playlists.get(o))
+                    .map(|p| p.tracks.len())
+                    .unwrap_or(0);
                 self.pl_drag = Some((i, i));
+                self.drag_start(n, r.top);
             }
             Action::LyricSearchManual => self.open_lyric_candidates(),
             Action::LyricPick(i) => self.apply_lyric_pick(i),
@@ -3946,9 +3997,17 @@ impl App {
         let dx = x - start_x;
         self.strip_drag_dx = 0.0;
         if dx.abs() < 6.0 {
+            // Klik (bukan drag): dispatch ulang hit teratas —
+            // KECUALI grip reorder (fix11 W1: lepas drag strip
+            // di atas grip antrean/playlist JANGAN mulai drag
+            // reorder; app.drag habis ini dibersihkan, jadi
+            // queue_drag/pl_drag bakal nyangkut tanpa capture
+            // + tanpa update target = baris terangkat macet).
             if let Some(hit) = self.hits.iter().rev().find(|h| {
-                !matches!(h.action, Action::StripDrag(_))
-                    && x >= h.r.left
+                !matches!(
+                    h.action,
+                    Action::StripDrag(_) | Action::QueueDrag(_) | Action::PlDrag(_)
+                ) && x >= h.r.left
                     && x <= h.r.right
                     && y >= h.r.top
                     && y <= h.r.bottom
@@ -4215,6 +4274,75 @@ impl App {
                 strip_animating = true;
             }
         }
+        // Drag-reorder FEEL (fix11 W1): baris lain + garis drop
+        // mengejar targetnya HALUS (bukan lompat). Timer 16ms
+        // cuma selama ada yang masih bergerak; sesudah settle
+        // balik 250ms (pola hero/strip). Redraw pas drag sudah
+        // dijamin mousemove + `self.drag.is_some()` di bawah.
+        let mut drag_animating = false;
+        if self.queue_drag.is_some() || self.pl_drag.is_some() {
+            let now = std::time::Instant::now();
+            let dt = self
+                .drag_anim_last
+                .map(|t| now.duration_since(t).as_millis() as f32)
+                .unwrap_or(16.0);
+            self.drag_anim_last = Some(now);
+            let step = |cur: f32, tgt: f32| oasis::drag_anim_step(cur, tgt, dt);
+            if let Some((from, to)) = self.queue_drag {
+                let n = self.queue.tracks.len();
+                let pitch = oasis::np_queue_pitch(self.queue_expanded && self.queue_open);
+                if self.drag_row_cur.len() != n {
+                    self.drag_row_cur.resize(n, 0.0);
+                }
+                for i in 0..n {
+                    let tgt = oasis::drag_row_shift(i, from, to, pitch);
+                    let next = step(self.drag_row_cur[i], tgt);
+                    if (next - self.drag_row_cur[i]).abs() > 0.001 {
+                        drag_animating = true;
+                    }
+                    self.drag_row_cur[i] = next;
+                }
+                if let Some((top, _, start)) = self.drag_geom_queue {
+                    let list_top = top - TITLEBAR_H - start as f32 * pitch;
+                    let tgt = oasis::drag_drop_line_y(list_top, pitch, to);
+                    if let Some(cur) = self.drag_line_y {
+                        let next = step(cur, tgt);
+                        if (next - cur).abs() > 0.001 {
+                            drag_animating = true;
+                        }
+                        self.drag_line_y = Some(next);
+                    }
+                }
+            }
+            if let Some((from, to)) = self.pl_drag {
+                let n = self
+                    .pl_open
+                    .and_then(|o| self.playlists.get(o))
+                    .map(|p| p.tracks.len())
+                    .unwrap_or(0);
+                if self.drag_row_cur.len() != n {
+                    self.drag_row_cur.resize(n, 0.0);
+                }
+                for i in 0..n {
+                    let tgt = oasis::drag_row_shift(i, from, to, ROW_H);
+                    let next = step(self.drag_row_cur[i], tgt);
+                    if (next - self.drag_row_cur[i]).abs() > 0.001 {
+                        drag_animating = true;
+                    }
+                    self.drag_row_cur[i] = next;
+                }
+                if let Some((top, _)) = self.drag_geom_pl {
+                    let tgt = oasis::drag_drop_line_y(top - TITLEBAR_H, ROW_H, to);
+                    if let Some(cur) = self.drag_line_y {
+                        let next = step(cur, tgt);
+                        if (next - cur).abs() > 0.001 {
+                            drag_animating = true;
+                        }
+                        self.drag_line_y = Some(next);
+                    }
+                }
+            }
+        }
         // Animasi vinyl + riak fullscreen (Mr Wan 21:04 WIB):
         // cover muter halus pas playing, melambat sendiri pas
         // pause (bukan berhenti mendadak), cincin riak
@@ -4266,7 +4394,7 @@ impl App {
             let _ = SetTimer(
                 self.hwnd,
                 TIMER_TICK,
-                if hero_animating || vinyl_animating || strip_animating {
+                if hero_animating || vinyl_animating || strip_animating || drag_animating {
                     16
                 } else {
                     250
