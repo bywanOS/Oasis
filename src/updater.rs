@@ -674,10 +674,10 @@ mod tests {
 
     #[test]
     fn kode_versi_terinstall_ikut_cargo_toml() {
-        // Sesudah bump 0.1.56, kode terinstall harus 56 —
+        // Sesudah bump 0.1.57, kode terinstall harus 57 —
         // kalau ini gagal, Cargo.toml belum dibump.
-        assert_eq!(current_version_name(), "0.1.56");
-        assert_eq!(current_version_code(), 56);
+        assert_eq!(current_version_name(), "0.1.57");
+        assert_eq!(current_version_code(), 57);
     }
 
     #[test]

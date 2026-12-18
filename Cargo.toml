@@ -1,6 +1,6 @@
 [package]
 name = "oasis"
-version = "0.1.56"
+version = "0.1.57"
 edition = "2021"
 description = "Oasis — Open Audio Streaming & Internal Songs: YouTube Music + file lokal, Rust + Win32/Direct2D, ringan."
 
