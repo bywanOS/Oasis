@@ -14,12 +14,16 @@
 //!      dari `.bak`. Loader diganti DULUAN (sebelum exe) supaya
 //!      kalau ganti exe gagal, loader bisa dipulihkan juga.
 //!   5. Tulis `update-result.json`, hapus `pending.json`,
-//!      jalankan lagi `Oasis.exe`, helper keluar sendiri.
+//!      jalankan lagi `Oasis.exe` TANPA elevasi (lewat
+//!      `explorer.exe`, lihat `relaunch_command`), helper keluar
+//!      sendiri.
 //!
 //! Helper TIDAK mengganti dirinya sendiri (file exe yang
 //! sedang jalan terkunci Windows): helper baru yang ikut
 //! diunduh dipasang app pas start berikutnya
-//! (`oasis::updater::install_staged_helper`).
+//! (`oasis::updater::install_staged_helper`) — dan sejak batch 12
+//! helper DIPATOK ke versi installer (gagal diam-diam di Program
+//! Files adalah perilaku yang disadari, bukan bug).
 //! Tanpa console: `#![windows_subsystem = "windows"]`.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -275,7 +279,29 @@ fn default_pending_path() -> PathBuf {
         .join("pending.json")
 }
 
-/// Ganti file target dengan file baru secara atomik:
+/// Perintah buat menjalankan lagi Oasis TANPA elevasi.
+/// Helper ini jalan TERELEVASI (app meluncurkannya via verb
+/// "runas", batch 12 pendekatan A), jadi
+/// `Command::new(&exe_path).spawn()` apa adanya akan membuat
+/// Oasis jalan sebagai admin tiap sesudah update — postur
+/// keamanan salah (mis. drag-drop dari Explorer non-admin bisa
+/// ditolak Windows).
+/// Jalur pragmatis yang DIPILIH (batch 12): `explorer.exe
+/// <path Oasis.exe>`. Explorer jalan medium-integrity, jadi anak
+/// prosesnya TIDAK mewarisi token admin helper. Kelemahan jujur:
+/// bergantung pada Explorer yang jalan (selalu ada di sesi
+/// desktop normal); kalau explorer.exe gagal diluncurkan, Oasis
+/// tidak jalan lagi otomatis — `update-result.json` sudah
+/// tertulis sukses, jadi user tinggal buka Oasis dari shortcut
+/// seperti biasa.
+/// Cara benar (token proses explorer.exe + CreateProcessAsUser)
+/// butuh Win32 penuh di helper yang sengaja dibuat tanpa crate
+/// oasis / tanpa Win32 — ditolak buat batch ini, dicatat sebagai
+/// pertanyaan terbuka di BUILD-W3.
+/// Murni (program + argumen) supaya bisa dites unit di VM Linux.
+fn relaunch_command(exe_path: &str) -> (String, Vec<String>) {
+    ("explorer.exe".to_string(), vec![exe_path.to_string()])
+}
 /// target -> target.bak, baru -> target. Gagal di langkah
 /// kedua = pulihkan dari .bak. Sukses = .bak dihapus.
 fn swap_file(target: &str, new_file: &str) -> Result<(), String> {
@@ -378,8 +404,16 @@ fn main() {
     }
     write_result(&dir, true, &version, None);
     let _ = std::fs::remove_file(&pending_path);
-    // Jalankan lagi Oasis.exe, helper keluar sendiri.
-    let _ = std::process::Command::new(&exe_path).spawn();
+    // Jalankan lagi Oasis TANPA elevasi (batch 12, §4A butir 2):
+    // helper ini terelevasi, spawn langsung exe-nya akan membuat
+    // Oasis jalan sebagai admin. Lewat explorer.exe (medium
+    // integrity) anak prosesnya tidak terelevasi.
+    let (prog, args) = relaunch_command(&exe_path);
+    let mut cmd = std::process::Command::new(prog);
+    for a in &args {
+        cmd.arg(a);
+    }
+    let _ = cmd.spawn();
 }
 
 #[cfg(not(windows))]
@@ -459,5 +493,20 @@ mod tests {
         assert!(!dir.join("Oasis.exe.bak").exists());
         assert!(!baru.exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relaunch_tanpa_elevasi_lewat_explorer() {
+        // Batch 12 (b): helper jalan terelevasi, jadi Oasis yang
+        // diluncurkan lagi TIDAK BOLEH di-spawn langsung (itu
+        // mewarisi token admin) — harus lewat explorer.exe
+        // (medium-integrity). Path berisi spasi tetap SATU argumen.
+        let (prog, args) = relaunch_command("C:\\Program Files\\BywanOS\\Oasis\\Oasis.exe");
+        assert_eq!(prog, "explorer.exe");
+        assert_eq!(
+            args,
+            vec!["C:\\Program Files\\BywanOS\\Oasis\\Oasis.exe".to_string()]
+        );
+        assert_ne!(prog, "C:\\Program Files\\BywanOS\\Oasis\\Oasis.exe");
     }
 }
