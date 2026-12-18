@@ -581,6 +581,9 @@ pub enum Msg {
     Lyrics {
         key: String,
         lyrics: Option<Lyrics>,
+        /// Jejak provider yang dicoba buat lagu ini (status jujur
+        /// per provider di panel lirik, batch 12 W2).
+        attempts: Vec<oasis::lyrics::ProviderAttempt>,
     },
     Cover {
         key: String,
@@ -796,6 +799,8 @@ pub struct App {
     pub auth_busy: bool,
     pub lyrics_open: bool,
     pub lyrics: Option<Lyrics>,
+    /// Jejak provider fetch lirik terakhir (lihat `Msg::Lyrics`).
+    pub lyric_attempts: Vec<oasis::lyrics::ProviderAttempt>,
     pub lyrics_key: String,
     pub lyrics_scroll: f32,
     pub lyrics_query: String,
@@ -1784,6 +1789,7 @@ pub fn run() {
             auth_busy: false,
             lyrics_open: false,
             lyrics: None,
+            lyric_attempts: Vec::new(),
             lyrics_key: String::new(),
             lyrics_scroll: 0.0,
             lyrics_query: String::new(),

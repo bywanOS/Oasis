@@ -8,6 +8,7 @@ pub mod innertube;
 pub mod local;
 pub mod lrc;
 pub mod lrclib;
+pub mod lyrics;
 pub mod model;
 pub mod nav;
 pub mod peaks;

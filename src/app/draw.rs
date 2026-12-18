@@ -3627,7 +3627,7 @@ impl App {
             }
             ry += 60.0;
             app.text("Panel lirik", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
-            app.text("Lirik sinkron dari LRCLIB, kosong kalau tidak ketemu.", &app.f12.clone(),
+            app.text("Lirik sinkron dari beberapa provider, kosong kalau tidak ketemu.", &app.f12.clone(),
                      rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
             let bw = app.pill_w(false, if app.lyrics_open { "Tutup lirik" } else { "Buka lirik" });
             let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
@@ -3818,7 +3818,7 @@ impl App {
                      &app.brush(color(SAND().0, SAND().1, SAND().2, 1.0)));
             app.text(&format!("Versi {} · YouTube Music + file lokal · Windows", env!("CARGO_PKG_VERSION")),
                      &app.f12.clone(), rect(x + PAD + 20.0, ry + 92.0, x + w - PAD - 20.0, ry + 114.0), &app.dim(1.0));
-            app.text("About & licenses: ikon Lucide (ISC) · lirik LRCLIB · terjemahan Google Translate/MyMemory · YouTube Music lewat innertube (tidak resmi, bisa berubah). Oasis tidak berafiliasi dengan YouTube/Google.",
+            app.text("About & licenses: ikon Lucide (ISC) · lirik LRCLIB/Kugou/lrc.red/PaxSenix/BetterLyrics · terjemahan Google Translate/MyMemory · YouTube Music lewat innertube (tidak resmi, bisa berubah). Oasis tidak berafiliasi dengan YouTube/Google.",
                      &app.f12.clone(), rect(x + PAD + 20.0, ry + 114.0, x + w - PAD - 20.0, ry + 136.0), &app.dim(1.0));
             app.text("Pengaturan kesimpan di %APPDATA%\\Oasis\\settings.json, sesi login terenkripsi di laptop ini saja.",
                      &app.f12.clone(), rect(x + PAD + 20.0, ry + 136.0, x + w - PAD - 20.0, ry + 158.0), &app.dim(1.0));
@@ -9337,13 +9337,17 @@ None,
         let bottom = h - NOWBAR_H - 16.0;
         if self.lyrics.is_none() {
             if self.current_track().is_some() {
+                // Catatan per provider dari hasil fetch nyata
+                // (batch 12 W2); masih fetching = attempts kosong,
+                // pesannya tetap umum, jangan klaim sudah dicari.
+                let note = oasis::lyrics::lyrics_empty_note(&self.lyric_attempts);
                 self.empty_msg(
                     x,
                     w,
                     top,
                     bottom,
                     "Liriknya belum ketemu",
-                    "Buat lagu ini belum ada liriknya.",
+                    &note,
                     Some(("Cari lirik manual", Action::LyricSearchManual)),
                 );
             } else {
@@ -9359,13 +9363,15 @@ None,
             }
             return;
         };
-        let (synced, line_count) = {
+        let (synced, line_count, provider) = {
             let l = self.lyrics.as_ref().unwrap();
-            (l.synced, l.lines.len())
+            (l.synced, l.lines.len(), l.provider)
         };
         // Status terjemahan jujur (loading/aktif/gagal/sudah
         // bahasa tujuan) di strip yang sama dengan catatan
-        // lirik polos; status terjemahan menang kalau ada.
+        // provider lirik; status terjemahan menang kalau ada.
+        // Tanpa terjemahan: provider yang berhasil + status sync
+        // (batch 12 W2, dari hasil fetch nyata — bukan karangan).
         if !self.translation_status.is_empty() {
             let st = self.translation_status.clone();
             let col = if st.starts_with("Terjemahan aktif") {
@@ -9379,9 +9385,16 @@ None,
                 rect(x + PAD, 88.0, x + w - PAD, 104.0),
                 &self.brush(col),
             );
-        } else if !synced {
+        } else if synced {
             self.text(
-                "Lirik polos (tidak sinkron per baris)",
+                &format!("Lirik sinkron · {provider}"),
+                &self.f12c.clone(),
+                rect(x + PAD, 88.0, x + w - PAD, 104.0),
+                &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.95)),
+            );
+        } else {
+            self.text(
+                &format!("Lirik polos · {provider} (tidak sinkron per baris)"),
                 &self.f12c.clone(),
                 rect(x + PAD, 88.0, x + w - PAD, 104.0),
                 &self.dim(0.9),

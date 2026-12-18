@@ -828,10 +828,27 @@ impl App {
             t.album.clone(),
             t.duration_sec,
         );
+        // Lirik lokal (sidecar .lrc / tag) didahulukan sebelum online
+        // — lihat oasis::lyrics::fetch_lyrics_mapped.
+        let local_path = match &t.source {
+            Source::Local { path } => Some(path.clone()),
+            _ => None,
+        };
         let tx = self.tx.clone();
         self.spawn(move || {
-            let lyrics = oasis::lrclib::fetch_lyrics_mapped(&title, &artist, &album, dur, mapping);
-            let _ = tx.send(Msg::Lyrics { key, lyrics });
+            let (lyrics, attempts) = oasis::lyrics::fetch_lyrics_traced(
+                &title,
+                &artist,
+                &album,
+                dur,
+                mapping,
+                local_path.as_deref().map(std::path::Path::new),
+            );
+            let _ = tx.send(Msg::Lyrics {
+                key,
+                lyrics,
+                attempts,
+            });
         });
     }
 
@@ -3430,6 +3447,7 @@ impl App {
         self.playing = true;
         self.started = true;
         self.lyrics = None;
+        self.lyric_attempts = Vec::new();
         self.lyrics_key = track.key();
         self.lyrics_query.clear();
         self.lyrics_match = 0;
@@ -3477,7 +3495,7 @@ impl App {
         }
         // Lirik + cover di background. Lirik: mapping manual
         // (cari lirik manual v0.1.46) dipakai dulu, gagal =
-        // jatuh ke fetch otomatis.
+        // jatuh ke fetch otomatis (lokal -> LRCLIB -> Kugou -> lrc.red -> PaxSenix -> BetterLyrics).
         {
             let tx = self.tx.clone();
             let (key, title, artist, album, dur) = (
@@ -3488,10 +3506,24 @@ impl App {
                 track.duration_sec,
             );
             let mapping = self.lyric_mappings.get(&key).copied();
+            let local_path = match &track.source {
+                Source::Local { path } => Some(path.clone()),
+                _ => None,
+            };
             self.spawn(move || {
-                let lyrics =
-                    oasis::lrclib::fetch_lyrics_mapped(&title, &artist, &album, dur, mapping);
-                let _ = tx.send(Msg::Lyrics { key, lyrics });
+                let (lyrics, attempts) = oasis::lyrics::fetch_lyrics_traced(
+                    &title,
+                    &artist,
+                    &album,
+                    dur,
+                    mapping,
+                    local_path.as_deref().map(std::path::Path::new),
+                );
+                let _ = tx.send(Msg::Lyrics {
+                    key,
+                    lyrics,
+                    attempts,
+                });
             });
         }
         {
@@ -5048,9 +5080,14 @@ impl App {
                         self.peaks = peaks;
                     }
                 }
-                Msg::Lyrics { key, lyrics } => {
+                Msg::Lyrics {
+                    key,
+                    lyrics,
+                    attempts,
+                } => {
                     if key == self.lyrics_key {
                         self.lyrics = lyrics;
+                        self.lyric_attempts = attempts;
                         self.maybe_load_translation();
                     }
                 }
