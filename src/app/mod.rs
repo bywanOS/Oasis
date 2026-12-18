@@ -1012,6 +1012,8 @@ pub struct App {
     pub mini: bool,
     pub pre_mini: Option<oasis::settings::WindowPlacement>,
     pub lib_filter: u8,
+    /// Mode fullscreen: 0 Both, 1 Cover, 2 Lirik, 3 Video,
+    /// 4 Poster (batch 12, W1: cover gede + judul gede).
     pub np_mode: u8,
     pub np_menu: bool,
     pub detail_view: u8,
@@ -1885,7 +1887,7 @@ pub fn run() {
             mini: false,
             pre_mini: None,
             lib_filter: 0,
-            np_mode: settings.np_mode.min(3),
+            np_mode: settings.np_mode.min(4),
             np_menu: false,
             detail_view: settings.detail_view.min(1),
             detail_menu: false,

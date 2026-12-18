@@ -2472,7 +2472,7 @@ impl App {
                 self.translate_menu = false;
             }
             Action::NpMode(m) => {
-                self.np_mode = m.min(3);
+                self.np_mode = m.min(4);
                 self.np_menu = false;
                 if self.np_mode == 3 {
                     self.mv_status = "Nyari MV resmi…".into();
@@ -4997,6 +4997,9 @@ impl App {
                                 video_id,
                                 visitor: self.visitor.clone(),
                                 duration_sec: info.duration_sec,
+                                mime: info.mime,
+                                itag: info.itag,
+                                bitrate: info.bitrate,
                                 peaks_seed: self.peaks_seed.take(),
                             });
                             self.playing = true;

@@ -1,0 +1,37 @@
+=== cargo test (host, penuh, FINAL) ===
+running 157 tests
+test result: ok. 156 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.38s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 2 tests
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 37 tests
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+=== cargo check --tests Windows gnu ===
+warning: `oasis` (lib test) generated 1 warning (1 duplicate)
+warning: `oasis` (bin "Oasis" test) generated 4 warnings (4 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.09s
+=== cargo build release gnullvm ===
+
+warning: `oasis` (bin "Oasis") generated 4 warnings (run `cargo fix --bin "Oasis" -p oasis` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 4m 13s
+=== exe ===
+-rwxrwx--- 2 root nogroup 4378112 Dec 18 16:40 target/x86_64-pc-windows-gnullvm/release/Oasis.exe
+b2b896dd1fedb75351f75ecb271232ac17ff0a8ec443786433f7ed7bfddb4668  target/x86_64-pc-windows-gnullvm/release/Oasis.exe
+=== version resource (PE VS_FIXEDFILEINFO) ===
+FileVersion: 0.1.56.0
+ProductVersion: 0.1.56.0
+=== git status ===
+ M src/app/actions.rs
+ M src/app/draw.rs
+ M src/app/engine.rs
+ M src/app/mod.rs
+ M src/innertube.rs
+ M src/lib.rs
+ M src/settings.rs
+ M tests/core.rs
+?? docs/batch56-fix12/

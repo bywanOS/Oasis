@@ -15,6 +15,12 @@ pub enum Cmd {
         video_id: String,
         visitor: Option<String>,
         duration_sec: f64,
+        /// MimeType + itag + bitrate format yang dipilih
+        /// innertube (batch 12, W1: sumber baris Codec +
+        /// Bitrate panel Audio Pipeline).
+        mime: String,
+        itag: i64,
+        bitrate: Option<i64>,
         /// Benih peaks dari cache per lagu (sums+counts mentah);
         /// None = lagu belum pernah diputar.
         peaks_seed: Option<([f64; 160], [u64; 160])>,
@@ -74,6 +80,21 @@ pub fn list_outputs() -> Vec<OutputDevice> {
         .collect()
 }
 
+/// Info stream yang lagi jalan, buat panel Audio Pipeline
+/// (batch 12, W1). Semua datum ASLI dari engine/server:
+/// codec dari mime/itag innertube (stream) atau probe lofty
+/// (lokal), bitrate dari server/lofty, sample rate dari
+/// decoder rodio, bit depth dari probe lofty. Stream TIDAK
+/// punya bit depth (decoder rodio tidak mengeksposnya) —
+/// panel tampil "—", jangan dikarang.
+#[derive(Clone, Default)]
+pub struct StreamFacts {
+    pub codec: Option<String>,
+    pub bitrate_bps: Option<i64>,
+    pub sample_rate_hz: Option<u32>,
+    pub bit_depth: Option<u8>,
+}
+
 #[derive(Clone, Default)]
 pub struct EngineState {
     pub playing: bool,
@@ -81,6 +102,12 @@ pub struct EngineState {
     pub pos_sec: f64,
     pub ended_seq: u64,
     pub error: Option<String>,
+    /// Stream yang lagi jalan (batch 12, W1). None = tidak
+    /// ada stream (belum play / stop / habis / gagal).
+    pub stream: Option<StreamFacts>,
+    /// Nama output device yang lagi dipakai sink (batch 12,
+    /// W1). None = sink belum dibuka / sudah dilepas.
+    pub output_device: Option<String>,
     /// Posisi terakhir saat stream PUTUS (Failed, v0.1.55 R3):
     /// JANGAN di-reset ke 0 — UI menahan posisi ini + auto-
     /// recover melanjutkan dari sini, bukan ngulang dari awal
@@ -198,6 +225,21 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                                 Ok(src) => {
                                     // Lokal tidak pakai tap: peaks utuh
                                     // dihitung compute_peaks di background.
+                                    // Batch 12 W1: fakta stream buat
+                                    // panel Audio Pipeline — codec/
+                                    // bitrate/bit depth dari probe
+                                    // lofty (header saja), sample
+                                    // rate dari decoder yang jalan.
+                                    let sr = src.sample_rate().get();
+                                    let (codec, br, bd) = probe_local_file(&path);
+                                    if let Ok(mut s) = state.lock() {
+                                        s.stream = Some(StreamFacts {
+                                            codec,
+                                            bitrate_bps: br,
+                                            sample_rate_hz: Some(sr),
+                                            bit_depth: bd,
+                                        });
+                                    }
                                     player.append(src);
                                     if crossfade {
                                         player.set_volume(0.0);
@@ -230,6 +272,9 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                     video_id,
                     visitor,
                     duration_sec,
+                    mime,
+                    itag,
+                    bitrate,
                     peaks_seed,
                 } => {
                     let Some(player) = fresh_player(&mut audio, &out_id, &state, volume) else {
@@ -268,6 +313,24 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                                 reader,
                             )) {
                                 Ok(src) => {
+                                    // Batch 12 W1: fakta stream buat
+                                    // panel Audio Pipeline — codec
+                                    // dari mime/itag server, bitrate
+                                    // dari server, sample rate dari
+                                    // decoder yang jalan. Bit depth
+                                    // stream tidak tersedia ("—").
+                                    let sr = src.sample_rate().get();
+                                    let codec = oasis::codec_from_mime(&mime)
+                                        .or_else(|| oasis::codec_from_itag(itag))
+                                        .map(|c| c.to_string());
+                                    if let Ok(mut s) = state.lock() {
+                                        s.stream = Some(StreamFacts {
+                                            codec,
+                                            bitrate_bps: bitrate,
+                                            sample_rate_hz: Some(sr),
+                                            bit_depth: None,
+                                        });
+                                    }
                                     // Tap PCM (APK v15): decoder dibungkus,
                                     // sampel diteruskan apa adanya; kalau
                                     // durasi tidak dikenal, tap tidak dibuat
@@ -404,7 +467,7 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                     // ganti ujungnya sekarang, lagu lanjut.
                     if let Some(a) = audio.as_mut() {
                         if a.device.is_some() {
-                            match open_device(&out_id, &a.shared) {
+                            match open_device(&out_id, &a.shared, &state) {
                                 Ok(dev) => {
                                     let name = dev.2.clone();
                                     a.device = Some((dev.0, dev.1));
@@ -414,7 +477,7 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
                                     // Device pilihan hilang/gagal:
                                     // fallback default sistem, jujur
                                     // di status, lagu tidak mati.
-                                    match open_device(&None, &a.shared) {
+                                    match open_device(&None, &a.shared, &state) {
                                         Ok(dev) => {
                                             let name = dev.2.clone();
                                             a.device = Some((dev.0, dev.1));
@@ -501,6 +564,10 @@ fn run(rx: Receiver<Cmd>, state: Arc<Mutex<EngineState>>) {
             cur_peaks = None;
             if let Ok(mut s) = state.lock() {
                 s.peaks = Arc::new(Mutex::new(SharedPeaks::default()));
+                // Batch 12 W1: stream habis + sink dilepas =
+                // panel Audio Pipeline balik "—" semua.
+                s.stream = None;
+                s.output_device = None;
             }
             // Lagu habis/gagal: lepas device sink WASAPI/cpal sampai
             // play berikutnya (ensure_player membuka lagi). Buffer
@@ -628,10 +695,13 @@ impl<S> Drop for PeaksTap<S> {
 /// Buka sink ke device pilihan (None = default sistem).
 /// Balik (sink, player device, nama device buat status).
 /// Device pilihan yang sudah hilang = Err jujur, pemanggil
-/// yang fallback ke default.
+/// yang fallback ke default. Batch 12 W1: nama device yang
+/// berhasil dibuka dicatat ke state.output_device buat
+/// panel Audio Pipeline.
 fn open_device(
     out_id: &Option<String>,
     shared: &Arc<Mutex<rodio::mixer::MixerSource>>,
+    state: &Arc<Mutex<EngineState>>,
 ) -> Result<(rodio::MixerDeviceSink, rodio::Player, String), String> {
     use rodio::cpal::traits::{DeviceTrait, HostTrait};
     let host = rodio::cpal::default_host();
@@ -666,6 +736,9 @@ fn open_device(
     let player = rodio::Player::connect_new(&sink.mixer());
     player.append(SharedSource(shared.clone()));
     player.play();
+    if let Ok(mut s) = state.lock() {
+        s.output_device = Some(name.clone());
+    }
     Ok((sink, player, name))
 }
 
@@ -709,12 +782,12 @@ fn fresh_player<'a>(
     }
     let a = audio.as_mut()?;
     if a.device.is_none() {
-        match open_device(out_id, &a.shared) {
+        match open_device(out_id, &a.shared, state) {
             Ok(dev) => a.device = Some((dev.0, dev.1)),
             Err(e) => {
                 // Pilihan hilang pas mau play: fallback default
                 // + kabar jujur, jangan lagu gagal total.
-                match open_device(&None, &a.shared) {
+                match open_device(&None, &a.shared, state) {
                     Ok(dev) => {
                         output_news(
                             state,
@@ -779,8 +852,49 @@ fn set(state: &Arc<Mutex<EngineState>>, playing: bool, loaded: bool, error: Opti
         if loaded || error.is_none() {
             s.failed_pos = None;
         }
+        // Batch 12 W1: tidak ada lagu yang jalan = tidak ada
+        // stream yang bisa dilaporkan panel (sukses tidak
+        // kena: loaded=true di sini).
+        if !loaded {
+            s.stream = None;
+        }
         s.error = error;
     }
+}
+
+/// Probe header file lokal (lofty, batch 12 W1): codec dari
+/// tipe file, bitrate + bit depth dari properti audio. Baca
+/// header saja, bukan decode penuh. Gagal probe = semua
+/// None ("—" di panel), lagu tetap diputar normal.
+/// MP4 yang bisa diputar di sini selalu AAC (ALAC tidak
+/// didukung decoder, jadi decode-nya gagal duluan dan
+/// fakta stream dibersihkan set()).
+fn probe_local_file(path: &str) -> (Option<String>, Option<i64>, Option<u8>) {
+    use lofty::file::AudioFile;
+    use lofty::file::TaggedFileExt;
+    let Ok(tagged) = lofty::probe::Probe::open(path).and_then(|p| p.read()) else {
+        return (None, None, None);
+    };
+    let codec = match tagged.file_type() {
+        lofty::file::FileType::Aac => Some("AAC".to_string()),
+        lofty::file::FileType::Aiff => Some("AIFF".to_string()),
+        lofty::file::FileType::Ape => Some("APE".to_string()),
+        lofty::file::FileType::Dff => Some("DFF".to_string()),
+        lofty::file::FileType::Dsf => Some("DSF".to_string()),
+        lofty::file::FileType::Flac => Some("FLAC".to_string()),
+        lofty::file::FileType::Mpeg => Some("MP3".to_string()),
+        lofty::file::FileType::Mp4 => Some("AAC (M4A)".to_string()),
+        lofty::file::FileType::Mpc => Some("Musepack".to_string()),
+        lofty::file::FileType::Opus => Some("Opus".to_string()),
+        lofty::file::FileType::Vorbis => Some("Vorbis".to_string()),
+        lofty::file::FileType::Speex => Some("Speex".to_string()),
+        lofty::file::FileType::Wav => Some("WAV".to_string()),
+        lofty::file::FileType::WavPack => Some("WavPack".to_string()),
+        _ => None,
+    };
+    let props = tagged.properties();
+    let bitrate = props.audio_bitrate().map(|kbps| kbps as i64 * 1000);
+    (codec, bitrate, props.bit_depth())
 }
 
 /// Simpan peaks streaming lagu yang baru selesai/berhenti/ganti

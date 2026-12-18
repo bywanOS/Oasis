@@ -19,6 +19,10 @@ pub struct StreamInfo {
     pub content_length: Option<u64>,
     pub duration_sec: f64,
     pub client: String,
+    /// Bitrate rata-rata format (bps) dari adaptiveFormats
+    /// server — data asli buat panel Audio Pipeline (batch
+    /// 12, W1). None = server tidak kirim averageBitrate.
+    pub bitrate: Option<i64>,
 }
 
 fn post_json(url: &str, body: &Value, headers: &[(&str, &str)]) -> Result<Value, String> {
@@ -428,6 +432,7 @@ pub fn parse_player(data: &Value, client_name: &str) -> Result<StreamInfo, Strin
             .and_then(|s| s.parse::<u64>().ok()),
         duration_sec: duration,
         client: client_name.to_string(),
+        bitrate: f.get("averageBitrate").and_then(|v| v.as_i64()),
     })
 }
 
