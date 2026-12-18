@@ -4220,6 +4220,90 @@ impl App {
             }
         }
     }
+    /// Hover micro-animation Lucide (batch 13 W2, definisi
+    /// situs di oasis::icon_hover_xform — angka verbatim
+    /// dokumen W1). Dipanggil draw (icon_hover_at) SEKALI
+    /// per frame per instans tombol:
+    /// - `hovered` true + belum ada entri = mouse BARU
+    ///   masuk -> catat Instant::now(), animasi jalan dari 0.
+    /// - `hovered` true + entri ada = lanjutkan dari start
+    ///   yang sama (jangan re-start tiap frame).
+    /// - `hovered` false = mouse keluar -> entri dihapus,
+    ///   ikon kembali normal (snap — lihat lib.rs).
+    /// Kunci = (nama spesifikasi, pusat x, pusat y) —
+    /// dibulatkan ke px: layout yang sama = kunci yang sama
+    /// antar frame; resize/scroll = kunci berubah = animasi
+    /// mulai ulang dari 0 (bukan bug, cuma restart).
+    /// Reduced motion = identitas tanpa entri (gerbang
+    /// icon_anim_enabled, sama kayak animasi klik batch 11).
+    /// Ikon tanpa definisi = identitas tanpa entri (tidak
+    /// ada overhead map buat 21 ikon diam itu).
+    pub fn icon_hover_xform_for(
+        &mut self,
+        name: &'static str,
+        cx: f32,
+        cy: f32,
+        hovered: bool,
+    ) -> oasis::HoverXform {
+        if !self.icon_anim_enabled() {
+            return oasis::HoverXform::IDENTITY;
+        }
+        if oasis::icon_hover_duration_ms(name).is_none() {
+            return oasis::HoverXform::IDENTITY;
+        }
+        let key = (name, cx.round() as i32, cy.round() as i32);
+        if !hovered {
+            self.icon_hover.retain(|(k, _)| *k != key);
+            return oasis::HoverXform::IDENTITY;
+        }
+        let start = match self.icon_hover.iter().find(|(k, _)| *k == key) {
+            Some((_, start)) => *start,
+            None => {
+                let now = std::time::Instant::now();
+                self.icon_hover.push((key, now));
+                now
+            }
+        };
+        let elapsed = start.elapsed().as_millis();
+        oasis::icon_hover_xform(name, elapsed, true).unwrap_or(oasis::HoverXform::IDENTITY)
+    }
+    /// Ada animasi hover yang masih jalan? Dipakai tick
+    /// buat timer 16ms + invalidate (pola hero/strip/
+    /// vinyl/batch 11). Entri yang animasinya sudah selesai
+    /// (keyframe habis / spring menetap) = false — timer
+    /// balik 250ms, idle tetap hemat.
+    pub fn icon_hover_animating(&self) -> bool {
+        if !self.icon_anim_enabled() {
+            return false;
+        }
+        let now = std::time::Instant::now();
+        self.icon_hover.iter().any(|((name, _, _), start)| {
+            let Some(dur) = oasis::icon_hover_duration_ms(name) else {
+                return false;
+            };
+            now.duration_since(*start).as_millis() < dur as u128
+        })
+    }
+    /// Buang entri hover yang ikonnya sudah tidak digambar
+    /// lagi (menu ditutup, halaman pindah, tombol hilang)
+    /// — entri itu tidak akan pernah dihapus lewat draw
+    /// karena draw-nya tidak jalan. Grace 2 dtk sesudah
+    /// durasi habis, supaya entri yang mouse-nya masih di
+    /// atas tombol (animasi selesai, tahan spring) tidak
+    /// ikut terbuang lalu re-start pas frame berikutnya.
+    /// Dipanggil tick, sebelum icon_hover_animating.
+    pub fn icon_hover_prune(&mut self) {
+        if self.icon_hover.is_empty() {
+            return;
+        }
+        let now = std::time::Instant::now();
+        self.icon_hover.retain(|((name, _, _), start)| {
+            let Some(dur) = oasis::icon_hover_duration_ms(name) else {
+                return false;
+            };
+            now.duration_since(*start).as_millis() < dur as u128 + 2000
+        });
+    }
     /// Lepas drag strip: geser < 6px = KLIK (dispatch ulang
     /// hit teratas di titik lepas, kecuali hit strip
     /// sendiri); geser jauh = BERHENTI DI SITU (v0.1.56 fix
@@ -4637,7 +4721,12 @@ impl App {
         // vinyl — selesai balik 250ms, idle tetap hemat.
         self.icon_anim_expire();
         self.icon_anim_edge_detect();
-        let icon_animating = self.icon_animating();
+        // Hover micro-animation Lucide (batch 13 W2):
+        // prune entri basi + timer 16ms selama ada hover
+        // yang masih jalan (pola yang sama kayak hero/
+        // strip/vinyl/batch 11).
+        self.icon_hover_prune();
+        let icon_animating = self.icon_animating() || self.icon_hover_animating();
         // Slide carousel halus (Mr Wan 19:29 WIB): timer tick
         // 250ms bikin animasi patah 4fps. Pas animasi jalan
         // timer dipercepat 16ms (~60fps), selesai balik 250ms

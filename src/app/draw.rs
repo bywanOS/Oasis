@@ -612,6 +612,96 @@ impl App {
         }
     }
 
+    /// Ikon Lucide + ROTASI whole-mask (batch 13 W2, hover
+    /// micro-animation): sama kayak icon_at, tapi mask
+    /// diputar `rot_deg` derajat terhadap pusat bbox
+    /// (cx, cy) — pusat rotasi situs (transformOrigin
+    /// 12px 12px = tengah glyph 24px). `rot_deg` 0 =
+    /// langsung icon_at (tanpa SetTransform — nol overhead
+    /// buat ikon diam). Transform DIBANGUN dari transform
+    /// yang sedang aktif (GetTransform): rotasi diterapkan
+    /// DALAM ruang konten dulu, lalu transform aktif
+    /// (geser titlebar / mini / fullscreen) — jadi benar
+    /// di semua jalur draw, bukan cuma konten normal.
+    /// Transform aktif DIPULIHKAN sesudah gambar, jadi
+    /// gambar berikutnya tidak ikut muter.
+    /// D2D1MakeRotateMatrix angle = DERAJAT (sama kayak
+    /// vinyl batch 18-22), bukan radian.
+    fn icon_at_rot(
+        &mut self,
+        name: &'static str,
+        cx: f32,
+        cy: f32,
+        size: f32,
+        c: D2D1_COLOR_F,
+        sx: f32,
+        sy: f32,
+        opacity: f32,
+        rot_deg: f32,
+    ) {
+        if rot_deg == 0.0 {
+            self.icon_at(name, cx, cy, size, c, sx, sy, opacity);
+            return;
+        }
+        use windows::Foundation::Numerics::Matrix3x2;
+        let mut cur = Matrix3x2::identity();
+        unsafe {
+            self.target.GetTransform(&mut cur);
+            // rotasi dulu (ruang konten), lalu transform aktif:
+            // p * (R * cur) = (p * R) * cur.
+            let m = Matrix3x2::rotation(rot_deg, cx, cy) * cur;
+            self.target.SetTransform(&m);
+        }
+        self.icon_at(name, cx, cy, size, c, sx, sy, opacity);
+        unsafe {
+            self.target.SetTransform(&cur);
+        }
+    }
+
+    /// Ikon Lucide + hover micro-animation (batch 13 W2):
+    /// `spec` = nama spesifikasi animasi di
+    /// oasis::icon_hover_xform (biasanya sama dengan `name`,
+    /// kecuali heart: spec "heart", mask "heart-fill" /
+    /// "heart-outline"). `hovered` dihitung pemanggil
+    /// (hov / hov_raw — titlebar pakai hov_raw, konten
+    /// pakai hov). Transform hover (dx/dy/rot/scale/
+    /// opacity) DITAMBAH ke skala/opacity dasar (sx/sy/
+    /// opacity) — jadi pop klik batch 11 (nav_scale,
+    /// icon_pop) tetap jalan, hover menumpang di atasnya.
+    /// Ikon tanpa definisi = icon_at biasa, nol perubahan
+    /// visual maupun perilaku.
+    #[allow(clippy::too_many_arguments)]
+    fn icon_hover_at(
+        &mut self,
+        spec: &'static str,
+        name: &'static str,
+        cx: f32,
+        cy: f32,
+        size: f32,
+        c: D2D1_COLOR_F,
+        sx: f32,
+        sy: f32,
+        opacity: f32,
+        hovered: bool,
+    ) {
+        let xf = self.icon_hover_xform_for(spec, cx, cy, hovered);
+        if xf.is_identity() {
+            self.icon_at(name, cx, cy, size, c, sx, sy, opacity);
+            return;
+        }
+        self.icon_at_rot(
+            name,
+            cx + xf.dx,
+            cy + xf.dy,
+            size,
+            c,
+            sx * xf.scale,
+            sy * xf.scale,
+            opacity * xf.opacity,
+            xf.rot_deg,
+        );
+    }
+
     /// Wash hover + rect tombol ikon (v0.1.56 fix batch 11
     /// W2): diekstrak dari icon_btn supaya tombol ikon
     /// beranimasi (play/heart/mode) memakai wash + hit yang
@@ -646,7 +736,14 @@ impl App {
         tip: &'static str,
     ) {
         let r = self.icon_btn_bg(cx, cy, box_size);
-        self.icon(icon, cx, cy, icon_size, c);
+        // Batch 13 W2: hover micro-animation Lucide (situs)
+        // — ikon tanpa definisi = icon_at biasa, nol
+        // perubahan. Ikon beranimasi (plus, search,
+        // chevron-*, check, download, maximize, dst) ikut
+        // definisi situs; shuffle/repeat/volume/skip/dll
+        // tetap diam (lihat BUILD-W2.md).
+        let hovered = self.hov(r);
+        self.icon_hover_at(icon, icon, cx, cy, icon_size, c, 1.0, 1.0, 1.0, hovered);
         self.hit(r, action, Some(tip));
     }
 
@@ -672,13 +769,16 @@ impl App {
             self.icon_at(from, cx, cy, icon_size, c, fsx, 1.0, fa);
             self.icon_at(to_name, cx, cy, icon_size, c, tsx, 1.0, ta);
         } else {
-            self.icon(
-                if self.playing { "pause" } else { "play" },
-                cx,
-                cy,
-                icon_size,
-                c,
-            );
+            // Batch 13 W2: hover wiggle situs (play x
+            // [0,-1,2,0] + rot [0,-10,0,0], 500ms) HANYA
+            // pas tidak ada morph klik batch 11 yang jalan
+            // — klik menang, hover tidak menumpang di atas
+            // morph (dua transform sekaligus = goyang dobel).
+            // Glyph "pause" tidak punya definisi hover
+            // (stagger dua rect situs tidak portabel) = diam.
+            let glyph = if self.playing { "pause" } else { "play" };
+            let hovered = self.hov(r);
+            self.icon_hover_at(glyph, glyph, cx, cy, icon_size, c, 1.0, 1.0, 1.0, hovered);
         }
         self.hit(
             r,
@@ -732,20 +832,37 @@ impl App {
             };
             self.icon_at(name, cx, cy, icon_size, col, scale, scale, 1.0);
         } else if liked {
-            self.icon(
+            // Batch 13 W2: hover pulse situs (heart scale
+            // [1,1.08,1], 450ms, repeat 2) HANYA pas tidak
+            // ada pop klik batch 11 yang jalan — klik menang.
+            // Spec "heart", mask "heart-fill" (situs tidak
+            // punya definisi toggle isi outline<->fill).
+            let hovered = self.hov(r);
+            self.icon_hover_at(
+                "heart",
                 "heart-fill",
                 cx,
                 cy,
                 icon_size,
                 color(SAND().0, SAND().1, SAND().2, 1.0),
+                1.0,
+                1.0,
+                1.0,
+                hovered,
             );
         } else {
-            self.icon(
+            let hovered = self.hov(r);
+            self.icon_hover_at(
+                "heart",
                 "heart-outline",
                 cx,
                 cy,
                 icon_size,
                 color(INK().0, INK().1, INK().2, 0.9),
+                1.0,
+                1.0,
+                1.0,
+                hovered,
             );
         }
         self.hit(r, action, Some(tip));
@@ -826,7 +943,12 @@ impl App {
         let gx = (r.left + r.right - group) / 2.0;
         let cy = (r.top + r.bottom) / 2.0;
         if let Some(ic) = icon {
-            self.icon(ic, gx + iw / 2.0, cy, 18.0, fg);
+            // Batch 13 W2: hover micro-animation Lucide —
+            // hover = seluruh pill (bukan cuma ikon). Pill
+            // "Play" = wiggle play; pill "Shuffle"/"Tidak
+            // tertarik" (eye-off) = diam (tidak ada definisi).
+            let hovered = self.hov(r);
+            self.icon_hover_at(ic, ic, gx + iw / 2.0, cy, 18.0, fg, 1.0, 1.0, 1.0, hovered);
         }
         self.text(
             label,
@@ -1026,12 +1148,19 @@ impl App {
                 &self.brush(color(CARD().0, CARD().1, CARD().2, 0.92)),
             );
             let (tcx, tcy) = ((tab.left + tab.right) / 2.0, (tab.top + tab.bottom) / 2.0);
-            self.icon(
+            // Batch 13 W2: chevron-left hover (geser kiri
+            // 2px, 500ms, situs).
+            self.icon_hover_at(
+                "chevron-left",
                 "chevron-left",
                 tcx,
                 tcy,
                 18.0,
                 color(TURQ().0, TURQ().1, TURQ().2, 0.95),
+                1.0,
+                1.0,
+                1.0,
+                self.hov(tab),
             );
             self.hit(tab, Action::NpToggle, Some("Tampilkan Now Playing"));
         }
@@ -1231,7 +1360,22 @@ impl App {
                     &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.18)),
                 );
             }
-            self.icon(name, cx, cy, 20.0, color(INK().0, INK().1, INK().2, a));
+            // Batch 13 W2: hover micro-animation Lucide
+            // (adaptasi: arrow geser x [0,+/-3,0], 400ms).
+            // Panah mati (can=false, alpha 0,35) tidak
+            // beranimasi — hover cuma kalau bisa diklik.
+            self.icon_hover_at(
+                name,
+                name,
+                cx,
+                cy,
+                20.0,
+                color(INK().0, INK().1, INK().2, a),
+                1.0,
+                1.0,
+                1.0,
+                can && self.hov_raw(r),
+            );
             if can {
                 self.hit_raw(r, act, Some(tip));
             }
@@ -1252,12 +1396,20 @@ impl App {
                 self.fill(r, &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.16)));
             }
             let (cx, cy) = ((r.left + r.right) / 2.0, TITLEBAR_H / 2.0);
-            self.icon(
+            // Batch 13 W2: gear settings putar 180 spring
+            // situs (stiffness 50, damping 10). Titlebar =
+            // koordinat window, jadi hov_raw (bukan hov).
+            self.icon_hover_at(
+                "settings",
                 "settings",
                 cx,
                 cy,
                 20.0,
                 color(INK().0, INK().1, INK().2, 0.9),
+                1.0,
+                1.0,
+                1.0,
+                self.hov_raw(r),
             );
             self.hit_raw(r, Action::TabSettings, Some("Pengaturan"));
         }
@@ -1429,16 +1581,24 @@ impl App {
         }
         self.rr(r, 24.0, &self.brush(color(0.02, 0.05, 0.07, bg_a)));
         let (cx, cy) = ((r.left + r.right) / 2.0, (r.top + r.bottom) / 2.0);
-        self.icon(
-            if left {
-                "chevron-left"
-            } else {
-                "chevron-right"
-            },
+        // Batch 13 W2: chevron strip geser +/-2px situs.
+        // Opacity ikut ch_a (pill meredup pas strip jalan).
+        let chev = if left {
+            "chevron-left"
+        } else {
+            "chevron-right"
+        };
+        self.icon_hover_at(
+            chev,
+            chev,
             cx,
             cy,
             28.0,
             color(1.0, 1.0, 1.0, ch_a),
+            1.0,
+            1.0,
+            1.0,
+            hov,
         );
         self.hit(
             r,
@@ -1533,7 +1693,13 @@ impl App {
                 _ => 1.0,
             };
             if collapsed {
-                self.icon_at(
+                // Batch 13 W2: hover micro-animation Lucide
+                // menumpang di atas pop nav batch 11
+                // (nav_scale): compass = putar 360 spring;
+                // house/library/history = diam (tidak ada
+                // definisi portabel).
+                self.icon_hover_at(
+                    icon,
                     icon,
                     x + rw / 2.0,
                     y + 22.0,
@@ -1542,10 +1708,12 @@ impl App {
                     nav_scale,
                     nav_scale,
                     1.0,
+                    self.hov(r),
                 );
                 self.hit(r, *action, Some(label));
             } else {
-                self.icon_at(
+                self.icon_hover_at(
+                    icon,
                     icon,
                     r.left + 28.0,
                     y + 22.0,
@@ -1554,6 +1722,7 @@ impl App {
                     nav_scale,
                     nav_scale,
                     1.0,
+                    self.hov(r),
                 );
                 self.text(
                     label,
@@ -1579,12 +1748,19 @@ impl App {
                 RADIUS,
                 &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
             );
-            self.icon(
+            // Batch 13 W2: search sidebar lompat kecil
+            // situs (x [0,0,-3,0], y [0,-4,0,0], 1000ms).
+            self.icon_hover_at(
+                "search",
                 "search",
                 sbox.left + 20.0,
                 y + 18.0,
                 16.0,
                 color(DIM().0, DIM().1, DIM().2, 1.0),
+                1.0,
+                1.0,
+                1.0,
+                self.hov(sbox),
             );
             let shown = if self.search_text.is_empty() {
                 "Search".to_string()
@@ -1666,12 +1842,20 @@ impl App {
             if collapsed && active {
                 self.outline_rr(chip, RADIUS_SM);
             }
-            self.icon(
+            // Batch 13 W2: heart/download/folder-open di
+            // chip baris Library — heart pulse, download y+2
+            // (adaptasi), folder-open goyang rotate situs.
+            self.icon_hover_at(
+                icon,
                 icon,
                 (chip.left + chip.right) / 2.0,
                 y + 22.0,
                 17.0,
                 on_fill_c(tint, 1.0),
+                1.0,
+                1.0,
+                1.0,
+                self.hov(r),
             );
             if !collapsed {
                 let lc = if active {
@@ -1830,20 +2014,32 @@ impl App {
                         RADIUS_SM,
                     );
                 }
-                self.icon(
+                // Batch 13 W2: plus baris Playlist sidebar
+                // putar 180 spring situs.
+                self.icon_hover_at(
+                    "plus",
                     "plus",
                     x + rw / 2.0,
                     y + 22.0,
                     20.0,
                     color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(pr),
                 );
             } else {
-                self.icon(
+                self.icon_hover_at(
+                    "plus",
                     "plus",
                     pr.left + 28.0,
                     y + 22.0,
                     20.0,
                     color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(pr),
                 );
                 let plc = if pl_active {
                     color(TURQ().0, TURQ().1, TURQ().2, 1.0)
@@ -3127,12 +3323,20 @@ impl App {
                     RADIUS,
                     &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.16)),
                 );
-                self.icon(
+                // Batch 13 W2: check menu timeline = pop
+                // scale 0.5->1 + fade (SEBAGIAN situs; bagian
+                // draw pathLength tidak bisa).
+                self.icon_hover_at(
+                    "check",
                     "check",
                     r.right - 20.0,
                     r.top + 20.0,
                     16.0,
                     color(SAND().0, SAND().1, SAND().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(r),
                 );
             } else if self.hov(r) {
                 self.rr(
@@ -3216,12 +3420,19 @@ impl App {
             );
             let active = self.theme == i;
             if active {
-                self.icon(
+                // Batch 13 W2: check menu theme = pop scale
+                // 0.5->1 + fade (SEBAGIAN situs).
+                self.icon_hover_at(
+                    "check",
                     "check",
                     r.right - 20.0,
                     (r.top + r.bottom) / 2.0,
                     16.0,
                     color(SAND().0, SAND().1, SAND().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(r),
                 );
             } else if self.hov(r) {
                 self.rr(
@@ -3296,12 +3507,19 @@ impl App {
             );
             let active = self.quality_stream == i;
             if active {
-                self.icon(
+                // Batch 13 W2: check menu kualitas = pop scale
+                // 0.5->1 + fade (SEBAGIAN situs).
+                self.icon_hover_at(
+                    "check",
                     "check",
                     r.right - 20.0,
                     (r.top + r.bottom) / 2.0,
                     16.0,
                     color(SAND().0, SAND().1, SAND().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(r),
                 );
             } else if self.hov(r) {
                 self.rr(
@@ -3374,8 +3592,19 @@ impl App {
                          &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)));
                 // 0.1.56 fix batch 4 (ITEM C): ▾ teks ganti
                 // ikon Lucide chevron-down (tofu di Wine).
-                app.icon("chevron-down", br.right - 17.0, (br.top + br.bottom) / 2.0, 16.0,
-                         color(TURQ().0, TURQ().1, TURQ().2, 1.0));
+                // Batch 13 W2: chevron dropdown turun 2px situs.
+                app.icon_hover_at(
+                    "chevron-down",
+                    "chevron-down",
+                    br.right - 17.0,
+                    (br.top + br.bottom) / 2.0,
+                    16.0,
+                    color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    app.hov(br),
+                );
                 app.hit(br, Action::ThemeMenu, Some("Pilih theme"));
             }
             ry += 60.0;
@@ -3420,8 +3649,19 @@ impl App {
                          &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)));
                 // 0.1.56 fix batch 4 (ITEM C): ▾ teks ganti
                 // ikon Lucide chevron-down (tofu di Wine).
-                app.icon("chevron-down", br.right - 17.0, (br.top + br.bottom) / 2.0, 16.0,
-                         color(TURQ().0, TURQ().1, TURQ().2, 1.0));
+                // Batch 13 W2: chevron dropdown turun 2px situs.
+                app.icon_hover_at(
+                    "chevron-down",
+                    "chevron-down",
+                    br.right - 17.0,
+                    (br.top + br.bottom) / 2.0,
+                    16.0,
+                    color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    app.hov(br),
+                );
                 app.hit(br, Action::TimelineMenu, Some("Pilih gaya timeline seek"));
             }
             y += 44.0 + 6.0 * 60.0 + 24.0;
@@ -3481,8 +3721,19 @@ impl App {
                          &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)));
                 // 0.1.56 fix batch 4 (ITEM C): ▾ teks ganti
                 // ikon Lucide chevron-down (tofu di Wine).
-                app.icon("chevron-down", br.right - 17.0, (br.top + br.bottom) / 2.0, 16.0,
-                         color(TURQ().0, TURQ().1, TURQ().2, 1.0));
+                // Batch 13 W2: chevron dropdown turun 2px situs.
+                app.icon_hover_at(
+                    "chevron-down",
+                    "chevron-down",
+                    br.right - 17.0,
+                    (br.top + br.bottom) / 2.0,
+                    16.0,
+                    color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    app.hov(br),
+                );
                 app.hit(br, Action::QualityMenu, Some("Pilih kualitas streaming"));
             }
             ry += 60.0;
@@ -3972,12 +4223,19 @@ None,
                 );
             }
         }
-        self.icon(
+        // Batch 13 W2: search kotak cari Home lompat kecil
+        // situs (x [0,0,-3,0], y [0,-4,0,0], 1000ms).
+        self.icon_hover_at(
+            "search",
             "search",
             sbox.left + 24.0,
             (sbox.top + sbox.bottom) / 2.0,
             20.0,
             color(DIM().0, DIM().1, DIM().2, 1.0),
+            1.0,
+            1.0,
+            1.0,
+            self.hov(sbox),
         );
         let shown = if self.search_text.is_empty() {
             "Cari lagu, artis, album…".to_string()
@@ -4009,12 +4267,18 @@ None,
             RADIUS,
             &self.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
         );
-        self.icon(
+        // Batch 13 W2: tombol Cari (search) lompat kecil situs.
+        self.icon_hover_at(
+            "search",
             "search",
             (go.left + go.right) / 2.0,
             (go.top + go.bottom) / 2.0,
             20.0,
             on_fill_c(SAND(), 1.0),
+            1.0,
+            1.0,
+            1.0,
+            self.hov(go),
         );
         self.hit(go, Action::SearchGo, Some("Cari"));
         // Tombol view (0.1.56): ikon mode aktif + ▾, hit
@@ -5460,12 +5724,18 @@ None,
             20.0,
             &self.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
         );
-        self.icon(
+        // Batch 13 W2: heart kartu Liked = pulse situs.
+        self.icon_hover_at(
+            "heart",
             "heart",
             liked_r.left + 34.0,
             liked_r.top + 32.0,
             20.0,
             on_fill_c(SAND(), 1.0),
+            1.0,
+            1.0,
+            1.0,
+            self.hov(liked_r),
         );
         self.text(
             "Lagu Disukai",
@@ -5502,12 +5772,19 @@ None,
             20.0,
             &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
         );
-        self.icon(
+        // Batch 13 W2: download kartu Downloads = y +2
+        // (adaptasi whole-mask, baki ikut turun).
+        self.icon_hover_at(
+            "download",
             "download",
             dl_r.left + 34.0,
             dl_r.top + 32.0,
             20.0,
             color(DIM().0, DIM().1, DIM().2, 1.0),
+            1.0,
+            1.0,
+            1.0,
+            self.hov(dl_r),
         );
         self.text(
             "Downloads",
@@ -5971,12 +6248,19 @@ None,
             &desc_b,
         );
         if active {
-            self.icon(
+            // Batch 13 W2: check baris Settings = pop scale
+            // 0.5->1 + fade (SEBAGIAN situs).
+            self.icon_hover_at(
+                "check",
                 "check",
                 r.right - 22.0,
                 (r.top + r.bottom) / 2.0,
                 18.0,
                 color(BG().0, BG().1, BG().2, 1.0),
+                1.0,
+                1.0,
+                1.0,
+                self.hov(r),
             );
         }
         self.hit(r, action, None);
@@ -6827,12 +7111,19 @@ None,
                 &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.14)),
             );
         }
-        self.icon(
+        // Batch 13 W2: plus "Playlist baru" putar 180
+        // spring situs.
+        self.icon_hover_at(
+            "plus",
             "plus",
             r.left + 23.0,
             (r.top + r.bottom) / 2.0,
             18.0,
             color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+            1.0,
+            1.0,
+            1.0,
+            self.hov(r),
         );
         self.text(
             "Playlist baru",
@@ -6861,12 +7152,20 @@ None,
                 );
             }
             if let Some(ic) = icon {
-                self.icon(
+                // Batch 13 W2: ikon baris menu lagu — play
+                // wiggle, heart pulse, download y+2 (adaptasi),
+                // plus putar 180; sisanya diam.
+                self.icon_hover_at(
+                    ic,
                     ic,
                     r.left + 23.0,
                     (r.top + r.bottom) / 2.0,
                     18.0,
                     color(INK().0, INK().1, INK().2, 0.85),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(r),
                 );
             }
             self.text(
@@ -6926,12 +7225,19 @@ None,
                     &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.10)),
                 );
             }
-            self.icon(
+            // Batch 13 W2: plus putar 180 spring situs,
+            // download y+2 (adaptasi).
+            self.icon_hover_at(
+                icon,
                 icon,
                 r.left + 23.0,
                 (r.top + r.bottom) / 2.0,
                 18.0,
                 color(INK().0, INK().1, INK().2, 0.85),
+                1.0,
+                1.0,
+                1.0,
+                self.hov(r),
             );
             self.text(
                 label,
@@ -7183,12 +7489,20 @@ None,
                 );
             }
             if let Some(ic) = icon {
-                self.icon(
+                // Batch 13 W2: ikon baris menu playlist —
+                // download y+2 (adaptasi), plus putar 180;
+                // sisanya diam.
+                self.icon_hover_at(
+                    ic,
                     ic,
                     r.left + 23.0,
                     (r.top + r.bottom) / 2.0,
                     18.0,
                     color(INK().0, INK().1, INK().2, 0.85),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(r),
                 );
             }
             self.text(
@@ -7708,12 +8022,19 @@ None,
                         );
                     }
                 }
-                self.icon(
+                // Batch 13 W2: search kotak cari Lokal lompat
+                // kecil situs.
+                self.icon_hover_at(
+                    "search",
                     "search",
                     box_r.left + 24.0,
                     (box_r.top + box_r.bottom) / 2.0,
                     20.0,
                     color(DIM().0, DIM().1, DIM().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(box_r),
                 );
                 let shown = if self.search_text.is_empty() {
                     "Cari lagu, artis, album…".to_string()
@@ -7751,12 +8072,19 @@ None,
                     RADIUS,
                     &self.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
                 );
-                self.icon(
+                // Batch 13 W2: tombol Cari (search) lompat
+                // kecil situs.
+                self.icon_hover_at(
+                    "search",
                     "search",
                     (go.left + go.right) / 2.0,
                     (go.top + go.bottom) / 2.0,
                     20.0,
                     on_fill_c(SAND(), 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(go),
                 );
                 self.hit(go, Action::SearchGo, Some("Cari"));
             }
@@ -7771,12 +8099,19 @@ None,
                     RADIUS,
                     &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
                 );
-                self.icon(
+                // Batch 13 W2: folder-open kotak folder Lokal
+                // goyang rotate situs.
+                self.icon_hover_at(
+                    "folder-open",
                     "folder-open",
                     box_r.left + 24.0,
                     (box_r.top + box_r.bottom) / 2.0,
                     20.0,
                     color(DIM().0, DIM().1, DIM().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(box_r),
                 );
                 self.text(
                     &label,
@@ -7795,12 +8130,19 @@ None,
                     RADIUS,
                     &self.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
                 );
-                self.icon(
+                // Batch 13 W2: folder-open tombol Buka folder
+                // goyang rotate situs.
+                self.icon_hover_at(
+                    "folder-open",
                     "folder-open",
                     (b1.left + b1.right) / 2.0,
                     (b1.top + b1.bottom) / 2.0,
                     20.0,
                     on_fill_c(SAND(), 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(b1),
                 );
                 self.hit(b1, Action::PickFolder, Some("Buka folder"));
                 let b2 = rect(b1.right + 8.0, top, x + w - PAD, top + 44.0);
@@ -7809,12 +8151,19 @@ None,
                     RADIUS,
                     &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
                 );
-                self.icon(
+                // Batch 13 W2: plus tombol Tambah file putar
+                // 180 spring situs.
+                self.icon_hover_at(
+                    "plus",
                     "plus",
                     (b2.left + b2.right) / 2.0,
                     (b2.top + b2.bottom) / 2.0,
                     20.0,
                     color(INK().0, INK().1, INK().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(b2),
                 );
                 self.hit(b2, Action::PickFiles, Some("Tambah file"));
             }
@@ -8635,12 +8984,19 @@ None,
                 } else {
                     "chevron-down"
                 };
-                self.icon(
+                // Batch 13 W2: chevron ciut/expand antrean
+                // geser +/-2px situs.
+                self.icon_hover_at(
+                    icon,
                     icon,
                     (tog_r.left + tog_r.right) / 2.0,
                     cy,
                     18.0,
                     color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(tog_r),
                 );
                 self.hit(
                     tog_r,
@@ -8727,12 +9083,19 @@ None,
                 let group = 16.0 + 6.0 + tw;
                 let gx = (pill_r.left + pill_r.right - group) / 2.0;
                 let cy2 = (pill_r.top + pill_r.bottom) / 2.0;
-                self.icon(
+                // Batch 13 W2: arrow-left fullscreen geser
+                // x [0,3,0] (adaptasi, batang tidak memendek).
+                self.icon_hover_at(
+                    "arrow-left",
                     "arrow-left",
                     gx + 8.0,
                     cy2,
                     16.0,
                     color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(pill_r),
                 );
                 self.text(
                     "Kembali",
@@ -9039,12 +9402,18 @@ None,
         );
         // 0.1.56 fix batch 4 (ITEM C): ▾ teks ganti ikon
         // Lucide chevron-down (tofu di Wine).
-        self.icon(
+        // Batch 13 W2: chevron dropdown terjemahan turun 2px.
+        self.icon_hover_at(
+            "chevron-down",
             "chevron-down",
             r.right - 15.0,
             (r.top + r.bottom) / 2.0,
             16.0,
             color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+            1.0,
+            1.0,
+            1.0,
+            self.hov(r),
         );
         self.hit(r, Action::TranslateMenu, Some("Terjemahan lirik"));
     }
@@ -9110,12 +9479,19 @@ None,
             // centang pasir + label turquoise; hover 0.08 hanya
             // pas tidak aktif.
             if active {
-                self.icon(
+                // Batch 13 W2: check menu terjemahan = pop
+                // scale 0.5->1 + fade (SEBAGIAN situs).
+                self.icon_hover_at(
+                    "check",
                     "check",
                     r.right - 20.0,
                     (r.top + r.bottom) / 2.0,
                     16.0,
                     color(SAND().0, SAND().1, SAND().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(r),
                 );
             } else if self.hov(r) {
                 self.rr(
@@ -9214,12 +9590,19 @@ None,
                 );
             }
         }
-        self.icon(
+        // Batch 13 W2: search kotak cari lirik lompat kecil
+        // situs (x [0,0,-3,0], y [0,-4,0,0], 1000ms).
+        self.icon_hover_at(
+            "search",
             "search",
             box_r.left + 22.0,
             (box_r.top + box_r.bottom) / 2.0,
             18.0,
             color(DIM().0, DIM().1, DIM().2, 1.0),
+            1.0,
+            1.0,
+            1.0,
+            self.hov(box_r),
         );
         let shown = if self.lyrics_query.is_empty() {
             "Cari di lirik…".to_string()
@@ -9311,12 +9694,19 @@ None,
                 RADIUS_SM,
                 &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
             );
-            self.icon(
+            // Batch 13 W2: chevron prev/next lirik geser
+            // +/-2px situs (500ms).
+            self.icon_hover_at(
+                icon,
                 icon,
                 (br.left + br.right) / 2.0,
                 (br.top + br.bottom) / 2.0,
                 18.0,
                 color(INK().0, INK().1, INK().2, 0.95),
+                1.0,
+                1.0,
+                1.0,
+                self.hov(br),
             );
             self.hit(br, *act, Some(tip));
         }
@@ -9946,12 +10336,19 @@ None,
                 11.0,
                 &self.brush(color(CARD().0, CARD().1, CARD().2, 0.92)),
             );
-            self.icon(
+            // Batch 13 W2: chevron strip rail kanan geser
+            // kanan 2px situs.
+            self.icon_hover_at(
+                "chevron-right",
                 "chevron-right",
                 (strip.left + strip.right) / 2.0,
                 cy,
                 18.0,
                 color(TURQ().0, TURQ().1, TURQ().2, 0.95),
+                1.0,
+                1.0,
+                1.0,
+                self.hov(r),
             );
             // Zona divider lama (2..22) tetap didaftar juga —
             // klik di 8px paling tepi tetap mulai drag/buka,
@@ -10003,12 +10400,19 @@ None,
                     11.0,
                     &self.brush(color(CARD().0, CARD().1, CARD().2, 0.92)),
                 );
-                self.icon(
+                // Batch 13 W2: chevron strip rail kanan
+                // geser kanan 2px situs.
+                self.icon_hover_at(
+                    "chevron-right",
                     "chevron-right",
                     (strip.left + strip.right) / 2.0,
                     cy,
                     18.0,
                     color(TURQ().0, TURQ().1, TURQ().2, 0.95),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(strip),
                 );
                 self.hit(
                     strip,
@@ -10206,7 +10610,20 @@ None,
             } else {
                 color(INK().0, INK().1, INK().2, 0.92)
             };
-            self.icon(icon, row.left + 24.0, (row.top + row.bottom) / 2.0, 20.0, c);
+            // Batch 13 W2: moon menu Sleep timer goyang
+            // rotate situs; picture-in-picture-2 diam.
+            self.icon_hover_at(
+                icon,
+                icon,
+                row.left + 24.0,
+                (row.top + row.bottom) / 2.0,
+                20.0,
+                c,
+                1.0,
+                1.0,
+                1.0,
+                self.hov(row),
+            );
             self.text(
                 label,
                 &self.f13.clone(),
@@ -10299,12 +10716,19 @@ None,
                 );
             }
             if active {
-                self.icon(
+                // Batch 13 W2: check menu output audio = pop
+                // scale 0.5->1 + fade (SEBAGIAN situs).
+                self.icon_hover_at(
+                    "check",
                     "check",
                     row.left + 22.0,
                     (row.top + row.bottom) / 2.0,
                     16.0,
                     color(SAND().0, SAND().1, SAND().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(row),
                 );
             }
             self.text(
@@ -10383,12 +10807,19 @@ None,
                 None,
             );
         }
-        self.icon(
+        // Batch 13 W2: moon sleep timer goyang rotate
+        // situs ([0,-10,10,-5,5,0], 1200ms, easeInOut).
+        self.icon_hover_at(
+            "moon",
             "moon",
             r.left + 28.0,
             r.top + 24.0,
             18.0,
             color(SAND().0, SAND().1, SAND().2, 1.0),
+            1.0,
+            1.0,
+            1.0,
+            self.hov(r),
         );
         self.text(
             "Sleep timer",
@@ -11047,12 +11478,19 @@ None,
         );
         // 0.1.56 fix batch 4 (ITEM C): ▾ teks ganti ikon
         // Lucide chevron-down (tofu di Wine).
-        self.icon(
+        // Batch 13 W2: chevron dropdown mode fullscreen
+        // turun 2px situs.
+        self.icon_hover_at(
+            "chevron-down",
             "chevron-down",
             dd.right - 16.0,
             (dd.top + dd.bottom) / 2.0,
             16.0,
             color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+            1.0,
+            1.0,
+            1.0,
+            self.hov(dd),
         );
         self.hit(dd, Action::NpMenu, Some("Mode tampilan"));
         // Pill bahasa terjemahan di samping dropdown mode
@@ -11089,12 +11527,19 @@ None,
                 // pas tidak aktif.
                 let active = i as u8 == self.np_mode;
                 if active {
-                    self.icon(
+                    // Batch 13 W2: check dropdown mode NP = pop
+                    // scale 0.5->1 + fade (SEBAGIAN situs).
+                    self.icon_hover_at(
+                        "check",
                         "check",
                         r.right - 20.0,
                         (r.top + r.bottom) / 2.0,
                         16.0,
                         color(SAND().0, SAND().1, SAND().2, 1.0),
+                        1.0,
+                        1.0,
+                        1.0,
+                        self.hov(r),
                     );
                 } else if self.hov(r) {
                     self.rr(
