@@ -51,7 +51,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 // Token layout: satu skala spacing kelipatan 4.
 pub const PAD: f32 = 16.0;
 pub const GAP: f32 = 12.0;
-pub const RAIL_COLLAPSED_W: f32 = 64.0; // rail ciut ikon doang
+pub const RAIL_COLLAPSED_W: f32 = 56.0; // rail ciut ikon doang (batch 14, Space: 56px, dulu 64)
 pub const NOWBAR_H: f32 = 84.0;
 /// Titlebar custom frameless (revisi Mr Wan 15:09 WIB): window
 /// tanpa frame putih Windows, titlebar menyatu warna UI.
@@ -90,16 +90,45 @@ pub fn rect(l: f32, t: f32, r: f32, b: f32) -> D2D_RECT_F {
 // Hijau sangat gelap mendekati hitam-hijau (Mr Wan 15:16 WIB,
 // referensi Resona): panel hampir hitam, aksen cuma aktif/play.
 /// Palet tema Settings APK v33: 0 Biru teal Oasis (identitas),
-/// 1 Gelap netral, 2 Pasir terang. Token lama BG/PANEL/... jadi
+/// 1 Gelap netral, 2 Pasir terang, 3 Glass (batch 14, port
+/// Space — sebutan lama yang dilarang tidak boleh muncul
+/// di mana pun). Token lama BG/PANEL/... jadi
 /// fungsi biar tema beneran ganti semua permukaan.
+/// Glass (nilai persis Space, hasil inspect 3b77ba84):
+/// BG #1B1B1E + semburat hangat sangat samar, panel
+/// rgba(40,40,45,.93), kartu rgba(54,54,60,.95), blur 8px,
+/// border rgba(255,255,255,.08), kilap cuma garis tipis
+/// tepi atas kartu, radius 16/20, tanpa highlight ngikut
+/// kursor. Catatan jujur: panel/kartu desktop TIDAK punya
+/// backdrop-blur (Direct2D di sini tidak ada pipeline
+/// blur latar) — jadi warna panel/kartu Glass di bawah ini
+/// SUDAH di-blend di atas BG (panel .93, kartu .95),
+/// tampilannya sama dengan Space di atas latar gelap, tapi
+/// TIDAK tembus pandang beneran. Blur 8px belum dibangun.
 pub static THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 pub fn set_theme(t: u8) {
-    THEME.store(t.min(2), std::sync::atomic::Ordering::Relaxed);
+    THEME.store(t.min(3), std::sync::atomic::Ordering::Relaxed);
+}
+/// Nama tema (4 pilihan, urutan = Space): 0 Biru teal Oasis,
+/// 1 Gelap netral (default Space), 2 Pasir terang, 3 Glass.
+/// Default aplikasi asli TETAP 0 (tidak diubah batch 14).
+pub fn theme_names() -> [&'static str; 4] {
+    ["Biru teal Oasis", "Gelap netral", "Pasir terang", "Glass"]
+}
+/// Sub-label tema di menu (netral, tanpa sebutan lama
+/// yang dilarang Mr Wan di mana pun).
+pub fn theme_descs() -> [&'static str; 4] {
+    [
+        "Teal malam khas Oasis",
+        "Abu gelap netral",
+        "Krem terang",
+        "Abu gelap kalem, blur ringan",
+    ]
 }
 fn pal(i: usize) -> (f32, f32, f32) {
     // [BG(), PANEL(), CARD(), TURQ(), SAND(), PALM(), INK(), DIM] per tema,
     // swatch sama persis picker APK.
-    const P: [[(f32, f32, f32); 8]; 3] = [
+    const P: [[(f32, f32, f32); 8]; 4] = [
         [
             (0.004, 0.035, 0.047),
             (0.016, 0.078, 0.106),
@@ -130,8 +159,24 @@ fn pal(i: usize) -> (f32, f32, f32) {
             (0.110, 0.098, 0.078),
             (0.420, 0.384, 0.322),
         ],
+        [
+            // Glass (batch 14): BG #1B1B1E, panel rgba(40,40,45,.93)
+            // di-blend di atas BG = (0.153,0.153,0.172), kartu
+            // rgba(54,54,60,.95) di-blend di atas panel =
+            // (0.209,0.209,0.232). TURQ/SAND/INK/DIM ikut tema
+            // Gelap netral (teks putih, ikon turquoise, aksen
+            // sand tetap, sesuai Space).
+            (0.106, 0.106, 0.118),
+            (0.153, 0.153, 0.172),
+            (0.209, 0.209, 0.232),
+            (0.243, 0.839, 0.773),
+            (0.949, 0.753, 0.471),
+            (0.247, 0.659, 0.612),
+            (0.957, 0.937, 0.902),
+            (0.620, 0.620, 0.660),
+        ],
     ];
-    P[THEME.load(std::sync::atomic::Ordering::Relaxed).min(2) as usize][i]
+    P[THEME.load(std::sync::atomic::Ordering::Relaxed).min(3) as usize][i]
 }
 /// Logo gelombang per theme (v0.1.37, Mr Wan: logo turquoise terang
 /// tidak kontras di theme Pasir terang — 1,37:1 di atas krem). Theme 2
@@ -525,7 +570,7 @@ pub enum Action {
 /// grid diam). Id: seksi lain = si; grid pertama = 1000;
 /// quick picks = 1001 (di luar jangkauan si HomeSec).
 /// v0.1.52: + HomeArtists — strip "Recommended artists".
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum StripKind {
     BrowseCat,
     ArtistAlbums,
@@ -915,10 +960,10 @@ pub struct App {
     /// from = !to; mode/nav baca base).
     /// Reduced motion = pemicu no-op + base langsung
     /// di-set (lihat icon_anim_* di actions.rs).
-    /// TIDAK ADA setting "Kurangi animasi" di settings.rs
-    /// — gerbangnya cuma App.reduced_motion (Windows
-    /// SPI_GETCLIENTAREAANIMATION), satu titik sambung
-    /// buat nanti.
+    /// Batch 14: setting "Kurangi animasi" SUDAH ada di
+    /// settings.rs (reduce_motion) + toggle Settings —
+    /// gerbangnya App.reduce_motion bareng reduced_motion
+    /// Windows (SPI_GETCLIENTAREAANIMATION).
     /// Play: tujuan = state playing baru (true = ikon
     /// pause yang dituju).
     pub icon_play_anim: Option<(bool, std::time::Instant)>,
@@ -977,6 +1022,18 @@ pub struct App {
     /// (v0.1.52): dicatat ulang tiap draw; strip yang
     /// kursornya di atasnya yang digeser.
     pub strip_rects: Vec<(StripKind, D2D_RECT_F)>,
+    /// Strip yang scroll-nya SUDAH pernah diatur user /
+    /// animasi (batch 14): yang belum pernah disentuh diam
+    /// di posisi setengah langkah (strip_rest_scroll) —
+    /// kartu parsial di kedua tepi, ikut Space. Tanpa
+    /// penanda ini, field 0.0 tidak bisa dibedakan dari
+    /// "user sengaja scroll balik ke 0".
+    pub strip_scroll_set: std::collections::HashSet<StripKind>,
+    /// Titik tekan mouse terakhir (koordinat konten, y
+    /// sudah - TITLEBAR_H) — buat skala tekan ikon 0.8
+    /// (batch 14, port Space iaHover). Diisi pas
+    /// WM_LBUTTONDOWN, dikosongkan pas lepas / pindah.
+    pub pressed_xy: Option<(f32, f32)>,
     pub hero_idx: usize,
     pub hero_prev: Option<usize>,
     pub hero_anim: std::time::Instant,
@@ -1003,6 +1060,11 @@ pub struct App {
     pub vinyl_ripple: f32,
     pub vinyl_last: std::time::Instant,
     pub reduced_motion: bool,
+    /// Toggle "Kurangi animasi" di Settings (batch 14,
+    /// port Space): mematikan semua motion ikon — gerbang
+    /// icon_anim_enabled bareng reduced_motion Windows.
+    /// Persisten settings `reduce_motion` (default mati).
+    pub reduce_motion: bool,
     pub queue_open: bool,
     /// Mode Queue expand penuh (v0.1.55, Opsi B): panel Queue
     /// jadi tampilan sendiri. Persisten settings
@@ -1024,8 +1086,12 @@ pub struct App {
     pub output_menu: bool,
     pub last_output_seq: u64,
     pub sleep_until: Option<std::time::Instant>,
-    pub mini: bool,
-    pub pre_mini: Option<oasis::settings::WindowPlacement>,
+    /// Mini player FLYOUT (batch 14, port Space): panel
+    /// 400x232 melayang di atas player bar, pojok kanan
+    /// bawah — BUKAN lagi window mini terpisah 460x168
+    /// (mode window-mini dihapus). Tutup: tombol expand /
+    /// klik luar / Esc, tanpa tombol X.
+    pub mini_flyout: bool,
     pub lib_filter: u8,
     /// Mode fullscreen: 0 Both, 1 Cover, 2 Lirik, 3 Video,
     /// 4 Poster (batch 12, W1: cover gede + judul gede).
@@ -1830,11 +1896,12 @@ pub fn run() {
             quit: false,
             sb_geom: None,
             sb_drag_offset: 0.0,
-            layout_rail: if settings.layout_rail < 144.0 {
-                176.0
-            } else {
-                settings.layout_rail.clamp(144.0, 280.0)
-            },
+            // Batch 14 (port Space): rail terbuka ikut lebar
+            // window — 192px (>1240px) / 176px (<=1240px).
+            // Drag pembatas tetap bisa mengubahnya selama
+            // sesi, tapi resize window menjepit lagi ke
+            // breakpoint (lihat WM_SIZE).
+            layout_rail: oasis::rail_open_w(placement.w as f32),
             layout_now: settings.layout_now.clamp(220.0, 420.0),
             layout_collapsed: settings.layout_collapsed,
             layout_hidden: settings.layout_hidden,
@@ -1872,6 +1939,8 @@ pub fn run() {
             home_sec_artists_scroll: std::collections::HashMap::new(),
             home_sec_artists_geom: std::collections::HashMap::new(),
             strip_rects: Vec::new(),
+            strip_scroll_set: std::collections::HashSet::new(),
+            pressed_xy: None,
             hero_idx: 0,
             hero_prev: None,
             hero_anim: std::time::Instant::now(),
@@ -1889,6 +1958,7 @@ pub fn run() {
             vinyl_ripple: 0.0,
             vinyl_last: std::time::Instant::now(),
             reduced_motion: false,
+            reduce_motion: settings.reduce_motion,
             queue_open: true,
             queue_expanded: settings.queue_expanded,
             last_failed_seq: 0,
@@ -1901,8 +1971,7 @@ pub fn run() {
             output_menu: false,
             last_output_seq: 0,
             sleep_until: None,
-            mini: false,
-            pre_mini: None,
+            mini_flyout: false,
             lib_filter: 0,
             np_mode: settings.np_mode.min(4),
             np_menu: false,
@@ -1925,7 +1994,7 @@ pub fn run() {
             translate_menu_xy: (0.0, 0.0),
             detail_menu_xy: (0.0, 0.0),
             floating_rects: Vec::new(),
-            theme: settings.theme.min(2),
+            theme: settings.theme.min(3),
             keep_screen: settings.keep_screen,
             timeline_style: settings.timeline_style.min(3),
             timeline_menu: false,
@@ -2329,13 +2398,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_GETMINMAXINFO => {
             let info = &mut *(lparam.0 as *mut MINMAXINFO);
-            if app.mini {
-                info.ptMinTrackSize.x = 420;
-                info.ptMinTrackSize.y = 150;
-            } else {
-                info.ptMinTrackSize.x = 900;
-                info.ptMinTrackSize.y = 560;
-            }
+            info.ptMinTrackSize.x = 900;
+            info.ptMinTrackSize.y = 560;
             {
                 let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
                 let mut mi = MONITORINFO {
@@ -2447,6 +2511,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 });
                 app.w = w_px as f32 / app.scale;
                 app.h = h_px as f32 / app.scale;
+                // Batch 14 (port Space): resize window menjepit
+                // rail terbuka ke breakpoint (192 >1240px /
+                // 176 <=1240px); drag pembatas selama sesi
+                // tetap jalan sampai resize berikutnya.
+                if !app.layout_collapsed && !app.layout_hidden {
+                    app.layout_rail = oasis::rail_open_w(app.w);
+                }
                 apply_window_region(
                     hwnd,
                     w_px as i32,
@@ -2530,7 +2601,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }) {
                 match hit.action {
                     Action::DividerRail => {
-                        app.layout_rail = 176.0;
+                        app.layout_rail = oasis::rail_open_w(app.w);
                         app.layout_collapsed = false;
                         app.layout_hidden = false;
                     }
@@ -2550,6 +2621,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 (lparam.0 & 0xffff) as i16 as f32 / app.scale,
                 ((lparam.0 >> 16) & 0xffff) as i16 as f32 / app.scale,
             );
+            // Batch 14: lepas di luar window tidak selalu
+            // kirim LBUTTONUP — kalau tombol kiri sudah tidak
+            // ditekan, sinyal tekan ikon dibersihkan di sini
+            // (MK_LBUTTON = 0x0001) supaya tidak nyangkut.
+            if (wparam.0 & 0x0001) == 0 {
+                app.pressed_xy = None;
+            }
             if let Some(action) = app.drag {
                 app.drag_to(action, app.mouse.0, app.mouse.1);
             }
@@ -2573,6 +2651,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 .rev()
                 .find(|h| x >= h.r.left && x <= h.r.right && y >= h.r.top && y <= h.r.bottom)
             {
+                // Batch 14: sinyal tekan ikon (scale 0.8 Space)
+                // — titik tekan koordinat konten (y - TITLEBAR_H,
+                // sama kayak hov()); dikosongkan pas lepas.
+                app.pressed_xy = Some((x, y - TITLEBAR_H));
                 let (action, r) = (hit.action, hit.r);
                 app.on_action(action, r, x);
                 if action == Action::DividerRail {
@@ -2630,6 +2712,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             // stay kebuka pas balik.
             if wparam.0 == 0 {
                 app.close_floating();
+                // Batch 14: pindah aplikasi = sinyal tekan
+                // ikon ikut dibersihkan.
+                app.pressed_xy = None;
                 let _ = InvalidateRect(hwnd, None, false);
             }
             LRESULT(0)
@@ -2687,6 +2772,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 let _ = ReleaseCapture();
                 app.save_settings();
             }
+            // Batch 14: lepas tombol = sinyal tekan ikon
+            // dibersihkan + gambar ulang (skala 0.8 hilang).
+            app.pressed_xy = None;
+            let _ = InvalidateRect(hwnd, None, false);
             LRESULT(0)
         }
         WM_MOUSEWHEEL => {
@@ -2911,6 +3000,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 let floating = app.np_overlay_open
                     || app.sleep_menu
                     || app.more_menu
+                    || app.mini_flyout
                     || app.output_menu
                     || app.add_menu.is_some()
                     || app.auth_panel
@@ -3117,9 +3207,6 @@ impl App {
     /// Windows, bukan posisi user); maximized rect normal
     /// lama dipertahankan buat restore.
     pub fn capture_window(&mut self) {
-        if self.mini {
-            return; // rect mini jangan menimpa posisi normal
-        }
         unsafe {
             if IsIconic(self.hwnd).as_bool() {
                 return;

@@ -229,6 +229,7 @@ impl App {
             lyric_translate: self.lyric_translate,
             lyric_translate_lang: self.lyric_translate_lang.clone(),
             theme: self.theme,
+            reduce_motion: self.reduce_motion,
             keep_screen: self.keep_screen,
             timeline_style: self.timeline_style,
             romanization: self.romanization,
@@ -1365,6 +1366,7 @@ impl App {
         self.np_overlay_open = false;
         self.sleep_menu = false;
         self.more_menu = false;
+        self.mini_flyout = false;
         self.output_menu = false;
         self.add_menu = None;
         self.auth_panel = false;
@@ -2556,10 +2558,7 @@ impl App {
                 self.status = "Cache terjemahan dihapus.".into();
                 self.maybe_load_translation();
             }
-            Action::MiniToggle => {
-                self.more_menu = false;
-                self.toggle_mini();
-            }
+            Action::MiniToggle => self.toggle_mini(),
             Action::LibFilter(i) => {
                 self.lib_filter = i.min(3);
                 self.list_scroll = 0.0;
@@ -2705,6 +2704,10 @@ impl App {
                     8 => self.hide_explicit = !self.hide_explicit,
                     9 => self.hide_video = !self.hide_video,
                     10 => self.autoplay = !self.autoplay,
+                    // Batch 14: toggle "Kurangi animasi" di
+                    // Settings — mematikan semua motion ikon
+                    // (gerbang icon_anim_enabled), persisten.
+                    11 => self.reduce_motion = !self.reduce_motion,
                     _ => {}
                 }
                 self.save_settings();
@@ -2713,7 +2716,7 @@ impl App {
                 }
             }
             Action::SetTheme(i) => {
-                self.theme = i.min(2);
+                self.theme = i.min(3);
                 set_theme(self.theme);
                 // Logo ikut theme (v0.1.37): bitmap cache dilepas biar
                 // varian gelap/terang ke-load ulang pas ganti theme.
@@ -2785,11 +2788,17 @@ impl App {
                 // fix batch 9, item 5; dulu 600ms fix batch 7),
                 // bukan lompatan kayak dulu.
                 let step = (self.browse_cat_view - 40.0).max(192.0);
-                self.strip_anim_start(StripKind::BrowseCat, self.browse_cat_scroll - step);
+                self.strip_anim_start(
+                    StripKind::BrowseCat,
+                    self.strip_scroll(StripKind::BrowseCat) - step,
+                );
             }
             Action::BrowseCatRight => {
                 let step = (self.browse_cat_view - 40.0).max(192.0);
-                self.strip_anim_start(StripKind::BrowseCat, self.browse_cat_scroll + step);
+                self.strip_anim_start(
+                    StripKind::BrowseCat,
+                    self.strip_scroll(StripKind::BrowseCat) + step,
+                );
             }
             Action::BrowseShowAll => {
                 self.browse_show_all = !self.browse_show_all;
@@ -2799,11 +2808,17 @@ impl App {
                 // v0.1.50: pill slide ANIMASI (1400ms easeInOut,
                 // fix batch 9, item 5; dulu 600ms fix batch 7).
                 let step = (self.artist_albums_view - 40.0).max(132.0);
-                self.strip_anim_start(StripKind::ArtistAlbums, self.artist_albums_scroll - step);
+                self.strip_anim_start(
+                    StripKind::ArtistAlbums,
+                    self.strip_scroll(StripKind::ArtistAlbums) - step,
+                );
             }
             Action::ArtistAlbumsRight => {
                 let step = (self.artist_albums_view - 40.0).max(132.0);
-                self.strip_anim_start(StripKind::ArtistAlbums, self.artist_albums_scroll + step);
+                self.strip_anim_start(
+                    StripKind::ArtistAlbums,
+                    self.strip_scroll(StripKind::ArtistAlbums) + step,
+                );
             }
             Action::FeatCardPlay => {
                 if let Some(card) = self.featured_playlist() {
@@ -3179,7 +3194,7 @@ impl App {
                 self.save_settings();
             }
             Action::LayoutReset => {
-                self.layout_rail = 176.0;
+                self.layout_rail = oasis::rail_open_w(self.w);
                 self.layout_now = 272.0;
                 self.layout_collapsed = false;
                 self.layout_hidden = false;
@@ -3607,7 +3622,19 @@ impl App {
     }
     /// Scroll strip saat ini (v0.1.50): Browse/artis dari
     /// field, Home dari map per seksi.
+    /// Batch 14 (port Space + video Quick picks Mr Wan):
+    /// strip yang scroll-nya BELUM pernah diatur diam di
+    /// posisi setengah langkah (oasis::strip_rest_scroll)
+    /// — kartu parsial di kedua tepi, bukan kartu penuh di
+    /// tepi kiri. Sesudah disentuh sekali (chevron/wheel/
+    /// drag/animasi), nilai simpanan yang dipakai.
     pub fn strip_scroll(&self, kind: StripKind) -> f32 {
+        if !self.strip_scroll_set.contains(&kind) {
+            let (_, _, step) = self.strip_geom(kind);
+            if step > 0.0 {
+                return oasis::strip_rest_scroll(step, self.strip_max(kind));
+            }
+        }
         match kind {
             StripKind::BrowseCat => self.browse_cat_scroll,
             StripKind::ArtistAlbums => self.artist_albums_scroll,
@@ -3651,6 +3678,9 @@ impl App {
     }
     pub fn strip_set_scroll(&mut self, kind: StripKind, v: f32) {
         let v = v.clamp(0.0, self.strip_max(kind));
+        // Batch 14: sekali diatur, posisi diam setengah
+        // langkah tidak lagi berlaku buat strip ini.
+        self.strip_scroll_set.insert(kind);
         match kind {
             StripKind::BrowseCat => self.browse_cat_scroll = v,
             StripKind::ArtistAlbums => self.artist_albums_scroll = v,
@@ -4059,6 +4089,10 @@ impl App {
     /// minta toggle, sambungnya DI SINI (satu fungsi), bukan
     /// di tiap pemicu. Reduced motion = base langsung di-set
     /// ke tujuan (state akhir tetap benar, tanpa gerak).
+    /// Batch 14: toggle-nya SUDAH ada — Settings
+    /// "Kurangi animasi" (SetToggle 11, persisten
+    /// reduce_motion) + gerbang Windows di atas, keduanya
+    /// mematikan motion ikon.
     /// Pemicu no-op kalau: animasi slot itu sudah jalan
     /// (pemicu pertama menang — tick edge-detect akan
     /// me-reconcile sesudah animasi selesai), atau tujuan
@@ -4068,7 +4102,7 @@ impl App {
     /// tanpa ini frame pertama animasi menunggu 0-250ms
     /// sampai WM_TIMER idle berikutnya.
     pub fn icon_anim_enabled(&self) -> bool {
-        !self.reduced_motion
+        !self.reduced_motion && !self.reduce_motion
     }
     fn icon_anim_kick(&mut self) {
         unsafe {
@@ -4248,8 +4282,20 @@ impl App {
         if !self.icon_anim_enabled() {
             return oasis::HoverXform::IDENTITY;
         }
-        if oasis::icon_hover_duration_ms(name).is_none() {
+        // Batch 14: ikon tanpa definisi khusus tetap dapat
+        // hover UMUM Space (scale 1.28 + rot -8) — jangan
+        // tolak di sini; yang benar-benar diam cuma
+        // grip-vertical (lihat is_generic_hover).
+        if oasis::icon_hover_duration_ms(name).is_none() && !oasis::is_generic_hover(name) {
             return oasis::HoverXform::IDENTITY;
+        }
+        // Hover umum = tahan selama hover, tanpa entri
+        // timer (tidak ada durasi yang dihitung).
+        if oasis::icon_hover_duration_ms(name).is_none() {
+            if !hovered {
+                return oasis::HoverXform::IDENTITY;
+            }
+            return oasis::icon_hover_xform(name, 0, true).unwrap_or(oasis::HoverXform::IDENTITY);
         }
         let key = (name, cx.round() as i32, cy.round() as i32);
         if !hovered {
@@ -4358,30 +4404,17 @@ impl App {
         }
     }
 
-    /// Mini player: window menyusut 460x168, rect normal
-    /// disimpan dan dipulihkan persis pas keluar mini.
-    /// Rect mini tidak pernah masuk settings (capture_window
-    /// melewati mode mini).
+    /// Mini player: flyout 400x232 di atas player bar (Space).
+    /// Dipanggil MiniToggle; tutup juga lewat close_floating
+    /// (Esc / klik luar) + tombol expand di flyout.
+    /// Urutan penting: close_floating() sendiri mengosongkan
+    /// mini_flyout, jadi keadaan semula disimpan dulu baru
+    /// dibalik — kalau tidak, menutup malah membuka lagi.
     pub fn toggle_mini(&mut self) {
-        use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOZORDER};
-        if self.mini {
-            self.mini = false;
-            if let Some(p) = self.pre_mini.take() {
-                unsafe {
-                    let _ = SetWindowPos(self.hwnd, None, p.x, p.y, p.w, p.h, SWP_NOZORDER);
-                }
-            }
-        } else {
-            self.capture_window();
-            self.pre_mini = self.win_normal;
-            self.mini = true;
-            self.fullscreen = false;
-            if let Some(p) = self.pre_mini {
-                unsafe {
-                    let _ = SetWindowPos(self.hwnd, None, p.x, p.y, 460, 168, SWP_NOZORDER);
-                }
-            }
-        }
+        let was = self.mini_flyout;
+        self.more_menu = false;
+        self.close_floating();
+        self.mini_flyout = !was;
     }
 
     pub fn tick(&mut self) {

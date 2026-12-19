@@ -310,9 +310,10 @@ pub fn sidebar_nav_top(collapsed: bool) -> f32 {
 /// 2026-12-13: toggle di baris sendiri di bawah logo Oasis
 /// makan tempat — pindah sebaris logo: logo kiri, toggle kanan
 /// menempel tepi kanan rail, satu baris rapat).
-/// Kembalian: (left, top, right, bottom) koordinat window, atau
-/// None pas sidebar sembunyi total (edge handle di tepi kiri
-/// satu-satunya cara buka, bukan duplikat).
+/// Batch 14 (port Space): toggle SELALU tampil — termasuk
+/// pas sidebar sembunyi total (dulu None, satu-satunya cara
+/// buka = edge handle/strip tepi kiri). Pas sembunyi, toggle
+/// duduk di ujung kiri titlebar (cx 22, cy 20, hit 28x28).
 /// - cx = tepi kanan rail - 20, cy = 20 (tengah titlebar 40),
 ///   hit 28x28 (lingkaran r=13 + 1).
 /// - cx dijepit ke kiri search pill tengah (pill mulai di
@@ -321,11 +322,20 @@ pub fn sidebar_nav_top(collapsed: bool) -> f32 {
 ///   search pill di window sempit.
 pub fn sidebar_toggle_rect(rail_w: f32, w: f32) -> Option<(f32, f32, f32, f32)> {
     if rail_w <= 0.0 {
-        return None;
+        // Batch 14: sidebar sembunyi = toggle tetap ada di
+        // titlebar kiri atas (Space: toggle titlebar selalu
+        // tampil). Duduk di kanan chip logo (chip 10..38),
+        // cx 52 — BUKAN menimpa logo. Bukan None lagi.
+        let cx = 52.0;
+        let cy = 20.0;
+        return Some((cx - 14.0, cy - 14.0, cx + 14.0, cy + 14.0));
     }
     let pill_w = 640.0f32.min(w - 380.0).max(240.0);
     let pill_left = (w - pill_w) / 2.0;
-    let cx = (8.0 + rail_w - 20.0).min(pill_left - 26.0);
+    // Batch 14: rail ciut 56 -> cx mentah 44 akan menimpa
+    // chip logo (10..38); dijepit ke 52 (kanan chip, sama
+    // kayak rail 64 dulu) supaya glyph tidak nempel logo.
+    let cx = (8.0 + rail_w - 20.0).max(52.0).min(pill_left - 26.0);
     let cy = 20.0;
     Some((cx - 14.0, cy - 14.0, cx + 14.0, cy + 14.0))
 }
@@ -433,9 +443,22 @@ pub struct NowbarRow {
     /// Lebar blok teks judul/artis (0 = disembunyikan).
     pub text_w: f32,
     /// Hati + list-plus di kiri timeline tampil?
+    /// Batch 14: dipecah — show_like (hati) dan show_add
+    /// (list-plus) masuk menu titik-tiga sendiri-sendiri
+    /// ikut urutan Space; show_actions = keduanya tampil.
     pub show_actions: bool,
+    /// Hati tampil di bar (false = masuk menu titik-tiga)?
+    pub show_like: bool,
+    /// List-plus tampil di bar (false = masuk menu)?
+    pub show_add: bool,
     /// Label waktu 0:00 / 4:23 tampil?
     pub show_times: bool,
+    /// Fullscreen tampil di bar (false = masuk menu)?
+    pub show_fs: bool,
+    /// Lirik tampil di bar (false = masuk menu)?
+    pub show_lyrics: bool,
+    /// Antrean tampil di bar (false = masuk menu)?
+    pub show_queue: bool,
     pub seek_left: f32,
     pub seek_right: f32,
     pub heart_cx: f32,
@@ -447,7 +470,8 @@ pub struct NowbarRow {
     pub queue_cx: f32,
     pub lyrics_cx: f32,
     pub speaker_cx: f32,
-    /// slider_left == slider_right = slider disembunyikan.
+    /// slider_left == slider_right = slider disembunyikan
+    /// (masuk menu titik-tiga, Space: slider di dalam menu).
     pub slider_left: f32,
     pub slider_right: f32,
     pub dots_cx: f32,
@@ -458,15 +482,26 @@ fn nowbar_row_compute(
     w: f32,
     text_w: f32,
     slider_w: f32,
-    show_actions: bool,
+    show_like: bool,
+    show_add: bool,
     show_times: bool,
+    show_fs: bool,
+    show_lyrics: bool,
+    show_queue: bool,
 ) -> NowbarRow {
-    // Grup kanan, dihitung dari tepi kanan bar (w-8, pad 16):
-    // fullscreen box 40 -> dots pitch 44 -> slider -> speaker
-    // -> lirik -> queue -> mode-cycle (pitch 44). Transport:
-    // mode -> next gap 56, play/next pitch 52.
-    let fs_cx = w - 44.0;
-    let dots_cx = fs_cx - 44.0;
+    // Grup kanan, dihitung dari tepi kanan bar (w-8, pad 16).
+    // Batch 14 (port Space): kontrol masuk menu titik-tiga
+    // bertahap — yang sembunyi tidak makan tempat, yang
+    // tersisa geser ke kanan. Urutan dari tepi kanan:
+    // fullscreen box 40 -> dots pitch 44 -> slider ->
+    // speaker -> lirik -> queue -> mode-cycle (pitch 44).
+    // Transport: mode -> next gap 56, play/next pitch 52.
+    // Yang TIDAK PERNAH masuk menu (Space): cover, judul,
+    // timeline, prev/play/next, tombol mode, ikon volume,
+    // titik-tiga. Shuffle tidak pernah masuk menu (tombol
+    // mode-cycle satu tombol, bukan shuffle terpisah).
+    let fs_cx = if show_fs { w - 44.0 } else { 0.0 };
+    let dots_cx = if show_fs { fs_cx - 44.0 } else { w - 44.0 };
     let slider_right = dots_cx - 38.0;
     let slider_left = slider_right - slider_w;
     let speaker_cx = if slider_w > 0.0 {
@@ -474,9 +509,28 @@ fn nowbar_row_compute(
     } else {
         slider_right - 17.0
     };
-    let lyrics_cx = speaker_cx - 44.0;
-    let queue_cx = lyrics_cx - 44.0;
-    let mode_cx = queue_cx - 44.0;
+    let lyrics_cx = if show_lyrics {
+        speaker_cx - 44.0
+    } else {
+        0.0
+    };
+    let queue_cx = if show_queue {
+        if show_lyrics {
+            lyrics_cx - 44.0
+        } else {
+            speaker_cx - 44.0
+        }
+    } else {
+        0.0
+    };
+    let mode_anchor = if show_queue {
+        queue_cx
+    } else if show_lyrics {
+        lyrics_cx
+    } else {
+        speaker_cx
+    };
+    let mode_cx = mode_anchor - 44.0;
     let next_cx = mode_cx - 56.0;
     let play_cx = next_cx - 52.0;
     let prev_cx = play_cx - 52.0;
@@ -489,34 +543,42 @@ fn nowbar_row_compute(
     };
     // Grup kiri: teks (96 = cover 24..84 + gap 12), lalu hati
     // (box 40, gap 8) + list-plus (pitch 44) + label 0:00.
-    // Fix 2 (0.1.56): label 0:00 digambar di rect
-    // (seek_left-44 .. seek_left-8) — dulu seek_left =
-    // listplus+36 sehingga rect mulai 18px DI DALAM glyph
-    // list-plus (20px, tepi kanan listplus+10). Sekarang
-    // label mulai sesudah glyph + GAP 12: listplus+22,
-    // jadi seek_left = listplus+22+44 = listplus+66.
+    // Hati/list-plus yang masuk menu tidak makan tempat.
+    // Fix 2 (0.1.56): label 0:00 mulai sesudah glyph
+    // terakhir + GAP 12: seek_left = glyph + 66 (44 label
+    // + 22 gap); dulu listplus 374 -> seek_left 440.
     let text_right = 96.0 + text_w;
-    let (heart_cx, listplus_cx, seek_left) = if show_actions {
-        let heart = text_right + 28.0;
-        let listplus = heart + 44.0;
-        let tl = if show_times {
-            listplus + 66.0
+    let heart_cx = if show_like { text_right + 28.0 } else { 0.0 };
+    let listplus_cx = if show_add {
+        if show_like {
+            heart_cx + 44.0
         } else {
-            listplus + 8.0
-        };
-        (heart, listplus, tl)
+            text_right + 28.0
+        }
     } else {
-        let tl = if show_times {
-            text_right + 16.0
+        0.0
+    };
+    let seek_left = if show_like || show_add {
+        let last = if show_add { listplus_cx } else { heart_cx };
+        if show_times {
+            last + 66.0
         } else {
-            text_right + 8.0
-        };
-        (0.0, 0.0, tl)
+            last + 8.0
+        }
+    } else if show_times {
+        text_right + 16.0
+    } else {
+        text_right + 8.0
     };
     NowbarRow {
         text_w,
-        show_actions,
+        show_actions: show_like && show_add,
+        show_like,
+        show_add,
         show_times,
+        show_fs,
+        show_lyrics,
+        show_queue,
         seek_left,
         seek_right,
         heart_cx,
@@ -538,6 +600,13 @@ fn nowbar_row_compute(
 /// Layout satu baris player bar buat lebar window `w`.
 /// Lihat NowbarRow / nowbar_row_compute buat urutan + aturan
 /// pengorbanan window sempit.
+/// Batch 14 (port Space): kontrol masuk menu titik-tiga
+/// bertahap saat lebar mengecil, urutan persis Space —
+/// fullscreen -> lirik -> antrean -> tambah -> suka ->
+/// slider volume (slider jadi di dalam menu). Timeline
+/// dijaga >= ~168px selama masih ada kontrol yang bisa
+/// masuk menu; sesudah itu baru teks/waktu yang
+/// dikorbankan seperti dulu (timeline >= 48).
 pub fn nowbar_row(w: f32) -> NowbarRow {
     let mut text_w = ((w - 900.0) * 0.5).clamp(0.0, 220.0);
     let mut slider_w = if w >= 1100.0 {
@@ -547,21 +616,72 @@ pub fn nowbar_row(w: f32) -> NowbarRow {
     } else {
         0.0
     };
-    let mut show_actions = true;
+    let mut show_like = true;
+    let mut show_add = true;
     let mut show_times = true;
+    let mut show_fs = true;
+    let mut show_lyrics = true;
+    let mut show_queue = true;
+    // Fase 1: masukkan kontrol ke menu titik-tiga satu per
+    // satu (urutan Space) sampai timeline >= 168.
     loop {
-        let r = nowbar_row_compute(w, text_w, slider_w, show_actions, show_times);
-        if r.seek_right - r.seek_left >= 48.0 {
+        let r = nowbar_row_compute(
+            w,
+            text_w,
+            slider_w,
+            show_like,
+            show_add,
+            show_times,
+            show_fs,
+            show_lyrics,
+            show_queue,
+        );
+        if r.seek_right - r.seek_left >= 168.0 {
+            return r;
+        }
+        if show_fs {
+            show_fs = false;
+        } else if show_lyrics {
+            show_lyrics = false;
+        } else if show_queue {
+            show_queue = false;
+        } else if show_add {
+            show_add = false;
+        } else if show_like {
+            show_like = false;
+        } else if slider_w > 0.0 {
+            slider_w = 0.0;
+        } else {
+            break;
+        }
+    }
+    // Fase 2: pengorbanan lama (teks -> waktu) — tapi
+    // timeline tetap diusahakan >= 168 dulu (Space):
+    // kalau setelah fase 1 masih < 168, sembunyikan waktu
+    // dulu (label 0:00/durasi) sebelum menyerah ke >= 48.
+    // Di 640: teks sudah 0, waktu disembunyikan, timeline
+    // 193 — sama seperti perilaku lama (waktu dikorbankan).
+    loop {
+        let r = nowbar_row_compute(
+            w,
+            text_w,
+            slider_w,
+            show_like,
+            show_add,
+            show_times,
+            show_fs,
+            show_lyrics,
+            show_queue,
+        );
+        if r.seek_right - r.seek_left >= 168.0 {
             return r;
         }
         if text_w > 0.0 {
             text_w = 0.0;
-        } else if slider_w > 0.0 {
-            slider_w = 0.0;
-        } else if show_actions {
-            show_actions = false;
         } else if show_times {
             show_times = false;
+        } else if r.seek_right - r.seek_left >= 48.0 {
+            return r;
         } else {
             return r;
         }
@@ -588,29 +708,10 @@ pub fn np_tab_strip(w: f32, ch: f32, nowbar_h: f32) -> (f32, f32, f32, f32) {
 /// sejauh ini dari tepi panel — tidak flush lagi.
 pub const TAB_STRIP_PAD: f32 = 16.0;
 
-/// Strip tab buka rail (0.1.56 fix batch): SETINGGI PENUH
-/// rail, lebar 22, chevron-right 18px di tengah vertikal.
-/// `top`/`bottom` = 8.0 .. ch-NOWBAR_H-16.0 (sama kayak
-/// panel). `content_left` = tepi kiri panel konten
-/// (main_x); tepi kanan strip = `content_left` - PAD (16),
-/// jadi ada gap satu token PAD antara strip dan konten.
-/// Dulu strip dipusatkan di divider (rcx +- 11) sehingga
-/// menumpuk 7px ke dalam panel konten (ciut) / 14px
-/// (sembunyi) — kolom tab nempel konten tanpa gap
-/// (Mr Wan 04:35 WIB). Kembalian (left, top, right, bottom).
-pub fn rail_tab_strip(content_left: f32, top: f32, bottom: f32) -> (f32, f32, f32, f32) {
-    (
-        content_left - TAB_STRIP_PAD - 22.0,
-        top,
-        content_left - TAB_STRIP_PAD,
-        bottom,
-    )
-}
-
 /// Lebar slot tab tepi (fix batch 5, ITEM 1 + ITEM 4): sliver CARD
-/// 22px, setinggi penuh panel — SAMA dengan lebar strip lama, tapi
-/// sekarang menempati SLOT LAYOUT SENDIRI di tepi, bukan overlay
-/// di atas konten. Di kedua sisi slot ada gap TAB_STRIP_PAD (16):
+/// 22px, setinggi penuh panel — berlaku buat tab NP kanan saja
+/// sejak batch 14 (slot tab RAIL dihapus ikut Space).
+/// Di kedua sisi slot ada gap TAB_STRIP_PAD (16):
 /// sisi konten 16, sisi luar (tepi window / panel tetangga) 16.
 pub const TAB_SLOT_W: f32 = 22.0;
 
@@ -626,20 +727,18 @@ pub fn np_tab_content_right(w: f32) -> f32 {
 }
 
 /// main_x konten (fix batch 5, ITEM 1 + ITEM 4): tepi kiri konten
-/// = panel rail + slot tab (kalau ada) + gap.
-/// - rail sembunyi: 46 (slot tab 8..30 + gap 16 — sudah benar
-///   sejak batch 3, tidak berubah);
-/// - rail ciut: 126 = 8 + 64 + 16 + 22 + 16 (dulu 80 — tab
-///   42..64 menimpa ikon rail yang berpusat di x=40, span 30..50,
-///   dan panel rail 8..72);
-/// - rail lebar: 8 + rail_w + 8 (tanpa tab, tidak berubah).
-/// `rail_tab_strip(main_x)` yang sudah ada otomatis menaruh tab
-/// di slot itu (tepi kanan tab = main_x - PAD).
+/// = panel rail + gap.
+/// Batch 14 (port Space): slot tab rail DIHAPUS — tidak ada
+/// lagi kolom tab 22px + gap di tepi rail. Konten reflow
+/// rapat di samping rail (gap 8, sama kayak rail lebar):
+/// - rail sembunyi: 16 (= 8 + 0 + 8);
+/// - rail ciut: 72 (= 8 + 56 + 8);
+/// - rail lebar: 8 + rail_w + 8 (tidak berubah).
 pub fn content_main_x(layout_hidden: bool, collapsed: bool, rail_w: f32) -> f32 {
     if layout_hidden {
-        8.0 + TAB_SLOT_W + TAB_STRIP_PAD
+        8.0 + 8.0
     } else if collapsed {
-        8.0 + rail_w + TAB_STRIP_PAD + TAB_SLOT_W + TAB_STRIP_PAD
+        8.0 + rail_w + 8.0
     } else {
         8.0 + rail_w + 8.0
     }
@@ -1243,8 +1342,10 @@ pub fn poster_layout(w: f32, ch: f32) -> (f32, f32, f32, f32) {
 /// 16 padding atas+bawah + 44 per baris; 3 baris = 148.
 /// Fix batch 5 ITEM 5: Fullscreen keluar, tinggal 2 baris
 /// (Sleep timer + Mini player) = 16 + 2*44 = 104. Pure.
+/// Batch 14 (port Space, popup dirapatkan): padding 4
+/// atas+bawah (dulu 8+8) — 2 baris = 8 + 2*44 = 96.
 pub fn more_menu_h(rows: usize) -> f32 {
-    16.0 + rows as f32 * 44.0
+    8.0 + rows as f32 * 44.0
 }
 
 /// Baris Queue yang kelihatan PENUH tanpa scroll dalam mode
@@ -1419,6 +1520,18 @@ pub const STRIP_ANIM_MS: u128 = 1400;
 /// (item 5): 300 -> 700 — proporsional dengan STRIP_ANIM_MS
 /// (1400/600 = 2,33x; 300*2,33 = 700).
 pub const STRIP_WHEEL_ANIM_MS: u128 = 700;
+
+/// Posisi DIAM strip (batch 14, port Space): setengah
+/// langkah (step/2) — kartu parsial substansial di KEDUA
+/// tepi viewport, bukan kartu penuh di tepi kiri. Patokan
+/// Space (inspect 3b77ba84): scrollLeft = step/2. Video
+/// referensi Quick picks Mr Wan (02:16 WIB) sama: kartu
+/// tepi tampil sebagian terpotong lurus di kedua sisi.
+/// Dijepit [0, max]: strip pendek (max < step/2) diam di
+/// ujung (max); strip yang muat semua (max 0) diam di 0.
+pub fn strip_rest_scroll(step: f32, max: f32) -> f32 {
+    (step / 2.0).clamp(0.0, max.max(0.0))
+}
 
 /// Posisi animasi strip (v0.1.50): easeInOutCubic
 /// (v0.1.56 fix batch 7: dulu easeOutCubic — lihat R3-b di
@@ -1726,8 +1839,74 @@ fn is_spring_hover(name: &str) -> bool {
 /// - log-out (ADAPTASI, situs "logout"): x [0,-3,0], 400ms.
 /// - maximize (ADAPTASI): scale 1,08 spring (250, 25)
 ///   ganti empat sudut menyebar.
+/// Hover UMUM Space (keputusan koordinator batch 14, ikut
+/// Space asli — iaHover): SEMUA ikon lain yang tidak punya
+/// definisi khusus situs lucide-animated.com dapat scale
+/// 1.28 + rotate -8° selama hover, dan scale 0.8 saat
+/// ditekan. Ini menjawab keluhan Mr Wan "cuma gear yang
+/// gerak". Pengecualian: grip-vertical (gagang drag —
+/// animasi hover mengganggu affordance drag, tetap diam).
+/// Ikon dengan definisi khusus (play, heart, settings,
+/// dst) tetap pakai definisinya, bukan yang umum ini.
+/// Scale tekan 0.8 BELUM terpasang: draw tidak punya
+/// sinyal "tombol sedang ditekan" (cuma posisi mouse) —
+/// dicatat di laporan, bukan dikarang.
+pub fn is_generic_hover(name: &str) -> bool {
+    !matches!(
+        name,
+        "play"
+            | "heart"
+            | "settings"
+            | "search"
+            | "chevron-down"
+            | "chevron-up"
+            | "chevron-left"
+            | "chevron-right"
+            | "plus"
+            | "moon"
+            | "folder-open"
+            | "compass"
+            | "check"
+            | "download"
+            | "arrow-left"
+            | "arrow-right"
+            | "log-in"
+            | "log-out"
+            | "maximize"
+            | "grip-vertical"
+    )
+}
+
+/// Warna outline amber drag antrean/playlist persis Space
+/// (#F5B301) — bukan SAND() pasir (#F2C078). Dipakai
+/// drag_outline + dashed_line di draw.rs.
+pub const DRAG_AMBER: (f32, f32, f32) = (0.961, 0.702, 0.004);
+
+/// Lebar rail TERBUKA persis Space (batch 14): 192px kalau
+/// lebar window > 1240px, 176px kalau <= 1240px.
+pub fn rail_open_w(w: f32) -> f32 {
+    if w > 1240.0 {
+        192.0
+    } else {
+        176.0
+    }
+}
+
 pub fn icon_hover_xform(name: &str, elapsed_ms: u128, hovered: bool) -> Option<HoverXform> {
-    let dur = icon_hover_duration_ms(name)?;
+    // Hover umum Space: ikon tanpa definisi khusus tetap
+    // membesar + miring selama hover (bukan None lagi).
+    let dur = match icon_hover_duration_ms(name) {
+        Some(d) => d,
+        None => {
+            if hovered && is_generic_hover(name) {
+                let mut xf = HoverXform::IDENTITY;
+                xf.scale = 1.28;
+                xf.rot_deg = -8.0;
+                return Some(xf);
+            }
+            return None;
+        }
+    };
     if elapsed_ms >= dur as u128 && !is_spring_hover(name) {
         return None;
     }
@@ -2125,18 +2304,25 @@ mod contrast_tests {
     #[test]
     fn sidebar_toggle_rect_sebaris_logo() {
         // v0.1.43: lebar 176 -> cx 164; ciut 64 -> cx 52 (chip
-        // logo 10-38, toggle 39-65, satu baris rapat); sembunyi
-        // -> None; rail 280 di window sempit 640 -> dijepit ke
-        // kiri search pill (cx 164, pill mulai 190).
+        // logo 10-38, toggle 39-65, satu baris rapat); rail 280
+        // di window sempit 640 -> dijepit ke kiri search pill
+        // (cx 164, pill mulai 190).
+        // Batch 14: ciut 56 (Space) -> cx 44; sembunyi TIDAK
+        // lagi None — toggle tetap tampil di kanan chip logo
+        // (cx 52) supaya sidebar selalu bisa dibuka dari
+        // topbar, tanpa strip/chevron tepi rail.
         assert_eq!(
             sidebar_toggle_rect(176.0, 1280.0),
             Some((150.0, 6.0, 178.0, 34.0))
         );
         assert_eq!(
-            sidebar_toggle_rect(64.0, 1280.0),
+            sidebar_toggle_rect(56.0, 1280.0),
             Some((38.0, 6.0, 66.0, 34.0))
         );
-        assert_eq!(sidebar_toggle_rect(0.0, 1280.0), None);
+        assert_eq!(
+            sidebar_toggle_rect(0.0, 1280.0),
+            Some((38.0, 6.0, 66.0, 34.0))
+        );
         assert_eq!(
             sidebar_toggle_rect(280.0, 640.0),
             Some((150.0, 6.0, 178.0, 34.0))
@@ -2565,13 +2751,61 @@ mod contrast_tests {
     }
 
     #[test]
+    fn rail_open_w_dua_breakpoint_space() {
+        // Batch 14 (port Space): rail terbuka 192px kalau
+        // lebar window > 1240px, 176px kalau <= 1240px.
+        assert_eq!(rail_open_w(1920.0), 192.0);
+        assert_eq!(rail_open_w(1312.0), 192.0);
+        assert_eq!(rail_open_w(1241.0), 192.0);
+        assert_eq!(rail_open_w(1240.0), 176.0);
+        assert_eq!(rail_open_w(1080.0), 176.0);
+        assert_eq!(rail_open_w(900.0), 176.0);
+    }
+
+    #[test]
+    fn nowbar_row_overflow_urutan_space() {
+        // Batch 14 (port Space): kontrol masuk menu
+        // titik-tiga bertahap — fullscreen -> lirik ->
+        // antrean -> tambah -> suka -> slider volume.
+        // Yang tidak pernah masuk menu: cover, judul,
+        // timeline, prev/play/next, mode, ikon volume.
+        // 1312: semua tampil di bar.
+        let r = nowbar_row(1312.0);
+        assert!(r.show_fs && r.show_lyrics && r.show_queue);
+        assert!(r.show_add && r.show_like);
+        assert_ne!(r.slider_left, r.slider_right);
+        // 900: fullscreen + lirik sudah masuk menu, antrean
+        // + tambah + suka + slider masih di bar.
+        let r = nowbar_row(900.0);
+        assert!(!r.show_fs, "900 fs masih di bar");
+        assert!(!r.show_lyrics, "900 lirik masih di bar");
+        assert!(r.show_queue && r.show_add && r.show_like);
+        assert_ne!(r.slider_left, r.slider_right);
+        assert_eq!((r.seek_left, r.seek_right), (234.0, 421.0));
+        // 800: antrean ikut masuk menu, tambah + suka tetap.
+        let r = nowbar_row(800.0);
+        assert!(!r.show_fs && !r.show_lyrics && !r.show_queue);
+        assert!(r.show_add && r.show_like);
+        // 700: tambah + suka juga masuk menu; transport +
+        // mode + speaker + timeline tetap di bar.
+        let r = nowbar_row(700.0);
+        assert!(!r.show_fs && !r.show_lyrics && !r.show_queue);
+        assert!(!r.show_add && !r.show_like);
+        assert!(r.prev_cx > 0.0 && r.play_cx > r.prev_cx);
+        assert!(r.next_cx > r.play_cx && r.mode_cx > r.next_cx);
+        assert!(r.speaker_cx > 0.0 && r.dots_cx > 0.0);
+        assert!(r.seek_right - r.seek_left >= 168.0);
+    }
+
+    #[test]
     fn tab_strip_setinggi_penuh_bukan_pill() {
         // 0.1.56 fix batch: strip = tinggi panel penuh
         // (8..ch-NOWBAR_H-16), lebar 22 — bukan pill 22x88.
         // Fix batch 3 (Mr Wan 04:35 WIB): tepi strip yang
         // menghadap konten diinset PAD (16) dari tepi panel —
-        // NP: kanan panel w-8 -> strip kanan w-24; rail: kanan
-        // strip = main_x - 16. Tinggi tetap penuh.
+        // NP: kanan panel w-8 -> strip kanan w-24.
+        // Batch 14: strip rail DIHAPUS (ikut Space) — yang
+        // dites di sini cuma strip NP kanan.
         assert_eq!(
             np_tab_strip(1312.0, 761.0, 84.0),
             (1266.0, 8.0, 1288.0, 661.0)
@@ -2580,20 +2814,12 @@ mod contrast_tests {
             np_tab_strip(1920.0, 1040.0, 84.0),
             (1874.0, 8.0, 1896.0, 940.0)
         );
-        // Rail ciut (main_x 80) + rail sembunyi (main_x 46):
-        // strip berakhir PAD sebelum konten, lebar 22.
-        assert_eq!(rail_tab_strip(80.0, 8.0, 661.0), (42.0, 8.0, 64.0, 661.0));
-        assert_eq!(rail_tab_strip(46.0, 8.0, 661.0), (8.0, 8.0, 30.0, 661.0));
         let (l, t, r, b) = np_tab_strip(1312.0, 761.0, 84.0);
         assert_eq!(r - l, 22.0);
         assert_eq!(b - t, 653.0);
         // Gap PAD ke tepi panel/konten — anti-tabrakan baru
         // (menangkap persis revisi 04:35 WIB).
         assert_eq!(1312.0 - 8.0 - r, TAB_STRIP_PAD);
-        let (rl, _, rr, _) = rail_tab_strip(80.0, 8.0, 661.0);
-        assert_eq!(rr - rl, 22.0);
-        assert_eq!(80.0 - rr, TAB_STRIP_PAD);
-        assert_eq!(46.0 - rail_tab_strip(46.0, 8.0, 661.0).2, TAB_STRIP_PAD);
     }
 
     #[test]
@@ -2620,22 +2846,13 @@ mod contrast_tests {
         assert_eq!(np_tab_content_right(1920.0), 1858.0);
         assert_eq!(tl - np_tab_content_right(1920.0), TAB_STRIP_PAD);
         assert_eq!(1920.0 - 8.0 - tr, TAB_STRIP_PAD);
-        // --- Rail ciut 64: main_x 126, tab 88..110 ---
-        assert_eq!(content_main_x(false, true, 64.0), 126.0);
-        let (sl, st, sr, sb) = rail_tab_strip(126.0, 8.0, 661.0);
-        assert_eq!((sl, sr), (88.0, 110.0));
-        assert_eq!((st, sb), (8.0, 661.0));
-        // Disjoint dari panel rail (8..72) + gap 16, dan dari
-        // konten (126..) + gap 16 — kiri/kanan sama kayak NP.
-        assert_eq!(sl - (8.0 + 64.0), TAB_STRIP_PAD);
-        assert_eq!(126.0 - sr, TAB_STRIP_PAD);
-        // Ikon rail berpusat x=40 span 30..50: 38px sebelum tab
-        // (dulu tab 42..64 menimpa ikon 8px).
-        assert!(50.0 < sl);
-        assert_eq!(sl - 50.0, 38.0);
-        // --- Rail sembunyi: tidak berubah (46, tab 8..30) ---
-        assert_eq!(content_main_x(true, false, 0.0), 46.0);
-        assert_eq!(rail_tab_strip(46.0, 8.0, 661.0), (8.0, 8.0, 30.0, 661.0));
+        // --- Rail ciut 56 (batch 14, Space): main_x 72,
+        // tanpa slot tab — konten reflow rapat di samping
+        // rail (8 + 56 + 8). Ikon rail berpusat x=36
+        // (panel 8..64, tengah 36).
+        assert_eq!(content_main_x(false, true, 56.0), 72.0);
+        // --- Rail sembunyi: main_x 16, tanpa slot tab ---
+        assert_eq!(content_main_x(true, false, 0.0), 16.0);
         // --- Rail lebar 176: tanpa tab, tidak berubah ---
         assert_eq!(content_main_x(false, false, 176.0), 192.0);
     }
@@ -2906,6 +3123,20 @@ mod contrast_tests {
     }
 
     #[test]
+    fn strip_rest_setengah_langkah_kedua_tepi_parsial() {
+        // Batch 14 (port Space + video Quick picks Mr Wan):
+        // posisi diam = step/2 — kartu parsial di KEDUA
+        // tepi. Kartu 172 + gap 12 = step 184 -> diam 92.
+        assert_eq!(strip_rest_scroll(184.0, 1000.0), 92.0);
+        assert_eq!(strip_rest_scroll(192.0, 1000.0), 96.0);
+        // Strip pendek: max < step/2 -> diam di ujung.
+        assert_eq!(strip_rest_scroll(184.0, 40.0), 40.0);
+        // Strip muat semua: diam di 0.
+        assert_eq!(strip_rest_scroll(184.0, 0.0), 0.0);
+        assert_eq!(strip_rest_scroll(0.0, 0.0), 0.0);
+    }
+
+    #[test]
     fn icon_anim_t_dijepit_0_sampai_1() {
         // v0.1.56 fix batch 11 W2: progress mentah, dijepit.
         assert_eq!(icon_anim_t(0, 250), 0.0);
@@ -3164,18 +3395,20 @@ mod contrast_tests {
     }
 
     #[test]
-    fn hover_tanpa_definisi_tidak_ada_animasi() {
-        // Batch 13 W2 (W1 §1b/§1c + §4): 21 ikon tanpa
-        // definisi + yang tidak portabel 1:1 (pause, x,
-        // history, eye-off, home, grip-vertical) = None.
-        // volume-2 juga None — situs "volume" glyph-nya beda.
+    fn hover_tanpa_definisi_dapat_hover_umum_space() {
+        // Batch 14 (keputusan koordinator, ikut Space asli
+        // iaHover): ikon tanpa definisi khusus TIDAK lagi
+        // diam — dapat hover UMUM scale 1.28 + rotate -8°
+        // selama hover, None pas tidak hover. Durasi khusus
+        // tetap None (bukan animasi keyframe/spring).
+        // Pengecualian: grip-vertical (gagang drag) tetap
+        // diam total, tanpa hover umum.
         for name in [
             "pause",
             "x",
             "history",
             "eye-off",
             "house",
-            "grip-vertical",
             "shuffle",
             "repeat",
             "repeat-1",
@@ -3200,8 +3433,18 @@ mod contrast_tests {
             "heart-fill",
         ] {
             assert_eq!(icon_hover_duration_ms(name), None, "{name}");
-            assert_eq!(icon_hover_xform(name, 100, true), None, "{name}");
+            assert_eq!(icon_hover_xform(name, 100, false), None, "{name}");
+            let xf = icon_hover_xform(name, 100, true).expect(name);
+            assert!((xf.scale - 1.28).abs() < 0.001, "{name} scale={}", xf.scale);
+            assert!(
+                (xf.rot_deg - -8.0).abs() < 0.001,
+                "{name} rot={}",
+                xf.rot_deg
+            );
         }
+        // Grip drag: tetap diam, hover umum tidak berlaku.
+        assert_eq!(icon_hover_xform("grip-vertical", 100, true), None);
+        assert_eq!(icon_hover_duration_ms("grip-vertical"), None);
     }
 
     #[test]
@@ -3519,17 +3762,16 @@ mod contrast_tests {
     }
 
     #[test]
-    fn menu_titik_tiga_dua_baris_tinggi_104() {
+    fn menu_titik_tiga_dua_baris_tinggi_96() {
         // 0.1.56 fix batch 5 ITEM 5: "Fullscreen" keluar
         // dari menu titik-tiga (duplikat tombol player bar),
-        // tinggal Sleep timer + Mini player. Tinggi menu =
-        // 16 + 2*44 = 104 (dulu 148 buat 3 baris, sebelum
-        // itu 236 buat 5 baris). "Tambah ke playlist" +
-        // "Antrean" tetap dibuang (batch 3) — bukan 4 baris.
-        assert_eq!(more_menu_h(2), 104.0);
-        assert_eq!(more_menu_h(3), 148.0);
-        assert_eq!(more_menu_h(5), 236.0);
-        assert_eq!(more_menu_h(0), 16.0);
+        // tinggal Sleep timer + Mini player.
+        // Batch 14 (port Space, popup dirapatkan): padding
+        // 4 atas+bawah — 2 baris = 8 + 2*44 = 96 (dulu 104).
+        assert_eq!(more_menu_h(2), 96.0);
+        assert_eq!(more_menu_h(3), 140.0);
+        assert_eq!(more_menu_h(5), 228.0);
+        assert_eq!(more_menu_h(0), 8.0);
     }
 
     #[test]

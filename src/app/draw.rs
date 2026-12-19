@@ -44,11 +44,10 @@ impl App {
         }
     }
     /// Outline AMBER baris yang di-drag (fix11 W1, video
-    /// Nomad): rounded rect SAND 2px, radius baris yang sama
-    /// (RADIUS * radius_factor). SAND() = pasir Oasis — di
-    /// theme gelap #F2C078, sekeluarga sama kuning/amber
-    /// outline video; di theme terang lebih gelap supaya
-    /// tetap kontras.
+    /// Nomad): rounded rect 2px, radius baris yang sama
+    /// (RADIUS * radius_factor). Batch 14: warna persis
+    /// Space #F5B301 (DRAG_AMBER), bukan SAND() pasir
+    /// (#F2C078).
     fn drag_outline(&self, r: D2D_RECT_F, rad: f32) {
         let rad = rad * self.radius_factor;
         unsafe {
@@ -58,7 +57,12 @@ impl App {
                     radiusX: rad,
                     radiusY: rad,
                 },
-                &self.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
+                &self.brush(color(
+                    oasis::DRAG_AMBER.0,
+                    oasis::DRAG_AMBER.1,
+                    oasis::DRAG_AMBER.2,
+                    1.0,
+                )),
                 2.0,
                 None,
             );
@@ -66,10 +70,16 @@ impl App {
     }
     /// Garis PUTUS-PUTUS horizontal (fix11 W1, video Nomad):
     /// penanda posisi drop. Segmen 12px + jeda 8px, tebal
-    /// 2px, warna SAND. Digambar manual per segmen (bukan
+    /// 2px, warna amber Space #F5B301 (batch 14, dulu SAND).
+    /// Digambar manual per segmen (bukan
     /// stroke style D2D) supaya tidak ada state brush baru.
     fn dashed_line(&self, x0: f32, x1: f32, y: f32) {
-        let b = self.brush(color(SAND().0, SAND().1, SAND().2, 0.9));
+        let b = self.brush(color(
+            oasis::DRAG_AMBER.0,
+            oasis::DRAG_AMBER.1,
+            oasis::DRAG_AMBER.2,
+            0.9,
+        ));
         let mut x = x0;
         while x < x1 {
             let xe = (x + 12.0).min(x1);
@@ -684,6 +694,20 @@ impl App {
         opacity: f32,
         hovered: bool,
     ) {
+        // Skala TEKAN Space (batch 14, iaHover): tombol yang
+        // sedang ditekan digambar scale 0.8 — klik menang atas
+        // hover. pressed_xy diisi WM_LBUTTONDOWN (koordinat
+        // konten), dikosongkan pas lepas; radius 20px dari
+        // pusat ikon aman (pitch tombol >= 32). Ikut gerbang
+        // "Kurangi animasi" juga (mati = tanpa gerak tekan).
+        if self.icon_anim_enabled() {
+            if let Some((px, py)) = self.pressed_xy {
+                if (px - cx).abs() <= 20.0 && (py - cy).abs() <= 20.0 {
+                    self.icon_at(name, cx, cy, size, c, 0.8, 0.8, opacity);
+                    return;
+                }
+            }
+        }
         let xf = self.icon_hover_xform_for(spec, cx, cy, hovered);
         if xf.is_identity() {
             self.icon_at(name, cx, cy, size, c, sx, sy, opacity);
@@ -967,27 +991,13 @@ impl App {
         self.hits.clear();
         self.floating_rects.clear();
         self.strip_rects.clear();
-        let (w, h) = if self.mini {
-            (self.w.max(320.0), self.h.max(120.0))
-        } else {
-            (self.w.max(640.0), self.h.max(420.0))
-        };
+        // Batch 14: mode window-mini DIHAPUS (diganti flyout
+        // mini player 400x232 di atas player bar, Space) —
+        // window selalu ukuran normal.
+        let (w, h) = (self.w.max(640.0), self.h.max(420.0));
         unsafe {
             self.target.BeginDraw();
             self.target.Clear(Some(&color(BG().0, BG().1, BG().2, 1.0)));
-        }
-        if self.mini {
-            self.draw_mini(w, h);
-            // Mini tanpa titlebar: hit digeser balik -40
-            // (hit() menambah TITLEBAR_H buat konten normal).
-            for hit in &mut self.hits {
-                hit.r.top -= TITLEBAR_H;
-                hit.r.bottom -= TITLEBAR_H;
-            }
-            unsafe {
-                let _ = self.target.EndDraw(None, None);
-            }
-            return;
         }
         self.draw_titlebar(w);
         // Konten digeser ke bawah titlebar custom.
@@ -1013,11 +1023,10 @@ impl App {
         } else {
             0.0
         };
-        // Fix batch 5 ITEM 1+4 (Mr Wan 14:01 WIB): main_x dari
-        // oasis::content_main_x — rail ciut = 126 (panel rail 64 +
-        // gap 16 + slot tab 22 + gap 16), dulu 80 sehingga tab
-        // 42..64 menimpa ikon rail (pusat x=40, span 30..50).
-        // Rail sembunyi tetap 46, rail lebar tetap 8+rail_w+8.
+        // Batch 14 (port Space): main_x dari
+        // oasis::content_main_x — slot tab rail DIHAPUS,
+        // jadi rail ciut = 72 (panel rail 56 + gap 8),
+        // rail sembunyi = 16, rail lebar = 8+rail_w+8.
         let main_x = oasis::content_main_x(self.layout_hidden, self.layout_collapsed, rail_w);
         // NP tersembunyi (w>=1080): konten berakhir di
         // np_tab_content_right (w-62) — slot tab 22px + gap 16 di
@@ -1195,6 +1204,11 @@ impl App {
         if self.quality_menu {
             self.draw_quality_menu(w, ch);
         }
+        // Batch 14 (port Space): mini player flyout 400x232
+        // di atas player bar, pojok kanan bawah.
+        if self.mini_flyout {
+            self.draw_mini_flyout(w, ch);
+        }
         self.draw_add_menu(w, ch);
         self.draw_lib_plus_menu(w, ch);
         self.draw_import_panel(w, ch);
@@ -1256,7 +1270,8 @@ impl App {
         // v0.1.43: teks "Oasis" disembunyikan pas rail ciut —
         // toggle menempel di kanan chip logo (rail 64: chip
         // 10-38, toggle 39-65), teks akan ketimpa lingkaran.
-        if !self.layout_collapsed {
+        // Batch 14: sembunyi juga (toggle duduk di 38..66).
+        if !self.layout_collapsed && !self.layout_hidden {
             self.text(
                 "Oasis",
                 &self.f13b.clone(),
@@ -1267,49 +1282,50 @@ impl App {
         // Toggle sidebar SEBARIS logo Oasis di baris titlebar
         // (v0.1.43, Mr Wan 2026-12-13: toggle di baris sendiri
         // di bawah logo makan tempat). Logo kiri, toggle kanan
-        // menempel tepi kanan rail, satu baris rapat — berlaku
-        // semua mode sidebar (lebar + ciut; sembunyi = None,
-        // edge handle di tepi kiri satu-satunya cara buka).
-        // 0.1.56: toggle ciut = ikon panel-collapse (custom
-        // persis mock OASIS-REFIX.svg, bagian chevron-nya
-        // geometri Lucide chevron-left), HANYA pas sidebar
-        // lebar. Pas ciut toggle TIDAK digambar di titlebar
-        // (S3 mock) — jalannya pill › di tepi rail. Sembunyi =
-        // None (edge handle tepi kiri satu-satunya cara buka).
-        // Hit didaftar hit_raw (koordinat window) + WM_NCHITTEST
-        // mengembalikan HTCLIENT di rect yang sama (lihat
-        // oasis::sidebar_toggle_rect), supaya klik toggle tidak
-        // jadi drag window.
-        if !self.layout_collapsed {
-            if let Some((tl, tt, tr, tb)) = oasis::sidebar_toggle_rect(self.rail_w(), w) {
-                let tcx = (tl + tr) / 2.0;
-                let tcy = (tt + tb) / 2.0;
-                let trect = rect(tl, tt, tr, tb);
-                // v0.1.50 (Mr Wan 21:44 WIB): toggle FAINT — tanpa
-                // disc background, glyph alpha 0,55 (hover 0,9 +
-                // wash 0,08), minim contrast, nyala sedikit pas
-                // hover saja. v0.1.52: 0,35 dulu TERLALU samar
-                // sampai tidak ketemu di screenshot live — naik
-                // ke 0,55.
-                let hov = self.hov_raw(trect);
-                let (ga, wa) = oasis::sidebar_toggle_faint_alpha(hov);
-                if wa > 0.0 {
-                    self.circle(
-                        tcx,
-                        tcy,
-                        13.0,
-                        &self.brush(color(TURQ().0, TURQ().1, TURQ().2, wa)),
-                    );
-                }
-                self.icon(
-                    "panel-collapse",
+        // menempel tepi kanan rail, satu baris rapat.
+        // Batch 14 (port Space): toggle SELALU tampil di
+        // topbar — lebar, ciut, maupun sembunyi total
+        // (dulu: ciut/sembunyi cuma bisa dibuka lewat
+        // pill/strip chevron di tepi rail — strip itu
+        // DIHAPUS total, ikut Space yang tidak punya
+        // chevron/tab di tepi rail). Hit didaftar hit_raw
+        // (koordinat window) + WM_NCHITTEST mengembalikan
+        // HTCLIENT di rect yang sama (lihat
+        // oasis::sidebar_toggle_rect), supaya klik toggle
+        // tidak jadi drag window.
+        if let Some((tl, tt, tr, tb)) = oasis::sidebar_toggle_rect(self.rail_w(), w) {
+            let tcx = (tl + tr) / 2.0;
+            let tcy = (tt + tb) / 2.0;
+            let trect = rect(tl, tt, tr, tb);
+            // v0.1.50 (Mr Wan 21:44 WIB): toggle FAINT — tanpa
+            // disc background, glyph alpha 0,55 (hover 0,9 +
+            // wash 0,08), minim contrast, nyala sedikit pas
+            // hover saja. v0.1.52: 0,35 dulu TERLALU samar
+            // sampai tidak ketemu di screenshot live — naik
+            // ke 0,55.
+            let hov = self.hov_raw(trect);
+            let (ga, wa) = oasis::sidebar_toggle_faint_alpha(hov);
+            if wa > 0.0 {
+                self.circle(
                     tcx,
                     tcy,
-                    18.0,
-                    color(TURQ().0, TURQ().1, TURQ().2, ga),
+                    13.0,
+                    &self.brush(color(TURQ().0, TURQ().1, TURQ().2, wa)),
                 );
-                self.hit_raw(trect, Action::LayoutToggleRail, Some("Ciutkan rail"));
             }
+            self.icon(
+                "panel-collapse",
+                tcx,
+                tcy,
+                18.0,
+                color(TURQ().0, TURQ().1, TURQ().2, ga),
+            );
+            let tip = if self.layout_hidden || self.layout_collapsed {
+                "Buka sidebar"
+            } else {
+                "Ciutkan rail"
+            };
+            self.hit_raw(trect, Action::LayoutToggleRail, Some(tip));
         }
         // Back/forward (v0.1.46, port APK v30) di ujung kiri
         // area konten titlebar. 0.1.56 fix batch (Mr Wan
@@ -1603,7 +1619,11 @@ impl App {
         self.hit(
             r,
             action,
-            Some(if left { "Geser kiri" } else { "Geser kanan" }),
+            // Batch 14 (port Space): tulisan geser DIHAPUS —
+            // Space tidak punya teks
+            // itu di mana pun (cuma aria-label tak terlihat).
+            // Tooltip dihapus, bukan diganti kata lain.
+            None,
         );
     }
 
@@ -1691,6 +1711,13 @@ impl App {
                     oasis::icon_pop(t, 0.18).0
                 }
                 _ => 1.0,
+            };
+            // Batch 14 (port Space): ikon Library scale 1.12
+            // pas aktif (mode solid Space) — ikon lain tetap.
+            let nav_scale = if active && *icon == "library" {
+                nav_scale * 1.12
+            } else {
+                nav_scale
             };
             if collapsed {
                 // Batch 13 W2: hover micro-animation Lucide
@@ -3372,12 +3399,15 @@ impl App {
     /// audio, lirik, akun, tray, About. Semua kontrol beneran
     /// jalan + kesimpan settings.json, bukan pajangan.
     /// Menu dropdown Theme Settings (revisi Resona 0.1.47):
-    /// 3 theme + tanda aktif, floating auto-hide klik luar/
-    /// Esc (pola timeline_menu).
+    /// 4 theme + tanda aktif, floating auto-hide klik luar/
+    /// Esc (pola timeline_menu). Batch 14: Glass jadi
+    /// pilihan ke-4 (nama "Glass" saja — sebutan lama
+    /// yang dilarang Mr Wan tidak boleh muncul di mana pun).
     fn draw_theme_menu(&mut self, w: f32, ch: f32) {
-        let opts = ["Biru teal Oasis", "Gelap netral", "Pasir terang"];
+        let opts = theme_names();
+        let descs = theme_descs();
         let panel_w = 300.0;
-        let panel_h = 40.0 + 3.0 * 48.0 + 8.0;
+        let panel_h = 40.0 + 4.0 * 48.0 + 8.0;
         let (ax, ay) = self.theme_menu_xy;
         let px = ax.clamp(8.0, (w - panel_w - 8.0).max(8.0));
         let py = (ay + 6.0).clamp(8.0, (ch - panel_h - 8.0).max(8.0));
@@ -3411,7 +3441,7 @@ impl App {
             ),
             &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
         );
-        for i in 0..3u8 {
+        for i in 0..4u8 {
             let r = rect(
                 panel.left + 6.0,
                 panel.top + 40.0 + i as f32 * 48.0,
@@ -3441,15 +3471,23 @@ impl App {
                     &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.08)),
                 );
             }
+            // Nama tema + sub-label netral dua baris dalam
+            // baris 48px (pola menu kualitas di bawah).
             self.text(
                 opts[i as usize],
                 &self.f13b.clone(),
-                rect(r.left + 14.0, r.top, r.right - 36.0, r.bottom),
+                rect(r.left + 14.0, r.top + 3.0, r.right - 36.0, r.top + 26.0),
                 &self.brush(if active {
                     color(TURQ().0, TURQ().1, TURQ().2, 1.0)
                 } else {
                     color(INK().0, INK().1, INK().2, 1.0)
                 }),
+            );
+            self.text(
+                descs[i as usize],
+                &self.f11.clone(),
+                rect(r.left + 14.0, r.top + 25.0, r.right - 36.0, r.bottom - 2.0),
+                &self.dim(1.0),
             );
             self.hit(r, Action::SetTheme(i), None);
         }
@@ -3563,11 +3601,12 @@ impl App {
         );
         let top = 58.0;
         let bottom = h - NOWBAR_H - 16.0;
-        // 40 baris inti (3200) + seksi Rekomendasi (68 +
+        // Total 3328 = 3268 lama + 60 (1 baris baru "Kurangi
+        // animasi", batch 14) + seksi Rekomendasi (68 +
         // 60/baris item) — lebih besar sedikit tidak apa,
         // kurang besar bikin About tidak bisa di-scroll.
         let rec_rows = (self.hidden_tracks.len() + self.hidden_artists.len()).max(1) as f32;
-        let total_h = 3268.0 + rec_rows * 60.0;
+        let total_h = 3328.0 + rec_rows * 60.0;
         self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
             // NOTIFICATIONS (1 baris): desktop tidak punya
             // notifikasi Android — overlay media Windows
@@ -3577,14 +3616,14 @@ impl App {
             app.text("Desktop pakai overlay media Windows (SMTC), bukan notifikasi Android.", &app.f12.clone(),
                      rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 20.0, ry + 50.0), &app.dim(1.0));
             y += 44.0 + 1.0 * 60.0 + 24.0;
-            // APPEARANCE (6 baris): Theme DROPDOWN (bukan
+            // APPEARANCE (7 baris): Theme DROPDOWN (bukan
             // swatch lagi) + rounded + hero + keep screen +
-            // timeline.
-            let mut ry = app.set_section(x, w, y, "APPEARANCE", 6.0);
+            // kurangi animasi (batch 14) + timeline.
+            let mut ry = app.set_section(x, w, y, "APPEARANCE", 7.0);
             app.text("Theme", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 260.0, ry + 30.0), &app.ink(1.0));
             app.text("Warna aplikasi.", &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 260.0, ry + 50.0), &app.dim(1.0));
             {
-                let cur = ["Biru teal Oasis", "Gelap netral", "Pasir terang"][app.theme as usize];
+                let cur = theme_names()[app.theme as usize];
                 let br = rect(x + w - PAD - 240.0, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
                 app.rr(br, RADIUS, &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)));
                 if app.hov(br) { app.rr(br, RADIUS, &app.brush(color(INK().0, INK().1, INK().2, 0.12))); }
@@ -3637,6 +3676,11 @@ impl App {
             app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Keep screen on",
                            "Layar tetap nyala selama Oasis kebuka.", app.keep_screen, Action::SetToggle(5));
             ry += 60.0;
+            // Batch 14 (port Space): toggle "Kurangi animasi"
+            // — mematikan semua motion ikon (hover + klik).
+            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Kurangi animasi",
+                           "Gerak ikon dimatikan (hover + klik).", app.reduce_motion, Action::SetToggle(11));
+            ry += 60.0;
             app.text("Timeline seek", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 260.0, ry + 30.0), &app.ink(1.0));
             app.text("Gaya seek player bar + fullscreen, ada preview.", &app.f12.clone(),
                      rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 260.0, ry + 50.0), &app.dim(1.0));
@@ -3664,7 +3708,7 @@ impl App {
                 );
                 app.hit(br, Action::TimelineMenu, Some("Pilih gaya timeline seek"));
             }
-            y += 44.0 + 6.0 * 60.0 + 24.0;
+            y += 44.0 + 7.0 * 60.0 + 24.0;
             // PLAYBACK (7 baris): Crossfade toggle + slider,
             // Shuffle, Repeat, Autoplay, Hide explicit/video.
             let mut ry = app.set_section(x, w, y, "PLAYBACK", 7.0);
@@ -4629,16 +4673,21 @@ None,
                                  color(INK().0, INK().1, INK().2, 1.0), Action::FeaturedShuffle);
                     // Eye-off "Tidak tertarik" (v0.1.47, port APK
                     // v21): sembunyikan lagu hero dari Home.
-                    // 0.1.56 fix batch 3 (Mr Wan 04:35 WIB):
-                    // pill pakai ikon Lucide eye-off, ukuran/
-                    // optik sama dengan pill Play/Shuffle
-                    // sebelahnya (pill_w icon=true).
-                    let nw = app.pill_w(true, "Tidak tertarik");
-                    let notint = rect(shuf.right + 12.0, play.top, shuf.right + 12.0 + nw, play.bottom);
+                    // Batch 14 (port Space): tombol IKON SAJA
+                    // 40px eye-off, TANPA label (dulu pill
+                    // berlabel "Tidak tertarik").
+                    let notint = rect(shuf.right + 12.0, play.top, shuf.right + 12.0 + 40.0, play.bottom);
                     if notint.right < cov.left - 8.0 {
-                        app.pill_btn(notint, Some("eye-off"), "Tidak tertarik",
-                                     color(CARD().0, CARD().1, CARD().2, 1.0),
-                                     color(INK().0, INK().1, INK().2, 1.0), Action::HideHero);
+                        app.icon_btn(
+                            (notint.left + notint.right) / 2.0,
+                            (notint.top + notint.bottom) / 2.0,
+                            40.0,
+                            "eye-off",
+                            20.0,
+                            color(INK().0, INK().1, INK().2, 1.0),
+                            Action::HideHero,
+                            "Tidak tertarik",
+                        );
                     }
                     // Indikator dot: aktif pill pasir, lain titik redup.
                     let mut dot_x = r.left + 20.0;
@@ -5055,7 +5104,7 @@ None,
         // popup jadi baris melayang tanpa wadah. Pola yang
         // sama dipakai tooltip (CARD 0.97) biar elemen
         // melayang kebaca; tanpa stroke (aturan 0.1.43).
-        let panel = rect(right - 120.0, y + 46.0, right, y + 46.0 + 100.0);
+        let panel = rect(right - 120.0, y + 46.0, right, y + 46.0 + 96.0);
         self.floating(w, ch, panel, Action::DetailViewMenu);
         self.rr(
             panel,
@@ -5063,11 +5112,13 @@ None,
             &self.brush(color(CARD().0, CARD().1, CARD().2, 0.98)),
         );
         for (i, m) in ["Card", "List"].iter().enumerate() {
+            // Batch 14 (port Space, popup dirapatkan): padding
+            // 4 (dulu 6) — panel 96 = 4 + 2*44 + 4.
             let r = rect(
-                panel.left + 6.0,
-                panel.top + 6.0 + i as f32 * 44.0,
-                panel.right - 6.0,
-                panel.top + 50.0 + i as f32 * 44.0,
+                panel.left + 4.0,
+                panel.top + 4.0 + i as f32 * 44.0,
+                panel.right - 4.0,
+                panel.top + 48.0 + i as f32 * 44.0,
             );
             // v0.1.43: aktif TANPA blok (sama kayak nav rail) —
             // titik pasir + label turquoise; hover 0.08 hanya
@@ -5304,7 +5355,10 @@ None,
                 app.artist_albums_view = view;
                 let max = (total - view).max(0.0);
                 app.artist_albums_scroll = app.artist_albums_scroll.clamp(0.0, max);
-                let scroll = app.artist_albums_scroll;
+                // Batch 14: baca lewat strip_scroll (posisi
+                // diam setengah langkah kalau belum disentuh),
+                // bukan field mentah 0.0.
+                let scroll = app.strip_scroll(kind);
                 let strip_r = rect(x + PAD, y + 44.0, x + w - PAD, y + 204.0);
                 let clipped = if strip_r.bottom > list_top && strip_r.top < bottom {
                     unsafe {
@@ -8258,6 +8312,10 @@ None,
                     let max = (total - view).max(0.0);
                     self.browse_cat_scroll = self.browse_cat_scroll.clamp(0.0, max);
                     let kind = StripKind::BrowseCat;
+                    // Batch 14: baca lewat strip_scroll (posisi
+                    // diam setengah langkah kalau belum disentuh),
+                    // bukan field mentah 0.0.
+                    let cat_scroll = self.strip_scroll(kind);
                     let strip_r = rect(
                         x + PAD,
                         strip_y,
@@ -8271,7 +8329,7 @@ None,
                         );
                     }
                     for (i, cat) in cats.iter().enumerate() {
-                        let cx0 = x + PAD + i as f32 * (card + GAP) - self.browse_cat_scroll;
+                        let cx0 = x + PAD + i as f32 * (card + GAP) - cat_scroll;
                         if cx0 + card < x + PAD || cx0 > x + w - PAD {
                             continue;
                         }
@@ -8342,14 +8400,17 @@ None,
                                 false,
                             ),
                         );
-                        if self.browse_cat_scroll > 0.0 {
+                        // Batch 14: pill kiri tampil juga di
+                        // posisi diam setengah langkah (scroll
+                        // > 0) — baca strip_scroll, bukan field.
+                        if cat_scroll > 0.0 {
                             self.draw_slide_pill(
                                 rect(pl.0, pl.1, pl.2, pl.3),
                                 true,
                                 Action::BrowseCatLeft,
                             );
                         }
-                        if self.browse_cat_scroll < max {
+                        if cat_scroll < max {
                             self.draw_slide_pill(
                                 rect(pr.0, pr.1, pr.2, pr.3),
                                 false,
@@ -10047,7 +10108,11 @@ None,
             );
         }
         let liked = track.as_ref().map_or(false, |t| self.is_liked(t));
-        if row.show_actions {
+        // Batch 14 (port Space): hati + list-plus cuma
+        // digambar kalau masih di bar — kalau sudah masuk
+        // menu titik-tiga (row.show_like/show_add false),
+        // aksinya jalan dari menu, bukan dari bar.
+        if row.show_like {
             // Hati OUTLINE saat belum disukai, FILL penuh pasir
             // saat disukai (Mr Wan 22:39 WIB). Toggle masuk/
             // keluar Lagu Disukai persisten.
@@ -10065,6 +10130,8 @@ None,
                     "Suka lagu ini"
                 },
             );
+        }
+        if row.show_add {
             // list-plus = tambah lagu yang diputar ke playlist
             // (Action::AddCurrent, alur add_menu yang sudah ada;
             // fungsi DIKONFIRMASI Mr Wan 02:56 WIB: klik muncul
@@ -10176,36 +10243,43 @@ None,
         // dulu 24, kelihatan lebih besar dari shuffle /
         // list-music / speaker di sebelahnya), speaker +
         // slider volume, titik-tiga, fullscreen.
-        let queue_c = if self.queue_expanded {
-            color(TURQ().0, TURQ().1, TURQ().2, 1.0)
-        } else {
-            color(INK().0, INK().1, INK().2, 0.9)
-        };
-        self.icon_btn(
-            row.queue_cx,
-            cy,
-            40.0,
-            "list-music",
-            20.0,
-            queue_c,
-            Action::QueueToggle,
-            "Antrean",
-        );
-        let lyrics_c = if self.lyrics_open {
-            color(TURQ().0, TURQ().1, TURQ().2, 1.0)
-        } else {
-            color(INK().0, INK().1, INK().2, 0.9)
-        };
-        self.icon_btn(
-            row.lyrics_cx,
-            cy,
-            40.0,
-            "quote",
-            20.0,
-            lyrics_c,
-            Action::LyricsToggle,
-            "Lirik",
-        );
+        // Batch 14 (port Space): queue + lirik cuma digambar
+        // kalau masih di bar — kalau sudah masuk menu
+        // titik-tiga, aksinya jalan dari menu.
+        if row.show_queue {
+            let queue_c = if self.queue_expanded {
+                color(TURQ().0, TURQ().1, TURQ().2, 1.0)
+            } else {
+                color(INK().0, INK().1, INK().2, 0.9)
+            };
+            self.icon_btn(
+                row.queue_cx,
+                cy,
+                40.0,
+                "list-music",
+                20.0,
+                queue_c,
+                Action::QueueToggle,
+                "Antrean",
+            );
+        }
+        if row.show_lyrics {
+            let lyrics_c = if self.lyrics_open {
+                color(TURQ().0, TURQ().1, TURQ().2, 1.0)
+            } else {
+                color(INK().0, INK().1, INK().2, 0.9)
+            };
+            self.icon_btn(
+                row.lyrics_cx,
+                cy,
+                40.0,
+                "quote",
+                20.0,
+                lyrics_c,
+                Action::LyricsToggle,
+                "Lirik",
+            );
+        }
         let vol_icon = if self.volume <= 0.01 {
             "volume-x"
         } else {
@@ -10266,16 +10340,21 @@ None,
             Action::MoreMenu,
             "Menu lainnya",
         );
-        self.icon_btn(
-            row.fs_cx,
-            cy,
-            40.0,
-            "maximize",
-            20.0,
-            color(INK().0, INK().1, INK().2, 0.9),
-            Action::FullscreenToggle,
-            "Fullscreen",
-        );
+        // Batch 14 (port Space): fullscreen cuma digambar
+        // kalau masih di bar — kalau sudah masuk menu
+        // titik-tiga, aksinya jalan dari menu.
+        if row.show_fs {
+            self.icon_btn(
+                row.fs_cx,
+                cy,
+                40.0,
+                "maximize",
+                20.0,
+                color(INK().0, INK().1, INK().2, 0.9),
+                Action::FullscreenToggle,
+                "Fullscreen",
+            );
+        }
     }
 
     /// Pembatas panel bisa didrag langsung (Mr Wan 16:52 WIB,
@@ -10306,62 +10385,26 @@ None,
     /// lagi DrawLine/stroke yang memisahkan wilayah layout
     /// (sisa stroke cuma outline kartu melayang, input
     /// fokus, seleksi lirik, dan glyph ikon — bukan divider).
-    fn draw_dividers(&mut self, w: f32, ch: f32, rail_w: f32, right_w: f32, main_x: f32) {
+    fn draw_dividers(&mut self, w: f32, ch: f32, rail_w: f32, right_w: f32, _main_x: f32) {
         let top = 8.0;
         let bottom = ch - NOWBAR_H - 16.0;
-        let cy = (top + bottom) / 2.0;
         // --- Pembatas rail: TIDAK ADA garis, TIDAK ADA glyph
         // (kecuali edge handle pas sembunyi). Hit tak terlihat
         // buat drag resize + klik dua kali reset. ---
         let rcx = 12.0 + rail_w;
         let r = rect(rcx - 10.0, top, rcx + 10.0, bottom);
         if self.layout_hidden {
-            // 0.1.56 fix batch: edge handle ◨ DIBUANG — strip
-            // SETINGGI PENUH di tepi kiri (x 8..30, cermin tab
-            // NP kanan w-46..w-24), chevron-right Lucide 18px
-            // di tengah vertikal. Hit = DividerRail (bukan
-            // LayoutToggleRail langsung): mousedown mulai drag,
-            // lepas tanpa geser < 4px = buka — pola yang sama
-            // kayak edge handle lama (divider_click_toggles),
-            // jadi drag-resize dari keadaan sembunyi tetap
-            // jalan. Strip BUKAN scrollbar.
-            // Fix batch 3: strip dihitung dari main_x
-            // (rail_tab_strip) — tepi kanan strip = main_x -
-            // PAD, gap satu token ke konten; main_x 46 pas
-            // sembunyi bikin rect ini tetap (8..30).
-            let (sl, st, sr, sb) = oasis::rail_tab_strip(main_x, top, bottom);
-            let strip = rect(sl, st, sr, sb);
-            self.rr(
-                strip,
-                11.0,
-                &self.brush(color(CARD().0, CARD().1, CARD().2, 0.92)),
-            );
-            // Batch 13 W2: chevron strip rail kanan geser
-            // kanan 2px situs.
-            self.icon_hover_at(
-                "chevron-right",
-                "chevron-right",
-                (strip.left + strip.right) / 2.0,
-                cy,
-                18.0,
-                color(TURQ().0, TURQ().1, TURQ().2, 0.95),
-                1.0,
-                1.0,
-                1.0,
-                self.hov(r),
-            );
-            // Zona divider lama (2..22) tetap didaftar juga —
-            // klik di 8px paling tepi tetap mulai drag/buka,
-            // bukan zona mati.
+            // Batch 14 (port Space): strip/chevron tepi kiri
+            // DIHAPUS TOTAL (0 referensi visual tersisa) —
+            // Space tidak punya chevron/tab di tepi rail;
+            // sidebar dibuka dari toggle di topbar. Yang
+            // tersisa cuma hit tak terlihat di pembatas
+            // (drag resize + klik = buka, pola lama) supaya
+            // drag dari keadaan sembunyi tetap jalan.
             self.hit(
                 r,
                 Action::DividerRail,
-                Some("Klik = buka sidebar, geser = atur lebar, klik dua kali = reset"),
-            );
-            self.hit(
-                strip,
-                Action::DividerRail,
-                Some("Klik = buka sidebar, geser = atur lebar, klik dua kali = reset"),
+                Some("Klik = buka sidebar (atau tombol di bar atas), geser = atur lebar, klik dua kali = reset"),
             );
         } else {
             self.hit(
@@ -10369,57 +10412,11 @@ None,
                 Action::DividerRail,
                 Some("Geser buat atur lebar sidebar, klik dua kali = reset"),
             );
-            // 0.1.56 fix batch: pas rail CIUT, pill 22x88
-            // DIBATALKAN — strip SETINGGI PENUH rail di tepi
-            // kanannya (y 8..ch-NOWBAR_H-16), chevron-right
-            // Lucide 18px di tengah vertikal (ukur mock SVG
-            // S3: strip 22,7 lebar, setinggi panel penuh,
-            // rx ~10,3). Fix batch 3: strip dihitung dari
-            // main_x (rail_tab_strip) — tepi kanan strip =
-            // main_x - PAD (16), gap satu token ke konten.
-            // Dulu strip dipusat di divider (rcx +- 11)
-            // sehingga menumpuk 7px ke dalam panel konten.
-            // Fix batch 5 ITEM 1+4: main_x pas ciut sekarang
-            // 126 (content_main_x) — tab 88..110 di SLOT
-            // SENDIRI antara panel rail (8..72) dan konten,
-            // gap 16 di kedua sisi; dulu main_x 80 bikin tab
-            // 42..64 menimpa ikon rail (pusat x=40, span 30..50).
-            // Hit = DividerRail: mousedown mulai drag-resize,
-            // lepas tanpa geser < 4px = lebarkan rail
-            // (divider_click_toggles sekarang true juga pas
-            // ciut) — klik-buka dan drag-resize sama-sama
-            // jalan, tidak saling bunuh. Drag dari keadaan
-            // ciut: geser kanan = rail melebar
-            // (rail_drag_state); sesudah kebuka, drag di
-            // pembatas lebar seperti biasa.
-            if self.layout_collapsed {
-                let (sl, st, sr, sb) = oasis::rail_tab_strip(main_x, top, bottom);
-                let strip = rect(sl, st, sr, sb);
-                self.rr(
-                    strip,
-                    11.0,
-                    &self.brush(color(CARD().0, CARD().1, CARD().2, 0.92)),
-                );
-                // Batch 13 W2: chevron strip rail kanan
-                // geser kanan 2px situs.
-                self.icon_hover_at(
-                    "chevron-right",
-                    "chevron-right",
-                    (strip.left + strip.right) / 2.0,
-                    cy,
-                    18.0,
-                    color(TURQ().0, TURQ().1, TURQ().2, 0.95),
-                    1.0,
-                    1.0,
-                    1.0,
-                    self.hov(strip),
-                );
-                self.hit(
-                    strip,
-                    Action::DividerRail,
-                    Some("Klik = lebarkan rail, geser = atur lebar"),
-                );
-            }
+            // Batch 14 (port Space): strip setinggi penuh +
+            // chevron › di tepi rail ciut DIHAPUS TOTAL —
+            // buka rail dari toggle di topbar. Hit pembatas
+            // tak terlihat di atas tetap jalan (klik tanpa
+            // geser = lebarkan rail, geser = atur lebar).
         }
         // --- Pembatas Now Playing: TIDAK ADA garis, TIDAK ADA
         // grip (v0.1.43, lihat komentar fn di atas). Hit tak
@@ -10547,22 +10544,46 @@ None,
     }
 
     fn draw_more_menu(&mut self, w: f32, ch: f32) {
-        // 0.1.56 fix batch 3 (Mr Wan 04:35 WIB): "Tambah ke
-        // playlist" + "Antrean" DIHAPUS dari menu — duplikat
-        // tombol list-plus + list-music di player bar (aksi
-        // AddCurrent + QueueToggle tetap jalan dari bar).
-        // 0.1.56 fix batch 5 ITEM 5 (Mr Wan 14:01 WIB,
-        // gambar image-ff0d0a56.png): "Fullscreen" DIHAPUS
-        // dari menu — duplikat tombol fullscreen player bar
-        // (ikon maximize, Action::FullscreenToggle). Menu
-        // tinggal 2 baris: Sleep timer + Mini player.
-        // "Tambah ke playlist" + "Antrean" TETAP dibuang
-        // (batch 3) — jangan kembalikan. Tinggi menu dari
-        // oasis::more_menu_h(2) = 104 (dulu 148 buat 3 baris).
-        let rows: [(&str, &str, Action); 2] = [
-            ("moon", "Sleep timer", Action::SleepMenu),
-            ("picture-in-picture-2", "Mini player", Action::MiniToggle),
-        ];
+        // Batch 14 (port Space): isi menu titik-tiga = kontrol
+        // player bar yang masuk menu di lebar ini + Sleep
+        // timer + Mini player. Urutan seksi Kontrol persis
+        // Space: Suka -> Tambah ke playlist -> Antrean ->
+        // Lirik -> Mini player -> Fullscreen, lalu slider
+        // volume (kalau masuk menu), lalu Sleep timer.
+        // Kontrol yang masih tampil di bar TIDAK ada di menu
+        // (bukan duplikat — aturan batch 3/5 dulu cuma berlaku
+        // pas kontrolnya memang ada di bar).
+        let bar = oasis::nowbar_row(w);
+        let liked = self
+            .current_track()
+            .as_ref()
+            .map_or(false, |t| self.is_liked(t));
+        let like_icon: &'static str = if liked { "heart-fill" } else { "heart-outline" };
+        let mut rows: Vec<(&'static str, &'static str, Action)> = Vec::new();
+        if !bar.show_like {
+            rows.push((like_icon, "Suka", Action::LikeCurrent));
+        }
+        if !bar.show_add {
+            rows.push(("list-plus", "Tambah ke playlist", Action::AddCurrent));
+        }
+        if !bar.show_queue {
+            rows.push(("list-music", "Antrean", Action::QueueToggle));
+        }
+        if !bar.show_lyrics {
+            rows.push(("quote", "Lirik", Action::LyricsToggle));
+        }
+        rows.push(("picture-in-picture-2", "Mini player", Action::MiniToggle));
+        if !bar.show_fs {
+            rows.push(("maximize", "Fullscreen", Action::FullscreenToggle));
+        }
+        // Slider volume masuk menu (Space: slider jadi di
+        // dalam menu) — baris khusus, digambar sebagai
+        // track + thumb, hit Action::Volume.
+        let show_vol_slider = bar.slider_left >= bar.slider_right;
+        if show_vol_slider {
+            rows.push(("volume-2", "Volume", Action::Volume));
+        }
+        rows.push(("moon", "Sleep timer", Action::SleepMenu));
         let mw = 240.0;
         let mh = oasis::more_menu_h(rows.len());
         let r = rect(
@@ -10591,10 +10612,10 @@ None,
         }
         for (i, (icon, label, action)) in rows.iter().enumerate() {
             let row = rect(
-                r.left + 8.0,
-                r.top + 8.0 + i as f32 * 44.0,
-                r.right - 8.0,
-                r.top + 8.0 + (i as f32 + 1.0) * 44.0,
+                r.left + 4.0,
+                r.top + 4.0 + i as f32 * 44.0,
+                r.right - 4.0,
+                r.top + 4.0 + (i as f32 + 1.0) * 44.0,
             );
             if self.hov(row) {
                 self.rr(
@@ -10604,12 +10625,58 @@ None,
                 );
             }
             let active = (*action == Action::QueueToggle && self.queue_open)
-                || (*action == Action::SleepMenu && self.sleep_until.is_some());
+                || (*action == Action::SleepMenu && self.sleep_until.is_some())
+                || (*action == Action::LikeCurrent && liked)
+                || (*action == Action::MiniToggle && self.mini_flyout);
             let c = if active {
                 color(SAND().0, SAND().1, SAND().2, 1.0)
             } else {
                 color(INK().0, INK().1, INK().2, 0.92)
             };
+            if *action == Action::Volume {
+                // Baris slider volume di dalam menu.
+                self.icon_hover_at(
+                    "volume-2",
+                    "volume-2",
+                    row.left + 24.0,
+                    (row.top + row.bottom) / 2.0,
+                    20.0,
+                    c,
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(row),
+                );
+                let vol = rect(
+                    row.left + 48.0,
+                    (row.top + row.bottom) / 2.0 - 6.0,
+                    row.right - 12.0,
+                    (row.top + row.bottom) / 2.0 + 6.0,
+                );
+                self.rr(
+                    rect(vol.left, vol.top + 4.0, vol.right, vol.top + 8.0),
+                    2.0,
+                    &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.20)),
+                );
+                self.rr(
+                    rect(
+                        vol.left,
+                        vol.top + 4.0,
+                        vol.left + (vol.right - vol.left) * self.volume,
+                        vol.top + 8.0,
+                    ),
+                    2.0,
+                    &self.ink(0.95),
+                );
+                self.circle(
+                    vol.left + (vol.right - vol.left) * self.volume,
+                    vol.top + 6.0,
+                    6.0,
+                    &self.ink(1.0),
+                );
+                self.hit(vol, Action::Volume, Some("Volume"));
+                continue;
+            }
             // Batch 13 W2: moon menu Sleep timer goyang
             // rotate situs; picture-in-picture-2 diam.
             self.icon_hover_at(
@@ -11571,14 +11638,46 @@ None,
         }
     }
 
-    /// Mini player 460x168: cover + judul + kontrol ringkas.
-    fn draw_mini(&mut self, w: f32, h: f32) {
-        self.fill(
-            rect(0.0, 0.0, w, h),
-            &self.brush(color(PANEL().0, PANEL().1, PANEL().2, 1.0)),
+    /// Mini player FLYOUT 400x232 (batch 14, port Space):
+    /// panel melayang di atas player bar, pojok kanan bawah
+    /// (bottom 84px) — BUKAN lagi window mini terpisah
+    /// 460x168. Isi Space: cover 88x88, judul 16px + artis +
+    /// album, timeline sendiri + waktu, transport prev / play
+    /// besar 54px lingkaran turq / next. Tutup: tombol expand
+    /// (maximize) kanan atas, klik luar, atau Esc. TIDAK ADA
+    /// tombol X. Koordinat konten (ch = h - TITLEBAR_H).
+    /// Batch 14 R1: panel MENEMPEL tepi atas player bar
+    /// (bottom = ch - NOWBAR_H, = 84px dari bawah window)
+    /// — dulu ada gap 16px, tidak sama kayak Space.
+    fn draw_mini_flyout(&mut self, w: f32, ch: f32) {
+        let panel = rect(w - 416.0, ch - NOWBAR_H - 232.0, w - 16.0, ch - NOWBAR_H);
+        // Backdrop klik-luar nutup + panel Noop swallow
+        // (pola floating menu — satu floating saja).
+        self.floating(w, ch, panel, Action::MiniToggle);
+        self.rr(
+            panel,
+            RADIUS_LG,
+            &self.brush(color(PANEL().0, PANEL().1, PANEL().2, 0.98)),
         );
+        unsafe {
+            let _ = self.target.DrawRoundedRectangle(
+                &D2D1_ROUNDED_RECT {
+                    rect: panel,
+                    radiusX: RADIUS_LG * self.radius_factor,
+                    radiusY: RADIUS_LG * self.radius_factor,
+                },
+                &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.35)),
+                1.2,
+                None,
+            );
+        }
         let track = self.current_track();
-        let cov = rect(16.0, 16.0, 104.0, 104.0);
+        let cov = rect(
+            panel.left + 16.0,
+            panel.top + 16.0,
+            panel.left + 104.0,
+            panel.top + 104.0,
+        );
         self.rr(
             cov,
             RADIUS,
@@ -11588,52 +11687,60 @@ None,
             Some(bmp) => self.cover_rounded(bmp, cov, 1.0, RADIUS),
             None => self.icon(
                 "music",
-                60.0,
-                60.0,
+                (cov.left + cov.right) / 2.0,
+                (cov.top + cov.bottom) / 2.0,
                 36.0,
                 color(TURQ().0, TURQ().1, TURQ().2, 0.8),
             ),
         }
-        let (title, artist) = match &track {
-            Some(t) => (t.title.clone(), t.artist.clone()),
-            None => ("Belum ada lagu".into(), "Oasis".into()),
+        let (title, artist, album) = match &track {
+            Some(t) => (t.title.clone(), t.artist.clone(), t.album.clone()),
+            None => ("Belum ada lagu".into(), "Oasis".into(), String::new()),
         };
+        let tx = cov.right + 12.0;
         self.text(
             &title,
             &self.f15b.clone(),
-            rect(120.0, 22.0, w - 56.0, 50.0),
+            rect(tx, panel.top + 20.0, panel.right - 56.0, panel.top + 48.0),
             &self.ink(1.0),
         );
         self.text(
             &artist,
             &self.f12.clone(),
-            rect(120.0, 50.0, w - 56.0, 74.0),
+            rect(tx, panel.top + 48.0, panel.right - 56.0, panel.top + 72.0),
             &self.dim(1.0),
         );
+        if !album.is_empty() {
+            self.text(
+                &album,
+                &self.f12.clone(),
+                rect(tx, panel.top + 72.0, panel.right - 56.0, panel.top + 96.0),
+                &self.dim(1.0),
+            );
+        }
+        // Tombol expand (maximize) kanan atas = tutup flyout.
+        // TIDAK ADA tombol X (Space).
         self.glyph_btn(
-            w - 28.0,
-            34.0,
-            "fullscreen",
+            panel.right - 28.0,
+            panel.top + 30.0,
+            "maximize",
             color(INK().0, INK().1, INK().2, 0.9),
             Action::MiniToggle,
             "Balik ukuran penuh",
         );
-        // Seek tipis + kontrol (v0.1.49): seek lama y118..130
-        // dengan visual ±6 (112..136) MENIMPA kontrol
-        // (kotak mulai y126, ccy=h-24=144): kapsul lewat di
-        // belakang tombol play/prev/next 10px + hit 118..130
-        // vs kontrol 126..162 tumpang 4px di tengah — klik
-        // bawah seek malah pencet Prev/Play/Next. Seek naik
-        // ke y108..120 (visual 102..126, nempel pas di bawah
-        // cover 16..104 + di atas kontrol 126), hit y106..122
-        // menutup thumb r7 (cy 114 -> 107..121) penuh.
+        // Timeline sendiri + waktu (bisa di-seek).
         let dur = self.duration();
-        let seek = rect(16.0, 108.0, w - 16.0, 120.0);
         let ratio = if dur > 0.0 {
             (self.pos_sec / dur).clamp(0.0, 1.0) as f32
         } else {
             0.0
         };
+        let seek = rect(
+            panel.left + 16.0,
+            panel.top + 128.0,
+            panel.right - 16.0,
+            panel.top + 140.0,
+        );
         self.draw_seek(
             rect(seek.left, seek.top - 6.0, seek.right, seek.bottom + 6.0),
             ratio,
@@ -11643,37 +11750,48 @@ None,
             Action::Seek,
             None,
         );
-        let ccx = w / 2.0;
-        let ccy = h - 24.0;
+        self.text(
+            &format!("{} / {}", oasis::fmt_dur(self.pos_sec), oasis::fmt_dur(dur)),
+            &self.f11.clone(),
+            rect(
+                panel.left + 16.0,
+                panel.top + 144.0,
+                panel.right - 16.0,
+                panel.top + 164.0,
+            ),
+            &self.dim(1.0),
+        );
+        // Transport: prev / play 54 lingkaran turq / next.
+        let ccx = (panel.left + panel.right) / 2.0;
+        let ccy = panel.top + 196.0;
         self.icon_btn(
-            ccx - 56.0,
+            ccx - 64.0,
             ccy,
-            36.0,
+            40.0,
             "skip-back",
             22.0,
             color(INK().0, INK().1, INK().2, 1.0),
             Action::Prev,
             "Sebelumnya",
         );
-        // Play TANPA lingkaran (v0.1.54, Mr Wan 04:28 WIB) —
-        // ikon 26px INK langsung, hover wash icon_btn.
-        // v0.1.56 fix batch 11 W2: morph play<->pause.
-        self.icon_btn_play(ccx, ccy, 42.0, 26.0, color(INK().0, INK().1, INK().2, 1.0));
-        self.icon_btn(
-            ccx + 56.0,
+        self.circle(
+            ccx,
             ccy,
-            36.0,
+            27.0,
+            &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
+        );
+        // v0.1.56 fix batch 11 W2: morph play<->pause.
+        // Glyph gelap di atas lingkaran turq (on_fill).
+        self.icon_btn_play(ccx, ccy, 54.0, 26.0, on_fill_c(TURQ(), 1.0));
+        self.icon_btn(
+            ccx + 64.0,
+            ccy,
+            40.0,
             "skip-forward",
             22.0,
             color(INK().0, INK().1, INK().2, 1.0),
             Action::Next,
             "Berikutnya",
-        );
-        self.text(
-            &format!("{} / {}", oasis::fmt_dur(self.pos_sec), oasis::fmt_dur(dur)),
-            &self.f11.clone(),
-            rect(16.0, ccy - 10.0, 120.0, ccy + 10.0),
-            &self.dim(1.0),
         );
     }
 
