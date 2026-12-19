@@ -1,12 +1,12 @@
 ; ============================================================================
 ; Oasis — Inno Setup installer script
-; App   : Oasis 0.1.54 (Open Audio Streaming & Internal Songs)
-; Build : dist-next54 (exe SHA-256 f375a13a...502e1, terverifikasi live
-;         di laptop Mr Wan 2026-12-14 05:23 WIB)
+; App   : Oasis 0.1.56 (Open Audio Streaming & Internal Songs)
+; Build : release-0156 (exe SHA-256 274820ba...2a0fb6, cocok catatan release v0.1.56)
+;         (file di release-0156, hash terverifikasi)
 ; Dibuat: 2026-12-15 (sesi Oasis) — JANGAN ganti versi di sini tanpa build baru
 ; Rebuild: buka file ini di Inno Setup Compiler (ISCC.exe) lalu Compile,
 ;          atau:  ISCC.exe oasis.iss
-;          Output: installer/Oasis-Setup-0.1.54.exe
+;          Output: installer/Oasis-Setup-0.1.56.exe
 ;
 ; CATATAN PENTING (jangan dihapus):
 ; - Install PER-USER tanpa admin (keputusan Mr Wan 2026-12-15 22:31 WIB).
@@ -28,12 +28,12 @@
 ; ============================================================================
 
 #define MyAppName "Oasis"
-#define MyAppVersion "0.1.54"
-#define MyAppVersionCode 54
+#define MyAppVersion "0.1.56"
+#define MyAppVersionCode 56
 #define MyAppPublisher "Bywan"
 #define MyAppURL "https://bywan.my.id/oasis/"
 #define MyAppExeName "Oasis.exe"
-#define MySrcDir "..\dist-next54"
+#define MySrcDir "..\src"
 
 [Setup]
 ; --- Identitas ---
@@ -48,8 +48,8 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-VersionInfoVersion=0.1.54.0
-VersionInfoDescription=Oasis 0.1.54 Setup
+VersionInfoVersion=0.1.56.0
+VersionInfoDescription=Oasis 0.1.56 Setup
 VersionInfoCopyright=Bywan
 ; --- Ikon ---
 ; oasis.ico = logo resmi Oasis (7 cincin turquoise + dot pasir, dari
@@ -104,10 +104,11 @@ Name: "startmenuicon"; Description: "Buat shortcut di Start menu"; GroupDescript
 ; di [Tasks] — ISCC menolaknya "unknown flag". "unchecked" yang valid.)
 
 [Files]
-; --- File app 0.1.54 (dist-next54, hash terverifikasi) ---
+; --- File app 0.1.56 (release-0156, hash terverifikasi) ---
 Source: "{#MySrcDir}\Oasis.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySrcDir}\oasis-updater.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySrcDir}\WebView2Loader.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MySrcDir}\libunwind.dll"; DestDir: "{app}"; Flags: ignoreversion
 ; oasis.ico ikut diinstall supaya shortcut Start/Desktop + Add/Remove
 ; Programs menampilkan logo (Oasis.exe sendiri belum punya ikon embed).
 Source: "oasis.ico"; DestDir: "{app}"; Flags: ignoreversion
