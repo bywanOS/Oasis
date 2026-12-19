@@ -394,10 +394,9 @@ impl App {
             self.cover_circle(&bmp, cx, cy, rad, alpha);
             return true;
         }
-        if !self.thumb_fetching.contains(&sized) {
-            self.thumb_fetching.insert(sized.clone());
-            self.fetch_thumb_urls(vec![(sized.clone(), sized)], false);
-        }
+        // fix17: minta ulang pakai request_thumb (throttle
+        // 10 dtk) — pola sama di semua situs draw.
+        self.request_thumb(sized.clone(), sized, false);
         false
     }
     /// Clip rounded rect (cover full-bleed hero tidak boleh
@@ -2084,9 +2083,16 @@ impl App {
                 .unwrap_or((0.0, 1.0));
             // fix16 (port CSS Space .ic.solid): ikon nav yang
             // AKTIF render SOLID turq — house/compass diisi +
-            // cutout panel, history/library tetap outline tapi
-            // ditebalkan (2.7/3.1, PENGECUALIAN Space). Spec
-            // hover tetap nama asli (compass aktif tetap bisa
+            // cutout panel.
+            // fix17 (Mr Wan 06:22 WIB, "History & Library ikut
+            // SOLID" — keputusan dia MENANG atas Space):
+            // history/library JUGA solid beneran sekarang
+            // (Space .ic.solid.nav-history/.nav-library
+            // memang outline stroke 2.7/3.1 — itu yang
+            // ditiru fix16 — tapi dia minta solid). Mask
+            // history-solid = cakram + jarum cutout,
+            // library-solid = 4 batang buku terisi.
+            // Spec hover tetap nama asli (compass aktif tetap bisa
             // putar 360 pas hover, kayak Space).
             let mask: &'static str = if active {
                 match *icon {
@@ -2274,9 +2280,23 @@ impl App {
             // Batch 13 W2: heart/download/folder-open di
             // chip baris Library — heart pulse, download y+2
             // (adaptasi), folder-open goyang rotate situs.
+            // fix17 (Mr Wan 06:22 WIB, SOLID): baris Library
+            // pas aktif ikonnya SOLID (mask varian terisi) —
+            // label sudah turq dari dulu. Spec hover tetap
+            // nama asli (animasi ikut spec, bukan mask).
+            let mask = if active {
+                match icon {
+                    "heart" => "heart-fill",
+                    "download" => "download-solid",
+                    "folder-open" => "folder-open-solid",
+                    _ => icon,
+                }
+            } else {
+                icon
+            };
             self.icon_hover_at(
                 icon,
-                icon,
+                mask,
                 (chip.left + chip.right) / 2.0,
                 y + 22.0,
                 15.0,
@@ -2968,13 +2988,28 @@ impl App {
                 .or_else(|| self.thumbs.get(&t.key()).flatten())
             {
                 Some(bmp) => self.cover_rounded(&bmp, cov, alpha, RADIUS),
-                None => self.icon(
-                    "music",
-                    (cov.left + cov.right) / 2.0,
-                    (cov.top + cov.bottom) / 2.0,
-                    28.0,
-                    color(TURQ().0, TURQ().1, TURQ().2, 1.0 * alpha),
-                ),
+                None => {
+                    // fix17: strip lagu DULU tidak pernah minta
+                    // cover sendiri — cuma nunggu batch
+                    // fetch_home_thumbs (kecil, take 24 dari
+                    // 53 lagu Home). Sekali gagal/dipotong/
+                    // ter-evict = placeholder not musik
+                    // selamanya (akar Mix lagu + Quick picks
+                    // kosong di screenshot Mr Wan 06:22 WIB).
+                    // Sekarang minta sendiri pas tampil
+                    // (tier kecil 160, sama kayak batch;
+                    // throttle 10 dtk di request_thumb).
+                    if let Some(url) = &t.cover_url {
+                        self.request_thumb(t.key(), oasis::cover_url_sized(url, 160), false);
+                    }
+                    self.icon(
+                        "music",
+                        (cov.left + cov.right) / 2.0,
+                        (cov.top + cov.bottom) / 2.0,
+                        28.0,
+                        color(TURQ().0, TURQ().1, TURQ().2, 1.0 * alpha),
+                    )
+                }
             }
             if cc {
                 unsafe { self.target.PopLayer() };
@@ -3287,9 +3322,9 @@ impl App {
                 {
                     self.cover_circle(&bmp, ccx, ccy, dd / 2.0, alpha);
                     drew_photo = true;
-                } else if !self.thumb_fetching.contains(&sized) {
-                    self.thumb_fetching.insert(sized.clone());
-                    self.fetch_thumb_urls(vec![(sized.clone(), sized)], false);
+                } else {
+                    // fix17: throttle 10 dtk (request_thumb).
+                    self.request_thumb(sized.clone(), sized, false);
                 }
             }
             if !drew_photo && !self.artist_photo(&card.title, ccx, ccy, dd / 2.0, alpha) {
@@ -5024,9 +5059,30 @@ None,
                         let dst = cov;
                         match app.thumbs_big.get(&t.key()).flatten().or_else(|| app.thumbs.get(&t.key()).flatten()) {
                             Some(bmp) => app.cover_fill(&bmp, dst, *alpha),
-                            None => app.icon("music", (cov.left + cov.right) / 2.0,
-                                             (cov.top + cov.bottom) / 2.0, 40.0,
-                                             color(TURQ().0, TURQ().1, TURQ().2, *alpha)),
+                            None => {
+                                // fix17: hero DULU tidak pernah minta
+                                // cover sendiri — cuma nunggu batch
+                                // fetch_home_thumbs, yang cover
+                                // besarnya dipotong take(24) (hero
+                                // di belakang 49 playlist). Sekali
+                                // gagal/dipotong = placeholder
+                                // selamanya. Sekarang minta sendiri
+                                // (throttle 10 dtk di request_thumb).
+                                if let Some(url) = &t.cover_url {
+                                    app.request_thumb(
+                                        t.key(),
+                                        oasis::cover_url_sized(url, 544),
+                                        true,
+                                    );
+                                }
+                                app.icon(
+                                    "music",
+                                    (cov.left + cov.right) / 2.0,
+                                    (cov.top + cov.bottom) / 2.0,
+                                    40.0,
+                                    color(TURQ().0, TURQ().1, TURQ().2, *alpha),
+                                )
+                            }
                         }
                     }
                     // Fade cover Space (#heroFade verbatim):
@@ -5201,9 +5257,9 @@ None,
                         let key = card.key();
                         if let Some(bmp) = app.thumbs_big.get(&key).flatten().or_else(|| app.thumbs.get(&key).flatten()) {
                             app.cover_rounded(&bmp, cov, 1.0, RADIUS);
-                        } else if !app.thumb_fetching.contains(&key) {
-                            app.thumb_fetching.insert(key.clone());
-                            app.fetch_thumb_urls(vec![(key, oasis::cover_url_sized(url, 544))], true);
+                        } else {
+                            // fix17: throttle 10 dtk (request_thumb).
+                            app.request_thumb(key, oasis::cover_url_sized(url, 544), true);
                         }
                     } else {
                         app.icon("music", (cov.left + cov.right) / 2.0, (cov.top + cov.bottom) / 2.0,
@@ -5383,7 +5439,29 @@ None,
                             app.rr(cov, RADIUS, &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0 * alpha)));
                             match app.thumbs_big.get(&card.key()).flatten().or_else(|| app.thumbs.get(&card.key()).flatten()) {
                                 Some(bmp) => app.cover_rounded(&bmp, cov, alpha, RADIUS),
-                                None => app.icon("library", (cov.left + cov.right) / 2.0, (cov.top + cov.bottom) / 2.0, 28.0, color(PALM().0, PALM().1, PALM().2, 1.0 * alpha)),
+                                None => {
+                                    // fix17: kartu playlist seksi
+                                    // juga minta cover sendiri (tier
+                                    // besar 544) — dulu cuma nunggu
+                                    // batch, yang cap thumbs_big 15
+                                    // men-evict 9 cover pertama dari
+                                    // 24 yang di-fetch, tanpa minta
+                                    // ulang. Throttle 10 dtk.
+                                    if let Some(url) = &card.cover_url {
+                                        app.request_thumb(
+                                            card.key(),
+                                            oasis::cover_url_sized(url, 544),
+                                            true,
+                                        );
+                                    }
+                                    app.icon(
+                                        "library",
+                                        (cov.left + cov.right) / 2.0,
+                                        (cov.top + cov.bottom) / 2.0,
+                                        28.0,
+                                        color(PALM().0, PALM().1, PALM().2, 1.0 * alpha),
+                                    )
+                                }
                             }
                             if cc { unsafe { app.target.PopLayer() }; }
                             // Gradasi DIAGONAL (17:59): gelap pekat
@@ -5610,9 +5688,9 @@ None,
                 .or_else(|| self.thumbs.get(&url).flatten())
             {
                 self.cover_rounded(&bmp, cov, 1.0, RADIUS);
-            } else if !self.thumb_fetching.contains(&url) {
-                self.thumb_fetching.insert(url.clone());
-                self.fetch_thumb_urls(vec![(url.clone(), url)], true);
+            } else {
+                // fix17: throttle 10 dtk (request_thumb).
+                self.request_thumb(url.clone(), url, true);
             }
         } else {
             self.icon(
@@ -5826,9 +5904,9 @@ None,
                             .or_else(|| app.thumbs.get(url).flatten())
                         {
                             app.cover_rounded(&bmp, cov, alpha, RADIUS);
-                        } else if !app.thumb_fetching.contains(url) {
-                            app.thumb_fetching.insert(url.clone());
-                            app.fetch_thumb_urls(vec![(url.clone(), url.clone())], true);
+                        } else {
+                            // fix17: throttle 10 dtk (request_thumb).
+                            app.request_thumb(url.clone(), url.clone(), true);
                         }
                     }
                     if cc {
@@ -8428,9 +8506,9 @@ None,
                     .or_else(|| self.thumbs.get(&url).flatten())
                 {
                     self.cover_rounded(&bmp, cov, alpha, RADIUS);
-                } else if !self.thumb_fetching.contains(&url) {
-                    self.thumb_fetching.insert(url.clone());
-                    self.fetch_thumb_urls(vec![(url.clone(), url)], true);
+                } else {
+                    // fix17: throttle 10 dtk (request_thumb).
+                    self.request_thumb(url.clone(), url, true);
                 }
             }
             None => {
@@ -9767,12 +9845,9 @@ None,
                 // Pola sama kayak foto artis: fetch
                 // sekali (thumb_fetching), cover muncul
                 // pas Msg::Thumb datang.
+                // fix17: throttle 10 dtk (request_thumb).
                 if let Some(url) = &t.cover_url {
-                    let key = t.key();
-                    if !self.thumb_fetching.contains(&key) {
-                        self.thumb_fetching.insert(key.clone());
-                        self.fetch_thumb_urls(vec![(key, oasis::cover_url_sized(url, 160))], false);
-                    }
+                    self.request_thumb(t.key(), oasis::cover_url_sized(url, 160), false);
                 }
                 self.icon(
                     "music",

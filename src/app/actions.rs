@@ -954,6 +954,9 @@ impl App {
         if self.home_requested {
             return;
         }
+        // fix17: Home baru = URL cover baru — kunci yang dulu
+        // mati 404 boleh dicoba lagi (bukan mati selamanya).
+        self.thumb_dead.clear();
         self.home_requested = true;
         self.loading = true;
         let tx = self.tx.clone();
@@ -2878,6 +2881,8 @@ impl App {
                 self.thumbs_big = oasis::cache::LruCache::new(15);
                 self.cover_colors.clear();
                 self.hero_colors.clear();
+                self.thumb_retry_at.clear();
+                self.thumb_dead.clear();
                 self.icon_cache.clear();
                 self.cache_status = format!("Cache dibersihkan ({n} entri cover/warna).");
                 self.status = self.cache_status.clone();
@@ -5341,10 +5346,22 @@ impl App {
                         // bangun ulang bitmap sesudah minimize/restore.
                     }
                 }
-                Msg::Thumb { key, bytes, big } => {
+                Msg::Thumb {
+                    key,
+                    bytes,
+                    big,
+                    not_found,
+                } => {
                     // Fetch selesai (sukses/gagal): boleh dicoba
                     // lagi lain kali, jangan kunci di fetching.
                     self.thumb_fetching.remove(&key);
+                    // fix17: 404/410 = cover memang tidak ada —
+                    // mati sesi ini, jangan retry tiap 10 dtk.
+                    // Gagal lain = transient, jadwal throttle
+                    // tetap (coba lagi 10 dtk).
+                    if not_found {
+                        self.thumb_dead.insert(key.clone());
+                    }
                     // Kegagalan fetch/decode JANGAN di-cache None
                     // permanen (cover kosong selamanya, Mr Wan
                     // 16:54 WIB): cuma sukses yang masuk cache,
@@ -5377,6 +5394,15 @@ impl App {
                     }
                     let bmp = decoded.as_ref().and_then(|c| self.bitmap_from_cover(c));
                     if bmp.is_some() {
+                        // fix17: sukses = jadwal throttle
+                        // dihapus — eviksi cache nanti boleh
+                        // fetch ulang langsung, tanpa nunggu
+                        // 10 dtk. Gagal = jadwal tetap, draw
+                        // baru boleh coba lagi sesudah jeda.
+                        // Sukses juga menghapus cap mati 404
+                        // (URL yang sama bisa hidup lagi).
+                        self.thumb_retry_at.remove(&key);
+                        self.thumb_dead.remove(&key);
                         if big {
                             self.thumbs_big.insert(key, bmp);
                         } else {
@@ -5507,11 +5533,21 @@ impl App {
         }
         self.fetch_thumbs_for(&tracks);
         // Carousel hero (5 item pertama) ikut tier besar.
-        for t in tracks.iter().take(5) {
-            if let Some(u) = &t.cover_url {
-                cards.push((t.key(), oasis::cover_url_sized(u, 544)));
-            }
-        }
+        // fix17: hero WAJIB di DEPAN playlist di daftar
+        // besar (oasis::home_big_thumb_order) — dulu hero
+        // di belakang 49 playlist lalu dipotong take(24)
+        // di fetch_thumb_urls, jadi cover besar hero TIDAK
+        // PERNAH diminta (akar hero tanpa cover di Home).
+        let hero_cards: Vec<(String, String)> = tracks
+            .iter()
+            .take(5)
+            .filter_map(|t| {
+                t.cover_url
+                    .clone()
+                    .map(|u| (t.key(), oasis::cover_url_sized(&u, 544)))
+            })
+            .collect();
+        let cards = oasis::home_big_thumb_order(hero_cards, cards);
         self.fetch_thumb_urls(cards, true);
     }
 
@@ -5527,6 +5563,41 @@ impl App {
             .take(24)
             .collect();
         self.fetch_thumb_urls(wanted, false);
+    }
+
+    /// fix17 — minta SATU cover dari draw, dengan throttle
+    /// coba-ulang 10 dtk (oasis::thumb_retry_due). Dipakai
+    /// hero + strip lagu + kartu playlist Home yang dulu
+    /// TIDAK PERNAH minta ulang pas cover kosong: sekali
+    /// fetch batch-nya gagal/dipotong, placeholder nempel
+    /// selamanya sampai Home dimuat ulang — sementara cover
+    /// Now Playing (Msg::Cover, di-fetch tiap ganti lagu)
+    /// selalu muncul. Pola sama kayak situs lama (artist
+    /// strip, Featured, antrean): sekali di thumb_fetching,
+    /// cover muncul pas Msg::Thumb datang.
+    /// Tanpa throttle, draw tiap frame = spawn thread baru
+    /// tiap frame buat kunci yang gagal (banjir thread pas
+    /// offline). Sukses fetch menghapus jadwal throttle
+    /// (Msg::Thumb), jadi eviksi cache boleh fetch langsung.
+    pub fn request_thumb(&mut self, key: String, url: String, big: bool) {
+        if self.thumb_fetching.contains(&key) {
+            return;
+        }
+        // fix17: cover yang mati 404 sesi ini jangan diminta
+        // lagi — URL-nya memang tidak ada, bukan sesaat.
+        if self.thumb_dead.contains(&key) {
+            return;
+        }
+        let now = std::time::Instant::now();
+        if !oasis::thumb_retry_due(self.thumb_retry_at.get(&key).copied(), now) {
+            return;
+        }
+        self.thumb_retry_at.insert(
+            key.clone(),
+            now + std::time::Duration::from_secs(oasis::THUMB_RETRY_SECS),
+        );
+        self.thumb_fetching.insert(key.clone());
+        self.fetch_thumb_urls(vec![(key, url)], big);
     }
 
     pub fn fetch_thumb_urls(&mut self, wanted: Vec<(String, String)>, big: bool) {
@@ -5549,6 +5620,9 @@ impl App {
                     !self.thumbs.contains(k)
                 }
             })
+            // fix17: kunci yang mati 404 sesi ini jangan ikut
+            // batch (URL-nya memang tidak ada).
+            .filter(|(k, _)| !self.thumb_dead.contains(k))
             .take(24)
             .collect();
         for k in &wanted_keys {
@@ -5565,8 +5639,28 @@ impl App {
         self.spawn(move || {
             for (key, url) in wanted {
                 let cap = if big { 768 * 1024 } else { 256 * 1024 };
-                let bytes = fetch_bytes(&url, cap).or_else(|| fetch_bytes(&url, cap));
-                if tx.send(Msg::Thumb { key, bytes, big }).is_err() {
+                // fix17: 404/410 = cover memang tidak ada —
+                // jangan coba ulang (hemat thread + request
+                // pas bot-wall). Gagal lain = coba sekali lagi.
+                let status = match fetch_bytes_status(&url, cap) {
+                    FetchStatus::Ok(b) => FetchStatus::Ok(b),
+                    FetchStatus::NotFound => FetchStatus::NotFound,
+                    FetchStatus::Failed => fetch_bytes_status(&url, cap),
+                };
+                let not_found = matches!(status, FetchStatus::NotFound);
+                let bytes = match status {
+                    FetchStatus::Ok(b) => Some(b),
+                    _ => None,
+                };
+                if tx
+                    .send(Msg::Thumb {
+                        key,
+                        bytes,
+                        big,
+                        not_found,
+                    })
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -5644,23 +5738,46 @@ impl App {
     }
 }
 
-pub fn fetch_bytes(url: &str, cap: u64) -> Option<Vec<u8>> {
-    let resp = oasis::http_agent().get(url).call().ok()?;
+/// fix17 — hasil fetch bytes yang membedakan "cover memang
+/// tidak ada" (404/410) dari "gagal sesaat" (jaringan,
+/// timeout, 403/429/5xx). Dipakai jalur cover (Msg::Thumb);
+/// jalur lain (NP, stream) tetap pakai fetch_bytes.
+pub enum FetchStatus {
+    Ok(Vec<u8>),
+    NotFound,
+    Failed,
+}
+
+pub fn fetch_bytes_status(url: &str, cap: u64) -> FetchStatus {
+    let resp = match oasis::http_agent().get(url).call() {
+        Ok(resp) => resp,
+        Err(ureq::Error::StatusCode(code)) if oasis::thumb_http_not_found(code) => {
+            return FetchStatus::NotFound;
+        }
+        Err(_) => return FetchStatus::Failed,
+    };
     let mut buf = Vec::new();
-    resp.into_body()
+    if resp
+        .into_body()
         .into_reader()
         .take(cap + 1)
         .read_to_end(&mut buf)
-        .ok()?;
+        .is_err()
+    {
+        return FetchStatus::Failed;
+    }
     if buf.is_empty() || buf.len() as u64 > cap {
         // Lewat cap = kepotong, decode pasti gagal: anggap
         // gagal fetch (bisa retry), jangan kirim bytes rusak.
-        return None;
+        return FetchStatus::Failed;
     }
-    if buf.is_empty() {
-        None
-    } else {
-        Some(buf)
+    FetchStatus::Ok(buf)
+}
+
+pub fn fetch_bytes(url: &str, cap: u64) -> Option<Vec<u8>> {
+    match fetch_bytes_status(url, cap) {
+        FetchStatus::Ok(b) => Some(b),
+        _ => None,
     }
 }
 

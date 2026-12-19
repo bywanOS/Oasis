@@ -1841,6 +1841,54 @@ pub fn hero_cover_rgb(r: f64, g: f64, b: f64) -> (u8, u8, u8) {
     )
 }
 
+/// fix17 — urutan antrean cover BESAR Home (fetch_home_thumbs):
+/// hero (5 lagu pertama) WAJIB di depan playlist. Akar bug
+/// lama: kartu playlist (49) dimasukkan dulu, hero di
+/// belakang, lalu fetch_thumb_urls memotong `.take(24)` —
+/// cover besar hero TIDAK PERNAH diminta (hero cuma dapat
+/// thumb kecil 160 dari fetch_thumbs_for). Daftar ini yang
+/// dipotong take(24); hero di depan = hero selalu kebagian.
+/// Masukan: (key, url_sized_544) hero + playlist.
+pub fn home_big_thumb_order(
+    hero: Vec<(String, String)>,
+    playlists: Vec<(String, String)>,
+) -> Vec<(String, String)> {
+    let mut out = hero;
+    out.extend(playlists);
+    out
+}
+
+/// fix17 — jeda coba-ulang cover yang gagal dimuat (detik).
+/// Draw hero/strip minta cover tiap frame pas kosong; tanpa
+/// jeda, satu cover yang gagal (offline/403/timeout) =
+/// spawn thread baru TIAP frame. 10 dtk: cukup buat jaringan
+/// pulih, tidak bikin banjir thread (maks ~1 thread per kunci
+/// per 10 dtk). Sukses fetch menghapus jadwalnya, jadi
+/// eviksi cache boleh fetch ulang langsung.
+pub const THUMB_RETRY_SECS: u64 = 10;
+
+/// fix17 — bolehkan kunci cover dicoba lagi sekarang?
+/// `last_try` = kapan terakhir dicoba (None = belum pernah).
+/// Murni (waktu disuntik) supaya bisa dites unit.
+pub fn thumb_retry_due(last_try: Option<std::time::Instant>, now: std::time::Instant) -> bool {
+    match last_try {
+        None => true,
+        Some(t) => now.duration_since(t).as_secs() >= THUMB_RETRY_SECS,
+    }
+}
+
+/// fix17 — status HTTP yang berarti "cover memang tidak ada",
+/// BUKAN gangguan jaringan sesaat: 404/410 = URL-nya mati
+/// (lagu/playlist dihapus, pola ukuran salah) — jangan
+/// dihantam ulang tiap 10 dtk, matikan buat sesi ini
+/// (thumb_dead, pola artist_thumb_dead). 403/429/5xx =
+/// transient (bot-wall/rate-limit/server) — tetap retry
+/// 10 dtk, karena pulih sendiri pas jaringan/Google pulih.
+/// Murni supaya bisa dites unit.
+pub fn thumb_http_not_found(status: u16) -> bool {
+    matches!(status, 404 | 410)
+}
+
 /// Hover micro-animation ikon Lucide (batch 13 W2, definisi
 /// diterjemahkan dari lucide-animated, MIT — lihat
 /// docs/batch56-fix13/ICON-INVESTIGATION.md; angka disalin
@@ -3225,9 +3273,12 @@ mod contrast_tests {
     fn fix16_sidebar_solid_mask_terisi_dan_cutout_kosong() {
         // fix16 (port CSS Space .ic.solid): house-solid =
         // siluet rumah penuh + pintu CUTOUT (panel tembus);
-        // compass-solid = cakram penuh + jarum CUTOUT;
-        // history/library-solid = outline ditebalkan (2.7/3.1),
-        // tetap outline (PENGECUALIAN Space).
+        // compass-solid = cakram penuh + jarum CUTOUT.
+        // fix17 (Mr Wan 06:22 WIB, keputusan dia menang atas
+        // Space yang outline): history/library-solid JUGA
+        // terisi beneran — history = cakram + jarum cutout,
+        // library = 4 batang buku terisi (bukan outline
+        // ditebalkan 2.7/3.1 lagi; asersi lama itu diganti).
         fn bbox(bytes: &[u8]) -> (usize, usize, usize, usize) {
             let mut x0 = 96usize;
             let mut y0 = 96usize;
@@ -3259,8 +3310,11 @@ mod contrast_tests {
         }
         assert_eq!(bbox(house), (12, 8, 73, 77));
         assert_eq!(bbox(compass), (8, 8, 81, 81));
-        assert_eq!(bbox(history), (6, 6, 84, 84));
-        assert_eq!(bbox(library), (9, 9, 78, 78));
+        // fix17: history = cakram r9 (12,12,73,73), library =
+        // 4 batang (9,16,78,66 — tinggi 66 karena batang
+        // miring turun ke y=20,48).
+        assert_eq!(bbox(history), (12, 12, 73, 73));
+        assert_eq!(bbox(library), (9, 16, 78, 66));
         // House: atap + dinding penuh, pintu (tengah bawah)
         // KOSONG (cutout warna panel).
         assert!(house[24 * 96 + 48] > 200, "atap house-solid tidak penuh");
@@ -3282,12 +3336,180 @@ mod contrast_tests {
             compass[48 * 96 + 48] < 40,
             "jarum compass-solid harus cutout kosong"
         );
-        // History/library-solid LEBIH TEBAL dari outline biasa:
-        // bbox membesar (history 80->84, library 73->78).
+        // fix17: history-solid TERISI — cakram penuh
+        // (atas/kiri/kanan), jarum (tengah) CUTOUT kosong.
+        // Panah melingkar sengaja tidak di-cutout (di luar
+        // cakram). Library-solid TERISI — 4 batang penuh,
+        // celah antar batang KOSONG.
+        assert!(
+            history[20 * 96 + 48] > 200,
+            "cakram history-solid tidak penuh"
+        );
+        assert!(
+            history[48 * 96 + 20] > 200,
+            "cakram history-solid tidak penuh"
+        );
+        assert!(
+            history[48 * 96 + 76] > 200,
+            "cakram history-solid tidak penuh"
+        );
+        assert!(
+            history[36 * 96 + 48] < 40,
+            "jarum history-solid harus cutout kosong"
+        );
+        // Batang 1/2/3 + miring penuh di tengahnya (y=48);
+        // celah antar batang kosong (x=24/40/60).
+        for (x, name) in [
+            (16, "batang 1"),
+            (32, "batang 2"),
+            (48, "batang 3"),
+            (70, "batang miring"),
+        ] {
+            assert!(
+                library[48 * 96 + x] > 200,
+                "library-solid {name} tidak penuh"
+            );
+        }
+        for x in [24, 40, 60] {
+            assert!(
+                library[48 * 96 + x] < 40,
+                "celah library-solid x={x} harus kosong"
+            );
+        }
+        // Outline biasa tetap ada buat perbandingan (tidak
+        // berubah): history (8,8,80,80), library (12,12,73,73).
         let hist: &[u8] = include_bytes!("../assets/icons/icon-history.alpha");
         let lib: &[u8] = include_bytes!("../assets/icons/icon-library.alpha");
         assert_eq!(bbox(hist), (8, 8, 80, 80));
         assert_eq!(bbox(lib), (12, 12, 73, 73));
+    }
+
+    #[test]
+    fn fix17_lib_chip_solid_mask_terisi() {
+        // fix17: baris Your Library pas aktif pakai varian
+        // solid — download-solid = tray + panah satu siluet,
+        // folder-open-solid = path Lucide diisi penuh.
+        // Heart sudah punya heart-fill dari dulu (tidak dites
+        // ulang di sini).
+        fn bbox(bytes: &[u8]) -> (usize, usize, usize, usize) {
+            let mut x0 = 96usize;
+            let mut y0 = 96usize;
+            let mut x1 = 0usize;
+            let mut y1 = 0usize;
+            for y in 0..96 {
+                for x in 0..96 {
+                    if bytes[y * 96 + x] > 40 {
+                        x0 = x0.min(x);
+                        y0 = y0.min(y);
+                        x1 = x1.max(x);
+                        y1 = y1.max(y);
+                    }
+                }
+            }
+            (x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+        }
+        let dl: &[u8] = include_bytes!("../assets/icons/icon-download-solid.alpha");
+        let fo: &[u8] = include_bytes!("../assets/icons/icon-folder-open-solid.alpha");
+        assert_eq!(dl.len(), 9216);
+        assert_eq!(fo.len(), 9216);
+        assert_eq!(bbox(dl), (12, 12, 73, 73));
+        assert_eq!(bbox(fo), (8, 12, 80, 69));
+        // Download: batang panah + kepala + tray penuh.
+        assert!(
+            dl[20 * 96 + 48] > 200,
+            "batang panah download-solid tidak penuh"
+        );
+        assert!(
+            dl[48 * 96 + 48] > 200,
+            "kepala panah download-solid tidak penuh"
+        );
+        assert!(dl[72 * 96 + 48] > 200, "tray download-solid tidak penuh");
+        // Folder: tengah + tab penuh, luar kosong.
+        assert!(fo[60 * 96 + 48] > 200, "folder-open-solid tidak penuh");
+        assert!(fo[20 * 96 + 20] > 200, "tab folder-open-solid tidak penuh");
+        assert!(fo[48 * 96 + 88] < 40, "luar folder-open-solid harus kosong");
+    }
+
+    #[test]
+    fn fix17_hero_duluan_di_antrean_cover_besar() {
+        // fix17: hero (5 lagu) WAJIB di depan playlist di
+        // daftar cover besar — kalau tidak, take(24) di
+        // fetch_thumb_urls memotong hero (49 playlist dulu).
+        let hero: Vec<(String, String)> = (0..5)
+            .map(|i| {
+                (
+                    format!("yt:hero{i}"),
+                    format!("https://x/h{i}=w544-h544-l90-rj"),
+                )
+            })
+            .collect();
+        let playlists: Vec<(String, String)> = (0..49)
+            .map(|i| {
+                (
+                    format!("pl:{i}"),
+                    format!("https://x/p{i}=w544-h544-l90-rj"),
+                )
+            })
+            .collect();
+        let ordered = home_big_thumb_order(hero, playlists);
+        assert_eq!(ordered.len(), 54);
+        assert!(ordered
+            .iter()
+            .take(5)
+            .all(|(k, _)| k.starts_with("yt:hero")));
+        // Simulasi take(24) fetch_thumb_urls: hero tetap ada.
+        let batch: Vec<_> = ordered.iter().take(24).collect();
+        assert_eq!(batch.len(), 24);
+        assert!(batch
+            .iter()
+            .all(|(k, _)| k.starts_with("yt:hero") || k.starts_with("pl:")));
+        assert_eq!(
+            batch
+                .iter()
+                .filter(|(k, _)| k.starts_with("yt:hero"))
+                .count(),
+            5
+        );
+        // Tanpa hero (kosong) = playlist saja, tidak panik.
+        let empty = home_big_thumb_order(vec![], vec![("pl:0".into(), "u".into())]);
+        assert_eq!(empty.len(), 1);
+    }
+
+    #[test]
+    fn fix17_throttle_coba_ulang_cover_10_detik() {
+        // fix17: cover gagal dicoba lagi paling cepat 10 dtk
+        // sesudah percobaan terakhir — draw tiap frame tidak
+        // boleh spawn thread baru terus.
+        use std::time::{Duration, Instant};
+        let now = Instant::now();
+        assert!(thumb_retry_due(None, now), "belum pernah = boleh coba");
+        assert!(!thumb_retry_due(Some(now), now), "baru saja = belum boleh");
+        assert!(
+            !thumb_retry_due(Some(now - Duration::from_secs(9)), now),
+            "9 dtk = belum boleh"
+        );
+        assert!(
+            thumb_retry_due(Some(now - Duration::from_secs(10)), now),
+            "10 dtk = boleh lagi"
+        );
+        assert!(
+            thumb_retry_due(Some(now - Duration::from_secs(3600)), now),
+            "lama = boleh lagi"
+        );
+        assert_eq!(THUMB_RETRY_SECS, 10);
+    }
+
+    #[test]
+    fn fix17_cover_404_dan_410_mati_sesi_bukan_transient() {
+        // fix17: 404/410 = cover memang tidak ada — jangan
+        // retry tiap 10 dtk. 403 (bot-wall/rate-limit),
+        // 429, 500, 200 = transient/bukan-404 — tetap retry.
+        assert!(thumb_http_not_found(404));
+        assert!(thumb_http_not_found(410));
+        assert!(!thumb_http_not_found(403));
+        assert!(!thumb_http_not_found(429));
+        assert!(!thumb_http_not_found(500));
+        assert!(!thumb_http_not_found(200));
     }
 
     #[test]

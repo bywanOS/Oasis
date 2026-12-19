@@ -63,6 +63,22 @@ Isi (stroke, viewBox 24x24, stroke-width 2, round cap + round join):
   hilang). Cutout = alpha 0 (panel tembus di baliknya —
   di desktop panel sidebar = PANEL(), sama kayak fill panel
   di Space). Stroke per-ikon via STROKE_W; cutout via CUTOUTS.
+- 0.1.57 fix17 (Mr Wan 06:22 WIB, "History & Library ikut
+  SOLID" — keputusan dia MENANG atas Space): history-solid +
+  library-solid jadi TERISI BENERAN, bukan outline ditebalkan.
+  Space (.ic.solid.nav-history/.nav-library) memang outline
+  (stroke 2.7/3.1) — itu yang ditiru fix16 — tapi dia minta
+  solid, jadi ikut dia: history-solid = cakram r9 diisi +
+  jarum di-CUTOUT (pola compass-solid); panah melingkar TIDAK
+  ikut di-cutout (posisinya di luar cakram, cuma bikin coak).
+  library-solid = 4 batang buku terisi lebar 3,5 unit ikut
+  garis Lucide (3 rect-fill + 1 polygon miring) — garis
+  terbuka tanpa area fill tidak bisa "diisi" cara lain.
+  Lib-chip (baris Your Library) ikut solid pas aktif:
+  heart -> heart-fill (sudah ada); download-solid = tray
+  diisi + panah diisi (satu siluet, pola download solid
+  umum) — panah TIDAK bisa cutout karena di atas tray
+  kosong; folder-open-solid = path Lucide diisi penuh.
 - CUSTOM persis mock OASIS-REFIX.svg (BUKAN Lucide — tidak ketemu di
   lucide-react v0.469.0, jangan diklaim Lucide):
   view-card = 2 rect 7x7 atas + garis "M3 18H21" + panah
@@ -333,11 +349,10 @@ def _disc_fill(d, cx, cy, r):
 
 
 # Lebar stroke per ikon (unit grid 24; default 2.0 = Lucide):
-# history-solid 2.7 + library-solid 3.1 = PENGECUALIAN Space
-# (.ic.solid.nav-history / .ic.solid.nav-library).
+# fix17: history-solid 2.0 = lebar CUTOUT jarum (stroke Lucide
+# asli); library-solid tidak pakai stroke lagi (batang isi).
 STROKE_W = {
-    "history-solid": 2.7,
-    "library-solid": 3.1,
+    "history-solid": 2.0,
 }
 
 
@@ -608,18 +623,41 @@ ICONS = {
     # fill currentColor); jarum di-cutout (Space: anak kedua
     # fill panel).
     "compass-solid": [("disc", 12, 12, 10)],
-    # history-solid: path history yang sama, stroke 2.7
-    # (PENGECUALIAN Space: tetap outline, cuma ditebalkan).
-    "history-solid": [
-        ("path", "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"),
-        ("path", "M3 3v5h5"), ("path", "M12 7v5l4 2"),
-    ],
-    # library-solid: 4 garis library yang sama, stroke 3.1
-    # (PENGECUALIAN Space: tetap outline, cuma ditebalkan —
-    # garis terbuka tanpa area fill, kalau diisi hilang total).
+    # history-solid (fix17, Mr Wan 06:22 WIB: SOLID beneran,
+    # keputusan dia menang atas Space yang outline 2.7):
+    # cakram r9 diisi penuh (pola compass-solid) + jarum
+    # di-CUTOUT (CUTOUTS di bawah). Panah melingkar TIDAK
+    # di-cutout: posisinya di luar cakram, cuma bikin coak.
+    "history-solid": [("disc", 12, 12, 9)],
+    # library-solid (fix17, SOLID beneran — Space outline 3.1
+    # ditolak dia): 4 batang buku TERISI lebar 3,5 unit, ikut
+    # garis Lucide verbatim (x=4/8/12 + miring 16,6->20,20).
+    # Batang 1-3 rect-fill (rx 0 = ujung buku kotak); batang
+    # miring polygon (offset tegak lurus 1,75 dari garis).
+    # Celah antar batang 0,5 unit = garis rambut pemisah.
     "library-solid": [
-        ("path", "m16 6 4 14"), ("path", "M12 6v14"),
-        ("path", "M8 8v12"), ("path", "M4 4v16"),
+        ("rect-fill", 2.25, 4, 3.5, 16, 0),
+        ("rect-fill", 6.25, 8, 3.5, 12, 0),
+        ("rect-fill", 10.25, 6, 3.5, 14, 0),
+        ("polygon", "17.68 5.52 21.68 19.52 18.32 20.48 14.32 6.48"),
+    ],
+    # download-solid (fix17, lib-chip aktif): tray Lucide
+    # diisi penuh + panah diisi (batang rect 2 unit +
+    # kepala segitiga ikut polyline Lucide) = satu siluet.
+    # Panah TIDAK bisa cutout (di atas tray kosong, tidak
+    # ada yang dipotong) — jadi digabung ke siluet.
+    "download-solid": [
+        ("fill-path", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"),
+        ("rect-fill", 11, 3, 2, 12, 1),
+        ("polygon", "7 10 12 15 17 10"),
+    ],
+    # folder-open-solid (fix17, lib-chip aktif): path
+    # Lucide folder-open verbatim diisi penuh.
+    "folder-open-solid": [
+        ("fill-path", "m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 "
+                      "2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 "
+                      "2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 "
+                      "1.67.9H18a2 2 0 0 1 2 2v2"),
     ],
 }
 
@@ -632,6 +670,9 @@ ICONS = {
 CUTOUTS = {
     "house-solid": [("fill-path", "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8")],
     "compass-solid": [("fill-path", "m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z")],
+    # fix17: jarum jam history-solid (verbatim "M12 7v5l4 2",
+    # stroke 2.0 via STROKE_W) = slot cutout di cakram.
+    "history-solid": [("path", "M12 7v5l4 2")],
 }
 
 
@@ -667,8 +708,10 @@ def _draw_elems(d, elems):
 
 def raster(name, ss=4, size=96):
     global STROKE
-    # Lebar stroke per-ikon (STROKE_W, unit grid 24) — history/
-    # library-solid ditebalkan (2.7/3.1) kayak Space; sisanya 2.0.
+    # Lebar stroke per-ikon (STROKE_W, unit grid 24) — fix17:
+    # history-solid 2.0 = lebar cutout jarum; sisanya 2.0.
+    # Library/download/folder-open-solid tidak pakai stroke
+    # (elemen isi), jadi tidak ada di STROKE_W.
     STROKE = STROKE_W.get(name, 2.0) * SCALE
     big = Image.new("L", (CANVAS, CANVAS), 0)
     d = ImageDraw.Draw(big)

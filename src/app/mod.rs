@@ -638,6 +638,10 @@ pub enum Msg {
         key: String,
         bytes: Option<Vec<u8>>,
         big: bool,
+        /// fix17: true kalau server jawab 404/410 = cover
+        /// memang tidak ada (bukan gangguan sesaat) — kunci
+        /// masuk thumb_dead, jangan di-retry sesi ini.
+        not_found: bool,
     },
     /// Hasil resolve thumbnail artis (fix batch 5 item 2):
     /// `done` = nama berhasil resolve (cover_url boleh None
@@ -1277,6 +1281,20 @@ pub struct App {
     /// draw dipanggil tiap frame, tanpa set ini fetch yang
     /// sama di-spawn berulang sebelum masuk cache.
     pub thumb_fetching: std::collections::HashSet<String>,
+    /// fix17: kapan sebuah kunci cover BOLEH dicoba lagi
+    /// sesudah fetch-nya gagal (throttle 10 dtk, lihat
+    /// oasis::THUMB_RETRY_SECS + request_thumb). Tanpa ini,
+    /// draw yang tiap frame minta cover yang gagal = spawn
+    /// thread baru tiap frame (banjir thread pas offline).
+    /// Sukses fetch menghapus entrinya (Msg::Thumb), jadi
+    /// eviksi cache nanti boleh fetch ulang langsung.
+    pub thumb_retry_at: std::collections::HashMap<String, std::time::Instant>,
+    /// fix17: kunci cover yang server jawab 404/410 = cover
+    /// memang tidak ada — mati sesi ini (pola
+    /// artist_thumb_dead), jangan dihantam ulang tiap 10 dtk.
+    /// Home dimuat ulang / cache dibersihkan = dihapus
+    /// (URL baru bisa saja hidup lagi).
+    pub thumb_dead: std::collections::HashSet<String>,
     /// Panel kanan Now Playing — About the artist (revisi
     /// Resona 0.1.47): halaman artis lagu yang sedang
     /// diputar, dari server; key = lagu saat diminta.
@@ -1328,13 +1346,18 @@ pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
         "x" => include_bytes!("../../assets/icons/icon-x.alpha"),
         "house" => include_bytes!("../../assets/icons/icon-house.alpha"),
         // fix16: varian SOLID sidebar (port CSS Space
-        // .ic.solid): house/compass diisi + cutout panel,
-        // history/library outline ditebalkan (2.7/3.1) —
-        // lihat scripts/make-lucide-view-icons.py.
+        // .ic.solid): house/compass diisi + cutout panel.
+        // fix17 (Mr Wan 06:22 WIB, keputusan dia menang
+        // atas Space yang outline): history/library JUGA
+        // diisi beneran — history = cakram + jarum cutout,
+        // library = 4 batang buku terisi. Lib-chip aktif
+        // ikut solid: download/folder-open-solid.
         "house-solid" => include_bytes!("../../assets/icons/icon-house-solid.alpha"),
         "compass-solid" => include_bytes!("../../assets/icons/icon-compass-solid.alpha"),
         "history-solid" => include_bytes!("../../assets/icons/icon-history-solid.alpha"),
         "library-solid" => include_bytes!("../../assets/icons/icon-library-solid.alpha"),
+        "download-solid" => include_bytes!("../../assets/icons/icon-download-solid.alpha"),
+        "folder-open-solid" => include_bytes!("../../assets/icons/icon-folder-open-solid.alpha"),
         "trash-2" => include_bytes!("../../assets/icons/icon-trash-2.alpha"),
         "check" => include_bytes!("../../assets/icons/icon-check.alpha"),
         "history" => include_bytes!("../../assets/icons/icon-history.alpha"),        "settings" => include_bytes!("../../assets/icons/icon-settings.alpha"),
@@ -1392,10 +1415,14 @@ pub fn icon_bbox(name: &str) -> (f32, f32, f32, f32) {
         "history" => (8.0, 8.0, 80.0, 80.0),
         // fix16: varian SOLID sidebar (port CSS Space
         // .ic.solid) — bbox dari --check generator.
+        // fix17: history/library-solid TERISI (bbox baru
+        // --check) + download/folder-open-solid lib-chip.
         "house-solid" => (12.0, 8.0, 73.0, 77.0),
         "compass-solid" => (8.0, 8.0, 81.0, 81.0),
-        "history-solid" => (6.0, 6.0, 84.0, 84.0),
-        "library-solid" => (9.0, 9.0, 78.0, 78.0),
+        "history-solid" => (12.0, 12.0, 73.0, 73.0),
+        "library-solid" => (9.0, 16.0, 78.0, 66.0),
+        "download-solid" => (12.0, 12.0, 73.0, 73.0),
+        "folder-open-solid" => (8.0, 12.0, 80.0, 69.0),
         "compass" => (4.0, 4.0, 89.0, 89.0),
         "download" => (8.0, 8.0, 81.0, 81.0),
         "folder-open" => (4.0, 8.0, 88.0, 77.0),
@@ -2112,6 +2139,8 @@ pub fn run() {
             drag_anim_last: None,
             drag_geom_queue: None,
             drag_geom_pl: None,
+            thumb_retry_at: std::collections::HashMap::new(),
+            thumb_dead: std::collections::HashSet::new(),
             thumb_fetching: std::collections::HashSet::new(),
             np_artist: None,
             np_artist_key: String::new(),
