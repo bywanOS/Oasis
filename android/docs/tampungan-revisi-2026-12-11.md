@@ -155,3 +155,20 @@ demo lirik saja tetap di `preview-demo-lyrics-hp-mock.png`).
   playlist/album/podcast/kategori/lokal.
 - Audit sama hero detail lain di HP: album, podcast, kategori,
   playlist lokal/Lagu Disukai/Downloaded, halaman artis sempit.
+
+## 9. Player bar APK ikut screenshot Resona + ikon lirik mik -> petik dua (2026-12-14, 04:32 + koreksi 04:39 WIB)
+- Sumber: screenshot player bar Resona kiriman Mr Wan 04:32 WIB. KOREKSI 04:39 WIB:
+  screenshot itu APK, BUKAN desktop — jadi dua item ini kerjaan APK (Java), bukan
+  desktop. Desktop 0.1.54 SENGAJA TIDAK mengerjakannya: desktop tetap layout
+  player bar-nya sendiri (dua baris 0.1.49) dan ikon liriknya sudah petik dua (")
+  dari dulu. Jangan dipaksa sama persis.
+- (a) Ikon LIRIK APK ganti mikrofon/karaoke (mic-vocal, APK v5) jadi PETIK DUA (")
+  — sesuai yang Mr Wan bilang dari dulu. Berlaku player bar APK (dan audit
+  fullscreen/mini/notifikasi: yang masih mik ikut ganti, satu makna satu ikon).
+- (b) Layout player bar APK ikut screenshot, kiri -> kanan: prev | play besar |
+  next | waktu | timeline titik-titik | waktu | ikon volume + slider |
+  shuffle/repeat (DISATUKAN jadi satu tombol mode putar, cycling Off -> Shuffle ->
+  Repeat All -> Repeat One, pola Nomad — dua-duanya aktif bakal bentrok) |
+  queue | lirik (") | titik-tiga. Tanpa hati di bar ini (hati tetap di Now
+  Playing + notifikasi). Satu baris, semua tengah vertikal sama.
+- Status: BACKLOG, belum dikerjakan. Bukan bagian desktop 0.1.54.
