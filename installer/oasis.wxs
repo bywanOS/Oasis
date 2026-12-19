@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ============================================================================
+  Oasis — WiX installer script (MSI)
+  App   : Oasis 0.1.57 (Open Audio Streaming & Internal Songs), batch 14
+  Build : 2026-12-20 (sesi Oasis) — MSI pertama Oasis, atas permintaan Mr Wan
+          ("Buatin MSI juga, biar ada dua pilihan")
+  Output: Oasis-0.1.57.msi
+
+  Build (butuh WiX Toolset v3.14, file candle.exe + light.exe):
+    candle.exe oasis.wxs -dSrcDir=. -out oasis.wixobj
+    light.exe oasis.wixobj -ext WixUIExtension -out Oasis-0.1.57.msi
+  SrcDir = folder berisi 5 file payload di bawah ini. Default "." (file payload
+  di samping .wxs ini). Kalau payload di tempat lain, pakai -dSrcDir=<folder>.
+
+  Payload (hash SHA-256 terverifikasi, SAMA seperti Setup .exe 0.1.57):
+    Oasis.exe           e040e39dc905d9e4895f6da9b899bce2a977c5849ab76da39b0fcb71941e2642
+    oasis-updater.exe   34b5b7f31a4063e982980c4ab5ab0145d762bf36db9c9e56cae6fdd4d11129a6
+    WebView2Loader.dll  86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5
+    libunwind.dll       4b8f8c1611819fcc8a12311c669f1dd988f6fe83f777ea504e0baf54d91cdada
+    oasis.ico           af841202ffe80e6c3e0a59c85ed034ac7cbde55ef657cfbdc5006567ab608f52
+    (oasis.ico = logo resmi Oasis dari installer/, sama seperti yang dipakai
+     script Inno Setup; BUKAN assets/oasis.ico yang beda file.)
+
+  CATATAN PENTING (jangan dihapus):
+  - Install ALL-USERS ke C:\Program Files\BywanOS\Oasis (butuh izin admin),
+    sama seperti Setup .exe 0.1.57. Shortcut Start menu selalu terpasang;
+    shortcut Desktop OPSIONAL (fitur "Desktop shortcut", default TIDAK
+    tercentang — user bisa centang di layar Customize).
+  - UpgradeCode di bawah ini WAJIB tetap sama di semua versi berikutnya —
+    ini yang dikenali Windows sebagai "aplikasi yang sama" untuk
+    upgrade/uninstall. ProductCode digenerate otomatis baru tiap build (*).
+  - MSI ini produk BERBEDA dari Setup .exe Inno (AppId Inno
+    {F50E74D1-2EF1-4BDF-BAE4-67A896C9D7F3}) di mata Windows walau folder
+    install-nya sama — JANGAN install dua-duanya. Uninstall salah satu
+    bisa menghapus file yang dipakai yang lain.
+  - MSI ini BELUM ditandatangani (seperti .exe) — SmartScreen bisa muncul.
+  - UI installer bahasa Inggris (WiX v3 tidak menyediakan UI bahasa
+    Indonesia). In-app updater Oasis tetap pakai update.json yang sama.
+  ============================================================================
+-->
+<?ifndef SrcDir?>
+  <?define SrcDir = "." ?>
+<?endif?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Oasis" Language="1033" Version="0.1.57" Manufacturer="Bywan"
+           UpgradeCode="{B99E20DA-7C71-4A45-B513-73CB6F2A5E2E}">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" InstallPrivileges="elevated"
+             Platform="x64" Description="Oasis 0.1.57 Setup" Manufacturer="Bywan" />
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="Versi Oasis yang lebih baru sudah ter-install." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Icon Id="OasisIco" SourceFile="$(var.SrcDir)\oasis.ico" />
+    <Property Id="ARPPRODUCTICON" Value="OasisIco" />
+    <Property Id="ARPHELPLINK" Value="https://bywan.my.id/oasis/" />
+    <Property Id="ARPURLINFOABOUT" Value="https://bywan.my.id/oasis/" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <UIRef Id="WixUI_FeatureTree" />
+    <UIRef Id="WixUI_ErrorProgressText" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="BywanOSFolder" Name="BywanOS">
+          <Directory Id="INSTALLFOLDER" Name="Oasis">
+            <Component Id="OasisExe" Guid="*">
+              <File Id="OasisExe" Source="$(var.SrcDir)\Oasis.exe" KeyPath="yes" />
+              <Shortcut Id="StartMenuOasis" Directory="OasisStartMenu" Name="Oasis"
+                        Description="Oasis — Open Audio Streaming &amp; Internal Songs"
+                        Target="[#OasisExe]" WorkingDirectory="INSTALLFOLDER" Icon="OasisIco" />
+              <Shortcut Id="StartMenuUninstall" Directory="OasisStartMenu" Name="Uninstall Oasis"
+                        Description="Uninstall Oasis"
+                        Target="[System64Folder]msiexec.exe" Arguments="/x [ProductCode]" Icon="OasisIco" />
+              <RemoveFolder Id="RemoveStartMenu" Directory="OasisStartMenu" On="uninstall" />
+            </Component>
+            <Component Id="OasisUpdater" Guid="*">
+              <File Id="OasisUpdater" Source="$(var.SrcDir)\oasis-updater.exe" KeyPath="yes" />
+            </Component>
+            <Component Id="WebView2Loader" Guid="*">
+              <File Id="WebView2Loader" Source="$(var.SrcDir)\WebView2Loader.dll" KeyPath="yes" />
+            </Component>
+            <Component Id="LibUnwind" Guid="*">
+              <File Id="LibUnwind" Source="$(var.SrcDir)\libunwind.dll" KeyPath="yes" />
+            </Component>
+            <Component Id="OasisIconFile" Guid="*">
+              <File Id="OasisIcoFile" Source="$(var.SrcDir)\oasis.ico" KeyPath="yes" />
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="OasisStartMenu" Name="Oasis" />
+      </Directory>
+      <Directory Id="DesktopFolder">
+        <Component Id="DesktopShortcut" Guid="*">
+          <Shortcut Id="DesktopOasis" Name="Oasis"
+                    Description="Oasis — Open Audio Streaming &amp; Internal Songs"
+                    Target="[#OasisExe]" WorkingDirectory="INSTALLFOLDER" Icon="OasisIco" />
+          <RegistryValue Root="HKCU" Key="Software\Bywan\Oasis" Name="DesktopShortcut"
+                         Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </Directory>
+
+    <Feature Id="Main" Title="Oasis" Description="Aplikasi Oasis + shortcut Start menu." Level="1">
+      <ComponentRef Id="OasisExe" />
+      <ComponentRef Id="OasisUpdater" />
+      <ComponentRef Id="WebView2Loader" />
+      <ComponentRef Id="LibUnwind" />
+      <ComponentRef Id="OasisIconFile" />
+    </Feature>
+    <Feature Id="DesktopShortcut" Title="Desktop shortcut"
+             Description="Shortcut Oasis di Desktop (opsional)." Level="0">
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+  </Product>
+</Wix>
