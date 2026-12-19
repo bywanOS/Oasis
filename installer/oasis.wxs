@@ -64,8 +64,8 @@
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="BywanOSFolder" Name="BywanOS">
           <Directory Id="INSTALLFOLDER" Name="Oasis">
-            <Component Id="OasisExe" Guid="*">
-              <File Id="OasisExe" Source="$(var.SrcDir)\Oasis.exe" KeyPath="yes" />
+            <Component Id="OasisExe" Guid="{4A7C1ABE-B413-4822-A54C-1C94101B09D4}" Win64="yes">
+              <File Id="OasisExe" Source="$(var.SrcDir)\Oasis.exe" />
               <Shortcut Id="StartMenuOasis" Directory="OasisStartMenu" Name="Oasis"
                         Description="Oasis — Open Audio Streaming &amp; Internal Songs"
                         Target="[#OasisExe]" WorkingDirectory="INSTALLFOLDER" Icon="OasisIco" />
@@ -73,17 +73,19 @@
                         Description="Uninstall Oasis"
                         Target="[System64Folder]msiexec.exe" Arguments="/x [ProductCode]" Icon="OasisIco" />
               <RemoveFolder Id="RemoveStartMenu" Directory="OasisStartMenu" On="uninstall" />
+              <RegistryValue Root="HKCU" Key="Software\Bywan\Oasis" Name="Installed"
+                             Type="integer" Value="1" KeyPath="yes" />
             </Component>
-            <Component Id="OasisUpdater" Guid="*">
+            <Component Id="OasisUpdater" Guid="*" Win64="yes">
               <File Id="OasisUpdater" Source="$(var.SrcDir)\oasis-updater.exe" KeyPath="yes" />
             </Component>
-            <Component Id="WebView2Loader" Guid="*">
+            <Component Id="WebView2Loader" Guid="*" Win64="yes">
               <File Id="WebView2Loader" Source="$(var.SrcDir)\WebView2Loader.dll" KeyPath="yes" />
             </Component>
-            <Component Id="LibUnwind" Guid="*">
+            <Component Id="LibUnwind" Guid="*" Win64="yes">
               <File Id="LibUnwind" Source="$(var.SrcDir)\libunwind.dll" KeyPath="yes" />
             </Component>
-            <Component Id="OasisIconFile" Guid="*">
+            <Component Id="OasisIconFile" Guid="*" Win64="yes">
               <File Id="OasisIcoFile" Source="$(var.SrcDir)\oasis.ico" KeyPath="yes" />
             </Component>
           </Directory>
@@ -93,7 +95,7 @@
         <Directory Id="OasisStartMenu" Name="Oasis" />
       </Directory>
       <Directory Id="DesktopFolder">
-        <Component Id="DesktopShortcut" Guid="*">
+        <Component Id="DesktopShortcut" Guid="*" Win64="yes">
           <Shortcut Id="DesktopOasis" Name="Oasis"
                     Description="Oasis — Open Audio Streaming &amp; Internal Songs"
                     Target="[#OasisExe]" WorkingDirectory="INSTALLFOLDER" Icon="OasisIco" />
@@ -112,6 +114,7 @@
     </Feature>
     <Feature Id="DesktopShortcut" Title="Desktop shortcut"
              Description="Shortcut Oasis di Desktop (opsional)." Level="0">
+      <ComponentRef Id="OasisExe" />
       <ComponentRef Id="DesktopShortcut" />
     </Feature>
   </Product>
