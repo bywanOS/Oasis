@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="id.bywan.oasis" android:versionCode="44" android:versionName="0.1.44">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="id.bywan.oasis" android:versionCode="45" android:versionName="0.1.45">
     <!-- Audit Huawei AppGallery v0.1.36: SEMUA permission di bawah dipakai
          beneran (INTERNET streaming, FOREGROUND_SERVICE+MEDIA_PLAYBACK
          + WAKE_LOCK PlayerService, POST_NOTIFICATIONS, READ_MEDIA_AUDIO /

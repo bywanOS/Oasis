@@ -41,11 +41,10 @@ public class MainActivity extends Activity {
     // garis divider yang dihapus) — View transparan tanpa garis/glyph.
     View edgeDrag=null; int edgeDragW=-1;
     ListView lyricList=null; List<Lyrics.Line> shownLyrics=null; int activeLyric=-1;
-    // Adapter asli disimpan sendiri: sesudah addHeaderView/addFooterView,
-    // lyricList.getAdapter() adalah HeaderViewListAdapter pembungkus,
-    // BUKAN ArrayAdapter (cast ke sana = ClassCastException crash v18).
+    // Adapter asli disimpan sendiri: notify harus lewat field ini,
+    // bukan cast getAdapter() (cast ke sana = ClassCastException
+    // crash v18/v19).
     BaseAdapter lyricAdapter=null;
-    View lyricSpacerTop=null, lyricSpacerBot=null;
     LinearLayout lyricEmpty=null; TextView lyricHeadStatus=null;
     LinearLayout lyricTransPill=null;
     // Terjemahan lirik v28: baris terjemahan sejajar shownLyrics,
@@ -4256,20 +4255,18 @@ public class MainActivity extends Activity {
         lyricList.setBackgroundColor(Color.TRANSPARENT);
         lyricList.setVerticalScrollBarEnabled(false);
         lyricList.setClipToPadding(false);
-        // Spacer atas/bawah setengah tinggi list: baris pertama dan
+        // Padding atas/bawah setengah tinggi list: baris pertama dan
         // terakhir pun bisa tepat di tengah vertikal (center+middle),
         // bukan nempel atas/bawah. Tinggi diatur pas layout.
-        lyricSpacerTop=new View(this); lyricSpacerBot=new View(this);
-        lyricList.addHeaderView(lyricSpacerTop,null,false);
-        lyricList.addFooterView(lyricSpacerBot,null,false);
+        // Dulu spacer header/footer (View polos) — spacer itu yang
+        // nyasar jadi convertView dan meledakkan getView (crash
+        // ClassCastException 0.1.44, MainActivity$14 baris 4463).
+        // Padding tidak punya view, jadi tidak bisa nyasar.
         lyricList.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,h)->{
             int spH=Math.max(0,(lyricList.getHeight()-dp(lyricRowH()))/2);
-            if(lyricSpacerTop.getLayoutParams()==null
-                    ||lyricSpacerTop.getLayoutParams().height!=spH){
-                lyricSpacerTop.setLayoutParams(
-                    new AbsListView.LayoutParams(-1,spH));
-                lyricSpacerBot.setLayoutParams(
-                    new AbsListView.LayoutParams(-1,spH));
+            if(lyricList.getPaddingTop()!=spH
+                    ||lyricList.getPaddingBottom()!=spH){
+                lyricList.setPadding(0,spH,0,spH);
                 if(activeLyric>=0) centerLyric(activeLyric,false);
             } });
         lyricWrap.addView(lyricList,new FrameLayout.LayoutParams(-1,-1));
@@ -4460,7 +4457,10 @@ public class MainActivity extends Activity {
                 public View getView(int pos,View convert,ViewGroup parent){
                     LinearLayout row;
                     TextView tv,tr;
-                    if(convert!=null){ row=(LinearLayout)convert;
+                    // Pengaman crash 0.1.44: convertView harus baris
+                    // lirik (LinearLayout). View lain yang nyasar jangan
+                    // di-cast — bikin baris baru.
+                    if(convert instanceof LinearLayout){ row=(LinearLayout)convert;
                         tv=(TextView)row.getChildAt(0);
                         tr=(TextView)row.getChildAt(1); }
                     else{ row=new LinearLayout(MainActivity.this);
@@ -4499,7 +4499,7 @@ public class MainActivity extends Activity {
             lyricAdapter=adapter;
             lyricList.setAdapter(adapter);
             lyricList.setOnItemClickListener((p,v,pos,id)->{
-                if(svc.lyrics.synced&&pos>0&&pos<=shownLyrics.size()) svc.seek(shownLyrics.get(pos-1).ms); });
+                if(svc.lyrics.synced&&pos>=0&&pos<shownLyrics.size()) svc.seek(shownLyrics.get(pos).ms); });
         } else if(svc.lyrics==null&&shownLyrics!=null){
             shownLyrics=null; lyricAdapter=null; lyricList.setAdapter(null);
         }
@@ -4509,17 +4509,21 @@ public class MainActivity extends Activity {
     }
     void centerLyric(int idx,boolean smooth){
         if(lyricList==null) return;
-        int offset=Math.max(0,(lyricList.getHeight()-dp(lyricRowH()))/2);
-        if(smooth) lyricList.smoothScrollToPositionFromTop(idx+1,offset,280);
-        else lyricList.setSelectionFromTop(idx+1,offset);
+        // Tanpa header: posisi = indeks lirik langsung. Offset beda
+        // konvensi: setSelectionFromTop dihitung dari tepi padding
+        // (0 = tepat di atas padding = tengah), smoothScroll dari
+        // tepi atas view (spH = tengah).
+        int spH=Math.max(0,(lyricList.getHeight()-dp(lyricRowH()))/2);
+        if(smooth) lyricList.smoothScrollToPositionFromTop(idx,spH,280);
+        else lyricList.setSelectionFromTop(idx,0);
     }
     void updateActiveLyric(){
         if(shownLyrics==null||shownLyrics.isEmpty()||svc==null) return;
         long pos=svc.position(); int idx=0;
         for(int i=0;i<shownLyrics.size();i++) if(shownLyrics.get(i).ms<=pos) idx=i;
         if(idx!=activeLyric){ activeLyric=idx;
-            // Notify adapter asli, jangan cast getAdapter(): header/footer
-            // spacer membuat ListView membungkusnya HeaderViewListAdapter.
+            // Notify lewat adapter asli yang disimpan (lyricAdapter),
+            // jangan cast getAdapter().
             if(lyricAdapter!=null) lyricAdapter.notifyDataSetChanged();
             centerLyric(idx,true);
         }
