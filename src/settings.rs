@@ -88,6 +88,11 @@ pub struct Settings {
     /// Oasis, 1 gelap netral, 2 pasir terang.
     #[serde(default)]
     pub theme: u8,
+    /// "Kurangi animasi" (batch 14, port Space): gerak ikon
+    /// (hover + klik) dimatikan. Default mati — settings
+    /// lama = animasi tetap jalan seperti dulu.
+    #[serde(default)]
+    pub reduce_motion: bool,
     #[serde(default)]
     pub keep_screen: bool,
     /// Timeline seek APK: 0 Garis, 1 Gelombang, 2 Garis-garis,
@@ -303,6 +308,7 @@ impl Default for Settings {
             lyric_translate: false,
             lyric_translate_lang: def_translate_lang(),
             theme: 0,
+            reduce_motion: false,
             keep_screen: false,
             timeline_style: def_timeline(),
             romanization: false,
@@ -558,6 +564,13 @@ mod tests {
         let back: Settings =
             serde_json::from_str(&serde_json::to_string(&expand).unwrap()).unwrap();
         assert!(back.queue_expanded);
+        // Batch 14: settings lama tanpa reduce_motion =
+        // animasi tetap jalan (mati); nilai baru round-trip.
+        assert!(!lama.reduce_motion);
+        let mut rm = lama.clone();
+        rm.reduce_motion = true;
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&rm).unwrap()).unwrap();
+        assert!(back.reduce_motion);
         let mut baru = lama.clone();
         baru.hidden_tracks.push("yt:v1".into());
         baru.hidden_artists.push("Tulus".into());
