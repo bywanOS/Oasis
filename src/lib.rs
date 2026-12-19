@@ -897,16 +897,32 @@ pub fn tooltip_place(
 pub const SIDEBAR_FOOTER_RESERVE: f32 = 94.0;
 pub const SIDEBAR_STATUS_RESERVE: f32 = 52.0;
 
+/// Kotak teks footer (fix15-threshold, koreksi ambang):
+/// reserve 94 dikurangi padding atas 14px yang kosong.
+/// Footer tidak punya latar — yang terlihat cuma teksnya
+/// di rect [panel_bottom-80, panel_bottom-8] — jadi penjaga
+/// grup bawah (baris Playlist + gap 8) cukup clear kotak
+/// teks 80 ini, bukan seluruh reserve. Tanpa koreksi ini
+/// ambang penuh jadi 631 dan jendela 760px (panel_bottom
+/// konten 620) jatuh ke compact walau teks footer muat
+/// dengan gap 11px. (Bukan soal koordinat titlebar:
+/// panel, anggaran, penjaga, dan tes semuanya sudah
+/// konsisten dalam koordinat konten.)
+pub const SIDEBAR_FOOTER_TEXT_BOX: f32 = 80.0;
+
 /// Kompresi kolom sidebar (v0.1.49, anggaran dihitung ulang
 /// fix15 buat ritme vertikal baru Space).
 /// Ritme baru (terbuka, panel_top=8, nav_top=52, pitch 48):
 /// nav 4x48=192 -> search 6+40=46 -> divider 16+1+12=29 ->
 /// header 22 -> lib 3x48=144 -> Playlist 44.
-/// - penuh: playlist berakhir 529; + gap 8 + footer 94 = 631.
+/// - penuh: playlist berakhir 529; + gap 8 + kotak teks
+///   footer 80 = 617 (bukan 631: cadangan 94 termasuk
+///   padding atas 14px yang kosong — lihat
+///   SIDEBAR_FOOTER_TEXT_BOX).
 /// - sembunyikan search+divider+header: playlist berakhir
-///   432; + 8 + 94 = 534 (pitch tetap 48).
-/// - pitch 46: playlist berakhir 418; + 8 + 94 = 520.
-///   Di bawah 520 kolom tetap sesak — sisa itu dicatat,
+///   432; + 8 + 80 = 520 (pitch tetap 48).
+/// - pitch 46: playlist berakhir 418; + 8 + 80 = 506.
+///   Di bawah 506 kolom tetap sesak — sisa itu dicatat,
 ///   bukan dipaksa muat (butuh kolom sidebar bisa-scroll,
 ///   follow-up; sama kayak catatan v0.1.49).
 /// Ciut: tanpa search/header/footer/status — playlist
@@ -923,9 +939,9 @@ pub fn sidebar_compact(panel_bottom: f32, collapsed: bool) -> (bool, f32) {
         } else {
             (false, 46.0)
         }
-    } else if panel_bottom >= 631.0 {
+    } else if panel_bottom >= 617.0 {
         (false, 48.0)
-    } else if panel_bottom >= 534.0 {
+    } else if panel_bottom >= 520.0 {
         (true, 48.0)
     } else {
         (true, 46.0)
@@ -3109,17 +3125,21 @@ mod contrast_tests {
     #[test]
     fn sidebar_compact_ambang_dan_pitch() {
         // fix15: ritme baru (nav_top 52, pitch 48, search
-        // 46, divider 29, header 22, footer 94).
-        // Terbuka: penuh >= 631, sembunyikan search+header
-        // 534..630 (pitch tetap 48), pitch 46 di bawah 534.
+        // 46, divider 29, header 22, kotak teks footer 80).
+        // Terbuka: penuh >= 617, sembunyikan search+header
+        // 520..616 (pitch tetap 48), pitch 46 di bawah 520.
         // Ciut (tanpa footer): penuh >= 448, pitch 46 di
         // bawahnya.
+        // Regresi jendela 760px (panel_bottom konten
+        // 760-140=620): harus penuh, bukan compact.
         assert_eq!(sidebar_compact(760.0, false), (false, 48.0));
         assert_eq!(sidebar_compact(631.0, false), (false, 48.0));
-        assert_eq!(sidebar_compact(630.0, false), (true, 48.0));
-        assert_eq!(sidebar_compact(534.0, false), (true, 48.0));
-        assert_eq!(sidebar_compact(533.0, false), (true, 46.0));
-        assert_eq!(sidebar_compact(520.0, false), (true, 46.0));
+        assert_eq!(sidebar_compact(620.0, false), (false, 48.0));
+        assert_eq!(sidebar_compact(617.0, false), (false, 48.0));
+        assert_eq!(sidebar_compact(616.0, false), (true, 48.0));
+        assert_eq!(sidebar_compact(520.0, false), (true, 48.0));
+        assert_eq!(sidebar_compact(519.0, false), (true, 46.0));
+        assert_eq!(sidebar_compact(506.0, false), (true, 46.0));
         assert_eq!(sidebar_compact(448.0, true), (false, 48.0));
         assert_eq!(sidebar_compact(447.0, true), (false, 46.0));
         assert_eq!(sidebar_compact(434.0, true), (false, 46.0));
@@ -3129,14 +3149,15 @@ mod contrast_tests {
     fn sidebar_kolom_tidak_tumpang_di_ambang_compact() {
         // fix15: simulasikan kolom penuh (tanpa Recents)
         // dengan tahap compact — baris Playlist (44) + gap 8
-        // HARUS berakhir di atas grup bawah (footer 94 +
-        // status 52 bila tampil; ciut: cuma pad 8).
+        // HARUS berakhir di atas grup bawah (kotak teks
+        // footer 80 + status 52 bila tampil; ciut: cuma
+        // pad 8).
         // Ritme baru: nav mulai 52; search 46 + divider 29
         // + header 22 cuma pas tampil; lib 3x pitch.
-        // Di bawah 520 (terbuka) kolom memang tidak muat
+        // Di bawah 506 (terbuka) kolom memang tidak muat
         // penuh (sisa tercatat di laporan, butuh sidebar
         // bisa-scroll).
-        for panel_bottom in [520.0f32, 534.0, 631.0, 660.0, 760.0, 900.0] {
+        for panel_bottom in [506.0f32, 520.0, 617.0, 620.0, 631.0, 660.0, 760.0, 900.0] {
             for collapsed in [false, true] {
                 let (hide, pitch) = sidebar_compact(panel_bottom, collapsed);
                 let mut y = 52.0;
@@ -3146,13 +3167,13 @@ mod contrast_tests {
                 }
                 y += 3.0 * pitch; // lib rows
                 let show_status = !collapsed
-                    && panel_bottom - SIDEBAR_FOOTER_RESERVE - SIDEBAR_STATUS_RESERVE
+                    && panel_bottom - SIDEBAR_FOOTER_TEXT_BOX - SIDEBAR_STATUS_RESERVE
                         >= y + 52.0;
                 let group_top = if collapsed {
                     panel_bottom - 8.0
                 } else {
                     panel_bottom
-                        - SIDEBAR_FOOTER_RESERVE
+                        - SIDEBAR_FOOTER_TEXT_BOX
                         - if show_status {
                             SIDEBAR_STATUS_RESERVE
                         } else {
@@ -3169,9 +3190,9 @@ mod contrast_tests {
                         + if collapsed {
                             0.0
                         } else if show_status {
-                            SIDEBAR_STATUS_RESERVE + SIDEBAR_FOOTER_RESERVE
+                            SIDEBAR_STATUS_RESERVE + SIDEBAR_FOOTER_TEXT_BOX
                         } else {
-                            SIDEBAR_FOOTER_RESERVE
+                            SIDEBAR_FOOTER_TEXT_BOX
                         }
                         <= panel_bottom + 0.001,
                     "pb={panel_bottom} grup bawah meluber panel"

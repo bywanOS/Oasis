@@ -1646,15 +1646,18 @@ impl App {
         let collapsed = self.layout_collapsed;
         // fix15: kompresi kolom (oasis::sidebar_compact,
         // anggaran dihitung ulang buat ritme Space) — kolom
-        // lebar penuh butuh panel_bottom >= 631; di bawah
-        // itu grup bawah MENIMPA baris "+ Playlist" kalau
-        // tidak dikompresi. Tahap: sembunyikan kotak cari
-        // pintasan + divider + header "Your Library" (cuma
-        // pintasan/label), lalu pitch 48->46. panel_bottom
-        // dipakai juga buat anggaran Recents + grup bawah,
-        // jadi dihitung di awal, bukan sesudah baris Playlist
-        // seperti dulu. Grup bawah = footer kontekstual Space
-        // + status live (bukan lagi "Antrean N").
+        // lebar penuh butuh panel_bottom >= 617 (kotak teks
+        // footer 80, bukan cadangan 94 — padding atas 14px
+        // footer itu kosong, lihat SIDEBAR_FOOTER_TEXT_BOX);
+        // di bawah itu baris "+ Playlist" disembunyikan
+        // penjaga kalau tidak dikompresi. Tahap: sembunyikan
+        // kotak cari pintasan + divider + header
+        // "Your Library" (cuma pintasan/label), lalu pitch
+        // 48->46. panel_bottom dipakai juga buat anggaran
+        // Recents + grup bawah, jadi dihitung di awal, bukan
+        // sesudah baris Playlist seperti dulu. Grup bawah =
+        // footer kontekstual Space + status live (bukan lagi
+        // "Antrean N").
         let panel_bottom = h - NOWBAR_H - 16.0;
         let (compact, pitch) = oasis::sidebar_compact(panel_bottom, collapsed);
         // fix15: nav mulai y=52 di SEMUA mode (lebar + ciut,
@@ -2057,21 +2060,25 @@ impl App {
         // di panel antrean). Baris Playlist (44) + gap 8
         // sesudah y HARUS muat di atas group_top; kalau
         // tidak, status dilepas dan grup bawah tinggal
-        // footer 94 (ciut: grup bawah cuma pad 8, tanpa
+        // footer (ciut: grup bawah cuma pad 8, tanpa
         // footer/status — ikut Space yang menyembunyikan
         // .side-foot pas ciut).
+        // fix15-threshold: group_top pakai kotak teks footer
+        // 80 (SIDEBAR_FOOTER_TEXT_BOX), bukan cadangan 94 —
+        // padding atas 14px footer itu kosong, jadi baris
+        // Playlist cukup clear kotak teks + gap 8.
         let show_status = !collapsed
             && !self.status.is_empty()
             && self.status != foot_text
             && panel_bottom
-                - oasis::SIDEBAR_FOOTER_RESERVE
+                - oasis::SIDEBAR_FOOTER_TEXT_BOX
                 - oasis::SIDEBAR_STATUS_RESERVE
                 >= y + 52.0;
         let group_top = if collapsed {
             panel_bottom - 8.0
         } else {
             panel_bottom
-                - oasis::SIDEBAR_FOOTER_RESERVE
+                - oasis::SIDEBAR_FOOTER_TEXT_BOX
                 - if show_status {
                     oasis::SIDEBAR_STATUS_RESERVE
                 } else {
