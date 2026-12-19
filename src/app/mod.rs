@@ -720,6 +720,7 @@ pub struct App {
     pub f11: IDWriteTextFormat,
     pub f11wrap: IDWriteTextFormat,
     pub f12: IDWriteTextFormat,
+    pub f12wrap: IDWriteTextFormat,
     pub f12c: IDWriteTextFormat,
     pub f12r: IDWriteTextFormat,
     pub f13c: IDWriteTextFormat,
@@ -1701,6 +1702,13 @@ pub fn run() {
                 DWRITE_TEXT_ALIGNMENT_LEADING,
                 false,
             ),
+            f12wrap: make_format(
+                &dw,
+                12.0,
+                DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                true,
+            ),
             f12c: make_format(
                 &dw,
                 12.0,
@@ -2445,21 +2453,19 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             if y < TITLEBAR_H {
                 // Tombol window di kanan = client (klik jalan),
                 // sisa titlebar = caption (drag + double-click
-                // maximize dari sistem). Toggle sidebar (v0.1.43,
-                // sebaris logo, rect dari oasis::sidebar_toggle_rect)
-                // juga client, supaya klik toggle tidak jadi drag.
-                // v0.1.46: search pill titlebar DIBUANG (search
-                // pindah ke konten Home/Jelajah, audit §32) — jadi
-                // tidak ada lagi rect pill di sini. Back/forward
-                // Lucide (port APK v30) juga client, supaya klik
-                // bukan drag window.
-                // 0.1.56: toggle cuma digambar pas sidebar
-                // lebar — pas ciut rect yang sama jadi drag
-                // window (caption), bukan zona client mati.
-                let toggle_hit = !app.layout_collapsed
-                    && oasis::sidebar_toggle_rect(app.rail_w(), w)
-                        .map_or(false, |(l, t, r, b)| x >= l && x <= r && y >= t && y <= b);
-                let (nb, nf) = oasis::nav_btn_rects(app.rail_w());
+                // maximize dari sistem). Toggle sidebar (fix15:
+                // ujung kiri titlebar, rect TETAP dari
+                // oasis::sidebar_toggle_rect) juga client di
+                // SEMUA keadaan rail — dulu cuma pas lebar,
+                // pas ciut rect yang sama jadi drag window
+                // (caption), padahal toggle DIGAMBAR selalu
+                // (batch 14). Back/forward Lucide (port APK
+                // v30, fix15: lingkaran 28px tetap sesudah
+                // toggle) juga client, supaya klik bukan drag
+                // window.
+                let toggle_hit = oasis::sidebar_toggle_rect(app.rail_w(), w)
+                    .map_or(false, |(l, t, r, b)| x >= l && x <= r && y >= t && y <= b);
+                let (nb, nf) = oasis::nav_btn_rects();
                 let nav_hit = (x >= nb.0 && x <= nb.2 && y >= nb.1 && y <= nb.3)
                     || (x >= nf.0 && x <= nf.2 && y >= nf.1 && y <= nf.3);
                 // v0.1.50: titlebar kanan sekarang 5 tombol
@@ -2467,7 +2473,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 // 46px) — semuanya client, bukan drag window.
                 // v0.1.53: Login DIHAPUS dari titlebar, tinggal
                 // 4 tombol ([settings][Min][Max][Close]).
-                if toggle_hit || nav_hit || x > w - 46.0 * 4.0 || (96.0 < x && x < 184.0) {
+                // fix15: zona (96..184) DIBUANG — itu bekas
+                // teks "Oasis" titlebar yang PINDAH ke sidebar;
+                // titlebar kiri sesudah nav (x>=98) sekarang
+                // drag window (caption), bukan zona client mati.
+                if toggle_hit || nav_hit || x > w - 46.0 * 4.0 {
                     return LRESULT(HTCLIENT as isize);
                 }
                 return LRESULT(HTCAPTION as isize);

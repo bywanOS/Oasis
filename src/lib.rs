@@ -249,30 +249,6 @@ pub fn on_fill(fill: (f32, f32, f32)) -> (f32, f32, f32) {
     }
 }
 
-/// Alpha toggle sidebar titlebar (v0.1.50, Mr Wan 21:44 WIB:
-/// "transparan/samar, minim contrast — faint, nyala sedikit
-/// pas hover saja, jangan kontras kayak sekarang"; bentuk
-/// panah 21:51 WIB, TETAP samar — v0.1.53 BALIK ke ◧◨,
-/// alpha tetap sama).
-/// v0.1.52 (Mr Wan 2026-12-14 02:19 WIB: "◧◨ toggle gini nya
-/// mana..?"): 0,35 TERLALU samar — screenshot live 0.1.51
-/// membuktikan chevron 14px alpha 0,35 hampir tidak kelihatan
-/// di ukuran 1x, dia nyari glyph ◧◨ lama. Default dinaikkan
-/// ke 0,55 (tetap samar, di bawah kontras penuh 1,0), hover
-/// 0,9. Bukan balik ke kontras penuh.
-/// Kembalian: (alpha glyph ◧◨, alpha lingkaran hover).
-/// Default glyph 0,55, hover 0,9 + wash 0,08. Tanpa disc
-/// background (disc CARD lama dibuang di draw_titlebar).
-/// Edge handle tepi kiri TIDAK pakai ini — itu satu-satunya
-/// cara buka sidebar sembunyi, tetap 0,9 (bukan faint).
-pub fn sidebar_toggle_faint_alpha(hover: bool) -> (f32, f32) {
-    if hover {
-        (0.9, 0.08)
-    } else {
-        (0.55, 0.0)
-    }
-}
-
 /// Drag pembatas rail|konten -> keadaan sidebar.
 /// `want` = x mouse - 12 (lebar rail yang dimau), `was_collapsed` =
 /// keadaan ciut sebelum drag (dipertahankan pas sembunyi, supaya
@@ -293,71 +269,52 @@ pub fn rail_drag_state(want: f32, was_collapsed: bool) -> (bool, bool) {
     }
 }
 
-/// Y awal baris nav sidebar (v0.1.43).
-/// - lebar DAN ciut: 16.0 — Home rapat ke atas panel: panel mulai y=8,
-///   jadi pad 8 di dalam panel, SAMA seperti inset horizontal
-///   baris (kiri=kanan 8, RP-111); ruang kosong di atas Home
-///   40 -> 8. Toggle half-square PINDAH ke baris titlebar
-///   sebaris logo Oasis (v0.1.43, Mr Wan 2026-12-13: toggle di
-///   baris sendiri di bawah logo makan tempat), jadi ciut tidak
-///   butuh lagi baris sendiri y=48 di atas nav.
+/// Y awal baris nav sidebar (fix15, replika Space).
+/// Brand pindah dari titlebar ke DALAM panel sidebar paling
+/// atas (Space .side-brand: padding 4px 12px 14px, logo 26px):
+/// panel mulai y=8, logo y=12..38, pad bawah 14 -> brand
+/// berakhir y=52, nav mulai di situ — lebar DAN ciut sama
+/// (ciut: logo 26px di tengah panel, tanpa teks, blok brand
+/// tetap setinggi itu). Dulu 16.0 (tanpa brand di panel).
 pub fn sidebar_nav_top(collapsed: bool) -> f32 {
     let _ = collapsed;
-    16.0
+    52.0
 }
 
-/// Rect klik toggle sidebar di BARIS TITLEBAR (v0.1.43, Mr Wan
-/// 2026-12-13: toggle di baris sendiri di bawah logo Oasis
-/// makan tempat — pindah sebaris logo: logo kiri, toggle kanan
-/// menempel tepi kanan rail, satu baris rapat).
-/// Batch 14 (port Space): toggle SELALU tampil — termasuk
-/// pas sidebar sembunyi total (dulu None, satu-satunya cara
-/// buka = edge handle/strip tepi kiri). Pas sembunyi, toggle
-/// duduk di ujung kiri titlebar (cx 22, cy 20, hit 28x28).
-/// - cx = tepi kanan rail - 20, cy = 20 (tengah titlebar 40),
-///   hit 28x28 (lingkaran r=13 + 1).
-/// - cx dijepit ke kiri search pill tengah (pill mulai di
-///   (w - search_pill_w)/2, rumus lebar pill sama kayak
-///   search_pill_w di app/mod.rs) supaya toggle tidak ketimpa
-///   search pill di window sempit.
+/// Rect klik toggle sidebar di BARIS TITLEBAR (fix15, replika
+/// Space: SATU tombol 28x28 di ujung KIRI titlebar, SELALU
+/// tampil — lebar, ciut, maupun sembunyi total).
+/// - rect TETAP (8, 6, 36, 34): x 8..36, cy 20 (tengah
+///   titlebar 40), hit 28x28 — TIDAK ikut lebar rail lagi
+///   (dulu cx = tepi kanan rail - 20, dijepit ke search pill).
+/// - argumen `rail_w`/`w` dipertahankan supaya pemanggil
+///   (draw_titlebar, WM_NCHITTEST) tidak berubah tanda
+///   tangan, tapi nilainya tidak dipakai lagi.
+/// - ikon di draw: panel-right-close 18px (Lucide asli),
+///   warna dim, hover bg turq 0.10 + ink — TIDAK faint lagi
+///   (alpha 0,55 + wash batch 14 DIHAPUS, ikut Space
+///   .tb-toggle: dim, hover bg turq .10 + ink).
 pub fn sidebar_toggle_rect(rail_w: f32, w: f32) -> Option<(f32, f32, f32, f32)> {
-    if rail_w <= 0.0 {
-        // Batch 14: sidebar sembunyi = toggle tetap ada di
-        // titlebar kiri atas (Space: toggle titlebar selalu
-        // tampil). Duduk di kanan chip logo (chip 10..38),
-        // cx 52 — BUKAN menimpa logo. Bukan None lagi.
-        let cx = 52.0;
-        let cy = 20.0;
-        return Some((cx - 14.0, cy - 14.0, cx + 14.0, cy + 14.0));
-    }
-    let pill_w = 640.0f32.min(w - 380.0).max(240.0);
-    let pill_left = (w - pill_w) / 2.0;
-    // Batch 14: rail ciut 56 -> cx mentah 44 akan menimpa
-    // chip logo (10..38); dijepit ke 52 (kanan chip, sama
-    // kayak rail 64 dulu) supaya glyph tidak nempel logo.
-    let cx = (8.0 + rail_w - 20.0).max(52.0).min(pill_left - 26.0);
-    let cy = 20.0;
-    Some((cx - 14.0, cy - 14.0, cx + 14.0, cy + 14.0))
+    let _ = (rail_w, w);
+    Some((8.0, 6.0, 36.0, 34.0))
 }
 
 /// Rect klik back/forward Lucide (arrow-left/arrow-right)
-/// di BARIS TITLEBAR (v0.1.46, port APK v30; 0.1.56 fix batch:
-/// panah tipis gambar ulang DIBUANG, ganti Lucide asli):
-/// dua PILL 44x28 di ujung kiri
-/// area konten (tepat sesudah rail, main_x = 8+rail+8),
-/// cy = 20 tengah titlebar — v0.1.54 (Mr Wan 04:28 WIB,
-/// screenshot Muse): panah ← di dalam pill/kapsul gelap,
-/// BUKAN lingkaran r13 lagi. Kembalian (back, fwd),
-/// koordinat window. Dipakai gambar (draw_titlebar) +
-/// WM_NCHITTEST (HTCLIENT, supaya klik bukan drag window)
-/// — satu rumus.
-pub fn nav_btn_rects(rail_w: f32) -> ((f32, f32, f32, f32), (f32, f32, f32, f32)) {
-    let x0 = 8.0 + rail_w + 8.0;
-    let cy = 20.0;
-    (
-        (x0, cy - 14.0, x0 + 44.0, cy + 14.0),
-        (x0 + 48.0, cy - 14.0, x0 + 92.0, cy + 14.0),
-    )
+/// di BARIS TITLEBAR (fix15, replika Space: .nav-pills
+/// gap 2px, margin-left 4px dari toggle; .nav-pill 28px
+/// LINGKARAN transparan, ikon 16px, disabled opacity 0.30,
+/// hover bg card + ink).
+/// - back (40, 6, 68, 34), fwd (70, 6, 98, 34): cy 20,
+///   posisi TETAP di titlebar kiri sesudah toggle (8..36 +
+///   gap 4) — TIDAK ikut lebar rail lagi (dulu dua PILL
+///   44x28 gelap di ujung kiri area konten, main_x =
+///   8+rail+8, ikon 20px).
+/// - tanpa argumen: tidak ada lagi yang bergantung rail.
+/// Kembalian (back, fwd), koordinat window. Dipakai gambar
+/// (draw_titlebar) + WM_NCHITTEST (HTCLIENT, supaya klik
+/// bukan drag window) — satu rumus.
+pub fn nav_btn_rects() -> ((f32, f32, f32, f32), (f32, f32, f32, f32)) {
+    ((40.0, 6.0, 68.0, 34.0), (70.0, 6.0, 98.0, 34.0))
 }
 
 /// Ikon auth di tombol rail bawah (v0.1.41): pintu + panah Lucide
@@ -926,34 +883,166 @@ pub fn tooltip_place(
     (x, y_above.max(4.0), false)
 }
 
-/// Kompresi kolom sidebar (v0.1.49).
-/// AKAR: kolom sidebar lebar butuh 16 + nav 4x50 + search 44
-/// + header 28 + lib 3x50 + Playlist 44 + gap 8 + Pengaturan
-/// 44 + gap 6 + Login 44 = 584, berakhir <= panel_bottom-8
-/// -> panel_bottom >= 592 (window h >= 732). Di bawah itu
-/// grup bawah (Pengaturan/Login, bottom-anchored) MENIMPA
-/// baris "+ Playlist" — di h=666 (jendela Mr Wan) tumpang
-/// 58px + gap 8 hilang; di h=600 tumpang 124px. Ciut butuh
-/// panel_bottom >= 520 (h >= 660). Recents memperparah:
-/// anggarannya (panel_bottom-182) lupa baris Playlist 44 +
-/// gap 8 sesudahnya, jadi pas Recents tampil Playlist tetap
-/// nabrak grup bawah 28px bahkan di h=900.
-/// Kembalian: (sembunyikan kotak cari pintasan + header
-/// "Your Library" — keduanya cuma pintasan/label, bukan
-/// nav — , pitch baris nav/lib). Tahap: penuh (50) ->
-/// sembunyikan search+header (50) -> pitch 46 (hemat 28px).
-/// Di bawah ambang pitch 46 pun (panel_bottom < 492,
-/// h < ~632) kolom tetap sesak — sisa itu dicatat, bukan
-/// dipaksa muat (butuh kolom sidebar bisa-scroll, follow-up).
+/// Cadangan bawah kolom sidebar (fix15, replika Space).
+/// Footer Space (.side-foot) bottom-anchored: padding 14px
+/// atas + teks 12px line-height 1.5 (18px/baris) + 8px bawah.
+/// - FOOTER = 94: 14 + 4 baris x 18 + 8 — 4 baris menutup
+///   teks FOOT terpanjang di rail tersempit (144px, lebar
+///   teks 120px); di rail biasa (176-192px) cuma 2-3 baris.
+/// - STATUS = 52: status live (satu-satunya kanal feedback)
+///   di atas footer, 4 + 44 (f11wrap, maks ~3 baris) + 4.
+///   Tampil HANYA bila status tidak kosong dan berbeda dari
+///   teks FOOT view itu (aturan fix15, penyimpangan visual
+///   yang disengaja — dicatat di laporan).
+pub const SIDEBAR_FOOTER_RESERVE: f32 = 94.0;
+pub const SIDEBAR_STATUS_RESERVE: f32 = 52.0;
+
+/// Kompresi kolom sidebar (v0.1.49, anggaran dihitung ulang
+/// fix15 buat ritme vertikal baru Space).
+/// Ritme baru (terbuka, panel_top=8, nav_top=52, pitch 48):
+/// nav 4x48=192 -> search 6+40=46 -> divider 16+1+12=29 ->
+/// header 22 -> lib 3x48=144 -> Playlist 44.
+/// - penuh: playlist berakhir 529; + gap 8 + footer 94 = 631.
+/// - sembunyikan search+divider+header: playlist berakhir
+///   432; + 8 + 94 = 534 (pitch tetap 48).
+/// - pitch 46: playlist berakhir 418; + 8 + 94 = 520.
+///   Di bawah 520 kolom tetap sesak — sisa itu dicatat,
+///   bukan dipaksa muat (butuh kolom sidebar bisa-scroll,
+///   follow-up; sama kayak catatan v0.1.49).
+/// Ciut: tanpa search/header/footer/status — playlist
+/// berakhir 432 (pitch 48) / 418 (pitch 46); + gap 8 di
+/// atas pad bawah 8: penuh >= 448, di bawahnya pitch 46.
+/// Kembalian: (sembunyikan kotak cari pintasan + divider +
+/// header "Your Library" — ketiganya cuma pintasan/label,
+/// bukan nav — , pitch baris nav/lib). Tahap: penuh (48) ->
+/// sembunyikan search+header (48) -> pitch 46 (hemat 14px).
 pub fn sidebar_compact(panel_bottom: f32, collapsed: bool) -> (bool, f32) {
-    let full = if collapsed { 520.0 } else { 592.0 };
-    if panel_bottom >= full {
-        (false, 50.0)
-    } else if !collapsed && panel_bottom >= 520.0 {
-        (true, 50.0)
+    if collapsed {
+        if panel_bottom >= 448.0 {
+            (false, 48.0)
+        } else {
+            (false, 46.0)
+        }
+    } else if panel_bottom >= 631.0 {
+        (false, 48.0)
+    } else if panel_bottom >= 534.0 {
+        (true, 48.0)
     } else {
-        (!collapsed, 46.0)
+        (true, 46.0)
     }
+}
+
+/// Konteks teks footer sidebar (fix15, replika Space FOOT).
+/// Dipetakan dari state desktop di draw_sidebar: tab +
+/// detail yang dibuka + kotak cari yang sedang terisi.
+/// - Home/Browse/Library/History/Local = tab-nya;
+/// - Liked/Downloads = baris Library yang halamannya dibuka;
+/// - Detail = detail playlist/album/kategori lain yang dibuka;
+/// - Search = kotak cari terisi (hasil cari tampil);
+/// - Settings = tab Pengaturan.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SidebarFootCtx {
+    Home,
+    Browse,
+    Library,
+    History,
+    Liked,
+    Downloads,
+    Local,
+    Search,
+    Detail,
+    Settings,
+}
+
+/// Teks footer sidebar kontekstual (fix15, teks = Space FOOT
+/// verbatim, kecuali angka + baris Pengaturan).
+/// - home: "{N} lagu + {M} playlist rekomendasi umum" dari
+///   data ASLI (total lagu Home + total playlist rekomendasi
+///   Home); angka yang 0 TIDAK ditulis — kalau data belum
+///   dimuat (N=0, M=0), teks tanpa angka. Angka Space
+///   (40/60) TIDAK PERNAH disalin.
+/// - browse: "{N} kategori" dari jumlah kategori Jelajah
+///   asli; 0 = tanpa angka.
+/// - settings: versi dari Cargo.toml + status login asli
+///   ("mode tamu" kalau tamu, "sudah masuk" kalau login).
+pub fn sidebar_foot_text(
+    ctx: SidebarFootCtx,
+    home_songs: usize,
+    home_playlists: usize,
+    browse_cats: usize,
+    logged_in: bool,
+) -> String {
+    match ctx {
+        SidebarFootCtx::Home => {
+            let mut head = String::from("Home:");
+            if home_songs > 0 {
+                head.push_str(&format!(" {home_songs} lagu"));
+            }
+            if home_playlists > 0 {
+                head.push_str(&format!(
+                    "{} {home_playlists} playlist",
+                    if home_songs > 0 { " +" } else { "" }
+                ));
+            }
+            head.push_str(" rekomendasi umum.");
+            head.push_str(" Personal butuh login Google.");
+            head
+        }
+        SidebarFootCtx::Browse => {
+            if browse_cats > 0 {
+                format!("Jelajah: {browse_cats} kategori dari YouTube Music.")
+            } else {
+                "Jelajah: kategori dari YouTube Music.".to_string()
+            }
+        }
+        SidebarFootCtx::Library => {
+            "Library: koleksi kamu di perangkat ini. Personal butuh login Google."
+                .to_string()
+        }
+        SidebarFootCtx::History => {
+            "History: lagu yang baru kamu putar di sesi ini.".to_string()
+        }
+        SidebarFootCtx::Liked => "Lagu disukai butuh login Google dulu.".to_string(),
+        SidebarFootCtx::Downloads => {
+            "Downloads: lagu tersimpan di perangkat ini.".to_string()
+        }
+        SidebarFootCtx::Local => "Lokal: file musik dari perangkat ini.".to_string(),
+        SidebarFootCtx::Search => {
+            "Search: cari lagu, artis, atau album dari YouTube Music.".to_string()
+        }
+        SidebarFootCtx::Detail => "Detail: daftar lagu dari YouTube Music.".to_string(),
+        SidebarFootCtx::Settings => {
+            let v = env!("CARGO_PKG_VERSION");
+            if logged_in {
+                format!("Pengaturan: Oasis {v} · sudah masuk.")
+            } else {
+                format!("Pengaturan: Oasis {v} · mode tamu.")
+            }
+        }
+    }
+}
+
+/// Flash baris nav yang BARU jadi aktif (fix15, Space
+/// .nav-item.just-on: iaNavBg bg turq 0.30 -> 0 selama
+/// 0.8 dtk + iaNavLbl label slide 0.5 dtk).
+/// Mengikuti pola icon_nav_anim yang ada (pemicu di
+/// actions.rs, gambar di draw.rs).
+/// - `nav_flash_bg_alpha`: alpha bg 0.30 -> 0 (linear,
+///   pendekatan ease-out Space) selama 800 ms.
+/// - `nav_flash_label`: (geser-x label, opacity label):
+///   dari (-7px, 0.3) ke (0, 1) selama 500 ms, ease-out.
+pub const NAV_FLASH_BG_MS: u128 = 800;
+pub const NAV_FLASH_LBL_MS: u128 = 500;
+
+pub fn nav_flash_bg_alpha(elapsed_ms: u128) -> f32 {
+    let t = icon_anim_t(elapsed_ms, NAV_FLASH_BG_MS);
+    0.30 * (1.0 - t)
+}
+
+pub fn nav_flash_label(elapsed_ms: u128) -> (f32, f32) {
+    let t = icon_anim_t(elapsed_ms, NAV_FLASH_LBL_MS);
+    let e = 1.0 - (1.0 - t) * (1.0 - t);
+    (-7.0 * (1.0 - e), 0.3 + 0.7 * e)
 }
 
 /// Jumlah kolom grid kartu 1:1 (v0.1.46, Home Card + detail
@@ -2292,40 +2381,35 @@ mod contrast_tests {
     }
 
     #[test]
-    fn sidebar_nav_top_lebar_dan_ciut_sama_16() {
-        // v0.1.43: lebar DAN ciut Home mulai y=16 (pad 8 di dalam
-        // panel, sama kayak inset horizontal; dulu ciut 48 karena
-        // toggle butuh baris sendiri di atas — toggle sekarang di
-        // baris titlebar sebaris logo, baris itu tidak ada lagi).
-        assert_eq!(sidebar_nav_top(false), 16.0);
-        assert_eq!(sidebar_nav_top(true), 16.0);
+    fn sidebar_nav_top_brand_di_atas_nav() {
+        // fix15 (replika Space): brand pindah ke dalam panel
+        // (logo y=12..38 + pad bawah 14) -> nav mulai y=52,
+        // lebar DAN ciut sama. Dulu 16.0 (tanpa brand).
+        assert_eq!(sidebar_nav_top(false), 52.0);
+        assert_eq!(sidebar_nav_top(true), 52.0);
     }
 
     #[test]
-    fn sidebar_toggle_rect_sebaris_logo() {
-        // v0.1.43: lebar 176 -> cx 164; ciut 64 -> cx 52 (chip
-        // logo 10-38, toggle 39-65, satu baris rapat); rail 280
-        // di window sempit 640 -> dijepit ke kiri search pill
-        // (cx 164, pill mulai 190).
-        // Batch 14: ciut 56 (Space) -> cx 44; sembunyi TIDAK
-        // lagi None — toggle tetap tampil di kanan chip logo
-        // (cx 52) supaya sidebar selalu bisa dibuka dari
-        // topbar, tanpa strip/chevron tepi rail.
+    fn sidebar_toggle_rect_ujung_kiri_titlebar() {
+        // fix15 (replika Space): toggle SATU tombol 28x28 di
+        // ujung KIRI titlebar (x 8..36, cy 20) — TETAP di
+        // semua keadaan rail (lebar/ciut/sembunyi) dan semua
+        // lebar window; tidak ikut lebar rail lagi.
         assert_eq!(
             sidebar_toggle_rect(176.0, 1280.0),
-            Some((150.0, 6.0, 178.0, 34.0))
+            Some((8.0, 6.0, 36.0, 34.0))
         );
         assert_eq!(
             sidebar_toggle_rect(56.0, 1280.0),
-            Some((38.0, 6.0, 66.0, 34.0))
+            Some((8.0, 6.0, 36.0, 34.0))
         );
         assert_eq!(
             sidebar_toggle_rect(0.0, 1280.0),
-            Some((38.0, 6.0, 66.0, 34.0))
+            Some((8.0, 6.0, 36.0, 34.0))
         );
         assert_eq!(
             sidebar_toggle_rect(280.0, 640.0),
-            Some((150.0, 6.0, 178.0, 34.0))
+            Some((8.0, 6.0, 36.0, 34.0))
         );
     }
 
@@ -2349,28 +2433,6 @@ mod contrast_tests {
         assert!(divider_click_toggles(false, true));
         assert!(divider_click_toggles(true, true));
         assert!(!divider_click_toggles(false, false));
-    }
-
-    #[test]
-    fn toggle_titlebar_faint_bukan_kontras() {
-        // v0.1.50 (Mr Wan 21:44 WIB): toggle titlebar
-        // transparan/samar — default glyph 0,35 (di bawah
-        // 0,5, nyaris menyatu panel), hover 0,85 + wash
-        // tipis 0,08. BUKAN kontras penuh kayak dulu.
-        // v0.1.52 (Mr Wan 02:19 WIB, toggle tidak ketemu):
-        // 0,35 terlalu samar — default naik ke 0,55,
-        // hover 0,9. Tetap samar (di bawah 0,7), bukan
-        // kontras penuh. Edge handle tepi kiri TIDAK ikut
-        // (tetap 0,9).
-        let (g0, w0) = sidebar_toggle_faint_alpha(false);
-        let (g1, w1) = sidebar_toggle_faint_alpha(true);
-        assert!(
-            g0 >= 0.5 && g0 < 0.7,
-            "default {g0} harus samar tapi kelihatan"
-        );
-        assert_eq!(w0, 0.0);
-        assert!(g1 > g0 && g1 <= 0.9);
-        assert!(w1 > 0.0 && w1 <= 0.1);
     }
 
     #[test]
@@ -3017,16 +3079,20 @@ mod contrast_tests {
     }
 
     #[test]
-    fn nav_pill_kapsul_bukan_lingkaran() {
-        // v0.1.54 (Mr Wan 04:28 WIB, screenshot Muse):
-        // back/forward = pill/kapsul gelap 44x28, panah
-        // tipis di dalam — bukan lingkaran r13 lagi.
-        let (b, f) = nav_btn_rects(250.0);
-        assert_eq!(b, (266.0, 6.0, 310.0, 34.0));
-        assert_eq!(f, (314.0, 6.0, 358.0, 34.0));
-        assert_eq!(b.2 - b.0, 44.0);
+    fn nav_btn_lingkaran_tetap_kiri_titlebar() {
+        // fix15 (replika Space .nav-pill): back/forward =
+        // LINGKARAN 28px transparan di titlebar kiri sesudah
+        // toggle (toggle 8..36 + gap 4 -> back 40..68, gap 2
+        // -> fwd 70..98), posisi TETAP — tidak ikut lebar
+        // rail. Dulu pill/kapsul gelap 44x28 di ujung kiri
+        // area konten (main_x = 8+rail+8).
+        let (b, f) = nav_btn_rects();
+        assert_eq!(b, (40.0, 6.0, 68.0, 34.0));
+        assert_eq!(f, (70.0, 6.0, 98.0, 34.0));
+        assert_eq!(b.2 - b.0, 28.0);
         assert_eq!(b.3 - b.1, 28.0);
-        assert_eq!(f.0 - b.2, 4.0);
+        assert_eq!(b.0 - 36.0, 4.0);
+        assert_eq!(f.0 - b.2, 2.0);
     }
 
     #[test]
@@ -3042,55 +3108,166 @@ mod contrast_tests {
 
     #[test]
     fn sidebar_compact_ambang_dan_pitch() {
-        // v0.1.49: lebar penuh butuh panel_bottom >= 592
-        // (h >= 732); 520..591 sembunyikan search+header;
-        // < 520 pitch 46. Ciut penuh >= 520, di bawahnya 46.
-        assert_eq!(sidebar_compact(760.0, false), (false, 50.0));
-        assert_eq!(sidebar_compact(592.0, false), (false, 50.0));
-        assert_eq!(sidebar_compact(591.0, false), (true, 50.0));
-        assert_eq!(sidebar_compact(526.0, false), (true, 50.0));
-        assert_eq!(sidebar_compact(520.0, false), (true, 50.0));
-        assert_eq!(sidebar_compact(519.0, false), (true, 46.0));
-        assert_eq!(sidebar_compact(492.0, false), (true, 46.0));
-        assert_eq!(sidebar_compact(660.0, true), (false, 50.0));
-        assert_eq!(sidebar_compact(520.0, true), (false, 50.0));
-        assert_eq!(sidebar_compact(519.0, true), (false, 46.0));
+        // fix15: ritme baru (nav_top 52, pitch 48, search
+        // 46, divider 29, header 22, footer 94).
+        // Terbuka: penuh >= 631, sembunyikan search+header
+        // 534..630 (pitch tetap 48), pitch 46 di bawah 534.
+        // Ciut (tanpa footer): penuh >= 448, pitch 46 di
+        // bawahnya.
+        assert_eq!(sidebar_compact(760.0, false), (false, 48.0));
+        assert_eq!(sidebar_compact(631.0, false), (false, 48.0));
+        assert_eq!(sidebar_compact(630.0, false), (true, 48.0));
+        assert_eq!(sidebar_compact(534.0, false), (true, 48.0));
+        assert_eq!(sidebar_compact(533.0, false), (true, 46.0));
+        assert_eq!(sidebar_compact(520.0, false), (true, 46.0));
+        assert_eq!(sidebar_compact(448.0, true), (false, 48.0));
+        assert_eq!(sidebar_compact(447.0, true), (false, 46.0));
+        assert_eq!(sidebar_compact(434.0, true), (false, 46.0));
     }
 
     #[test]
     fn sidebar_kolom_tidak_tumpang_di_ambang_compact() {
-        // v0.1.49: simulasikan kolom penuh (tanpa Recents)
+        // fix15: simulasikan kolom penuh (tanpa Recents)
         // dengan tahap compact — baris Playlist (44) + gap 8
-        // HARUS berakhir di atas grup bawah.
-        // v0.1.50: grup bawah Pengaturan/Login PINDAH ke
-        // titlebar (Mr Wan 21:44 WIB) — yang tersisa di bawah
-        // cuma teks status (80px kalau tampil, kalau tidak
-        // cuma pad 8). Divider garis di atas "Your Library"
-        // (21:51 WIB) nambah 12px pas search+header tampil.
-        // Di bawah 492 kolom memang tidak muat penuh (sisa
-        // tercatat di laporan, butuh sidebar bisa-scroll).
-        for panel_bottom in [492.0f32, 520.0, 592.0, 660.0, 760.0, 900.0] {
+        // HARUS berakhir di atas grup bawah (footer 94 +
+        // status 52 bila tampil; ciut: cuma pad 8).
+        // Ritme baru: nav mulai 52; search 46 + divider 29
+        // + header 22 cuma pas tampil; lib 3x pitch.
+        // Di bawah 520 (terbuka) kolom memang tidak muat
+        // penuh (sisa tercatat di laporan, butuh sidebar
+        // bisa-scroll).
+        for panel_bottom in [520.0f32, 534.0, 631.0, 660.0, 760.0, 900.0] {
             for collapsed in [false, true] {
                 let (hide, pitch) = sidebar_compact(panel_bottom, collapsed);
-                let mut y = 16.0;
+                let mut y = 52.0;
                 y += 4.0 * pitch; // nav
                 if !collapsed && !hide {
-                    y += 44.0 + 12.0 + 28.0; // search + divider + header
+                    y += 46.0 + 29.0 + 22.0; // search + divider + header
                 }
                 y += 3.0 * pitch; // lib rows
-                let show_status = !collapsed && panel_bottom - 80.0 >= y + 52.0;
-                let group_top = panel_bottom - if show_status { 80.0 } else { 8.0 };
+                let show_status = !collapsed
+                    && panel_bottom - SIDEBAR_FOOTER_RESERVE - SIDEBAR_STATUS_RESERVE
+                        >= y + 52.0;
+                let group_top = if collapsed {
+                    panel_bottom - 8.0
+                } else {
+                    panel_bottom
+                        - SIDEBAR_FOOTER_RESERVE
+                        - if show_status {
+                            SIDEBAR_STATUS_RESERVE
+                        } else {
+                            0.0
+                        }
+                };
                 let playlist_bottom = y + 44.0;
                 assert!(
                     playlist_bottom + 8.0 <= group_top + 0.001,
                     "pb={panel_bottom} ciut={collapsed} playlist {playlist_bottom} nabrak grup {group_top}"
                 );
                 assert!(
-                    group_top + if show_status { 72.0 } else { 0.0 } <= panel_bottom - 8.0 + 0.001,
+                    group_top
+                        + if collapsed {
+                            0.0
+                        } else if show_status {
+                            SIDEBAR_STATUS_RESERVE + SIDEBAR_FOOTER_RESERVE
+                        } else {
+                            SIDEBAR_FOOTER_RESERVE
+                        }
+                        <= panel_bottom + 0.001,
                     "pb={panel_bottom} grup bawah meluber panel"
                 );
             }
         }
+    }
+
+    #[test]
+    fn sidebar_foot_teks_konteks_dan_angka_asli() {
+        // fix15: teks = Space FOOT verbatim; angka cuma dari
+        // data asli — TIDAK PERNAH angka Space (40/60/38).
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Home, 40, 60, 0, false),
+            "Home: 40 lagu + 60 playlist rekomendasi umum. Personal butuh login Google."
+        );
+        // Data belum dimuat (0/0) = teks tanpa angka.
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Home, 0, 0, 0, false),
+            "Home: rekomendasi umum. Personal butuh login Google."
+        );
+        // Cuma satu angka yang ada = cuma angka itu yang ditulis.
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Home, 12, 0, 0, false),
+            "Home: 12 lagu rekomendasi umum. Personal butuh login Google."
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Browse, 0, 0, 38, false),
+            "Jelajah: 38 kategori dari YouTube Music."
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Browse, 0, 0, 0, false),
+            "Jelajah: kategori dari YouTube Music."
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Library, 0, 0, 0, false),
+            "Library: koleksi kamu di perangkat ini. Personal butuh login Google."
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::History, 0, 0, 0, false),
+            "History: lagu yang baru kamu putar di sesi ini."
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Liked, 0, 0, 0, false),
+            "Lagu disukai butuh login Google dulu."
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Downloads, 0, 0, 0, false),
+            "Downloads: lagu tersimpan di perangkat ini."
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Local, 0, 0, 0, false),
+            "Lokal: file musik dari perangkat ini."
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Search, 0, 0, 0, false),
+            "Search: cari lagu, artis, atau album dari YouTube Music."
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Detail, 0, 0, 0, false),
+            "Detail: daftar lagu dari YouTube Music."
+        );
+        // Pengaturan: versi asli + status login asli.
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Settings, 0, 0, 0, false),
+            format!("Pengaturan: Oasis {} · mode tamu.", env!("CARGO_PKG_VERSION"))
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Settings, 0, 0, 0, true),
+            format!("Pengaturan: Oasis {} · sudah masuk.", env!("CARGO_PKG_VERSION"))
+        );
+        // Warna ikon chip library = gelap #1A1206 di atas
+        // ketiga fill chip (turq/palm/sand terang).
+        assert_eq!(on_fill((0.243, 0.839, 0.773)), (0.10, 0.07, 0.02));
+        assert_eq!(on_fill((0.247, 0.659, 0.612)), (0.10, 0.07, 0.02));
+        assert_eq!(on_fill((0.949, 0.753, 0.471)), (0.10, 0.07, 0.02));
+    }
+
+    #[test]
+    fn nav_flash_bg_dan_label_space() {
+        // fix15: iaNavBg turq 0.30 -> 0 selama 0.8 dtk;
+        // iaNavLbl label dari (-7px, opacity 0.3) ke (0, 1)
+        // selama 0.5 dtk.
+        assert!((nav_flash_bg_alpha(0) - 0.30).abs() < 0.001);
+        assert!(nav_flash_bg_alpha(400) > 0.0 && nav_flash_bg_alpha(400) < 0.30);
+        assert_eq!(nav_flash_bg_alpha(800), 0.0);
+        assert_eq!(nav_flash_bg_alpha(2000), 0.0);
+        let (dx0, op0) = nav_flash_label(0);
+        assert!((dx0 - -7.0).abs() < 0.001);
+        assert!((op0 - 0.3).abs() < 0.001);
+        let (dx1, op1) = nav_flash_label(500);
+        assert!((dx1 - 0.0).abs() < 0.001);
+        assert!((op1 - 1.0).abs() < 0.001);
+        let (dxm, opm) = nav_flash_label(250);
+        assert!(dxm > -7.0 && dxm < 0.0);
+        assert!(opm > 0.3 && opm < 1.0);
     }
 
     // TANPA SNAP (v0.1.56 fix batch 9, item 6): tes

@@ -668,6 +668,41 @@ impl App {
         }
     }
 
+    /// Ikon Lucide dicerminkan horizontal terhadap (cx, cy)
+    /// (fix15, Space .ic.flip{transform:scaleX(-1)}: ikon
+    /// toggle panel-right-close). Matriks scale(-1,1) di
+    /// sekitar pusat — dibangun manual (M31 = 2*cx) supaya
+    /// tidak bergantung pada helper scale windows-numerics.
+    /// Transform aktif DIPULIHKAN sesudah gambar, sama kayak
+    /// icon_at_rot.
+    fn icon_flip_x(
+        &mut self,
+        name: &'static str,
+        cx: f32,
+        cy: f32,
+        size: f32,
+        c: D2D1_COLOR_F,
+    ) {
+        use windows::Foundation::Numerics::Matrix3x2;
+        let mut cur = Matrix3x2::identity();
+        unsafe {
+            self.target.GetTransform(&mut cur);
+            let m = Matrix3x2 {
+                M11: -1.0,
+                M12: 0.0,
+                M21: 0.0,
+                M22: 1.0,
+                M31: 2.0 * cx,
+                M32: 0.0,
+            } * cur;
+            self.target.SetTransform(&m);
+        }
+        self.icon(name, cx, cy, size, c);
+        unsafe {
+            self.target.SetTransform(&cur);
+        }
+    }
+
     /// Ikon Lucide + hover micro-animation (batch 13 W2):
     /// `spec` = nama spesifikasi animasi di
     /// oasis::icon_hover_xform (biasanya sama dengan `name`,
@@ -1239,57 +1274,26 @@ impl App {
             rect(0.0, 0.0, w, TITLEBAR_H),
             &self.brush(color(PANEL().0, PANEL().1, PANEL().2, 1.0)),
         );
-        if self.logo_bmp.is_none() {
-            self.logo_bmp =
-                cover::decode_to(logo_bytes(), 96).and_then(|c| self.bitmap_from_cover(&c));
-        }
-        self.rr(
-            rect(10.0, 6.0, 38.0, 34.0),
-            RADIUS_SM,
-            &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
-        );
-        let logo_r = rect(13.0, 9.0, 35.0, 31.0);
-        match &self.logo_bmp {
-            Some(bmp) => unsafe {
-                self.target.DrawBitmap(
-                    bmp,
-                    Some(&logo_r),
-                    1.0,
-                    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
-                    None,
-                );
-            },
-            None => self.icon(
-                "music",
-                24.0,
-                20.0,
-                18.0,
-                color(TURQ().0, TURQ().1, TURQ().2, 1.0),
-            ),
-        }
-        // v0.1.43: teks "Oasis" disembunyikan pas rail ciut —
-        // toggle menempel di kanan chip logo (rail 64: chip
-        // 10-38, toggle 39-65), teks akan ketimpa lingkaran.
-        // Batch 14: sembunyi juga (toggle duduk di 38..66).
-        if !self.layout_collapsed && !self.layout_hidden {
-            self.text(
-                "Oasis",
-                &self.f13b.clone(),
-                rect(44.0, 0.0, 160.0, TITLEBAR_H),
-                &self.ink(0.95),
-            );
-        }
-        // Toggle sidebar SEBARIS logo Oasis di baris titlebar
-        // (v0.1.43, Mr Wan 2026-12-13: toggle di baris sendiri
-        // di bawah logo makan tempat). Logo kiri, toggle kanan
-        // menempel tepi kanan rail, satu baris rapat.
-        // Batch 14 (port Space): toggle SELALU tampil di
-        // topbar — lebar, ciut, maupun sembunyi total
-        // (dulu: ciut/sembunyi cuma bisa dibuka lewat
-        // pill/strip chevron di tepi rail — strip itu
-        // DIHAPUS total, ikut Space yang tidak punya
-        // chevron/tab di tepi rail). Hit didaftar hit_raw
-        // (koordinat window) + WM_NCHITTEST mengembalikan
+        // fix15 (replika Space): logo + "Oasis" PINDAH dari
+        // titlebar ke DALAM panel sidebar paling atas
+        // (digambar di draw_sidebar, brand block). Titlebar
+        // kiri sekarang: [toggle][back][fwd] saja — chip
+        // CARD 28x28 + logo + teks titlebar DIHAPUS total.
+        // (Lazy-load logo_bmp ikut pindah ke draw_sidebar;
+        // pemakaian lain — foto akun Settings — memuat
+        // sendiri di tempatnya.)
+        // Toggle sidebar di UJUNG KIRI titlebar (fix15,
+        // replika Space .tb-toggle: SATU tombol 28x28,
+        // SELALU tampil — lebar, ciut, maupun sembunyi total;
+        // rect TETAP oasis::sidebar_toggle_rect = 8..36,
+        // cy 20). Ikon panel-right-close 18px (Lucide asli),
+        // warna DIM tampil jelas, hover bg turq 0.10 +
+        // ink — TIDAK faint lagi (alpha 0,55 + wash batch
+        // 14 DIHAPUS). Ikon dicerminkan horizontal
+        // (.ic.flip Space — di Space flip-nya statis di
+        // HTML, selalu aktif di kedua keadaan; ikut Space
+        // apa adanya, bukan cuma pas ciut).
+        // Hit didaftar hit_raw + WM_NCHITTEST mengembalikan
         // HTCLIENT di rect yang sama (lihat
         // oasis::sidebar_toggle_rect), supaya klik toggle
         // tidak jadi drag window.
@@ -1297,58 +1301,51 @@ impl App {
             let tcx = (tl + tr) / 2.0;
             let tcy = (tt + tb) / 2.0;
             let trect = rect(tl, tt, tr, tb);
-            // v0.1.50 (Mr Wan 21:44 WIB): toggle FAINT — tanpa
-            // disc background, glyph alpha 0,55 (hover 0,9 +
-            // wash 0,08), minim contrast, nyala sedikit pas
-            // hover saja. v0.1.52: 0,35 dulu TERLALU samar
-            // sampai tidak ketemu di screenshot live — naik
-            // ke 0,55.
             let hov = self.hov_raw(trect);
-            let (ga, wa) = oasis::sidebar_toggle_faint_alpha(hov);
-            if wa > 0.0 {
+            if hov {
                 self.circle(
                     tcx,
                     tcy,
                     13.0,
-                    &self.brush(color(TURQ().0, TURQ().1, TURQ().2, wa)),
+                    &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.10)),
                 );
             }
-            self.icon(
-                "panel-collapse",
-                tcx,
-                tcy,
-                18.0,
-                color(TURQ().0, TURQ().1, TURQ().2, ga),
-            );
+            let gc = if hov {
+                color(INK().0, INK().1, INK().2, 1.0)
+            } else {
+                color(DIM().0, DIM().1, DIM().2, 1.0)
+            };
+            self.icon_flip_x("panel-right-close", tcx, tcy, 18.0, gc);
             let tip = if self.layout_hidden || self.layout_collapsed {
                 "Buka sidebar"
             } else {
-                "Ciutkan rail"
+                "Tutup sidebar"
             };
             self.hit_raw(trect, Action::LayoutToggleRail, Some(tip));
         }
-        // Back/forward (v0.1.46, port APK v30) di ujung kiri
-        // area konten titlebar. 0.1.56 fix batch (Mr Wan
-        // 02:47 WIB): WAJIB Lucide arrow-left / arrow-right
-        // ASLI 20px — panah tipis gambar ulang (thin_arrow)
-        // DIBUANG; alasan lama "panah tipis sudah ACC" SALAH,
-        // jangan dipakai lagi. v0.1.54 (Mr Wan 04:28 WIB,
-        // screenshot Muse): panah di dalam PILL/KAPSUL GELAP
-        // 44x28 (bukan lingkaran r13 lagi) — oasis::nav_btn_rects.
+        // Back/forward (fix15, replika Space .nav-pill):
+        // LINGKARAN 28px TRANSPARAN di titlebar kiri tepat
+        // sesudah toggle (back 40..68, fwd 70..98, gap 2,
+        // margin-left 4 dari toggle; rect TETAP dari
+        // oasis::nav_btn_rects — tidak ikut lebar rail).
+        // Ikon arrow-left/arrow-right Lucide ASLI 16px.
+        // Disabled = opacity 0.30 jujur (APK v30), tanpa hit;
+        // hover (bila bisa diklik) = bg CARD lingkaran + ink.
+        // Dulu: dua PILL 44x28 gelap di ujung kiri area
+        // konten (ikut lebar rail), ikon 20px.
         // Hit hit_raw + WM_NCHITTEST (nav_btn_rects) = klik,
-        // bukan drag window — pola yang sama kayak toggle rail.
+        // bukan drag window — pola yang sama kayak toggle.
         // Search pill tengah DIBUANG TOTAL di sini:
         // search pindah ke kotak cari konten Home/Jelajah
         // (audit §32 — pill 32px di strip atas ketutup pill
-        // Nomad, bukan input beneran). Disabled = alpha 0,35
-        // jujur (APK v30), bukan hilang.
+        // Nomad, bukan input beneran).
         // 0.1.56 fix batch 6 (keputusan Mr Wan 2026-12-16
         // 19:46 WIB): window back aktif juga saat history
         // kosong tapi overlay artis/detail/semua-artis
         // terbuka (fallback pill in-page yang dihapus pindah
         // ke sini) — `can_go_back()`, bukan `nav.can_back()`
         // mentah.
-        let (nb, nf) = oasis::nav_btn_rects(self.rail_w());
+        let (nb, nf) = oasis::nav_btn_rects();
         for (rt, can, name, act, tip) in [
             (
                 nb,
@@ -1367,30 +1364,36 @@ impl App {
         ] {
             let r = rect(rt.0, rt.1, rt.2, rt.3);
             let (cx, cy) = ((r.left + r.right) / 2.0, (r.top + r.bottom) / 2.0);
-            let a = if can { 1.0 } else { 0.35 };
-            self.rr(r, 14.0, &self.brush(color(CARD().0, CARD().1, CARD().2, a)));
-            if can && self.hov_raw(r) {
-                self.rr(
-                    r,
+            let a = if can { 1.0 } else { 0.30 };
+            let hov = can && self.hov_raw(r);
+            if hov {
+                self.circle(
+                    cx,
+                    cy,
                     14.0,
-                    &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.18)),
+                    &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
                 );
             }
+            let ic = if hov {
+                color(INK().0, INK().1, INK().2, 1.0)
+            } else {
+                color(DIM().0, DIM().1, DIM().2, a)
+            };
             // Batch 13 W2: hover micro-animation Lucide
             // (adaptasi: arrow geser x [0,+/-3,0], 400ms).
-            // Panah mati (can=false, alpha 0,35) tidak
+            // Panah mati (can=false, alpha 0,30) tidak
             // beranimasi — hover cuma kalau bisa diklik.
             self.icon_hover_at(
                 name,
                 name,
                 cx,
                 cy,
-                20.0,
-                color(INK().0, INK().1, INK().2, a),
+                16.0,
+                ic,
                 1.0,
                 1.0,
                 1.0,
-                can && self.hov_raw(r),
+                hov,
             );
             if can {
                 self.hit_raw(r, act, Some(tip));
@@ -1641,24 +1644,23 @@ impl App {
         let x = 8.0;
         let rw = self.rail_w();
         let collapsed = self.layout_collapsed;
-        // v0.1.49: kompresi kolom (oasis::sidebar_compact) —
-        // kolom lebar penuh butuh panel_bottom >= 592 (h>=732);
-        // di bawah itu grup bawah MENIMPA baris "+ Playlist"
-        // (di h=666 tumpang 58px). Tahap: sembunyikan kotak
-        // cari pintasan + header "Your Library" (cuma
-        // pintasan/label), lalu pitch 50->46. panel_bottom
+        // fix15: kompresi kolom (oasis::sidebar_compact,
+        // anggaran dihitung ulang buat ritme Space) — kolom
+        // lebar penuh butuh panel_bottom >= 631; di bawah
+        // itu grup bawah MENIMPA baris "+ Playlist" kalau
+        // tidak dikompresi. Tahap: sembunyikan kotak cari
+        // pintasan + divider + header "Your Library" (cuma
+        // pintasan/label), lalu pitch 48->46. panel_bottom
         // dipakai juga buat anggaran Recents + grup bawah,
         // jadi dihitung di awal, bukan sesudah baris Playlist
-        // seperti dulu. v0.1.50: grup bawah tinggal teks
-        // status (Pengaturan pindah titlebar).
+        // seperti dulu. Grup bawah = footer kontekstual Space
+        // + status live (bukan lagi "Antrean N").
         let panel_bottom = h - NOWBAR_H - 16.0;
         let (compact, pitch) = oasis::sidebar_compact(panel_bottom, collapsed);
-        // v0.1.43: nav mulai y=16 di SEMUA mode (lebar + ciut,
-        // oasis::sidebar_nav_top). Toggle half-square PINDAH ke
-        // baris titlebar sebaris logo Oasis (Mr Wan 2026-12-13:
-        // baris sendiri di bawah logo makan tempat) — digambar
-        // di draw_titlebar, BUKAN di sini lagi; ciut tidak butuh
-        // y=48.
+        // fix15: nav mulai y=52 di SEMUA mode (lebar + ciut,
+        // oasis::sidebar_nav_top) — brand (logo 26px + teks
+        // "Oasis") pindah ke dalam panel di atas nav, jadi
+        // nav tidak lagi mulai y=16.
         let nav_y = oasis::sidebar_nav_top(collapsed);
         // Detail "Lagu Disukai" yang sedang dibuka = halaman
         // Disukai, bukan Home (tab tetap Home di balik detail;
@@ -1674,6 +1676,89 @@ impl App {
             .as_ref()
             .map(|d| d.title == "Downloaded")
             .unwrap_or(false);
+        // Teks footer kontekstual (fix15, Space FOOT):
+        // dipetakan dari tab + detail + kotak cari; angka
+        // dari data ASLI (total lagu/playlist Home, jumlah
+        // kategori Jelajah) — lihat oasis::sidebar_foot_text.
+        let foot_ctx = if liked_open {
+            oasis::SidebarFootCtx::Liked
+        } else if downloaded_open {
+            oasis::SidebarFootCtx::Downloads
+        } else if self.detail.is_some() {
+            oasis::SidebarFootCtx::Detail
+        } else if !self.search_text.trim().is_empty() {
+            oasis::SidebarFootCtx::Search
+        } else {
+            match self.tab {
+                Tab::Home => oasis::SidebarFootCtx::Home,
+                Tab::YouTube => oasis::SidebarFootCtx::Browse,
+                Tab::Playlist => oasis::SidebarFootCtx::Library,
+                Tab::Local => oasis::SidebarFootCtx::Local,
+                Tab::History => oasis::SidebarFootCtx::History,
+                Tab::Settings => oasis::SidebarFootCtx::Settings,
+            }
+        };
+        let home_songs: usize = self
+            .home_sections
+            .iter()
+            .map(|s| s.songs.len())
+            .sum();
+        let home_playlists: usize = self
+            .home_sections
+            .iter()
+            .map(|s| s.playlists.len())
+            .sum();
+        let foot_text = oasis::sidebar_foot_text(
+            foot_ctx,
+            home_songs,
+            home_playlists,
+            self.explore_categories.len(),
+            self.auth.is_some(),
+        );
+        // Brand (fix15, Space .side-brand: padding 4px 12px
+        // 14px, gap 10px): logo 26px TANPA chip background
+        // + teks "Oasis" 15px bold (f15b — Space font-weight
+        // 700) — PINDAH dari titlebar ke dalam panel paling
+        // atas. Logo x=12, teks x=48 (offset dari tepi panel;
+        // x di sini = 8). Ciut: logo 26px di tengah panel,
+        // tanpa teks. Panel mulai y=8 -> logo y=12..38,
+        // pad bawah 14 -> nav mulai y=52.
+        if self.logo_bmp.is_none() {
+            self.logo_bmp =
+                cover::decode_to(logo_bytes(), 96).and_then(|c| self.bitmap_from_cover(&c));
+        }
+        let logo_cx = if collapsed {
+            x + rw / 2.0
+        } else {
+            x + 12.0 + 13.0
+        };
+        let logo_r = rect(logo_cx - 13.0, 12.0, logo_cx + 13.0, 38.0);
+        match &self.logo_bmp {
+            Some(bmp) => unsafe {
+                self.target.DrawBitmap(
+                    bmp,
+                    Some(&logo_r),
+                    1.0,
+                    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                    None,
+                );
+            },
+            None => self.icon(
+                "music",
+                logo_cx,
+                25.0,
+                22.0,
+                color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+            ),
+        }
+        if !collapsed {
+            self.text(
+                "Oasis",
+                &self.f15b.clone(),
+                rect(x + 48.0, 12.0, x + rw - 12.0, 38.0),
+                &self.ink(0.95),
+            );
+        }
         let nav = [
             (Tab::Home, "house", "Home", Action::TabHome),
             (Tab::YouTube, "compass", "Browse", Action::TabYt),
@@ -1682,12 +1767,37 @@ impl App {
         ];
         let mut y = nav_y;
         for (tab, icon, label, action) in nav.iter() {
-            let r = rect(x + 8.0, y, x + rw - 8.0, y + 44.0);
+            // fix15 (Space .nav-item: width 100%, height 44,
+            // margin 0 0 4px, padding 0 12px, gap 16): baris
+            // FULL-WIDTH (dulu inset 8px), pitch 48 (dulu 50),
+            // ikon 20px di x=12 (pusat x+22), label x=48
+            // (dulu x+60, gap 24 -> 16).
+            let r = rect(x, y, x + rw, y + 44.0);
             // v0.1.43: aktif TANPA blok — cukup ikon+teks turquoise
             // (Mr Wan 2026-12-13: blok teal membulat "nggk enak
             // banget lihatnya"). Hover tetap isi halus 0.07, hanya
             // pas tidak aktif (hover di atas aktif = blok lagi).
             let active = self.tab == *tab && !(*tab == Tab::Home && liked_open);
+            // fix15: flash baris yang BARU jadi aktif (Space
+            // iaNavBg: bg turq 0.30 -> 0, 0.8 dtk) + label
+            // slide (iaNavLbl, 0.5 dtk) — mengikuti pola
+            // icon_nav_anim yang ada.
+            let flash_ms = match self.icon_nav_anim {
+                Some((atab, start)) if atab == *tab => {
+                    Some(start.elapsed().as_millis())
+                }
+                _ => None,
+            };
+            let flash_bg = flash_ms
+                .map(oasis::nav_flash_bg_alpha)
+                .unwrap_or(0.0);
+            if flash_bg > 0.0 {
+                self.rr(
+                    r,
+                    RADIUS,
+                    &self.brush(color(TURQ().0, TURQ().1, TURQ().2, flash_bg)),
+                );
+            }
             if !active && self.hov(r) {
                 self.rr(
                     r,
@@ -1712,13 +1822,19 @@ impl App {
                 }
                 _ => 1.0,
             };
-            // Batch 14 (port Space): ikon Library scale 1.12
-            // pas aktif (mode solid Space) — ikon lain tetap.
-            let nav_scale = if active && *icon == "library" {
+            // fix15 (Space .nav-item.active .ic scale 1.12):
+            // SEMUA ikon nav scale 1.12 pas aktif — dulu cuma
+            // Library yang scale 1.12 (batch 14).
+            let nav_scale = if active {
                 nav_scale * 1.12
             } else {
                 nav_scale
             };
+            // Label slide flash (iaNavLbl): geser -7px ->
+            // 0, opacity 0.3 -> 1 selama 0.5 dtk.
+            let (lbl_dx, lbl_op) = flash_ms
+                .map(oasis::nav_flash_label)
+                .unwrap_or((0.0, 1.0));
             if collapsed {
                 // Batch 13 W2: hover micro-animation Lucide
                 // menumpang di atas pop nav batch 11
@@ -1742,7 +1858,7 @@ impl App {
                 self.icon_hover_at(
                     icon,
                     icon,
-                    r.left + 28.0,
+                    x + 22.0,
                     y + 22.0,
                     20.0,
                     c,
@@ -1751,11 +1867,12 @@ impl App {
                     1.0,
                     self.hov(r),
                 );
+                let lc = color(c.r, c.g, c.b, lbl_op);
                 self.text(
                     label,
                     &self.f13b.clone(),
-                    rect(r.left + 52.0, y, r.right - 12.0, y + 44.0),
-                    &self.brush(c),
+                    rect(x + 48.0 + lbl_dx, y, x + rw - 12.0, y + 44.0),
+                    &self.brush(lc),
                 );
                 self.hit(r, *action, None);
             }
@@ -1765,11 +1882,18 @@ impl App {
         // mode lebar saja): pintasan ke kotak cari konten
         // Home — SATU input beneran di sana, ini bukan input
         // kedua (anti-dobel). Ciut: tidak ada (tanpa label).
-        // v0.1.49: di window pendek kotak ini + header
-        // "Your Library" DISEMBUNYIKAN (compact) — pintasan
-        // dan label mengalah buat nav + grup bawah yang muat.
+        // v0.1.49: di window pendek kotak ini + divider +
+        // header "Your Library" DISEMBUNYIKAN (compact) —
+        // pintasan dan label mengalah buat nav + grup bawah
+        // yang muat.
+        // fix15 (Space .side-search: margin 6px 0 0, height
+        // 40px, padding 0 11px, gap 16px): FULL-WIDTH (dulu
+        // inset 8px), tinggi 40 (dulu 36), ikon 20px di
+        // x=11 (pusat x+21, dulu 16px di x+20), teks 12px
+        // di x=47 (dulu x+36). Radius tetap 14, bg CARD tetap.
         if !collapsed && !compact {
-            let sbox = rect(x + 8.0, y, x + rw - 8.0, y + 36.0);
+            y += 6.0;
+            let sbox = rect(x, y, x + rw, y + 40.0);
             self.rr(
                 sbox,
                 RADIUS,
@@ -1780,9 +1904,9 @@ impl App {
             self.icon_hover_at(
                 "search",
                 "search",
-                sbox.left + 20.0,
-                y + 18.0,
-                16.0,
+                x + 21.0,
+                y + 20.0,
+                20.0,
                 color(DIM().0, DIM().1, DIM().2, 1.0),
                 1.0,
                 1.0,
@@ -1802,31 +1926,37 @@ impl App {
             self.text(
                 &shown,
                 &self.f12.clone(),
-                rect(sbox.left + 36.0, y, sbox.right - 8.0, y + 36.0),
+                rect(x + 47.0, y, x + rw - 8.0, y + 40.0),
                 &brush,
             );
             self.hit(sbox, Action::SidebarSearch, Some("Search (Ctrl+K)"));
-            y += 44.0;
+            y += 40.0;
             // Divider GARIS di atas "Your Library" (v0.1.50,
             // Mr Wan 21:51 WIB): nav Home/Browse/Library/
             // History dipisah garis tipis dari seksi library.
             // Garis polos 1px DIM 0,30 — BUKAN motif gelombang
             // (motif gelombang tetap dilarang, 16:20 WIB).
-            // +12px di anggaran kolom (tes lib ikut dihitung).
+            // fix15 (Space .side-divider: margin 16px 12px
+            // 12px): margin 16 atas + 12 bawah (dulu 8 atas),
+            // inset x+12..x+rw-12 (dulu x+16).
+            y += 16.0;
             self.fill(
-                rect(x + 16.0, y + 4.0, x + rw - 16.0, y + 5.0),
+                rect(x + 12.0, y, x + rw - 12.0, y + 1.0),
                 &self.brush(color(DIM().0, DIM().1, DIM().2, 0.30)),
             );
-            y += 12.0;
+            y += 1.0 + 12.0;
             // Your Library (revisi Resona 0.1.47): header seksi
             // di atas baris Liked songs / Downloads / Lokal.
+            // fix15 (Space .side-label: padding 0 12px,
+            // height 22px): x=12 (dulu x+16), tinggi 22
+            // (dulu 24), font 12 dim tetap.
             self.text(
                 "Your Library",
                 &self.f12.clone(),
-                rect(x + 16.0, y, x + rw - 16.0, y + 24.0),
+                rect(x + 12.0, y, x + rw - 12.0, y + 22.0),
                 &self.dim(1.0),
             );
-            y += 28.0;
+            y += 22.0;
         }
         let rows: [(&str, &str, Action, (f32, f32, f32)); 3] = [
             ("heart", "Liked songs", Action::LikedSongs, TURQ()),
@@ -1845,7 +1975,10 @@ impl App {
                 Action::Downloads => downloaded_open,
                 _ => false,
             };
-            let r = rect(x + 8.0, y, x + rw - 8.0, y + 44.0);
+            // fix15 (Space .lib-item: width 100%, height 44,
+            // margin 0 0 4px, padding 0 12px, gap 10px):
+            // FULL-WIDTH (dulu inset 8px), pitch 48 (dulu 50).
+            let r = rect(x, y, x + rw, y + 44.0);
             if !active && self.hov(r) {
                 self.rr(
                     r,
@@ -1856,10 +1989,15 @@ impl App {
             // Chip identitas warna tetap (bukan penanda aktif);
             // aktif dibaca dari label turquoise (lebar) / outline
             // tipis menempel chip (ciut, label tidak ada).
+            // fix15 (Space .lib-chip: 26x26, radius 8, ikon
+            // 15px, warna ikon gelap #1A1206 via on_fill_c):
+            // chip 30x30 -> 26x26 (dulu 30x30), ikon 17 -> 15,
+            // chip x=12 (dulu x+21), label x=48 (dulu x+60),
+            // gap chip-label 10.
             let chip = if collapsed {
-                rect(x + rw / 2.0 - 15.0, y + 7.0, x + rw / 2.0 + 15.0, y + 37.0)
+                rect(x + rw / 2.0 - 13.0, y + 9.0, x + rw / 2.0 + 13.0, y + 35.0)
             } else {
-                rect(r.left + 13.0, y + 7.0, r.left + 43.0, y + 37.0)
+                rect(x + 12.0, y + 9.0, x + 38.0, y + 35.0)
             };
             self.rr(
                 chip,
@@ -1877,7 +2015,7 @@ impl App {
                 icon,
                 (chip.left + chip.right) / 2.0,
                 y + 22.0,
-                17.0,
+                15.0,
                 on_fill_c(tint, 1.0),
                 1.0,
                 1.0,
@@ -1893,33 +2031,52 @@ impl App {
                 self.text(
                     label,
                     &self.f13b.clone(),
-                    rect(r.left + 52.0, y, r.right - 12.0, y + 44.0),
+                    rect(x + 48.0, y, x + rw - 12.0, y + 44.0),
                     &self.brush(lc),
                 );
             }
             self.hit(r, act, Some(label));
             y += pitch;
         }
-        // Grup bawah + anggarannya dihitung DI SINI (v0.1.49),
-        // sebelum Recents: show_status butuh y sesudah baris
-        // lib, dan anggaran Recents butuh group_top (dulu
-        // anggaran Recents = panel_bottom-182 yang lupa baris
-        // Playlist 44 + gap 8 sesudahnya — pas Recents tampil,
-        // Playlist tetap nabrak grup bawah 28px bahkan di
-        // h=900). group_top yang sama dipakai clip + cek muat
-        // baris Playlist di bawah.
-        // Syarat status (v0.1.49, angka v0.1.50): status
-        // cuma butuh 80px di bawah (teks "Antrean N" 20 +
-        // status 44 + pad 8 + margin 8), bukan 182 — grup
-        // Pengaturan sudah pindah titlebar (21:44 WIB).
-        // Baris Playlist (44) + gap 8 sesudah y HARUS muat
-        // di atas group_top; kalau tidak, status dilepas dan
-        // grup bawah tinggal pad 8.
-        let show_status = !collapsed && panel_bottom - 80.0 >= y + 52.0;
-        let group_top = if show_status {
-            panel_bottom - 80.0
-        } else {
+        // Grup bawah + anggarannya dihitung DI SINI (v0.1.49,
+        // angka fix15), sebelum Recents: show_status butuh y
+        // sesudah baris lib, dan anggaran Recents butuh
+        // group_top (dulu anggaran Recents = panel_bottom-182
+        // yang lupa baris Playlist 44 + gap 8 sesudahnya —
+        // pas Recents tampil, Playlist tetap nabrak grup bawah
+        // 28px bahkan di h=900). group_top yang sama dipakai
+        // clip + cek muat baris Playlist di bawah.
+        // fix15: grup bawah = footer kontekstual Space
+        // (bottom-anchored, cadangan 94: pad 14 + maks 4
+        // baris x 18 + 8) + status live di atasnya (cadangan
+        // 52) HANYA bila status tidak kosong DAN berbeda dari
+        // teks FOOT view itu — status adalah satu-satunya
+        // kanal feedback, jadi tetap ada jalurnya; saat tidak
+        // ada status, sidebar sama persis seperti Space.
+        // Baris "Antrean N" DIHAPUS (jumlah antrean terlihat
+        // di panel antrean). Baris Playlist (44) + gap 8
+        // sesudah y HARUS muat di atas group_top; kalau
+        // tidak, status dilepas dan grup bawah tinggal
+        // footer 94 (ciut: grup bawah cuma pad 8, tanpa
+        // footer/status — ikut Space yang menyembunyikan
+        // .side-foot pas ciut).
+        let show_status = !collapsed
+            && !self.status.is_empty()
+            && self.status != foot_text
+            && panel_bottom
+                - oasis::SIDEBAR_FOOTER_RESERVE
+                - oasis::SIDEBAR_STATUS_RESERVE
+                >= y + 52.0;
+        let group_top = if collapsed {
             panel_bottom - 8.0
+        } else {
+            panel_bottom
+                - oasis::SIDEBAR_FOOTER_RESERVE
+                - if show_status {
+                    oasis::SIDEBAR_STATUS_RESERVE
+                } else {
+                    0.0
+                }
         };
         // Penjaga clip (v0.1.49): di window sangat pendek
         // Recents/Playlist tidak boleh mengecat grup bawah —
@@ -2021,11 +2178,17 @@ impl App {
         // Clip di atas dipasang sebelum Recents, dilepas di
         // sini sesudah baris Playlist.
         if y + 44.0 <= group_top - 8.0 {
-            let pr = rect(x + 8.0, y, x + rw - 8.0, y + 44.0);
+            // fix15 (Space .lib-item + .lib-plus): baris
+            // FULL-WIDTH (dulu inset 8px), pitch 48; plus
+            // masuk kotak 26x26 transparan (.lib-plus, ikon
+            // plus 20px turquoise) di x=12 (dulu plus 20px
+            // tanpa kotak, pusat x+36); label "Playlist"
+            // x=48 (dulu x+60). Ciut: kotak 26x26 di tengah.
+            let pr = rect(x, y, x + rw, y + 44.0);
             // v0.1.43: + Playlist akhirnya punya penanda aktif
             // (tab Playlist). Ikon plus memang selalu turquoise,
             // jadi aktif dibaca dari label (lebar) / outline tipis
-            // 30x30 menempel ikon (ciut, label tidak ada).
+            // 26x26 menempel kotak plus (ciut, label tidak ada).
             let pl_active = self.tab == Tab::Playlist;
             if !pl_active && self.hov(pr) {
                 self.rr(
@@ -2034,40 +2197,32 @@ impl App {
                     &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.07)),
                 );
             }
-            if collapsed {
-                if pl_active {
-                    self.outline_rr(
-                        rect(x + rw / 2.0 - 15.0, y + 7.0, x + rw / 2.0 + 15.0, y + 37.0),
-                        RADIUS_SM,
-                    );
-                }
-                // Batch 13 W2: plus baris Playlist sidebar
-                // putar 180 spring situs.
-                self.icon_hover_at(
-                    "plus",
-                    "plus",
-                    x + rw / 2.0,
-                    y + 22.0,
-                    20.0,
-                    color(TURQ().0, TURQ().1, TURQ().2, 1.0),
-                    1.0,
-                    1.0,
-                    1.0,
-                    self.hov(pr),
-                );
+            let plus_cx = if collapsed {
+                x + rw / 2.0
             } else {
-                self.icon_hover_at(
-                    "plus",
-                    "plus",
-                    pr.left + 28.0,
-                    y + 22.0,
-                    20.0,
-                    color(TURQ().0, TURQ().1, TURQ().2, 1.0),
-                    1.0,
-                    1.0,
-                    1.0,
-                    self.hov(pr),
+                x + 12.0 + 13.0
+            };
+            if collapsed && pl_active {
+                self.outline_rr(
+                    rect(plus_cx - 13.0, y + 9.0, plus_cx + 13.0, y + 35.0),
+                    RADIUS_SM,
                 );
+            }
+            // Batch 13 W2: plus baris Playlist sidebar
+            // putar 180 spring situs.
+            self.icon_hover_at(
+                "plus",
+                "plus",
+                plus_cx,
+                y + 22.0,
+                20.0,
+                color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+                1.0,
+                1.0,
+                1.0,
+                self.hov(pr),
+            );
+            if !collapsed {
                 let plc = if pl_active {
                     color(TURQ().0, TURQ().1, TURQ().2, 1.0)
                 } else {
@@ -2076,7 +2231,7 @@ impl App {
                 self.text(
                     "Playlist",
                     &self.f13b.clone(),
-                    rect(pr.left + 52.0, y, pr.right - 12.0, y + 44.0),
+                    rect(x + 48.0, y, x + rw - 12.0, y + 44.0),
                     &self.brush(plc),
                 );
             }
@@ -2093,27 +2248,35 @@ impl App {
         if clipped {
             unsafe { self.target.PopAxisAlignedClip() };
         }
-        // Grup bawah rail (v0.1.50): Pengaturan + Login
-        // PINDAH ke titlebar kanan (Mr Wan 21:44 WIB) — di
-        // sidebar tidak ada lagi baris Pengaturan / pill Login.
-        // Yang tersisa di bawah cuma teks status ("Antrean N"
-        // + status, mode lebar saja, kalau muat tanpa nabrak
-        // baris Playlist; window pendek: status dilepas).
+        // Grup bawah rail (fix15, Space .side-foot): footer
+        // kontekstual bottom-anchored (f12, dim, line-height
+        // 1.5, padding 14px atas — rect teks panel_bottom-80
+        // .. panel_bottom-8) + status live di atasnya HANYA
+        // bila status tidak kosong dan berbeda dari teks
+        // FOOT (f11wrap, dim 0.9). Mode lebar saja; ciut:
+        // footer + status disembunyikan (ikut Space).
         // group_top + show_status sudah dihitung di atas
         // (sebelum Recents) — jangan hitung ulang. Foto akun
         // tampil di Settings > Account (bukan di sini).
-        if show_status {
+        if !collapsed {
+            if show_status {
+                self.text(
+                    &self.status.clone(),
+                    &self.f11wrap.clone(),
+                    rect(x + 12.0, group_top + 4.0, x + rw - 12.0, group_top + 48.0),
+                    &self.dim(0.9),
+                );
+            }
             self.text(
-                &format!("Antrean {}", self.queue.len()),
-                &self.f12.clone(),
-                rect(x + 16.0, group_top + 6.0, x + rw - 16.0, group_top + 26.0),
+                &foot_text,
+                &self.f12wrap.clone(),
+                rect(
+                    x + 12.0,
+                    panel_bottom - oasis::SIDEBAR_FOOTER_RESERVE + 14.0,
+                    x + rw - 12.0,
+                    panel_bottom - 8.0,
+                ),
                 &self.dim(1.0),
-            );
-            self.text(
-                &self.status.clone(),
-                &self.f11wrap.clone(),
-                rect(x + 16.0, group_top + 28.0, x + rw - 16.0, group_top + 72.0),
-                &self.dim(0.9),
             );
         }
     }
