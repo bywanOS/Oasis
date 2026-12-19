@@ -9,16 +9,16 @@
 ;          Output: installer/Oasis-Setup-0.1.56.exe
 ;
 ; CATATAN PENTING (jangan dihapus):
-; - Install PER-USER tanpa admin (keputusan Mr Wan 2026-12-15 22:31 WIB).
-;   Folder: {localappdata}\Programs\Oasis. In-app updater Oasis menukar
-;   exe di folder install lewat helper oasis-updater.exe yang jalan TANPA
-;   elevasi — di folder per-user ini updater BISA menulis, jadi update
-;   in-app tetap jalan. (Program Files butuh admin dan updater akan gagal
-;   menulis di sana — itu sebabnya Mr Wan memilih per-user.)
+; - Install ALL-USERS ke Program Files (perintah Mr Wan 2026-12-20 01:17 WIB:
+;   installer harus mengarah ke Program Files\BywanOS\Oasis buat semua
+;   pengguna). Menggantikan keputusan per-user 2026-12-15.
+;   Butuh admin (UAC). Update in-app di Program Files pakai runas per
+;   update (cara A, batch 12) karena updater tanpa elevasi tidak bisa
+;   menulis di sana.
 ; - Lokasi install live terakhir E:\01. TITIPAN ALWAN\Oasis (Oasis
 ;   di-uninstall dari laptop 2026-12-16 00:44 WIB) — installer ini
 ;   TIDAK memindahkan install lama otomatis; user pilih folder di wizard
-;   (bisa tetap di situ atau pindah ke per-user default).
+;   (bisa tetap di situ atau pindah ke default Program Files).
 ; - Installer ini TIDAK menghapus file lain di folder tujuan: file .bak
 ;   updater (Oasis.exe.bak, .bak-batch53-pre54, dsb.) dan settings di
 ;   %APPDATA%\Oasis (settings.json, auth.bin, cache) DIBIARKAN apa adanya.
@@ -59,13 +59,16 @@ VersionInfoCopyright=Bywan
 SetupIconFile=oasis.ico
 
 ; --- Lokasi install ---
-; Per-user tanpa admin (keputusan Mr Wan 2026-12-15 22:31 WIB).
-; Default: %LOCALAPPDATA%\Programs\Oasis. User bisa ganti di wizard.
-DefaultDirName={localappdata}\Programs\{#MyAppName}
+; All-users ke Program Files (perintah Mr Wan 2026-12-20 01:17 WIB).
+; Default: {autopf}\BywanOS\Oasis. User bisa ganti di wizard.
+; ArchitecturesInstallIn64BitMode=x64 WAJIB supaya {autopf} = Program
+; Files 64-bit (tanpa ini jatuh ke Program Files (x86)).
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+DefaultDirName={autopf}\BywanOS\{#MyAppName}
 DefaultGroupName={#MyAppName}
-; Tanpa admin: updater in-app bisa menulis di folder ini.
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+; Butuh admin (UAC) — tanpa ini installer tidak bisa menulis Program Files.
+PrivilegesRequired=admin
 
 ; --- Wizard ---
 WizardStyle=modern
