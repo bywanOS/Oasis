@@ -49,6 +49,43 @@ impl Cover {
         b = (b * s).clamp(0.0, 0.42);
         (r, g, b)
     }
+
+    /// Warna hero dari cover, ALGORITMA SPACE VERBATIM
+    /// (fix16, coverRGB index.html oasis-ui, inspect
+    /// a53cd71f): rata-rata ARITMETIK R/G/B seluruh piksel
+    /// cover yang sudah di-downscale ke 24x24, lalu
+    /// luminance Rec.709 dijepit 92 (lihat
+    /// oasis::hero_cover_rgb). BEDA dari dominant() di atas
+    /// (rata-rata BERBOBOT saturasi + jepit value 0.34) —
+    /// JANGAN dicampur: dominant() tetap buat header detail
+    /// + fullscreen, cover_rgb() KHUSUS hero.
+    /// Rata-rata 24x24 box-average == rata-rata seluruh
+    /// piksel (tiap piksel bobot sama, kecuali pembulatan
+    /// tepi) — jadi dihitung langsung dari piksel decode
+    /// di sini, tanpa decode kedua. Cover decode desktop =
+    /// persegi center-crop; cover YouTube persegi, jadi
+    /// sama dengan gambar utuh Space; cover lokal non-persegi
+    /// bisa beda tipis (crop tengah vs stretch utuh).
+    /// PBGRA premultiplied: cover opaque (JPEG) = nilai lurus.
+    pub fn cover_rgb(&self) -> (f32, f32, f32) {
+        let (mut r, mut g, mut b, mut n) = (0f64, 0f64, 0f64, 0f64);
+        let side = self.side as usize;
+        for y in 0..side {
+            for x in 0..side {
+                let i = (y * side + x) * 4;
+                b += self.bgra[i] as f64;
+                g += self.bgra[i + 1] as f64;
+                r += self.bgra[i + 2] as f64;
+                n += 1.0;
+            }
+        }
+        if n == 0.0 {
+            let (fr, fg, fb) = oasis::HERO_FALLBACK_RGB;
+            return (fr as f32 / 255.0, fg as f32 / 255.0, fb as f32 / 255.0);
+        }
+        let (rr, gg, bb) = oasis::hero_cover_rgb(r / n, g / n, b / n);
+        (rr as f32 / 255.0, gg as f32 / 255.0, bb as f32 / 255.0)
+    }
 }
 
 pub fn decode_to(bytes: &[u8], max_side: u32) -> Option<Cover> {

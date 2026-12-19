@@ -982,6 +982,16 @@ pub struct App {
     /// tetap dicatat, animasi tidak dimulai.
     pub icon_nav_anim: Option<(Tab, std::time::Instant)>,
     pub icon_nav_base: Tab,
+    /// Slide prev/next pas diklik (fix16, keyframe Space
+    /// iaSlideL/R .5s): (ke kanan?, mulai). Satu slot cukup
+    /// — klik terbaru menang.
+    pub icon_slide_anim: Option<(bool, std::time::Instant)>,
+    /// Pop volume pas tombol mute diklik (fix16, keyframe
+    /// Space iaVol/iaPop .55s): mulai.
+    pub icon_vol_anim: Option<std::time::Instant>,
+    /// Spin gear Settings pas diklik (fix16, keyframe Space
+    /// iaSpin .65s): mulai.
+    pub icon_settings_anim: Option<std::time::Instant>,
     /// Hover micro-animation Lucide (batch 13 W2):
     /// (nama ikon, pusat x, pusat y) -> saat mouse masuk.
     /// Kunci per INSTANS tombol (bukan per nama) — ikon
@@ -1108,6 +1118,16 @@ pub struct App {
     pub flyout_dirty: bool,
     /// Warna dominan per key cover (CoverColor APK v17).
     pub cover_colors: Vec<(String, (f32, f32, f32))>,
+    /// Warna HERO per key cover (fix16, algoritma Space
+    /// coverRGB verbatim — BEDA dari cover_colors di atas
+    /// yang pakai dominant() berbobot saturasi). Diisi di
+    /// Msg::Thumb bareng cover_colors, dari Cover::
+    /// cover_rgb(). Cap 256 FIFO (lebih longgar dari
+    /// cover_colors 64 — hero TIDAK BOLEH kehilangan warna
+    /// cuma karena 64 cover lain ke-decode duluan; itu akar
+    /// hero Negoro Angin abu-abu: bitmap tampil tapi warna
+    /// sudah ter-evict dari cover_colors).
+    pub hero_colors: Vec<(String, (f32, f32, f32))>,
     pub account_bmp: Option<ID2D1Bitmap>,
     pub mv_status: String,
     /// Terjemahan lirik (APK v28): toggle + bahasa persisten,
@@ -1307,10 +1327,17 @@ pub fn icon_mask(name: &str) -> Option<&'static [u8]> {
         "plus" => include_bytes!("../../assets/icons/icon-plus.alpha"),
         "x" => include_bytes!("../../assets/icons/icon-x.alpha"),
         "house" => include_bytes!("../../assets/icons/icon-house.alpha"),
+        // fix16: varian SOLID sidebar (port CSS Space
+        // .ic.solid): house/compass diisi + cutout panel,
+        // history/library outline ditebalkan (2.7/3.1) —
+        // lihat scripts/make-lucide-view-icons.py.
+        "house-solid" => include_bytes!("../../assets/icons/icon-house-solid.alpha"),
+        "compass-solid" => include_bytes!("../../assets/icons/icon-compass-solid.alpha"),
+        "history-solid" => include_bytes!("../../assets/icons/icon-history-solid.alpha"),
+        "library-solid" => include_bytes!("../../assets/icons/icon-library-solid.alpha"),
         "trash-2" => include_bytes!("../../assets/icons/icon-trash-2.alpha"),
         "check" => include_bytes!("../../assets/icons/icon-check.alpha"),
-        "history" => include_bytes!("../../assets/icons/icon-history.alpha"),
-        "settings" => include_bytes!("../../assets/icons/icon-settings.alpha"),
+        "history" => include_bytes!("../../assets/icons/icon-history.alpha"),        "settings" => include_bytes!("../../assets/icons/icon-settings.alpha"),
         "heart" => include_bytes!("../../assets/icons/icon-heart.alpha"),
         "heart-outline" => include_bytes!("../../assets/icons/icon-heart-outline.alpha"),
         "heart-fill" => include_bytes!("../../assets/icons/icon-heart-fill.alpha"),
@@ -1363,6 +1390,12 @@ pub fn icon_bbox(name: &str) -> (f32, f32, f32, f32) {
         "maximize" => (8.0, 8.0, 81.0, 81.0),
         "check" => (12.0, 20.0, 73.0, 53.0),
         "history" => (8.0, 8.0, 80.0, 80.0),
+        // fix16: varian SOLID sidebar (port CSS Space
+        // .ic.solid) — bbox dari --check generator.
+        "house-solid" => (12.0, 8.0, 73.0, 77.0),
+        "compass-solid" => (8.0, 8.0, 81.0, 81.0),
+        "history-solid" => (6.0, 6.0, 84.0, 84.0),
+        "library-solid" => (9.0, 9.0, 78.0, 78.0),
         "compass" => (4.0, 4.0, 89.0, 89.0),
         "download" => (8.0, 8.0, 81.0, 81.0),
         "folder-open" => (4.0, 8.0, 88.0, 77.0),
@@ -1383,15 +1416,18 @@ pub fn icon_bbox(name: &str) -> (f32, f32, f32, f32) {
         "pause" => (24.0, 16.0, 49.0, 65.0),
         // 0.1.56 fix batch 5 ITEM 6: play/skip SOLID (isi
         // penuh, dulu STROKE) — bbox baru dari --check generator.
-        "play" => (24.0, 12.0, 56.0, 72.0),
+        // fix16: polygon-stroke (isi + stroke 2 round join) =
+        // bbox membesar 1 unit tiap sisi (play 20,8,65,81;
+        // skip 16,12,65,73).
+        "play" => (20.0, 8.0, 65.0, 81.0),
         "plus" => (16.0, 16.0, 65.0, 65.0),
         "quote" => (8.0, 8.0, 81.0, 81.0),
         "repeat" => (8.0, 4.0, 81.0, 89.0),
         "repeat-1" => (8.0, 4.0, 81.0, 89.0),
         "share" => (12.0, 4.0, 73.0, 89.0),
         "shuffle" => (4.0, 4.0, 89.0, 89.0),
-        "skip-back" => (16.0, 16.0, 61.0, 64.0),
-        "skip-forward" => (20.0, 16.0, 61.0, 64.0),
+        "skip-back" => (16.0, 12.0, 65.0, 73.0),
+        "skip-forward" => (16.0, 12.0, 65.0, 73.0),
         "volume-2" => (4.0, 11.0, 88.0, 74.0),
         "volume-x" => (4.0, 11.0, 89.0, 74.0),
         "picture-in-picture-2" => (4.0, 12.0, 89.0, 73.0),
@@ -1935,6 +1971,9 @@ pub fn run() {
             icon_mode_base: init_mode,
             icon_nav_anim: None,
             icon_nav_base: Tab::Home,
+            icon_slide_anim: None,
+            icon_vol_anim: None,
+            icon_settings_anim: None,
             icon_hover: Vec::new(),
             strip_drag_dx: 0.0,
             home_strip_scroll: std::collections::HashMap::new(),
@@ -1988,6 +2027,7 @@ pub fn run() {
             flyout: None,
             flyout_dirty: false,
             cover_colors: Vec::new(),
+            hero_colors: Vec::new(),
             account_bmp: None,
             mv_status: String::new(),
             lyric_translate: settings.lyric_translate,

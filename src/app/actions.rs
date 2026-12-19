@@ -2085,8 +2085,14 @@ impl App {
                 }
             }
             Action::PlayPause => self.toggle_play(),
-            Action::Next => self.next_track(false),
-            Action::Prev => self.prev_track(),
+            Action::Next => {
+                self.icon_anim_slide(true);
+                self.next_track(false)
+            }
+            Action::Prev => {
+                self.icon_anim_slide(false);
+                self.prev_track()
+            }
             Action::Shuffle => {
                 // v0.1.54: Shuffle = mode, bukan toggle bebas
                 // — nyalain Shuffle = Repeat mati, matiin =
@@ -2153,6 +2159,9 @@ impl App {
                 self.engine.send(Cmd::Volume(ratio));
             }
             Action::Mute => {
+                // fix16: pop volume (iaVol .55s) pas tombol
+                // mute diklik — bukan pas slider digeser.
+                self.icon_anim_vol();
                 if let Some(v) = self.muted_vol.take() {
                     self.volume = v;
                 } else {
@@ -2629,6 +2638,8 @@ impl App {
                 }
             }
             Action::TabSettings => {
+                // fix16: spin gear (iaSpin .65s) pas dibuka.
+                self.icon_anim_settings();
                 self.tab = Tab::Settings;
                 self.builder_open = false;
                 self.list_scroll = 0.0;
@@ -2859,10 +2870,14 @@ impl App {
                 self.status = "Kualitas video MV tersimpan; decode MV desktop belum ada.".into();
             }
             Action::ClearCache => {
-                let n = self.thumbs.len() + self.thumbs_big.len() + self.cover_colors.len();
+                let n = self.thumbs.len()
+                    + self.thumbs_big.len()
+                    + self.cover_colors.len()
+                    + self.hero_colors.len();
                 self.thumbs = oasis::cache::LruCache::new(36);
                 self.thumbs_big = oasis::cache::LruCache::new(15);
                 self.cover_colors.clear();
+                self.hero_colors.clear();
                 self.icon_cache.clear();
                 self.cache_status = format!("Cache dibersihkan ({n} entri cover/warna).");
                 self.status = self.cache_status.clone();
@@ -4179,6 +4194,35 @@ impl App {
         self.icon_nav_anim = Some((to, std::time::Instant::now()));
         self.icon_anim_kick();
     }
+    /// Slide prev/next pas diklik (fix16, keyframe Space
+    /// iaSlideL/R .5s). `right` = Next (geser kanan),
+    /// Prev = kiri. Klik terbaru menang (slot ditimpa).
+    /// Reduced motion = no-op (gerbang icon_anim_enabled).
+    pub fn icon_anim_slide(&mut self, right: bool) {
+        if !self.icon_anim_enabled() {
+            return;
+        }
+        self.icon_slide_anim = Some((right, std::time::Instant::now()));
+        self.icon_anim_kick();
+    }
+    /// Pop volume pas tombol mute diklik (fix16, keyframe
+    /// Space iaVol/iaPop .55s). Klik terbaru menang.
+    pub fn icon_anim_vol(&mut self) {
+        if !self.icon_anim_enabled() {
+            return;
+        }
+        self.icon_vol_anim = Some(std::time::Instant::now());
+        self.icon_anim_kick();
+    }
+    /// Spin gear Settings pas diklik (fix16, keyframe Space
+    /// iaSpin .65s). Klik terbaru menang.
+    pub fn icon_anim_settings(&mut self) {
+        if !self.icon_anim_enabled() {
+            return;
+        }
+        self.icon_settings_anim = Some(std::time::Instant::now());
+        self.icon_anim_kick();
+    }
     /// Ada animasi ikon yang masih jalan? Dipakai tick buat
     /// timer 16ms + invalidate (pola hero/strip/vinyl).
     pub fn icon_animating(&self) -> bool {
@@ -4186,6 +4230,9 @@ impl App {
             || self.icon_heart_anim.is_some()
             || self.icon_mode_anim.is_some()
             || self.icon_nav_anim.is_some()
+            || self.icon_slide_anim.is_some()
+            || self.icon_vol_anim.is_some()
+            || self.icon_settings_anim.is_some()
     }
     /// Mendaratkan animasi ikon yang durasinya sudah habis:
     /// base = tujuan, slot dikosongkan. Dipanggil tick di
@@ -4217,6 +4264,24 @@ impl App {
             if now.duration_since(start).as_millis() >= oasis::ICON_ANIM_NAV_MS {
                 self.icon_nav_base = to;
                 self.icon_nav_anim = None;
+            }
+        }
+        // fix16: slot tanpa base (slide/vol/settings) cuma
+        // dikosongkan sesudah durasinya habis — draw menjepit
+        // progress ke 1,0, jadi frame terakhir tetap benar.
+        if let Some((_, start)) = self.icon_slide_anim {
+            if now.duration_since(start).as_millis() >= oasis::ICON_ANIM_SLIDE_MS {
+                self.icon_slide_anim = None;
+            }
+        }
+        if let Some(start) = self.icon_vol_anim {
+            if now.duration_since(start).as_millis() >= oasis::ICON_ANIM_VOL_MS {
+                self.icon_vol_anim = None;
+            }
+        }
+        if let Some(start) = self.icon_settings_anim {
+            if now.duration_since(start).as_millis() >= oasis::ICON_ANIM_SPIN_MS {
+                self.icon_settings_anim = None;
             }
         }
     }
@@ -5293,6 +5358,18 @@ impl App {
                         self.cover_colors.push((key.clone(), col));
                         if self.cover_colors.len() > 64 {
                             self.cover_colors.remove(0);
+                        }
+                        // fix16: warna HERO (algoritma Space
+                        // coverRGB, BUKAN dominant) — cache
+                        // sendiri, cap 256: hero tidak boleh
+                        // kehilangan warna karena evict FIFO 64
+                        // cover_colors (akar hero Negoro Angin
+                        // abu-abu padahal cover sudah tampil).
+                        let hero_col = c.cover_rgb();
+                        self.hero_colors.retain(|(k, _)| k != &key);
+                        self.hero_colors.push((key.clone(), hero_col));
+                        if self.hero_colors.len() > 256 {
+                            self.hero_colors.remove(0);
                         }
                         if key == "account-photo" {
                             self.account_bmp = self.bitmap_from_cover(c);

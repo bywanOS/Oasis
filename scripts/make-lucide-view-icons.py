@@ -31,6 +31,38 @@ Isi (stroke, viewBox 24x24, stroke-width 2, round cap + round join):
   diisi penuh: polygon -> polygon isi, rect -> rect-fill,
   line skip (stroke 2) -> batang isi lebar 2 (x-1..x+1).
   Ikon lain TETAP stroke sesuai desain — jangan ubah mask lain.
+- 0.1.57 fix16 (Mr Wan 05:17 WIB, "ikon planya juga bukan
+  lucide nih.."): mask transport SUDAH polygon Lucide verbatim
+  (terukur: aspek play 14:18 persis, byte-identik dengan
+  generator) — yang membedakan dari Lucide ASLI adalah
+  SUDUTNYA: Lucide render play dengan fill="none" stroke-width
+  2 stroke-linejoin round (lihat lucide-static play.js: svg
+  fill="none" stroke="currentColor" stroke-width="2"
+  stroke-linecap="round" stroke-linejoin="round"), jadi
+  segitiga Lucide bersudut MEMBULAT; mask desktop lama diisi
+  polos bersudut TAJAM = terbaca segitiga generik, bukan
+  Lucide. Perbaikan: transport SOLID tetap (verdict batch 5
+  TIDAK dicabut), tapi polygon diisi + di-stroke warna yang
+  sama lebar 2 round join ("polygon-stroke") — gabungan isi +
+  outline 1 unit = siluet Lucide yang terisi penuh dengan
+  sudut membulat persis render Lucide; batang skip
+  rect-fill rx=1 (round cap ujung garis Lucide). Pause
+  rect-fill rx=1 sudah benar (verbatim pause.js).
+- 0.1.57 fix16 (Mr Wan 05:17 WIB, "sidebarnya ikon-ikon yang
+  aktif nggk jadi solid"): varian SOLID sidebar, port CSS
+  Space .ic.solid (index.html oasis-ui): house-solid =
+  siluet rumah diisi penuh + pintu di-CUTOUT (Space:
+  .solid.nav-home>*:nth-child(1) fill panel); compass-solid
+  = cakram r10 diisi + jarum di-CUTOUT (Space:
+  .solid.nav-browse>*:nth-child(2) fill panel); history-solid
+  = path history yang sama, stroke 2.7 (Space:
+  .solid.nav-history stroke-width 2.7 — PENGECUALIAN, tetap
+  outline); library-solid = 4 garis library yang sama,
+  stroke 3.1 (Space: .solid.nav-library stroke-width 3.1 —
+  PENGECUALIAN, tetap outline, garis ditebalkan supaya tidak
+  hilang). Cutout = alpha 0 (panel tembus di baliknya —
+  di desktop panel sidebar = PANEL(), sama kayak fill panel
+  di Space). Stroke per-ikon via STROKE_W; cutout via CUTOUTS.
 - CUSTOM persis mock OASIS-REFIX.svg (BUKAN Lucide — tidak ketemu di
   lucide-react v0.469.0, jangan diklaim Lucide):
   view-card = 2 rect 7x7 atas + garis "M3 18H21" + panah
@@ -279,6 +311,36 @@ def _polygon_fill(d, points):
     d.polygon(pts, fill=255)
 
 
+def _polygon_fill_stroke(d, points):
+    """Polygon diisi penuh + di-stroke warna sama lebar STROKE
+    (round join via _polyline): siluet Lucide yang terisi dengan
+    sudut membulat persis render Lucide (stroke-linejoin round).
+    Dipakai transport SOLID fix16 — isi polos bersudut tajam
+    terbaca segitiga generik, bukan Lucide."""
+    _polygon_fill(d, points)
+    nums = [float(v) for v in points.split()]
+    pts = list(zip(nums[0::2], nums[1::2]))
+    if len(pts) >= 2:
+        _polyline(d, pts + [pts[0]])
+
+
+def _disc_fill(d, cx, cy, r):
+    """Cakram isi radius r unit TEPAT (tanpa +1 stroke):
+    lingkaran Lucide yang diisi penuh (compass-solid r10)."""
+    x0, y0 = _pt(cx - r, cy - r)
+    x1, y1 = _pt(cx + r, cy + r)
+    d.ellipse([x0, y0, x1, y1], fill=255)
+
+
+# Lebar stroke per ikon (unit grid 24; default 2.0 = Lucide):
+# history-solid 2.7 + library-solid 3.1 = PENGECUALIAN Space
+# (.ic.solid.nav-history / .ic.solid.nav-library).
+STROKE_W = {
+    "history-solid": 2.7,
+    "library-solid": 3.1,
+}
+
+
 # (elemen: ("rect", x, y, w, h, rx) | ("rect-fill", x, y, w, h, rx) |
 #  ("circle", cx, cy, r) | ("dot", cx, cy, r) |
 #  ("line", x1, y1, x2, y2) | ("polyline", "x y ...") |
@@ -444,7 +506,11 @@ ICONS = {
     # gambar image-1264fa4e.png): batch 3 yang bikin stroke
     # DITOLAK, kembali SOLID kayak APK v5. Polygon verbatim
     # lucide-react v0.469.0, points "6 3 20 12 6 21 6 3".
-    "play": [("polygon", "6 3 20 12 6 21 6 3")],
+    # fix16: polygon-stroke (isi + stroke 2 round join warna
+    # sama) — sudut membulat persis render Lucide (svg
+    # fill="none" stroke-width 2 linejoin round); isi polos
+    # bersudut tajam terbaca segitiga generik ("bukan lucide").
+    "play": [("polygon-stroke", "6 3 20 12 6 21 6 3")],
     # Lucide pause: 2 batang SOLID (rect-fill, dulu rect STROKE
     # sejak fix batch 3). Rect verbatim v0.469.0: x=14/6, y=4,
     # w=4, h=16, rx=1.
@@ -453,13 +519,16 @@ ICONS = {
     # verbatim v0.469.0 "19 20 9 12 19 4 19 20"; line x=5 y5..19
     # (stroke 2) jadi batang isi x=4..6, y=5..19 (lebar 2 unit,
     # tengah di x=5 — sama persis kayak garis stroke-nya).
-    "skip-back": [("polygon", "19 20 9 12 19 4 19 20"),
-                  ("rect-fill", 4, 5, 2, 14, 0)],
+    # fix16: polygon-stroke (sudut membulat) + batang rx=1
+    # (round cap ujung garis Lucide).
+    "skip-back": [("polygon-stroke", "19 20 9 12 19 4 19 20"),
+                  ("rect-fill", 4, 5, 2, 14, 1)],
     # Lucide skip-forward: segitiga SOLID + batang SOLID. Polygon
     # verbatim v0.469.0 "5 4 15 12 5 20 5 4"; line x=19 y5..19
     # (stroke 2) jadi batang isi x=18..20, y=5..19.
-    "skip-forward": [("polygon", "5 4 15 12 5 20 5 4"),
-                     ("rect-fill", 18, 5, 2, 14, 0)],
+    # fix16: polygon-stroke + batang rx=1 (round cap).
+    "skip-forward": [("polygon-stroke", "5 4 15 12 5 20 5 4"),
+                     ("rect-fill", 18, 5, 2, 14, 1)],
     # Lucide eye-off (0.1.56 fix batch 3, pill hero "Tidak
     # tertarik"): 4 path verbatim lucide-react v0.469.0.
     "eye-off": [
@@ -530,13 +599,44 @@ ICONS = {
         ("path", "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"),
         ("line", 10, 11, 10, 17), ("line", 14, 11, 14, 17),
     ],
+    # --- fix16: varian SOLID sidebar (port CSS Space .ic.solid) ---
+    # house-solid: siluet rumah diisi penuh (fill-path atap+
+    # dinding, verbatim house v0.469.0); pintu di-cutout
+    # (CUTOUTS di bawah, Space: anak pertama fill panel).
+    "house-solid": [("fill-path", "M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z")],
+    # compass-solid: cakram r10 diisi penuh (Space: circle
+    # fill currentColor); jarum di-cutout (Space: anak kedua
+    # fill panel).
+    "compass-solid": [("disc", 12, 12, 10)],
+    # history-solid: path history yang sama, stroke 2.7
+    # (PENGECUALIAN Space: tetap outline, cuma ditebalkan).
+    "history-solid": [
+        ("path", "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"),
+        ("path", "M3 3v5h5"), ("path", "M12 7v5l4 2"),
+    ],
+    # library-solid: 4 garis library yang sama, stroke 3.1
+    # (PENGECUALIAN Space: tetap outline, cuma ditebalkan —
+    # garis terbuka tanpa area fill, kalau diisi hilang total).
+    "library-solid": [
+        ("path", "m16 6 4 14"), ("path", "M12 6v14"),
+        ("path", "M8 8v12"), ("path", "M4 4v16"),
+    ],
+}
+
+# Cutout varian solid: bentuk yang DIKURANGI dari mask (alpha 0
+# = panel tembus). Pintu house = path pertama house ("M15 21v-8
+# a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8", polygon fill menutup
+# sendiri di y=21); jarum compass = path jarum verbatim
+# v0.469.0 ("m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265
+# L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z").
+CUTOUTS = {
+    "house-solid": [("fill-path", "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8")],
+    "compass-solid": [("fill-path", "m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z")],
 }
 
 
-def raster(name, ss=4, size=96):
-    big = Image.new("L", (CANVAS, CANVAS), 0)
-    d = ImageDraw.Draw(big)
-    for el in ICONS[name]:
+def _draw_elems(d, elems):
+    for el in elems:
         if el[0] == "rect":
             _rect(d, *el[1:])
         elif el[0] == "rect-fill":
@@ -545,6 +645,8 @@ def raster(name, ss=4, size=96):
             _circle(d, *el[1:])
         elif el[0] == "dot":
             _disc(d, *el[1:])
+        elif el[0] == "disc":
+            _disc_fill(d, *el[1:])
         elif el[0] == "line":
             _polyline(d, [(el[1], el[2]), (el[3], el[4])])
         elif el[0] == "polyline":
@@ -552,6 +654,8 @@ def raster(name, ss=4, size=96):
             _polyline(d, list(zip(nums[0::2], nums[1::2])))
         elif el[0] == "polygon":
             _polygon_fill(d, el[1])
+        elif el[0] == "polygon-stroke":
+            _polygon_fill_stroke(d, el[1])
         elif el[0] == "fill-path":
             for poly in parse_path(el[1]):
                 sp = [_pt(x, y) for x, y in poly]
@@ -559,6 +663,24 @@ def raster(name, ss=4, size=96):
         else:  # "path"
             for poly in parse_path(el[1]):
                 _polyline(d, poly)
+
+
+def raster(name, ss=4, size=96):
+    global STROKE
+    # Lebar stroke per-ikon (STROKE_W, unit grid 24) — history/
+    # library-solid ditebalkan (2.7/3.1) kayak Space; sisanya 2.0.
+    STROKE = STROKE_W.get(name, 2.0) * SCALE
+    big = Image.new("L", (CANVAS, CANVAS), 0)
+    d = ImageDraw.Draw(big)
+    _draw_elems(d, ICONS[name])
+    if name in CUTOUTS:
+        # Cutout solid (pintu house / jarum compass): gambar
+        # bentuk cutout di layer sendiri lalu kurangi dari mask.
+        cut = Image.new("L", (CANVAS, CANVAS), 0)
+        _draw_elems(ImageDraw.Draw(cut), CUTOUTS[name])
+        a = np.array(big)
+        b = np.array(cut)
+        big = Image.fromarray(np.where(b > 0, 0, a).astype(np.uint8))
     return big.resize((size, size), Image.BOX)
 
 

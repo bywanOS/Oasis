@@ -1743,6 +1743,104 @@ pub fn icon_flip(t: f32) -> (f32, bool) {
     (1.0 - 0.45 * (std::f32::consts::PI * t).sin(), t >= 0.5)
 }
 
+/// Flip tombol mode putar VERSI SPACE (fix16, keyframe
+/// iaFlip .22s verbatim): putar -360 derajat (tengah -200)
+/// + membesar 1,45 di tengah, ikon bertukar di tengah.
+/// Kembalian: (scale, rot_deg, show_to). Menggantikan
+/// icon_flip di tombol mode — flip lama (menciut 0,55 tanpa
+/// putar) bukan keyframe Space; icon_flip dipertahankan
+/// buat kompatibilitas tes lama.
+pub fn icon_flip2(t: f32) -> (f32, f32, bool) {
+    let t = t.clamp(0.0, 1.0);
+    let rot = hover_keyframes(&[0.0, 0.5, 1.0], &[0.0, -200.0, -360.0], t, false);
+    let scale = hover_keyframes(&[0.0, 0.5, 1.0], &[1.0, 1.45, 1.0], t, false);
+    (scale, rot, t >= 0.5)
+}
+
+/// Durasi animasi klik player (ms, keyframe Space):
+/// slide prev/next .5s (iaSlideR/L), volume pop .55s
+/// (iaVol/iaPop), spin settings .65s (iaSpin).
+pub const ICON_ANIM_SLIDE_MS: u128 = 500;
+pub const ICON_ANIM_VOL_MS: u128 = 550;
+pub const ICON_ANIM_SPIN_MS: u128 = 650;
+
+/// Geser prev/next pas diklik (fix16, keyframe Space
+/// iaSlideR/L .5s verbatim): 0% diam, 35% geser 7px ke arah
+/// gerak + scale 1,3, 65% balik 3px ke arah lawan, 100%
+/// diam. `right` = tombol Next (geser kanan); Prev = kiri.
+/// Kembalian: (dx_px, scale).
+pub fn icon_slide(t: f32, right: bool) -> (f32, f32) {
+    let t = t.clamp(0.0, 1.0);
+    let dir = if right { 1.0 } else { -1.0 };
+    let dx = hover_keyframes(&[0.0, 0.35, 0.65, 1.0], &[0.0, 7.0, -3.0, 0.0], t, false) * dir;
+    let scale = hover_keyframes(&[0.0, 0.35, 0.65, 1.0], &[1.0, 1.3, 1.0, 1.0], t, false);
+    (dx, scale)
+}
+
+/// Cincin (ring) klik ikon player (fix16, keyframe Space
+/// iaRing verbatim): lingkaran border membesar 0,35 -> 2x
+/// sambil memudar 0,95 -> 0. `t` = progress 0..1 dari
+/// durasi cincin itu (hati .3s, flip .22s, play/pause .25s).
+/// Kembalian: (scale, opacity).
+pub fn icon_ring(t: f32) -> (f32, f32) {
+    let t = t.clamp(0.0, 1.0);
+    (0.35 + 1.65 * t, 0.95 * (1.0 - t))
+}
+
+/// Putar gear Settings pas diklik (fix16, keyframe Space
+/// iaSpin .65s verbatim): 0% rot 0 scale 1, 55% rot 250
+/// scale 1,3, 100% rot 360 scale 1.
+/// Kembalian: (rot_deg, scale).
+pub fn icon_spin(t: f32) -> (f32, f32) {
+    let t = t.clamp(0.0, 1.0);
+    let rot = hover_keyframes(&[0.0, 0.55, 1.0], &[0.0, 250.0, 360.0], t, false);
+    let scale = hover_keyframes(&[0.0, 0.55, 1.0], &[1.0, 1.3, 1.0], t, false);
+    (rot, scale)
+}
+
+/// Pop tombol volume pas diklik (fix16, keyframe Space
+/// iaPop .55s verbatim — dipakai iaVol buat ikon volume):
+/// 0% scale 1, 35% scale 1,5 rot -10, 65% scale 0,85
+/// rot 5, 100% scale 1. Gelombang per-anak speaker Space
+/// (iaWave di path ke-2/3) TIDAK portabel ke mask raster —
+/// pop seluruh ikon adalah pendekatannya (dicatat jujur).
+/// Kembalian: (scale, rot_deg).
+pub fn icon_vol_pop(t: f32) -> (f32, f32) {
+    let t = t.clamp(0.0, 1.0);
+    let scale = hover_keyframes(&[0.0, 0.35, 0.65, 1.0], &[1.0, 1.5, 0.85, 1.0], t, false);
+    let rot = hover_keyframes(&[0.0, 0.35, 0.65, 1.0], &[0.0, -10.0, 5.0, 0.0], t, false);
+    (scale, rot)
+}
+
+/// Warna hero dari cover, ALGORITMA SPACE VERBATIM (fix16,
+/// inspect a53cd71f, fungsi coverRGB index.html oasis-ui):
+/// rata-rata ARITMETIK R/G/B seluruh piksel cover yang
+/// sudah di-downscale ke 24x24; lalu luminance Rec.709
+/// lum = 0.2126R + 0.7152G + 0.0722B; bila lum > 92, kalikan
+/// ketiga kanal dengan k = 92/lum (hue dipertahankan);
+/// bulatkan (Math.round). Bukan warna dominan, bukan
+/// k-means, tanpa ubah saturasi/HSL. JANGAN dicampur
+/// dengan notifRGB (saturasi x1.32, lum 52-102) atau
+/// --apk-cc — itu fungsi BERBEDA.
+/// Masukan = rata-rata kanal 0..255 (dihitung Cover::
+/// cover_rgb dari piksel cover); keluaran = (r, g, b) 0..255.
+pub const HERO_FALLBACK_RGB: (u8, u8, u8) = (102, 86, 85);
+pub fn hero_cover_rgb(r: f64, g: f64, b: f64) -> (u8, u8, u8) {
+    let (mut r, mut g, mut b) = (r, g, b);
+    let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if lum > 92.0 {
+        let k = 92.0 / lum;
+        r *= k;
+        g *= k;
+        b *= k;
+    }
+    (
+        r.round().clamp(0.0, 255.0) as u8,
+        g.round().clamp(0.0, 255.0) as u8,
+        b.round().clamp(0.0, 255.0) as u8,
+    )
+}
+
 /// Hover micro-animation ikon Lucide (batch 13 W2, definisi
 /// diterjemahkan dari lucide-animated, MIT — lihat
 /// docs/batch56-fix13/ICON-INVESTIGATION.md; angka disalin
@@ -3073,9 +3171,9 @@ mod contrast_tests {
         ] {
             assert_eq!(m.len(), 9216, "mask bukan 96x96: {name}");
         }
-        assert_eq!(bbox(play), (24, 12, 56, 72));
-        assert_eq!(bbox(skip_back), (16, 16, 61, 64));
-        assert_eq!(bbox(skip_fwd), (20, 16, 61, 64));
+        assert_eq!(bbox(play), (20, 8, 65, 81));
+        assert_eq!(bbox(skip_back), (16, 12, 65, 73));
+        assert_eq!(bbox(skip_fwd), (16, 12, 65, 73));
         // Pause SOLID (fix batch 5 ITEM 6): 2 bar isi penuh
         // (dulu 2 rect STROKE, tengah kosong). Bbox baru
         // (24,16,49,65); tengah tiap bar (x=32 dan x=64,
@@ -3090,8 +3188,166 @@ mod contrast_tests {
         assert!(skip_fwd[48 * 96 + 48] > 200, "skip-forward tidak isi penuh");
         assert!(pause[48 * 96 + 32] > 200, "pause bar kiri tidak isi penuh");
         assert!(pause[48 * 96 + 64] > 200, "pause bar kanan tidak isi penuh");
-        assert!(pause[48 * 96 + 48] < 40, "pause celah antar bar harus kosong");
+        assert!(
+            pause[48 * 96 + 48] < 40,
+            "pause celah antar bar harus kosong"
+        );
         assert!(heart_fill[48 * 96 + 48] > 200, "heart-fill tidak penuh");
+        // fix16 (Mr Wan "ikon planya bukan lucide"): transport
+        // SOLID tetap, tapi sudut MEMBULAT persis render Lucide
+        // (polygon-stroke: isi + stroke 2 round join) — piksel
+        // sudut bbox play (20,8) HARUS kosong (dulu tajam =
+        // terisi), tengah tetap penuh. Batang skip rx=1 (round
+        // cap): tengah batang penuh, sudut atas batang kosong.
+        assert!(
+            play[8 * 96 + 20] < 40,
+            "sudut play harus membulat, bukan tajam"
+        );
+        assert!(
+            skip_back[48 * 96 + 20] > 200,
+            "batang skip-back tidak penuh"
+        );
+        assert!(
+            skip_back[20 * 96 + 16] < 40,
+            "ujung batang skip-back harus membulat"
+        );
+        assert!(
+            skip_fwd[48 * 96 + 76] > 200,
+            "batang skip-forward tidak penuh"
+        );
+        assert!(
+            skip_fwd[20 * 96 + 72] < 40,
+            "ujung batang skip-forward harus membulat"
+        );
+    }
+
+    #[test]
+    fn fix16_sidebar_solid_mask_terisi_dan_cutout_kosong() {
+        // fix16 (port CSS Space .ic.solid): house-solid =
+        // siluet rumah penuh + pintu CUTOUT (panel tembus);
+        // compass-solid = cakram penuh + jarum CUTOUT;
+        // history/library-solid = outline ditebalkan (2.7/3.1),
+        // tetap outline (PENGECUALIAN Space).
+        fn bbox(bytes: &[u8]) -> (usize, usize, usize, usize) {
+            let mut x0 = 96usize;
+            let mut y0 = 96usize;
+            let mut x1 = 0usize;
+            let mut y1 = 0usize;
+            for y in 0..96 {
+                for x in 0..96 {
+                    if bytes[y * 96 + x] > 40 {
+                        x0 = x0.min(x);
+                        y0 = y0.min(y);
+                        x1 = x1.max(x);
+                        y1 = y1.max(y);
+                    }
+                }
+            }
+            (x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+        }
+        let house: &[u8] = include_bytes!("../assets/icons/icon-house-solid.alpha");
+        let compass: &[u8] = include_bytes!("../assets/icons/icon-compass-solid.alpha");
+        let history: &[u8] = include_bytes!("../assets/icons/icon-history-solid.alpha");
+        let library: &[u8] = include_bytes!("../assets/icons/icon-library-solid.alpha");
+        for (name, m) in [
+            ("house-solid", house),
+            ("compass-solid", compass),
+            ("history-solid", history),
+            ("library-solid", library),
+        ] {
+            assert_eq!(m.len(), 9216, "mask bukan 96x96: {name}");
+        }
+        assert_eq!(bbox(house), (12, 8, 73, 77));
+        assert_eq!(bbox(compass), (8, 8, 81, 81));
+        assert_eq!(bbox(history), (6, 6, 84, 84));
+        assert_eq!(bbox(library), (9, 9, 78, 78));
+        // House: atap + dinding penuh, pintu (tengah bawah)
+        // KOSONG (cutout warna panel).
+        assert!(house[24 * 96 + 48] > 200, "atap house-solid tidak penuh");
+        assert!(house[60 * 96 + 16] > 200, "dinding house-solid tidak penuh");
+        assert!(
+            house[68 * 96 + 48] < 40,
+            "pintu house-solid harus cutout kosong"
+        );
+        // Compass: cakram penuh, jarum (tengah) KOSONG.
+        assert!(
+            compass[10 * 96 + 48] > 200,
+            "cakram compass-solid tidak penuh"
+        );
+        assert!(
+            compass[48 * 96 + 84] > 200,
+            "cakram compass-solid tidak penuh"
+        );
+        assert!(
+            compass[48 * 96 + 48] < 40,
+            "jarum compass-solid harus cutout kosong"
+        );
+        // History/library-solid LEBIH TEBAL dari outline biasa:
+        // bbox membesar (history 80->84, library 73->78).
+        let hist: &[u8] = include_bytes!("../assets/icons/icon-history.alpha");
+        let lib: &[u8] = include_bytes!("../assets/icons/icon-library.alpha");
+        assert_eq!(bbox(hist), (8, 8, 80, 80));
+        assert_eq!(bbox(lib), (12, 12, 73, 73));
+    }
+
+    #[test]
+    fn fix16_animasi_player_keyframe_space() {
+        // fix16: slide prev/next .5s (iaSlideR/L), ring iaRing,
+        // spin settings .65s (iaSpin), flip mode .22s (iaFlip),
+        // pop volume .55s (iaPop).
+        // Slide kanan: 35% geser +7 scale 1,3; 65% -3; akhir 0.
+        let (dx, s) = icon_slide(0.35, true);
+        assert!((dx - 7.0).abs() < 0.01 && (s - 1.3).abs() < 0.01);
+        let (dx, _) = icon_slide(0.65, true);
+        assert!((dx + 3.0).abs() < 0.01);
+        let (dx, _) = icon_slide(0.35, false);
+        assert!((dx + 7.0).abs() < 0.01);
+        assert_eq!(icon_slide(1.0, true), (0.0, 1.0));
+        assert_eq!(icon_slide(0.0, false), (0.0, 1.0));
+        // Ring: mulai kecil nyaris penuh, akhir 2x + hilang.
+        let (rs, ro) = icon_ring(0.0);
+        assert!((rs - 0.35).abs() < 0.01 && (ro - 0.95).abs() < 0.01);
+        let (rs, ro) = icon_ring(1.0);
+        assert!((rs - 2.0).abs() < 0.01 && ro.abs() < 0.01);
+        // Spin: tengah 250 derajat + scale 1,3; akhir 360/1.
+        let (rot, sc) = icon_spin(0.55);
+        assert!((rot - 250.0).abs() < 0.01 && (sc - 1.3).abs() < 0.01);
+        let (rot, sc) = icon_spin(1.0);
+        assert!((rot - 360.0).abs() < 0.01 && (sc - 1.0).abs() < 0.01);
+        // Flip mode: tengah -200 derajat + scale 1,45,
+        // tukar ikon di tengah; akhir -360/1.
+        let (fs, fr, show) = icon_flip2(0.5);
+        assert!((fr + 200.0).abs() < 0.01 && (fs - 1.45).abs() < 0.01 && show);
+        let (fs, fr, show) = icon_flip2(1.0);
+        assert!((fr + 360.0).abs() < 0.01 && (fs - 1.0).abs() < 0.01 && show);
+        assert!(!icon_flip2(0.25).2);
+        // Vol pop: 35% scale 1,5 rot -10; 65% 0,85 rot 5.
+        let (vs, vr) = icon_vol_pop(0.35);
+        assert!((vs - 1.5).abs() < 0.01 && (vr + 10.0).abs() < 0.01);
+        let (vs, vr) = icon_vol_pop(0.65);
+        assert!((vs - 0.85).abs() < 0.01 && (vr - 5.0).abs() < 0.01);
+        assert_eq!(icon_vol_pop(1.0), (1.0, 0.0));
+    }
+
+    #[test]
+    fn fix16_hero_cover_rgb_algoritma_space() {
+        // fix16: coverRGB Space verbatim (inspect a53cd71f):
+        // rata-rata -> lum Rec.709, clamp 92, round.
+        // Fallback Space = 102,86,85.
+        assert_eq!(HERO_FALLBACK_RGB, (102, 86, 85));
+        // Cover Negoro Angin (mix0.jpg Space): mean
+        // (75.2, 67.5, 71.4), lum 69.4 < 92 = tanpa clamp.
+        assert_eq!(hero_cover_rgb(75.2, 67.5, 71.4), (75, 68, 71));
+        // Terang: lum > 92 = dikali 92/lum, hue dipertahankan.
+        // Putih (255,255,255): lum 255 -> k 0.3608 -> 92,92,92.
+        assert_eq!(hero_cover_rgb(255.0, 255.0, 255.0), (92, 92, 92));
+        // Merah terang (200,40,40): lum 74.3 < 92 = tetap.
+        assert_eq!(hero_cover_rgb(200.0, 40.0, 40.0), (200, 40, 40));
+        // Kuning terang (220,200,60): lum 194.2 -> k 0.4738.
+        assert_eq!(hero_cover_rgb(220.0, 200.0, 60.0), (104, 95, 28));
+        // Hitam tetap hitam; abu gelap generik BUKAN hasil
+        // fungsi ini (itu fallback kalau cover belum ada).
+        assert_eq!(hero_cover_rgb(0.0, 0.0, 0.0), (0, 0, 0));
     }
 
     #[test]

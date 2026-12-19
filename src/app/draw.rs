@@ -43,6 +43,84 @@ impl App {
             );
         }
     }
+    /// Outline rounded rect warna/ketebalan bebas (fix16):
+    /// dipakai tepi Glass + cincin animasi ikon (ring).
+    fn outline_rr_c(&self, r: D2D_RECT_F, rad: f32, c: D2D1_COLOR_F, width: f32) {
+        let rad = rad * self.radius_factor;
+        unsafe {
+            let _ = self.target.DrawRoundedRectangle(
+                &D2D1_ROUNDED_RECT {
+                    rect: r,
+                    radiusX: rad,
+                    radiusY: rad,
+                },
+                &self.brush(c),
+                width,
+                None,
+            );
+        }
+    }
+    /// Cincin klik ikon player (fix16, keyframe Space iaRing):
+    /// lingkaran border membesar + memudar di sekitar tombol.
+    /// `t` = progress 0..1 durasi cincin itu (hati .3s, flip
+    /// .22s, play/pause .25s — lihat oasis::icon_ring).
+    /// Diameter awal = box tombol - 10 (inset 5px Space),
+    /// membesar 0,35 -> 2x, alpha 0,95 -> 0.
+    fn icon_ring_at(&self, cx: f32, cy: f32, box_size: f32, t: f32, c: D2D1_COLOR_F) {
+        let (scale, op) = oasis::icon_ring(t);
+        if op <= 0.0 {
+            return;
+        }
+        let rad = (box_size - 10.0).max(4.0) / 2.0 * scale;
+        unsafe {
+            let _ = self.target.DrawEllipse(
+                &D2D1_ELLIPSE {
+                    point: D2D_POINT_2F { x: cx, y: cy },
+                    radiusX: rad,
+                    radiusY: rad,
+                },
+                &self.brush(color(c.r, c.g, c.b, c.a * op)),
+                2.0,
+                None,
+            );
+        }
+    }
+    /// Tema Glass aktif? (tema 3, Space Glass — BUKAN default).
+    fn is_glass(&self) -> bool {
+        THEME.load(std::sync::atomic::Ordering::Relaxed) == 3
+    }
+    /// Tepi Glass Space (fix16, tema 3 SAJA — di tema lain
+    /// tidak gambar apa-apa, aturan "garis tepi panel dibuang
+    /// total" v0.1.43 tetap berlaku di luar Glass): garis 1px
+    /// putih alpha `border_a` + kilap tepi atas alpha `top_a`
+    /// (Space: panel border .08; kartu border .09 + top .15;
+    /// strip-card border .10 tanpa kilap atas).
+    /// Bayangan lembut Space (0 10px 28px blur) TIDAK dibuat:
+    /// HwndRenderTarget tidak punya efek blur — bayangan
+    /// kotak keras tanpa blur justru merusak (dicatat jujur).
+    fn glass_edge(&self, r: D2D_RECT_F, rad: f32, border_a: f32, top_a: f32) {
+        if !self.is_glass() {
+            return;
+        }
+        self.outline_rr_c(
+            r,
+            rad,
+            color(1.0, 1.0, 1.0, border_a),
+            1.0,
+        );
+        if top_a > 0.0 {
+            let rf = rad * self.radius_factor;
+            self.fill(
+                rect(
+                    r.left + rf,
+                    r.top,
+                    (r.right - rf).max(r.left + rf),
+                    r.top + 1.0,
+                ),
+                &self.brush(color(1.0, 1.0, 1.0, top_a)),
+            );
+        }
+    }
     /// Outline AMBER baris yang di-drag (fix11 W1, video
     /// Nomad): rounded rect 2px, radius baris yang sama
     /// (RADIUS * radius_factor). Batch 14: warna persis
@@ -818,6 +896,15 @@ impl App {
         if let Some((to, start)) = self.icon_play_anim {
             let t = oasis::icon_anim_t(start.elapsed().as_millis(), oasis::ICON_ANIM_PLAY_MS);
             let (fa, ta, fsx, tsx) = oasis::icon_morph(t);
+            // fix16: cincin klik Space (ia-pp, border turq,
+            // .25s = durasi morph yang sama).
+            self.icon_ring_at(
+                cx,
+                cy,
+                box_size,
+                t,
+                color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+            );
             // `to` = state playing yang dituju: playing ->
             // ikon pause, pause -> ikon play.
             let (from, to_name) = if to {
@@ -877,6 +964,15 @@ impl App {
             };
             let t = oasis::icon_anim_t(start.elapsed().as_millis(), oasis::ICON_ANIM_HEART_MS);
             let (scale, show_to) = oasis::icon_pop(t, 0.30);
+            // fix16: cincin klik Space (ia-heart::after,
+            // border pasir, .3s = durasi pop yang sama).
+            self.icon_ring_at(
+                cx,
+                cy,
+                box_size,
+                t,
+                color(SAND().0, SAND().1, SAND().2, 1.0),
+            );
             // Warna ikut state: fill pasir kalau disukai,
             // outline INK kalau belum (aturan 22:39 WIB).
             // Sebelum tengah = glyph LAMA (kebalikan tujuan),
@@ -937,21 +1033,93 @@ impl App {
     /// icon_btn biasa. Off dan Repeat All SAMA-SAMA ikon
     /// "repeat" (PlayMode::icon) — flip tetap jalan karena
     /// warnanya berubah (DIM -> TURQ) + skala bergerak.
+    /// fix16: flip = keyframe Space iaFlip .22s verbatim
+    /// (putar -360 + membesar 1,45, bukan menciut 0,55) +
+    /// cincin turq .22s.
     fn icon_btn_mode(&mut self, cx: f32, cy: f32, box_size: f32, icon_size: f32, c: D2D1_COLOR_F) {
         let r = self.icon_btn_bg(cx, cy, box_size);
         if let Some((to_mode, start)) = self.icon_mode_anim {
             let t = oasis::icon_anim_t(start.elapsed().as_millis(), oasis::ICON_ANIM_MODE_MS);
-            let (scale, show_to) = oasis::icon_flip(t);
+            let (scale, rot, show_to) = oasis::icon_flip2(t);
             let name = if show_to {
                 to_mode.icon()
             } else {
                 self.icon_mode_base.icon()
             };
-            self.icon_at(name, cx, cy, icon_size, c, scale, scale, 1.0);
+            self.icon_ring_at(
+                cx,
+                cy,
+                box_size,
+                t,
+                color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+            );
+            self.icon_at_rot(name, cx, cy, icon_size, c, scale, scale, 1.0, rot);
         } else {
             self.icon(self.queue.play_mode().icon(), cx, cy, icon_size, c);
         }
         self.hit(r, Action::PlayMode, Some("Mode putar"));
+    }
+
+    /// Tombol prev/next BERANIMASI klik (fix16, keyframe
+    /// Space iaSlideL/R .5s): geser +/-7px + scale 1,3 pas
+    /// diklik (slot icon_slide_anim, arah ikut tombol).
+    /// Di luar animasi = icon_btn biasa. Klik menang atas
+    /// hover (pola Space :not(.ia-click)).
+    #[allow(clippy::too_many_arguments)]
+    fn icon_btn_slide(
+        &mut self,
+        cx: f32,
+        cy: f32,
+        box_size: f32,
+        icon: &'static str,
+        icon_size: f32,
+        c: D2D1_COLOR_F,
+        action: Action,
+        tip: &'static str,
+        right: bool,
+    ) {
+        if let Some((dir, start)) = self.icon_slide_anim {
+            if dir == right {
+                let r = self.icon_btn_bg(cx, cy, box_size);
+                let t = oasis::icon_anim_t(
+                    start.elapsed().as_millis(),
+                    oasis::ICON_ANIM_SLIDE_MS,
+                );
+                let (dx, scale) = oasis::icon_slide(t, right);
+                self.icon_at_rot(icon, cx + dx, cy, icon_size, c, scale, scale, 1.0, 0.0);
+                self.hit(r, action, Some(tip));
+                return;
+            }
+        }
+        self.icon_btn(cx, cy, box_size, icon, icon_size, c, action, tip);
+    }
+
+    /// Tombol mute BERANIMASI klik (fix16, keyframe Space
+    /// iaVol/iaPop .55s): pop scale 1,5 rot -10 pas tombol
+    /// mute diklik (slot icon_vol_anim). Di luar animasi =
+    /// icon_btn biasa. Gelombang per-anak speaker Space
+    /// (iaWave) tidak portabel ke mask raster — pop seluruh
+    /// ikon adalah pendekatannya.
+    fn icon_btn_vol(
+        &mut self,
+        cx: f32,
+        cy: f32,
+        box_size: f32,
+        icon: &'static str,
+        icon_size: f32,
+        c: D2D1_COLOR_F,
+        action: Action,
+        tip: &'static str,
+    ) {
+        if let Some(start) = self.icon_vol_anim {
+            let r = self.icon_btn_bg(cx, cy, box_size);
+            let t = oasis::icon_anim_t(start.elapsed().as_millis(), oasis::ICON_ANIM_VOL_MS);
+            let (scale, rot) = oasis::icon_vol_pop(t);
+            self.icon_at_rot(icon, cx, cy, icon_size, c, scale, scale, 1.0, rot);
+            self.hit(r, action, Some(tip));
+            return;
+        }
+        self.icon_btn(cx, cy, box_size, icon, icon_size, c, action, tip);
     }
 
     /// Tombol ikon konteks player bar: Lucide semua
@@ -1034,6 +1202,56 @@ impl App {
             self.target.BeginDraw();
             self.target.Clear(Some(&color(BG().0, BG().1, BG().2, 1.0)));
         }
+        // fix16 (isu 1, tema Glass = tema 3 SAJA): latar Space
+        // tema 3 — linear 165deg #232326 -> #1B1B1E (55%) ->
+        // #202023 + tiga radial hangat. Di tema lain latar
+        // tetap BG() polos (Clear di atas). Blur backdrop
+        // beneran TIDAK ada (HwndRenderTarget tidak punya
+        // efek blur) — yang dibuat: warna + border + kilap.
+        if self.is_glass() {
+            let len = (w * w + h * h).sqrt();
+            let dx = 0.2588 * len / 2.0;
+            let dy = 0.9659 * len / 2.0;
+            self.grad_diag(
+                rect(0.0, 0.0, w, h),
+                0.0,
+                (w / 2.0 - dx, h / 2.0 - dy),
+                (w / 2.0 + dx, h / 2.0 + dy),
+                &[
+                    (0.0, (0x23 as f32 / 255.0, 0x23 as f32 / 255.0, 0x26 as f32 / 255.0), 1.0),
+                    (0.55, (0x1B as f32 / 255.0, 0x1B as f32 / 255.0, 0x1E as f32 / 255.0), 1.0),
+                    (1.0, (0x20 as f32 / 255.0, 0x20 as f32 / 255.0, 0x23 as f32 / 255.0), 1.0),
+                ],
+            );
+            let s = (w / 1440.0).clamp(0.7, 1.5);
+            self.glow_corner(
+                rect(0.0, 0.0, w, h),
+                0.0,
+                w * 0.18,
+                h * -0.12,
+                620.0 * s,
+                (214.0 / 255.0, 69.0 / 255.0, 48.0 / 255.0),
+                0.10,
+            );
+            self.glow_corner(
+                rect(0.0, 0.0, w, h),
+                0.0,
+                w * 0.84,
+                h * -0.14,
+                560.0 * s,
+                (232.0 / 255.0, 116.0 / 255.0, 44.0 / 255.0),
+                0.07,
+            );
+            self.glow_corner(
+                rect(0.0, 0.0, w, h),
+                0.0,
+                w * -0.12,
+                h * 0.46,
+                620.0 * s,
+                (214.0 / 255.0, 164.0 / 255.0, 32.0 / 255.0),
+                0.06,
+            );
+        }
         self.draw_titlebar(w);
         // Konten digeser ke bawah titlebar custom.
         let ch = h - TITLEBAR_H;
@@ -1080,6 +1298,9 @@ impl App {
         // stroke apa pun; stroke 0.14 di tepi panel kiri/kanan
         // terbaca sebagai garis divider antar wilayah. Panel tetap
         // kebaca dari beda isi PANEL() vs BG() di celah 8px.
+        // fix16: PENGECUALIAN tema Glass (tema 3) SAJA — Space
+        // Glass punya border hairline .08 di panel (lihat
+        // glass_edge); di tema lain tetap tanpa tepi.
         for pr in [
             rect(8.0, 8.0, 8.0 + rail_w, ch - NOWBAR_H - 16.0),
             rect(main_x, 8.0, main_x + list_w, ch - NOWBAR_H - 16.0),
@@ -1095,6 +1316,7 @@ impl App {
                 RADIUS_LG,
                 &self.brush(color(PANEL().0, PANEL().1, PANEL().2, 1.0)),
             );
+            self.glass_edge(pr, RADIUS_LG, 0.08, 0.0);
         }
         if right_w > 0.0 {
             let pr = rect(w - right_w, 8.0, w - 8.0, ch - NOWBAR_H - 16.0);
@@ -1103,6 +1325,7 @@ impl App {
                 RADIUS_LG,
                 &self.brush(color(PANEL().0, PANEL().1, PANEL().2, 1.0)),
             );
+            self.glass_edge(pr, RADIUS_LG, 0.08, 0.0);
         }
         // Fix batch 5 ITEM 1+4: konten clip ke areanya sendiri.
         // Sidebar ciut ter-clip ke panel rail (8..8+rail_w), konten
@@ -1418,18 +1641,39 @@ impl App {
             // Batch 13 W2: gear settings putar 180 spring
             // situs (stiffness 50, damping 10). Titlebar =
             // koordinat window, jadi hov_raw (bukan hov).
-            self.icon_hover_at(
-                "settings",
-                "settings",
-                cx,
-                cy,
-                20.0,
-                color(INK().0, INK().1, INK().2, 0.9),
-                1.0,
-                1.0,
-                1.0,
-                self.hov_raw(r),
-            );
+            // fix16: klik = spin Space (iaSpin .65s: putar
+            // 360 + scale 1,3) — klik menang atas hover.
+            if let Some(start) = self.icon_settings_anim {
+                let t = oasis::icon_anim_t(
+                    start.elapsed().as_millis(),
+                    oasis::ICON_ANIM_SPIN_MS,
+                );
+                let (rot, scale) = oasis::icon_spin(t);
+                self.icon_at_rot(
+                    "settings",
+                    cx,
+                    cy,
+                    20.0,
+                    color(INK().0, INK().1, INK().2, 0.9),
+                    scale,
+                    scale,
+                    1.0,
+                    rot,
+                );
+            } else {
+                self.icon_hover_at(
+                    "settings",
+                    "settings",
+                    cx,
+                    cy,
+                    20.0,
+                    color(INK().0, INK().1, INK().2, 0.9),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov_raw(r),
+                );
+            }
             self.hit_raw(r, Action::TabSettings, Some("Pengaturan"));
         }
         let btns = [
@@ -1838,6 +2082,23 @@ impl App {
             let (lbl_dx, lbl_op) = flash_ms
                 .map(oasis::nav_flash_label)
                 .unwrap_or((0.0, 1.0));
+            // fix16 (port CSS Space .ic.solid): ikon nav yang
+            // AKTIF render SOLID turq — house/compass diisi +
+            // cutout panel, history/library tetap outline tapi
+            // ditebalkan (2.7/3.1, PENGECUALIAN Space). Spec
+            // hover tetap nama asli (compass aktif tetap bisa
+            // putar 360 pas hover, kayak Space).
+            let mask: &'static str = if active {
+                match *icon {
+                    "house" => "house-solid",
+                    "compass" => "compass-solid",
+                    "library" => "library-solid",
+                    "history" => "history-solid",
+                    _ => icon,
+                }
+            } else {
+                icon
+            };
             if collapsed {
                 // Batch 13 W2: hover micro-animation Lucide
                 // menumpang di atas pop nav batch 11
@@ -1846,7 +2107,7 @@ impl App {
                 // definisi portabel).
                 self.icon_hover_at(
                     icon,
-                    icon,
+                    mask,
                     x + rw / 2.0,
                     y + 22.0,
                     20.0,
@@ -1860,7 +2121,7 @@ impl App {
             } else {
                 self.icon_hover_at(
                     icon,
-                    icon,
+                    mask,
                     x + 22.0,
                     y + 22.0,
                     20.0,
@@ -2584,6 +2845,8 @@ impl App {
             ),
             &self.dim(1.0),
         );
+        // fix16 Glass: tepi kartu .10 (Space .mix-card img).
+        self.glass_edge(r, RADIUS, 0.10, 0.0);
         self.hit(r, action, None);
     }
 
@@ -2630,13 +2893,12 @@ impl App {
         let scroll = self.strip_scroll(kind).clamp(0.0, max);
         let strip_r = rect(x + PAD, y, x + w - PAD, y + card_w);
         let clipped = if strip_r.bottom > top && strip_r.top < bottom {
-            unsafe {
-                self.target.PushAxisAlignedClip(
-                    &strip_r,
-                    windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                );
-            }
-            true
+            // fix16: clip viewport strip ROUNDED (RADIUS = radius
+            // kartu) — singkap tetap rounded, bukan kotak rigid.
+            // Deviasi dari spek tugas (16px): radius kartu
+            // desktop RADIUS = 14, clip 16 akan men-shave sudut
+            // kartu 2px. Pop-nya PopLayer (pola push_rounded_clip).
+            self.push_rounded_clip(strip_r, RADIUS)
         } else {
             false
         };
@@ -2776,10 +3038,14 @@ impl App {
                 rect(artist_r.0, artist_r.1, artist_r.2, artist_r.3),
                 &self.brush(color(DIM().0, DIM().1, DIM().2, alpha)),
             );
+            // fix16 Glass: tepi kartu strip .10 (Space
+            // .strip-card: border .10, tanpa backdrop-filter
+            // dan tanpa kilap atas).
+            self.glass_edge(r, RADIUS, 0.10, 0.0);
             self.hit(r, act(i), None);
         }
         if clipped {
-            unsafe { self.target.PopAxisAlignedClip() };
+            unsafe { self.target.PopLayer() };
         }
         // Rect strip (koordinat window) buat scroll trackpad
         // WM_MOUSEHWHEEL / Shift+wheel (v0.1.52).
@@ -2847,13 +3113,9 @@ impl App {
         let scroll = self.strip_scroll(kind).clamp(0.0, max);
         let strip_r = rect(x + PAD, y, x + w - PAD, y + card_h);
         let clipped = if strip_r.bottom > top && strip_r.top < bottom {
-            unsafe {
-                self.target.PushAxisAlignedClip(
-                    &strip_r,
-                    windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                );
-            }
-            true
+            // fix16: clip strip ROUNDED (RADIUS) — lihat
+            // draw_song_strip buat alasan 14 vs 16.
+            self.push_rounded_clip(strip_r, RADIUS)
         } else {
             false
         };
@@ -2914,7 +3176,7 @@ impl App {
             self.hit(r, Action::ArtistCard(i), None);
         }
         if clipped {
-            unsafe { self.target.PopAxisAlignedClip() };
+            unsafe { self.target.PopLayer() };
         }
         self.strip_rects.push((
             kind,
@@ -2980,13 +3242,9 @@ impl App {
         let scroll = self.strip_scroll(kind).clamp(0.0, max);
         let strip_r = rect(x + PAD, y, x + w - PAD, y + card_h);
         let clipped = if strip_r.bottom > top && strip_r.top < bottom {
-            unsafe {
-                self.target.PushAxisAlignedClip(
-                    &strip_r,
-                    windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                );
-            }
-            true
+            // fix16: clip strip ROUNDED (RADIUS) — lihat
+            // draw_song_strip buat alasan 14 vs 16.
+            self.push_rounded_clip(strip_r, RADIUS)
         } else {
             false
         };
@@ -3059,7 +3317,7 @@ impl App {
             self.hit(r, Action::HomeArtistCard(si, i), None);
         }
         if clipped {
-            unsafe { self.target.PopAxisAlignedClip() };
+            unsafe { self.target.PopLayer() };
         }
         self.strip_rects.push((
             kind,
@@ -4722,30 +4980,32 @@ None,
                     }
                     // Warna panel ikut cover, diinterpolasi pas
                     // transisi slide biar tidak lompat warna.
+                    // fix16 (isu 6, algoritma Space coverRGB
+                    // verbatim): baca hero_colors (rata-rata
+                    // aritmetik + clamp luminance 92), BUKAN
+                    // cover_colors (dominant + jepit value) —
+                    // itu yang bikin hero Negoro Angin abu-abu
+                    // generik. Fallback = (102,86,85) Space,
+                    // bukan PANEL() (itu yang dikeluhkan).
                     let col_of = |app: &App, i: usize| first.songs.get(i)
-                        .and_then(|t| app.cover_colors.iter().find(|(k,_)| k==&t.key()).map(|(_,c)| *c))
-                        .unwrap_or(PANEL());
+                        .and_then(|t| app.hero_colors.iter().find(|(k,_)| k==&t.key()).map(|(_,c)| *c))
+                        .unwrap_or((oasis::HERO_FALLBACK_RGB.0 as f32 / 255.0,
+                                    oasis::HERO_FALLBACK_RGB.1 as f32 / 255.0,
+                                    oasis::HERO_FALLBACK_RGB.2 as f32 / 255.0));
                     let hero_col = if items.len() > 1 {
                         let a = col_of(app, items[0].0);
                         let b = col_of(app, idx);
                         (a.0 + (b.0-a.0)*ease, a.1 + (b.1-a.1)*ease, a.2 + (b.2-a.2)*ease)
                     } else { col_of(app, idx) };
-                    let cov_side0 = r.bottom - r.top;
-                    let cov_left0 = r.right - cov_side0;
-                    // Panel: warna cover PENUH, gelap hanya overlay
-                    // horizontal yang alpha-nya smoothstep turun ke
-                    // PERSIS 0 di tepi kiri cover. Batch 32 overlay
-                    // diagonal BG masih alpha >0 di tepi cover, jadi
-                    // panel kiri cover lebih gelap dari warna fade
-                    // di tepi cover = garis seam vertikal (terukur
-                    // lompat ~15 RGB di screenshot batch 32).
+                    // Panel: warna cover PENUH (rgb(hero-cc)
+                    // Space). Overlay diagonal BG batch 32
+                    // (0.72 -> 0) DIHAPUS fix16: Space tidak
+                    // punya overlay itu — latar hero = warna
+                    // cover murni, fade-nya yang kerja.
                     app.rr(r, RADIUS_LG, &app.brush(color(hero_col.0, hero_col.1, hero_col.2, 1.0)));
-                    let panel_stops: Vec<(f32,(f32,f32,f32),f32)> = (0..=16).map(|i| {
-                        let t = i as f32 / 16.0;
-                        let sm = t*t*(3.0-2.0*t);
-                        (t, BG(), 0.72*(1.0-sm))
-                    }).collect();
-                    app.grad_diag(r, RADIUS_LG, (r.left, r.top), (cov_left0, r.top), &panel_stops);
+                    if app.is_glass() {
+                        app.glass_edge(r, RADIUS_LG, 0.08, 0.0);
+                    }
                     // Cover KOTAK UTUH setinggi penuh hero di
                     // sisi kanan, full ke atas-bawah bukan
                     // melebar (koreksi Mr Wan 19:55 WIB:
@@ -4769,46 +5029,33 @@ None,
                                              color(TURQ().0, TURQ().1, TURQ().2, *alpha)),
                         }
                     }
-                    // Fade cover patokan gambar Mr Wan 21:45 WIB
-                    // ("belum fade kyk gini maksud gw"): cover
-                    // kanan LARUT ke panel, tidak ada garis
-                    // batas sama sekali. Akar garis lama:
-                    // gradasi diagonal curam (bawah-kiri ke
-                    // atas+30) bikin alpha di tepi kiri cover
-                    // beda jauh atas vs bawah, sudut atas cover
-                    // muncul sebagai tepi keras. Sekarang
-                    // gradasi LEBAR dominan horizontal mulai
-                    // 90px sebelum cover sampai dekat tepi
-                    // kanan cover, kemiringan diagonal tipis
-                    // saja, stop smoothstep: tepi kiri cover
-                    // alpha panel ~0,9 di SEMUA tinggi, larut
-                    // mulus, kanan cover tetap kebaca.
-                    // Fade cover ke panel, warna panel ikut cover,
-                    // jangan ada seam: fade selebar cover persis,
-                    // alpha 1 di tepi kiri cover larut smoothstep.
-                    // 25 stop smoothstep sejati: alpha 1 persis di
-                    // tepi kiri cover (= warna panel di titik yang
-                    // sama, overlay panel alpha 0 di sana) dan
-                    // turunan nol di kedua ujung. Stop kasar lama
-                    // (5 stop linear) turunannya patah di tepi =
-                    // garis seam walau warnanya ketemu.
-                    let fade_stops: Vec<(f32,(f32,f32,f32),f32)> = (0..=24).map(|i| {
-                        let t = i as f32 / 24.0;
-                        let sm = t*t*(3.0-2.0*t);
-                        (t, hero_col, 1.0-sm)
-                    }).collect();
-                    app.grad_diag(cov, 0.0, (cov.left, r.top), (cov.right, r.top), &fade_stops);
-                    // Teks hero ADAPTIF (screenshot Mr Wan 2026-12-12,
-                    // theme Pasir terang): latar di bawah judul =
-                    // hero_col dicampur overlay BG 0.72. Cover gelap
-                    // ("Yang Terdalam" cokelat) + theme terang =
-                    // latar cokelat sedang -> INK gelap tidak terbaca.
-                    // on_fill_c pilih terang/gelap dari luminansi
-                    // latar campuran itu, bukan dari theme mentah.
-                    let hero_bg = (hero_col.0 + (BG().0-hero_col.0)*0.72,
-                                   hero_col.1 + (BG().1-hero_col.1)*0.72,
-                                   hero_col.2 + (BG().2-hero_col.2)*0.72);
-                    let hero_ink = on_fill_c(hero_bg, 1.0);
+                    // Fade cover Space (#heroFade verbatim):
+                    // pita selebar 2x cover, berpusat di tepi
+                    // kiri cover: alpha 0 di ujung kiri pita,
+                    // naik ke 1 TEPAT di tepi kiri cover, turun
+                    // ke 0 di tepi kanan cover. 9 stop, warna
+                    // = hero_col. Kiri pita = warna panel murni
+                    // (sama kayak bg hero) jadi tidak ada seam.
+                    let fade_stops: &[(f32, (f32, f32, f32), f32)] = &[
+                        (0.0, hero_col, 0.0),
+                        (0.125, hero_col, 0.16),
+                        (0.25, hero_col, 0.5),
+                        (0.375, hero_col, 0.84),
+                        (0.5, hero_col, 1.0),
+                        (0.625, hero_col, 0.84),
+                        (0.75, hero_col, 0.5),
+                        (0.875, hero_col, 0.16),
+                        (1.0, hero_col, 0.0),
+                    ];
+                    let fade_r = rect(cov.left - cov_side, r.top, cov.right, r.bottom);
+                    app.grad_diag(fade_r, 0.0, (fade_r.left, r.top), (fade_r.right, r.top), fade_stops);
+                    // Teks hero: latar di bawah judul = hero_col
+                    // MURNI (Space tidak pakai campuran BG 0.72
+                    // lagi). hero_col selalu gelap (luminance
+                    // dijepit <= 92) jadi on_fill_c memilih
+                    // tinta terang — terbaca di semua tema,
+                    // termasuk Pasir terang.
+                    let hero_ink = on_fill_c(hero_col, 1.0);
                     for (i, dx, alpha) in &items {
                         let t = &first.songs[*i];
                         app.text(&t.title, &app.f20b.clone(),
@@ -5098,13 +5345,9 @@ None,
                     let scroll = app.strip_scroll(kind).clamp(0.0, max);
                     let strip_r = rect(x + PAD, y, x + w - PAD, y + card_h);
                     let clipped = if strip_r.bottom > top && strip_r.top < bottom {
-                        unsafe {
-                            app.target.PushAxisAlignedClip(
-                                &strip_r,
-                                windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                            );
-                        }
-                        true
+                        // fix16: clip strip ROUNDED (RADIUS) —
+                        // lihat draw_song_strip buat alasan 14 vs 16.
+                        app.push_rounded_clip(strip_r, RADIUS)
                     } else { false };
                     for (i, card) in section.playlists.iter().enumerate() {
                         let cx0 = x + PAD + i as f32 * (card_w + GAP) - scroll;
@@ -5178,10 +5421,12 @@ None,
                             // yang sama kayak kartu artis batch 3
                             // (draw_artist_strip, hit None).
                             // Klik kartu tetap buka detail.
+                            // fix16 Glass: tepi kartu strip .10.
+                            app.glass_edge(r, RADIUS, 0.10, 0.0);
                             app.hit(r, Action::HomeCard(si, i), None);
                         }
                     }
-                    if clipped { unsafe { app.target.PopAxisAlignedClip() }; }
+                    if clipped { unsafe { app.target.PopLayer() }; }
                     // Rect strip (koordinat window) buat scroll
                     // trackpad WM_MOUSEHWHEEL / Shift+wheel (v0.1.52).
                     app.strip_rects.push((kind, rect(strip_r.left, strip_r.top + TITLEBAR_H, strip_r.right, strip_r.bottom + TITLEBAR_H)));
@@ -5801,8 +6046,11 @@ None,
             Action::DetailPlayAll,
         );
         // Header ikut warna cover lagu pertama, fade no seam.
+        // fix16 (isu 6): baca hero_colors (coverRGB Space),
+        // bukan cover_colors (dominant) — satu sistem
+        // CoverColor buat semua permukaan ikut-cover.
         if let Some(t0) = tracks.first() {
-            if let Some((_, c)) = self.cover_colors.iter().find(|(k, _)| k == &t0.key()) {
+            if let Some((_, c)) = self.hero_colors.iter().find(|(k, _)| k == &t0.key()) {
                 let c = *c;
                 self.grad_diag(
                     rect(x + PAD, 58.0, x + w - PAD, 66.0),
@@ -10233,6 +10481,9 @@ None,
             RADIUS_LG,
             &self.brush(color(PANEL().0, PANEL().1, PANEL().2, 1.0)),
         );
+        // fix16 Glass: tepi hairline .08 + kilap atas .09
+        // (Space #player: border-top .09).
+        self.glass_edge(rect(8.0, y, w - 8.0, h - 8.0), RADIUS_LG, 0.08, 0.09);
         let track = self.current_track();
         let row = oasis::nowbar_row(w);
         // Cover 60x60 (mock SVG: 60x60 rx 8, inset ~10 dari
@@ -10365,7 +10616,9 @@ None,
         // Mr Wan 04:28 WIB: "hilangin lingkaran ... clean") —
         // ikon play/pause 28px INK langsung, hover wash dari
         // icon_btn.
-        self.icon_btn(
+        // fix16: prev/next pakai icon_btn_slide (iaSlide
+        // Space .5s pas diklik).
+        self.icon_btn_slide(
             row.prev_cx,
             cy,
             40.0,
@@ -10374,6 +10627,7 @@ None,
             color(INK().0, INK().1, INK().2, 1.0),
             Action::Prev,
             "Sebelumnya",
+            false,
         );
         // v0.1.56 fix batch 11 W2: morph play<->pause.
         self.icon_btn_play(
@@ -10383,7 +10637,7 @@ None,
             28.0,
             color(INK().0, INK().1, INK().2, 1.0),
         );
-        self.icon_btn(
+        self.icon_btn_slide(
             row.next_cx,
             cy,
             40.0,
@@ -10392,6 +10646,7 @@ None,
             color(INK().0, INK().1, INK().2, 1.0),
             Action::Next,
             "Berikutnya",
+            true,
         );
         // SATU tombol mode-cycle (pola Nomad, Mr Wan 02:56 WIB):
         // Off -> Shuffle -> Repeat All -> Repeat One, ikon ikut
@@ -10455,7 +10710,9 @@ None,
         } else {
             "volume-2"
         };
-        self.icon_btn(
+        // fix16: tombol mute pakai icon_btn_vol (pop iaVol
+        // Space .55s pas diklik).
+        self.icon_btn_vol(
             row.speaker_cx,
             cy,
             36.0,
@@ -11603,7 +11860,9 @@ None,
             Action::Shuffle,
             "Shuffle",
         );
-        self.icon_btn(
+        // fix16: prev/next pakai icon_btn_slide (iaSlide
+        // Space .5s pas diklik).
+        self.icon_btn_slide(
             ccx - 60.0,
             ccy,
             44.0,
@@ -11612,6 +11871,7 @@ None,
             color(fs_ink.r, fs_ink.g, fs_ink.b, 1.0),
             Action::Prev,
             "Sebelumnya",
+            false,
         );
         // Play TANPA lingkaran (v0.1.54, Mr Wan 04:28 WIB) —
         // ikon 32px fs_ink langsung, hover wash icon_btn.
@@ -11623,7 +11883,7 @@ None,
             32.0,
             color(fs_ink.r, fs_ink.g, fs_ink.b, 1.0),
         );
-        self.icon_btn(
+        self.icon_btn_slide(
             ccx + 60.0,
             ccy,
             44.0,
@@ -11632,6 +11892,7 @@ None,
             color(fs_ink.r, fs_ink.g, fs_ink.b, 1.0),
             Action::Next,
             "Berikutnya",
+            true,
         );
         // Repeat-one (v0.1.42): ikon repeat-1 Lucide
         // sendiri, angka "1" polos di tengah, TANPA lingkaran.
@@ -11651,8 +11912,10 @@ None,
             "Repeat",
         );
         // Volume kanan bawah.
+        // fix16: tombol mute pakai icon_btn_vol (pop iaVol
+        // Space .55s pas diklik).
         let vol = rect(w - 190.0, ccy - 6.0, w - 64.0, ccy + 6.0);
-        self.icon_btn(
+        self.icon_btn_vol(
             w - 216.0,
             ccy,
             36.0,
@@ -11932,9 +12195,11 @@ None,
             &self.dim(1.0),
         );
         // Transport: prev / play 54 lingkaran turq / next.
+        // fix16: prev/next pakai icon_btn_slide (iaSlide
+        // Space .5s pas diklik).
         let ccx = (panel.left + panel.right) / 2.0;
         let ccy = panel.top + 196.0;
-        self.icon_btn(
+        self.icon_btn_slide(
             ccx - 64.0,
             ccy,
             40.0,
@@ -11943,6 +12208,7 @@ None,
             color(INK().0, INK().1, INK().2, 1.0),
             Action::Prev,
             "Sebelumnya",
+            false,
         );
         self.circle(
             ccx,
@@ -11953,7 +12219,7 @@ None,
         // v0.1.56 fix batch 11 W2: morph play<->pause.
         // Glyph gelap di atas lingkaran turq (on_fill).
         self.icon_btn_play(ccx, ccy, 54.0, 26.0, on_fill_c(TURQ(), 1.0));
-        self.icon_btn(
+        self.icon_btn_slide(
             ccx + 64.0,
             ccy,
             40.0,
@@ -11962,6 +12228,7 @@ None,
             color(INK().0, INK().1, INK().2, 1.0),
             Action::Next,
             "Berikutnya",
+            true,
         );
     }
 
