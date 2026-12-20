@@ -1793,19 +1793,23 @@ impl App {
     /// (tinggi datang dari `r`, bukan lagi 40x80) — glyph
     /// chevron 28px tetap di tengah vertikal pill. Radius
     /// 24.0 dibiarkan (D2D meng-clamp ke setengah lebar).
-    /// DEFAULT KELIHATAN (bg 0.45, glyph 0.75) — v0.1.56 fix
-    /// batch 8 (revisi Mr Wan 2026-12-17 04:15 WIB, "chevron
-    /// sama pillnya dibuat lebih transparan lagi"): dulu bg
-    /// 0.72/glyph 0.90. Di 0.1.47 bg 0.28 di atas cover foto
-    /// nyaris tak terlihat, yang kelihatan cuma glyph kecil
-    /// ("tombolnya kecil banget", Mr Wan 19:19 WIB). Pas
-    /// HOVER baru TERANG (bg 0.75, glyph 1.0) — jangan stay
-    /// nyala. SELAMA animasi strip, pill memudar lagi ke bg
-    /// 0.25 (slide_pill_anim_alpha, R5) supaya kartu masuk
-    /// kelihatan tumbuh dari celah, bukan tertutup pill.
-    /// Pemanggil yang memutuskan tampil/tidak: hanya pas
-    /// seksi BISA di-scroll ke arah itu.
-    fn draw_slide_pill(&mut self, r: D2D_RECT_F, left: bool, action: Action) {
+    /// fix18 (Mr Wan 2026-12-20 07:50 WIB, "chevronnya
+    /// dibikin pudar ... munculnya pas hover doang terus
+    /// faded gitu jadi nggk ganggu", video referensi strip
+    /// poster film — chevron "<" tepi strip muncul pas
+    /// hover, pudar, tanpa lingkaran tegas): pill SEMBUNYI
+    /// kalau mouse tidak di atas strip (`strip_r`); pas
+    /// mouse di atas strip, pill muncul PUDAR (bg 0,25/
+    /// glyph 0,60); pas mouse tepat di atas pill, naik
+    /// sedikit (0,45/0,75) — tidak pernah seterang hover
+    /// lama (0,75/1,0). SELAMA animasi strip, pill memudar
+    /// lagi ke bg 0,25 (slide_pill_anim_alpha, R5) supaya
+    /// kartu masuk kelihatan tumbuh dari celah, bukan
+    /// tertutup pill. Klik TETAP terdaftar walau pill tidak
+    /// kelihatan (hit di bawah tidak berubah) — perilaku
+    /// klik sama. Pemanggil yang memutuskan tampil/tidak:
+    /// hanya pas seksi BISA di-scroll ke arah itu.
+    fn draw_slide_pill(&mut self, r: D2D_RECT_F, strip_r: D2D_RECT_F, left: bool, action: Action) {
         // v0.1.50 (Mr Wan 21:51 WIB): pill 48x96 — panah di
         // dalam pill gelap yang JELAS kelihatan kayak Resona
         // (dulu 36x72 "MASIH kekecilan"). v0.1.52: 40x80
@@ -1824,8 +1828,15 @@ impl App {
         // strip ini sedang beranimasi, alpha dipudar ke
         // bg 0,25 (slide_pill_anim_alpha) — pill tidak
         // menutupi kartu yang sedang tumbuh dari celah.
-        let hov = self.hov(r);
-        let (mut bg_a, mut ch_a) = oasis::slide_pill_alpha(hov);
+        // fix18 (Mr Wan 2026-12-20 07:50 WIB): pill SEMBUNYI
+        // kalau mouse tidak di atas strip; muncul PUDAR
+        // (0,25/0,60) pas hover strip, naik sedikit
+        // (0,45/0,75) pas hover pill — lihat
+        // slide_pill_alpha. Hit di bawah tetap didaftar
+        // walau pill tidak kelihatan (klik tidak berubah).
+        let strip_hov = self.hov(strip_r);
+        let pill_hov = self.hov(r);
+        let (mut bg_a, mut ch_a) = oasis::slide_pill_alpha(strip_hov, pill_hov);
         let kind = match action {
             Action::StripLeft(k) | Action::StripRight(k) => Some(k),
             Action::BrowseCatLeft | Action::BrowseCatRight => {
@@ -1841,27 +1852,31 @@ impl App {
                 (bg_a, ch_a) = oasis::slide_pill_anim_alpha(bg_a, ch_a);
             }
         }
-        self.rr(r, 24.0, &self.brush(color(0.02, 0.05, 0.07, bg_a)));
-        let (cx, cy) = ((r.left + r.right) / 2.0, (r.top + r.bottom) / 2.0);
-        // Batch 13 W2: chevron strip geser +/-2px situs.
-        // Opacity ikut ch_a (pill meredup pas strip jalan).
-        let chev = if left {
-            "chevron-left"
-        } else {
-            "chevron-right"
-        };
-        self.icon_hover_at(
-            chev,
-            chev,
-            cx,
-            cy,
-            28.0,
-            color(1.0, 1.0, 1.0, ch_a),
-            1.0,
-            1.0,
-            1.0,
-            hov,
-        );
+        // fix18: sembunyi = jangan gambar apa-apa (alpha
+        // 0,0); hit tetap didaftar di bawah.
+        if bg_a > 0.0 || ch_a > 0.0 {
+            self.rr(r, 24.0, &self.brush(color(0.02, 0.05, 0.07, bg_a)));
+            let (cx, cy) = ((r.left + r.right) / 2.0, (r.top + r.bottom) / 2.0);
+            // Batch 13 W2: chevron strip geser +/-2px situs.
+            // Opacity ikut ch_a (pill meredup pas strip jalan).
+            let chev = if left {
+                "chevron-left"
+            } else {
+                "chevron-right"
+            };
+            self.icon_hover_at(
+                chev,
+                chev,
+                cx,
+                cy,
+                28.0,
+                color(1.0, 1.0, 1.0, ch_a),
+                1.0,
+                1.0,
+                1.0,
+                pill_hov,
+            );
+        }
         self.hit(
             r,
             action,
@@ -3103,11 +3118,17 @@ impl App {
                 oasis::slide_pill_rect(x + PAD, x + w - PAD, y, card_w, false),
             );
             if scroll > 0.0 {
-                self.draw_slide_pill(rect(pl.0, pl.1, pl.2, pl.3), true, Action::StripLeft(kind));
+                self.draw_slide_pill(
+                    rect(pl.0, pl.1, pl.2, pl.3),
+                    strip_r,
+                    true,
+                    Action::StripLeft(kind),
+                );
             }
             if scroll < max {
                 self.draw_slide_pill(
                     rect(pr.0, pr.1, pr.2, pr.3),
+                    strip_r,
                     false,
                     Action::StripRight(kind),
                 );
@@ -3232,11 +3253,17 @@ impl App {
                 oasis::slide_pill_rect(x + PAD, x + w - PAD, y, card_h, false),
             );
             if scroll > 0.0 {
-                self.draw_slide_pill(rect(pl.0, pl.1, pl.2, pl.3), true, Action::StripLeft(kind));
+                self.draw_slide_pill(
+                    rect(pl.0, pl.1, pl.2, pl.3),
+                    strip_r,
+                    true,
+                    Action::StripLeft(kind),
+                );
             }
             if scroll < max {
                 self.draw_slide_pill(
                     rect(pr.0, pr.1, pr.2, pr.3),
+                    strip_r,
                     false,
                     Action::StripRight(kind),
                 );
@@ -3370,11 +3397,17 @@ impl App {
                 oasis::slide_pill_rect(x + PAD, x + w - PAD, y, card_h, false),
             );
             if scroll > 0.0 {
-                self.draw_slide_pill(rect(pl.0, pl.1, pl.2, pl.3), true, Action::StripLeft(kind));
+                self.draw_slide_pill(
+                    rect(pl.0, pl.1, pl.2, pl.3),
+                    strip_r,
+                    true,
+                    Action::StripLeft(kind),
+                );
             }
             if scroll < max {
                 self.draw_slide_pill(
                     rect(pr.0, pr.1, pr.2, pr.3),
+                    strip_r,
                     false,
                     Action::StripRight(kind),
                 );
@@ -5519,10 +5552,20 @@ None,
                             oasis::slide_pill_rect(x + PAD, x + w - PAD, y, card_h, false),
                         );
                         if scroll > 0.0 {
-                            app.draw_slide_pill(rect(pl.0, pl.1, pl.2, pl.3), true, Action::StripLeft(kind));
+                            app.draw_slide_pill(
+                                rect(pl.0, pl.1, pl.2, pl.3),
+                                strip_r,
+                                true,
+                                Action::StripLeft(kind),
+                            );
                         }
                         if scroll < max {
-                            app.draw_slide_pill(rect(pr.0, pr.1, pr.2, pr.3), false, Action::StripRight(kind));
+                            app.draw_slide_pill(
+                                rect(pr.0, pr.1, pr.2, pr.3),
+                                strip_r,
+                                false,
+                                Action::StripRight(kind),
+                            );
                         }
                     }
                     y += card_h + GAP;
@@ -5959,6 +6002,7 @@ None,
                     if scroll > 0.0 {
                         app.draw_slide_pill(
                             rect(pl.0, pl.1, pl.2, pl.3),
+                            strip_r,
                             true,
                             Action::ArtistAlbumsLeft,
                         );
@@ -5966,6 +6010,7 @@ None,
                     if scroll < max {
                         app.draw_slide_pill(
                             rect(pr.0, pr.1, pr.2, pr.3),
+                            strip_r,
                             false,
                             Action::ArtistAlbumsRight,
                         );
@@ -8878,7 +8923,8 @@ None,
                     // 04:23-04:24 WIB): pill SETINGGI PENUH
                     // kartu (cover + label 28 di bawah cover
                     // = category_card_h), bukan cuma cover.
-                    // Default kelihatan, terang pas hover.
+                    // fix18: sembunyi di luar strip, pudar pas
+                    // hover strip, naik sedikit pas hover pill.
                     if max > 0.0 {
                         let (pl, pr) = (
                             oasis::slide_pill_rect(
@@ -8902,6 +8948,7 @@ None,
                         if cat_scroll > 0.0 {
                             self.draw_slide_pill(
                                 rect(pl.0, pl.1, pl.2, pl.3),
+                                strip_r,
                                 true,
                                 Action::BrowseCatLeft,
                             );
@@ -8909,6 +8956,7 @@ None,
                         if cat_scroll < max {
                             self.draw_slide_pill(
                                 rect(pr.0, pr.1, pr.2, pr.3),
+                                strip_r,
                                 false,
                                 Action::BrowseCatRight,
                             );
