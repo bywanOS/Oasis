@@ -576,7 +576,7 @@ pub fn tr(lang: Lang, key: T) -> &'static str {
             "Seek style for the player bar + fullscreen, with preview.",
         ),
         TimelineLine => ("Garis", "Line"),
-        TimelineLineDesc => ("Garis lurus + garis pasir", "Straight line + sand line"),
+        TimelineLineDesc => ("Garis lurus + titik pasir", "Straight line + sand dot"),
         TimelineWave => ("Gelombang", "Waveform"),
         TimelineWaveDesc => ("Waveform simetris dari audio lagu", "Symmetric waveform from the song audio"),
         TimelineBars => ("Garis-garis", "Bars"),

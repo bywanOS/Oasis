@@ -365,14 +365,13 @@ pub fn contrast_ratio(a: (f32, f32, f32), b: (f32, f32, f32)) -> f32 {
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
-/// Posisi x garis playhead seek (fix24, Mr Wan 11:09 WIB):
-/// titik playhead (lingkaran r7 turquoise + r3,5 pasir)
-/// dibuang, diganti garis vertikal pasir 2px setinggi area
-/// seek. Garis di ujung progress (x = left + width*ratio),
-/// dijepit 1px dari tiap tepi supaya garis 2px (px-1..px+1)
-/// tidak keluar dari trek. Dipakai draw_seek_style +
-/// flyout tray.
-pub fn seek_line_x(left: f32, width: f32, ratio: f32) -> f32 {
+/// Posisi x titik playhead seek (fix28, Mr Wan 22:53 WIB):
+/// titik BALIK sesudah fix24 menggantinya dengan garis —
+/// lingkaran turquoise r7 + inti pasir r3,5 di ujung
+/// progress (x = left + width*ratio), dijepit 1px dari tiap
+/// tepi supaya titik r7 tidak menggantung keluar trek di
+/// ratio 0/1. Dipakai draw_seek_style + flyout tray.
+pub fn seek_dot_x(left: f32, width: f32, ratio: f32) -> f32 {
     if width <= 2.0 {
         return left + width / 2.0;
     }
@@ -2754,20 +2753,21 @@ mod contrast_tests {
     }
 
     #[test]
-    fn seek_line_x_di_ujung_progress_dijepit_tepi() {
-        // fix24: garis playhead 2px di ujung progress; ratio
-        // 0/1 dijepit 1px dari tepi supaya garis tidak keluar
-        // trek; ratio di luar 0..1 dijepit ke ujung yang sama.
-        assert_eq!(seek_line_x(100.0, 500.0, 0.0), 101.0);
-        assert_eq!(seek_line_x(100.0, 500.0, 1.0), 599.0);
-        assert_eq!(seek_line_x(100.0, 500.0, 0.5), 350.0);
-        assert_eq!(seek_line_x(100.0, 500.0, 0.25), 225.0);
-        assert_eq!(seek_line_x(100.0, 500.0, 2.0), 599.0);
-        assert_eq!(seek_line_x(100.0, 500.0, -1.0), 101.0);
-        assert!((seek_line_x(100.0, 500.0, 0.42) - 310.0).abs() < 0.01);
+    fn seek_dot_x_di_ujung_progress_dijepit_tepi() {
+        // fix28: titik playhead di ujung progress; ratio
+        // 0/1 dijepit 1px dari tepi supaya titik tidak
+        // menggantung keluar trek; ratio di luar 0..1 dijepit
+        // ke ujung yang sama.
+        assert_eq!(seek_dot_x(100.0, 500.0, 0.0), 101.0);
+        assert_eq!(seek_dot_x(100.0, 500.0, 1.0), 599.0);
+        assert_eq!(seek_dot_x(100.0, 500.0, 0.5), 350.0);
+        assert_eq!(seek_dot_x(100.0, 500.0, 0.25), 225.0);
+        assert_eq!(seek_dot_x(100.0, 500.0, 2.0), 599.0);
+        assert_eq!(seek_dot_x(100.0, 500.0, -1.0), 101.0);
+        assert!((seek_dot_x(100.0, 500.0, 0.42) - 310.0).abs() < 0.01);
         // Trek sempit (<=2px): tengah trek, jangan jepit balik.
-        assert_eq!(seek_line_x(100.0, 2.0, 0.5), 101.0);
-        assert_eq!(seek_line_x(100.0, 0.0, 0.5), 100.0);
+        assert_eq!(seek_dot_x(100.0, 2.0, 0.5), 101.0);
+        assert_eq!(seek_dot_x(100.0, 0.0, 0.5), 100.0);
     }
 
     #[test]

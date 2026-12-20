@@ -31,10 +31,10 @@ use super::*;
 use oasis::locale::T;
 use windows::Win32::Foundation::HINSTANCE;
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT,
+    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT, D2D_POINT_2F,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_BITMAP_PROPERTIES, D2D1_ROUNDED_RECT,
+    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_BITMAP_PROPERTIES, D2D1_ELLIPSE, D2D1_ROUNDED_RECT,
 };
 use windows::Win32::Graphics::Gdi::MonitorFromRect;
 use windows::Win32::UI::Shell::{Shell_NotifyIconGetRect, NOTIFYICONIDENTIFIER};
@@ -313,6 +313,19 @@ impl TrayFlyout {
         }
     }
 
+    fn circle(&self, cx: f32, cy: f32, rad: f32, b: &ID2D1SolidColorBrush) {
+        unsafe {
+            self.target.FillEllipse(
+                &D2D1_ELLIPSE {
+                    point: D2D_POINT_2F { x: cx, y: cy },
+                    radiusX: rad,
+                    radiusY: rad,
+                },
+                b,
+            );
+        }
+    }
+
     fn text(&self, s: &str, fmt: &IDWriteTextFormat, r: D2D_RECT_F, b: &ID2D1SolidColorBrush) {
         let wide: Vec<u16> = s.encode_utf16().collect();
         unsafe {
@@ -568,15 +581,21 @@ fn draw_flyout(app: &mut App, fly: &mut TrayFlyout) {
             &fly.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
         );
     }
-    // fix24 (Mr Wan 11:09 WIB): playhead TANPA titik — garis
-    // vertikal pasir setinggi area seek, lebar 2px, di ujung
-    // progress (sama seperti draw_seek_style: warna pasir =
-    // warna titik lama, bentuknya berubah dari titik jadi
-    // garis). Flyout tray SELALU Garis solid kapsul 4px.
-    let px = oasis::seek_line_x(seek.left, sw, ratio);
-    fly.rr(
-        rect(px - 1.0, seek.top, px + 1.0, seek.bottom),
-        1.0,
+    // fix28 (Mr Wan 22:53 WIB): titik playhead BALIK —
+    // lingkaran turquoise r7 + inti pasir r3,5 di ujung
+    // progress (nilai persis sebelum fix24). Flyout tray
+    // SELALU Garis solid kapsul 4px.
+    let px = oasis::seek_dot_x(seek.left, sw, ratio);
+    fly.circle(
+        px,
+        cy,
+        7.0,
+        &fly.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
+    );
+    fly.circle(
+        px,
+        cy,
+        3.5,
         &fly.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
     );
     fly.text(

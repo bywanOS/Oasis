@@ -3775,9 +3775,8 @@ impl App {
                 // 4px dari ujung ke ujung — bukan segmen, bukan
                 // titik, radius tidak ikut radius_factor.
                 // Sisa turquoise 0.20, terlewat turquoise penuh
-                // sampai ujung garis playhead (garis pasir fix24
-                // menutup ujung kapsul progress, tidak ada
-                // celah/nub).
+                // sampai tengah thumb (thumb menutup ujung
+                // kapsul progress, tidak ada celah/nub).
                 let half = 2.0;
                 self.capsule(
                     rect(seek.left, cy - half, seek.right, cy + half),
@@ -3792,19 +3791,25 @@ impl App {
                 }
             }
         }
-        // fix24 (Mr Wan 11:09 WIB, "jangan ada titik nya dong
-        // coba, tapi ganti jadi garisnya aja yang berwarna beda
-        // cuy"): playhead TANPA titik — garis vertikal pasir
-        // setinggi area seek, lebar 2px, di ujung progress.
-        // Warna pasir = warna titik lama (SAND), jadi sinyal
-        // "posisi sekarang" tetap dikenali, cuma bentuknya
-        // berubah dari titik jadi garis. Berlaku keempat gaya
+        // fix28 (Mr Wan 22:53 WIB, "klo untuk garis tetep
+        // titik aja cuy.."): titik playhead BALIK — lingkaran
+        // turquoise r7 + inti pasir r3,5 di ujung progress
+        // (nilai persis sebelum fix24). Berlaku keempat gaya
         // + semua pemanggil draw_seek (player bar, fullscreen,
-        // mini player, preview menu timeline).
-        let px = oasis::seek_line_x(seek.left, wdt, ratio);
-        self.rr(
-            rect(px - 1.0, seek.top, px + 1.0, seek.bottom),
-            1.0,
+        // mini player, preview menu timeline). Posisi x lewat
+        // seek_dot_x: dijepit 1px dari tepi supaya titik r7
+        // tidak menggantung keluar trek di ratio 0/1.
+        let px = oasis::seek_dot_x(seek.left, wdt, ratio);
+        self.circle(
+            px,
+            cy,
+            7.0,
+            &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
+        );
+        self.circle(
+            px,
+            cy,
+            3.5,
             &self.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
         );
     }
@@ -11583,8 +11588,8 @@ None,
         // Timeline: slot 40px (cy +- 20) — ruang BERSIH atas
         // dan bawah garis tengah supaya keempat gaya muat
         // (Gelombang batang sampai +-18, Gelombang mengalir
-        // amplitudo maks ~17, garis playhead setinggi slot).
-        // Label waktu di luar slot, kiri-kanan timeline.
+        // amplitudo maks ~17, thumb r7). Label waktu di luar
+        // slot, kiri-kanan timeline.
         let dur = self.duration();
         let ratio = if dur > 0.0 {
             (self.pos_sec / dur).clamp(0.0, 1.0) as f32
@@ -12825,8 +12830,8 @@ None,
             rect(seek.left, seek.top - 10.0, seek.right, seek.bottom + 10.0),
             ratio,
         );
-        // v0.1.49: hit setinggi visual (by-8..by+22, garis
-        // playhead fix24 di cy by+7 + pita sampai by-10) — hit lama cuma
+        // v0.1.49: hit setinggi visual (by-8..by+22, thumb
+        // r7 di cy by+7 + pita sampai by-10) — hit lama cuma
         // 14px (by..by+14), klik tepi track meleset. Kontrol
         // mulai by+22, didaftar sesudah seek = menang di
         // garis batas itu. Gaya tetap, Garis 1 kapsul 4px.
