@@ -41,7 +41,8 @@ Keputusan lama yang masih terbuka (terima pill-hover 0,45/0,75 apa adanya vs red
 
 ## Commit
 
-- (laporan ini: commit sesudah build — hash diisi sesudah commit)
+- `684a102` fix23-chevron-gradient: pill chevron digradasi transparan ke arah kartu (exe b4485662, lib 201/core 40)
+- (laporan ini: commit ini — mengisi hash commit kode di atas)
 
 ## Yang masih butuh Mr Wan / ronde berikut
 
