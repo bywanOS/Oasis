@@ -1,4 +1,5 @@
 use super::*;
+use oasis::locale::{tr, T};
 use std::io::Read;
 
 /// Unduh semua file update desktop ke %APPDATA%\Oasis\updates
@@ -229,6 +230,7 @@ impl App {
             lyric_translate: self.lyric_translate,
             lyric_translate_lang: self.lyric_translate_lang.clone(),
             theme: self.theme,
+            ui_language: self.ui_lang.label().to_string(),
             reduce_motion: self.reduce_motion,
             keep_screen: self.keep_screen,
             timeline_style: self.timeline_style,
@@ -270,7 +272,7 @@ impl App {
     pub fn do_search(&mut self) {
         let q = self.search_text.trim().to_string();
         if q.is_empty() {
-            self.status = "Ketik dulu judul atau artisnya.".into();
+            self.status = self.tr(T::TypeFirst).into();
             return;
         }
         // v0.1.46: cari dari kotak Home = pindah ke Jelajah
@@ -290,7 +292,7 @@ impl App {
     /// apply_route / Mood / kategori — pemanggil yang push).
     pub fn search_query(&mut self, q: String) {
         self.loading = true;
-        self.status = format!("Mencari \"{q}\" di YouTube Music…");
+        self.status = oasis::locale::tr1(self.ui_lang, T::SearchingFor, &(q));
         let tx = self.tx.clone();
         self.spawn(move || {
             let _ = tx.send(Msg::SearchDone(oasis::innertube::search(&q)));
@@ -356,8 +358,7 @@ impl App {
             oasis::nav::Route::Radio { title } => {
                 self.tab = Tab::YouTube;
                 self.search_text = title.clone();
-                self.status =
-                    format!("Radio {title} sudah habis diputar ulang? Buka lagi dari menu lagu.");
+                self.status = oasis::locale::tr1(self.ui_lang, T::RadioExhausted, &(title));
             }
         }
     }
@@ -418,7 +419,7 @@ impl App {
     /// HomeCard + history). Push history di pemanggil.
     pub fn open_detail_by_browse(&mut self, title: String, browse_id: String) {
         self.loading = true;
-        self.status = format!("Membuka playlist {title}…");
+        self.status = oasis::locale::tr1(self.ui_lang, T::OpeningPlaylist, &(title));
         let tx = self.tx.clone();
         let session = self.auth.clone();
         self.spawn(move || {
@@ -485,14 +486,14 @@ impl App {
                 return;
             }
             if self.auth.is_some() {
-                self.status = "Lagu disukai belum kebaca. Buka Home buat muat ulang.".into();
+                self.status = self.tr(T::LikedNotLoaded).into();
                 self.load_home();
             } else {
-                self.status = "Lagu disukai butuh login Google dulu.".into();
+                self.status = self.tr(T::LikedNeedsLogin).into();
             }
             return;
         }
-        self.status = format!("\"{title}\" tidak ketemu lagi.");
+        self.status = oasis::locale::tr1(self.ui_lang, T::TrackGone, &(title));
     }
 
     /// Detail Downloaded: hanya file yang masih utuh di disk.
@@ -506,13 +507,15 @@ impl App {
             .collect();
         let n = self.downloads.len();
         if ok.len() < n {
-            self.status = format!(
-                "Downloaded: {} dari {n} file masih ada ({} hilang/rusak, tidak ditampilkan).",
-                ok.len(),
-                n - ok.len()
+            self.status = oasis::locale::tr3(
+                self.ui_lang,
+                T::DownloadedPartial,
+                &(ok.len()),
+                &(n),
+                &(n - ok.len()),
             );
         } else {
-            self.status = format!("Downloaded: {} lagu offline.", ok.len());
+            self.status = oasis::locale::tr1(self.ui_lang, T::DownloadedCount, &(ok.len()));
         }
         self.detail = Some(Detail {
             title: "Downloaded".into(),
@@ -559,7 +562,7 @@ impl App {
         }
         self.radio_pending = true;
         self.radio_auto = auto;
-        self.status = format!("Memuat radio {title}…");
+        self.status = oasis::locale::tr1(self.ui_lang, T::LoadingRadio, &(title));
         let tx = self.tx.clone();
         self.spawn(move || {
             let _ = tx.send(Msg::RadioDone(oasis::innertube::radio(&video_id)));
@@ -574,7 +577,7 @@ impl App {
             return;
         }
         self.artist_loading = true;
-        self.status = format!("Membuka halaman {name}…");
+        self.status = oasis::locale::tr1(self.ui_lang, T::OpeningPage, &(name));
         let tx = self.tx.clone();
         self.spawn(move || {
             let res = oasis::innertube::artist_search(&name)
@@ -588,7 +591,7 @@ impl App {
             return;
         }
         self.artist_loading = true;
-        self.status = format!("Membuka halaman {name}…");
+        self.status = oasis::locale::tr1(self.ui_lang, T::OpeningPage, &(name));
         let tx = self.tx.clone();
         self.spawn(move || {
             let _ = tx.send(Msg::ArtistDone(oasis::innertube::artist_page(&browse_id)));
@@ -690,10 +693,7 @@ impl App {
                 .insert(key, format!("{} — {}", t.title, t.artist));
             self.save_settings();
         }
-        self.status = format!(
-            "\u{201c}{}\u{201d} disembunyikan dari Home. Batalkan di Pengaturan > Rekomendasi.",
-            t.title
-        );
+        self.status = oasis::locale::tr1(self.ui_lang, T::HiddenFromHome, &(t.title));
     }
 
     pub fn hide_artist(&mut self, t: &Track) {
@@ -713,8 +713,7 @@ impl App {
             self.hidden_artists.push(first.clone());
             self.save_settings();
         }
-        self.status =
-            format!("Artis {first} disembunyikan dari Home. Batalkan di Pengaturan > Rekomendasi.");
+        self.status = oasis::locale::tr1(self.ui_lang, T::ArtistHiddenFromHome, &(first));
     }
 
     /// Kartu Featured Home (revisi Resona 0.1.47): playlist
@@ -755,22 +754,22 @@ impl App {
     /// lalu unduh + verifikasi di worker.
     pub fn start_download(&mut self, track: Track) {
         if self.download_busy {
-            self.status = "Masih ada unduhan yang jalan, tunggu selesai dulu.".into();
+            self.status = self.tr(T::DownloadBusy).into();
             return;
         }
         let video_id = match &track.source {
             Source::YouTube { video_id } => video_id.clone(),
             Source::Local { .. } => {
-                self.status = "Lagu lokal sudah ada di perangkat.".into();
+                self.status = self.tr(T::LocalSongExists).into();
                 return;
             }
         };
         if self.downloads.iter().any(|d| d.video_id == video_id) {
-            self.status = format!("\u{201c}{}\u{201d} sudah diunduh.", track.title);
+            self.status = oasis::locale::tr1(self.ui_lang, T::AlreadyDownloaded, &(track.title));
             return;
         }
         self.download_busy = true;
-        self.status = format!("Mengunduh \u{201c}{}\u{201d}…", track.title);
+        self.status = oasis::locale::tr1(self.ui_lang, T::DownloadingTrack, &(track.title));
         let tx = self.tx.clone();
         let visitor = self.visitor.clone();
         self.spawn(move || {
@@ -811,7 +810,8 @@ impl App {
         self.lyric_mappings.insert(key.clone(), cand.id);
         self.save_settings();
         self.lyric_cand_open = false;
-        self.status = format!("Lirik dipilih: {} — {}.", cand.title, cand.artist);
+        self.status =
+            oasis::locale::tr2(self.ui_lang, T::LyricsPicked, &(cand.title), &(cand.artist));
         self.refetch_lyrics();
     }
 
@@ -858,11 +858,8 @@ impl App {
     pub fn commit_drag(&mut self) {
         if let Some((from, to)) = self.queue_drag.take() {
             if self.queue.move_to(from, to) {
-                self.status = format!(
-                    "Antrean diurut ulang: lagu nomor {} pindah ke {}.",
-                    from + 1,
-                    to + 1
-                );
+                self.status =
+                    oasis::locale::tr2(self.ui_lang, T::QueueReordered, &(from + 1), &(to + 1));
                 self.save_settings();
             }
         }
@@ -870,7 +867,8 @@ impl App {
             if let Some(open) = self.pl_open {
                 if let Some(p) = self.playlists.get_mut(open) {
                     if p.move_track(from, to) {
-                        self.status = format!("Playlist {} diurut ulang.", p.name);
+                        self.status =
+                            oasis::locale::tr1(self.ui_lang, T::PlaylistReordered, &(p.name));
                         self.save_settings();
                     }
                 }
@@ -961,6 +959,7 @@ impl App {
         self.loading = true;
         let tx = self.tx.clone();
         let session = self.auth.clone();
+        let lang = self.ui_lang;
         self.spawn(move || {
             // Login ada: Home personal dulu. Sesi ditolak/
             // kedaluwarsa BUKAN akhir dunia — jatuh ke Home umum,
@@ -972,9 +971,7 @@ impl App {
                         return;
                     }
                     Err(e) => {
-                        let note = format!(
-                            "Data personal ditolak ({e}). Ini Home umum; coba logout lalu login lagi."
-                        );
+                        let note = oasis::locale::tr1(lang, T::PersonalDataRejected, &(e));
                         let _ = tx.send(Msg::HomeDone(oasis::innertube::home(), Some(note)));
                         return;
                     }
@@ -993,8 +990,8 @@ impl App {
         self.auth_busy = true;
         self.auth_panel = false;
         self.auth_focus = false;
-        self.status = "Jendela login Google kebuka, login kayak biasa di sana…".into();
-        login::open_login_window(self.tx.clone(), self.hwnd.0 as isize);
+        self.status = self.tr(T::LoginWindowOpen).into();
+        login::open_login_window(self.tx.clone(), self.hwnd.0 as isize, self.ui_lang);
     }
 
     /// Cadangan kalau Google nolak jendela tertanam: tempel cookie
@@ -1014,13 +1011,13 @@ impl App {
                         self.auth_focus = false;
                         self.finish_login(session);
                     }
-                    Err(e) => self.status = format!("Sesi gagal disimpan: {e}"),
+                    Err(e) => {
+                        self.status = oasis::locale::tr1(self.ui_lang, T::SessionSaveFailed, &(e))
+                    }
                 }
             }
             None => {
-                self.status =
-                    "Cookie itu tidak ada SAPISID-nya, bukan sesi login Google. Cek lagi tempelannya."
-                        .into();
+                self.status = self.tr(T::CookieNoSapisid).into();
             }
         }
     }
@@ -1043,7 +1040,7 @@ impl App {
             let _ = oasis::auth::save_session(&s);
             let _ = tx.send(Msg::AuthDone(Ok(s)));
         });
-        self.status = "Login kebaca. Memuat Home personal…".into();
+        self.status = self.tr(T::LoginRead).into();
     }
 
     pub fn create_playlist(&mut self) {
@@ -1056,7 +1053,7 @@ impl App {
         self.playlists
             .push(oasis::model::Playlist::new(name.clone()));
         self.pl_name_text.clear();
-        self.status = format!("Playlist \"{name}\" dibuat.");
+        self.status = oasis::locale::tr1(self.ui_lang, T::PlaylistCreated, &(name));
         self.save_settings();
     }
 
@@ -1079,9 +1076,22 @@ impl App {
                 }
             }
             self.status = if dup == 0 {
-                format!("{added} lagu dari {label} masuk ke {pl_name}.")
+                oasis::locale::tr3(
+                    self.ui_lang,
+                    T::SongsAddedToPlaylist,
+                    &(added),
+                    &(label),
+                    &(pl_name),
+                )
             } else {
-                format!("{added} lagu dari {label} masuk ke {pl_name} ({dup} sudah ada).")
+                oasis::locale::tr4(
+                    self.ui_lang,
+                    T::SongsAddedToPlaylistDup,
+                    &(added),
+                    &(label),
+                    &(pl_name),
+                    &(dup),
+                )
             };
             self.save_settings();
             return;
@@ -1095,16 +1105,18 @@ impl App {
         let title = track.title.clone();
         let pl_name = self.playlists[idx].name.clone();
         if self.playlists[idx].add(track) {
-            self.status = format!("\"{title}\" masuk ke {pl_name}.");
+            self.status =
+                oasis::locale::tr2(self.ui_lang, T::AddedToPlaylist, &(title), &(pl_name));
         } else {
-            self.status = format!("\"{title}\" sudah ada di {pl_name}.");
+            self.status =
+                oasis::locale::tr2(self.ui_lang, T::AlreadyInPlaylist, &(title), &(pl_name));
         }
         self.save_settings();
     }
 
     pub fn spawn_scan(&mut self, folder: String) {
         self.loading = true;
-        self.status = format!("Memindai {folder}…");
+        self.status = oasis::locale::tr1(self.ui_lang, T::ScanningFolder, &(folder));
         let tx = self.tx.clone();
         self.spawn(move || {
             let tracks = oasis::local::scan_folder(std::path::Path::new(&folder));
@@ -1119,12 +1131,12 @@ impl App {
     pub fn check_update(&mut self, manual: bool) {
         if self.update_checking {
             if manual {
-                self.status = "Masih mengecek update…".into();
+                self.status = self.tr(T::StillCheckingUpdates).into();
             }
             return;
         }
         self.update_checking = true;
-        self.status = "Mengecek update…".into();
+        self.status = self.tr(T::CheckingUpdates).into();
         let tx = self.tx.clone();
         self.spawn(move || {
             let result = oasis::updater::fetch_manifest();
@@ -1138,11 +1150,12 @@ impl App {
     /// otomatis (user sudah setuju di popup "Update sekarang").
     pub fn start_update_download(&mut self, manifest: oasis::updater::DesktopManifest) {
         if self.update_downloading {
-            self.status = "Update masih diunduh…".into();
+            self.status = self.tr(T::UpdateDownloading).into();
             return;
         }
         self.update_downloading = true;
-        self.status = format!("Mengunduh Oasis {}…", manifest.version_name);
+        self.status =
+            oasis::locale::tr1(self.ui_lang, T::DownloadingUpdate, &(manifest.version_name));
         let tx = self.tx.clone();
         self.spawn(move || {
             let result = download_update_files(&manifest);
@@ -1158,22 +1171,22 @@ impl App {
     /// jalan sambil lagu tetap muter.
     pub fn apply_update(&mut self) {
         let Some(pending) = self.update_pending.clone() else {
-            self.status = "Tidak ada update yang siap dipasang.".into();
+            self.status = self.tr(T::NoUpdateReady).into();
             return;
         };
         if let Err(e) = oasis::updater::write_pending(&pending) {
-            self.status = format!("Update batal: {e}");
+            self.status = oasis::locale::tr1(self.ui_lang, T::UpdateCancelled, &(e));
             return;
         }
         let exe_dir = std::env::current_exe()
             .ok()
             .and_then(|p| p.parent().map(|d| d.to_path_buf()));
         let Some(helper) = exe_dir.map(|d| d.join("oasis-updater.exe")) else {
-            self.status = "Update batal: folder exe tidak ketemu.".into();
+            self.status = self.tr(T::UpdateCancelledNoExe).into();
             return;
         };
         if !helper.exists() {
-            self.status = "Update batal: oasis-updater.exe tidak ada di samping Oasis.exe.".into();
+            self.status = self.tr(T::UpdateCancelledNoUpdater).into();
             return;
         }
         let pending_path = oasis::updater::pending_path();
@@ -1217,7 +1230,8 @@ impl App {
         if !tracks.is_empty() {
             self.tab = Tab::Local;
             self.local_tracks = tracks;
-            self.status = format!("{} file dari drag-drop.", self.local_tracks.len());
+            self.status =
+                oasis::locale::tr1(self.ui_lang, T::DragDropFiles, &(self.local_tracks.len()));
             self.list_scroll = 0.0;
         }
     }
@@ -1318,7 +1332,7 @@ impl App {
         let hash = oasis::translate::lyrics_hash(&texts);
         let key = oasis::translate::cache_key(&self.lyrics_key, lang, &hash);
         if key == self.translation_key && self.translation.is_some() {
-            self.translation_status = "Terjemahan aktif".into();
+            self.translation_status = self.tr(T::TranslationActive).into();
             return;
         }
         if let Some(cached) = oasis::translate::cached(&key) {
@@ -1326,7 +1340,7 @@ impl App {
                 self.translation = Some(cached);
                 self.translation_key = key;
                 self.translation_loading = false;
-                self.translation_status = "Terjemahan aktif".into();
+                self.translation_status = self.tr(T::TranslationActive).into();
                 return;
             }
         }
@@ -1335,7 +1349,7 @@ impl App {
         }
         self.translation_key = key.clone();
         self.translation_loading = true;
-        self.translation_status = "Menerjemahkan…".into();
+        self.translation_status = self.tr(T::Translating).into();
         let tx = self.tx.clone();
         self.spawn(move || {
             let result = oasis::translate::translate(&texts, lang);
@@ -1379,6 +1393,7 @@ impl App {
         self.detail_menu = false;
         self.timeline_menu = false;
         self.theme_menu = false;
+        self.language_menu = false;
         self.quality_menu = false;
         self.update_popup = false;
         self.lyric_cand_open = false;
@@ -1489,8 +1504,13 @@ impl App {
         self.builder_note.clear();
         self.builder_requested = count;
         self.builder_saved = None;
-        self.status = format!("Membuat playlist {}…", choices.summary());
+        self.status = oasis::locale::tr1(
+            self.ui_lang,
+            T::MakingPlaylist,
+            &(choices.summary_lang(self.ui_lang)),
+        );
         let tx = self.tx.clone();
+        let lang = self.ui_lang;
         self.spawn(move || {
             let mut notes: Vec<String> = Vec::new();
             let mut sources: Vec<Vec<Track>> = Vec::new();
@@ -1498,7 +1518,7 @@ impl App {
             let mut seed_tracks: Vec<Track> = Vec::new();
             match oasis::innertube::search(&queries[0]) {
                 Ok((tracks, _)) => sources.push(tracks),
-                Err(e) => notes.push(format!("pencarian utama gagal: {e}")),
+                Err(e) => notes.push(oasis::locale::tr1(lang, T::BuilderMainSearchFailed, &(e))),
             }
             fetched = 1;
             if !choices.seed.is_empty() {
@@ -1518,14 +1538,21 @@ impl App {
                                     sources.push(tracks);
                                     used += 1;
                                 }
-                                Err(e) => notes.push(format!("radio {} gagal: {e}", seed.title)),
+                                Err(e) => notes.push(oasis::locale::tr2(
+                                    lang,
+                                    T::BuilderRadioFailed,
+                                    &(seed.title),
+                                    &(e),
+                                )),
                             }
                         }
                         if used == 0 {
-                            notes.push("seed tidak ketemu lagunya di YouTube Music".into());
+                            notes.push(tr(lang, T::BuilderSeedNotFound).to_string());
                         }
                     }
-                    Err(e) => notes.push(format!("cari seed gagal: {e}")),
+                    Err(e) => {
+                        notes.push(oasis::locale::tr1(lang, T::BuilderSeedSearchFailed, &(e)))
+                    }
                 }
             }
             match oasis::innertube::categories() {
@@ -1546,7 +1573,9 @@ impl App {
                 for q in queries.iter().skip(1) {
                     match oasis::innertube::search(q) {
                         Ok((tracks, _)) => sources.push(tracks),
-                        Err(e) => notes.push(format!("pencarian cadangan gagal: {e}")),
+                        Err(e) => {
+                            notes.push(oasis::locale::tr1(lang, T::BuilderBackupSearchFailed, &(e)))
+                        }
                     }
                     fetched += 1;
                     let have2: usize = sources.iter().map(|s| s.len()).sum();
@@ -1572,7 +1601,9 @@ impl App {
                 for q in queries.iter().skip(fetched) {
                     match oasis::innertube::search(q) {
                         Ok((t, _)) => extra.push(t),
-                        Err(e) => notes.push(format!("pencarian cadangan gagal: {e}")),
+                        Err(e) => {
+                            notes.push(oasis::locale::tr1(lang, T::BuilderBackupSearchFailed, &(e)))
+                        }
                     }
                 }
                 for seed in seed_tracks.iter().skip(3).take(2) {
@@ -1581,7 +1612,12 @@ impl App {
                     };
                     match oasis::innertube::radio(video_id) {
                         Ok(t) => extra.push(t),
-                        Err(e) => notes.push(format!("radio {} gagal: {e}", seed.title)),
+                        Err(e) => notes.push(oasis::locale::tr2(
+                            lang,
+                            T::BuilderRadioFailed,
+                            &(seed.title),
+                            &(e),
+                        )),
                     }
                 }
                 let (t2, s2) = oasis::builder::merge(
@@ -1607,7 +1643,7 @@ impl App {
     /// Putar hasil builder langsung (tanpa simpan dulu).
     pub fn play_builder(&mut self) {
         if self.builder_results.is_empty() {
-            self.status = "Belum ada hasil buat diputar. Klik Buat playlist dulu.".into();
+            self.status = self.tr(T::BuilderNoResultPlay).into();
             return;
         }
         let list = self.builder_results.clone();
@@ -1621,7 +1657,7 @@ impl App {
     /// disimpan, jangan mendobel playlist.
     pub fn save_builder(&mut self) {
         if self.builder_results.is_empty() {
-            self.status = "Belum ada hasil buat disimpan. Klik Buat playlist dulu.".into();
+            self.status = self.tr(T::BuilderNoResultSave).into();
             return;
         }
         if let Some(idx) = self.builder_saved {
@@ -1630,9 +1666,10 @@ impl App {
                 self.builder_open = false;
                 self.builder_seed_focus = false;
                 self.list_scroll = 0.0;
-                self.status = format!(
-                    "Playlist \"{}\" sudah disimpan sebelumnya.",
-                    self.playlists[idx].name
+                self.status = oasis::locale::tr1(
+                    self.ui_lang,
+                    T::PlaylistAlreadySaved,
+                    &(self.playlists[idx].name),
                 );
                 return;
             }
@@ -1649,7 +1686,7 @@ impl App {
         let idx = self.playlists.len() - 1;
         self.builder_saved = Some(idx);
         self.save_settings();
-        self.status = format!("Playlist \"{name}\" disimpan: {n} lagu.");
+        self.status = oasis::locale::tr2(self.ui_lang, T::PlaylistSaved, &(name), &(n));
         self.pl_open = Some(idx);
         self.builder_open = false;
         self.builder_seed_focus = false;
@@ -1781,7 +1818,7 @@ impl App {
                         self.playlists[i].name = name.clone();
                         self.pl_name_text.clear();
                         self.pl_rename_focus = false;
-                        self.status = format!("Playlist diganti jadi {name}.");
+                        self.status = oasis::locale::tr1(self.ui_lang, T::PlaylistRenamed, &(name));
                         self.save_settings();
                     }
                 }
@@ -1825,7 +1862,11 @@ impl App {
                             });
                             self.open_detail_by_browse(card.title.clone(), card.browse_id.clone());
                             if matches!(&card.kind, oasis::model::CardKind::Album) {
-                                self.status = format!("Membuka album {}…", card.title);
+                                self.status = oasis::locale::tr1(
+                                    self.ui_lang,
+                                    T::OpeningAlbum,
+                                    &(card.title),
+                                );
                             }
                         }
                         HomeCardTarget::ArtistPage => {
@@ -1835,10 +1876,8 @@ impl App {
                             self.play_home_video(&card, &vid);
                         }
                         HomeCardTarget::Unplayable => {
-                            self.status = format!(
-                                "\"{}\" tidak bisa diputar (server tidak kirim id videonya).",
-                                card.title
-                            );
+                            self.status =
+                                oasis::locale::tr1(self.ui_lang, T::Unplayable, &(card.title));
                         }
                     }
                 }
@@ -1899,7 +1938,8 @@ impl App {
             Action::PlPlay(idx) => {
                 if let Some(p) = self.playlists.get(idx) {
                     if p.tracks.is_empty() {
-                        self.status = format!("Playlist {} masih kosong.", p.name);
+                        self.status =
+                            oasis::locale::tr1(self.ui_lang, T::PlaylistStillEmpty, &(p.name));
                     } else {
                         let list = p.tracks.clone();
                         self.queue.set(list, 0);
@@ -1914,7 +1954,7 @@ impl App {
                     if self.pl_open == Some(idx) {
                         self.pl_open = None;
                     }
-                    self.status = format!("Playlist {name} dihapus.");
+                    self.status = oasis::locale::tr1(self.ui_lang, T::PlaylistDeleted, &(name));
                     self.save_settings();
                 }
             }
@@ -1930,7 +1970,7 @@ impl App {
             Action::PlMenuAddToPlaylist => {
                 if let Some(ctx) = self.pl_menu.take() {
                     if ctx.tracks.is_empty() {
-                        self.status = "Playlist ini masih kosong.".into();
+                        self.status = self.tr(T::PlaylistEmpty).into();
                     } else {
                         let label = ctx.title.clone();
                         let tracks = ctx.tracks.clone();
@@ -1955,7 +1995,7 @@ impl App {
                             self.pl_rename_focus = true;
                         }
                         None => {
-                            self.status = "Playlist server tidak bisa diedit dari sini.".into();
+                            self.status = self.tr(T::ServerPlaylistNoEdit).into();
                         }
                     }
                 }
@@ -1967,13 +2007,13 @@ impl App {
                             let bare = id.strip_prefix("VL").unwrap_or(id.as_str());
                             let url = format!("https://music.youtube.com/playlist?list={bare}");
                             if crate::app::copy_text(&url) {
-                                self.status = "Link playlist disalin.".into();
+                                self.status = self.tr(T::PlaylistLinkCopied).into();
                             } else {
-                                self.status = "Gagal menyalin link (clipboard sibuk).".into();
+                                self.status = self.tr(T::CopyLinkFailed).into();
                             }
                         }
                         None => {
-                            self.status = "Playlist lokal tidak punya link.".into();
+                            self.status = self.tr(T::LocalPlaylistNoLink).into();
                         }
                     }
                 }
@@ -1985,7 +2025,7 @@ impl App {
                             self.on_action(Action::PlDelete(i), rect(0.0, 0.0, 0.0, 0.0), 0.0);
                         }
                         None => {
-                            self.status = "Playlist server tidak bisa dihapus dari sini.".into();
+                            self.status = self.tr(T::ServerPlaylistNoDelete).into();
                         }
                     }
                 }
@@ -2008,7 +2048,7 @@ impl App {
                 if let Some(open) = self.pl_open {
                     if let Some(p) = self.playlists.get_mut(open) {
                         if p.remove(idx) {
-                            self.status = "Lagu dikeluarkan dari playlist.".into();
+                            self.status = self.tr(T::SongRemovedPlaylist).into();
                             self.save_settings();
                         }
                     }
@@ -2069,7 +2109,7 @@ impl App {
                 self.list_scroll = 0.0;
                 self.nav.push(oasis::nav::Route::Local);
                 if self.local_tracks.is_empty() && self.local_folder.is_none() {
-                    self.status = "Buka folder musikmu, atau drag-drop file ke sini.".into();
+                    self.status = self.tr(T::OpenFolderHint).into();
                 }
             }
             Action::SearchBox => self.search_focus = true,
@@ -2125,9 +2165,9 @@ impl App {
                 // v0.1.56 fix batch 11 W2: flip tombol mode.
                 self.icon_anim_mode(next);
                 self.status = match self.queue.repeat {
-                    Repeat::Off => "Repeat mati.".into(),
-                    Repeat::All => "Repeat semua.".into(),
-                    Repeat::One => "Repeat lagu ini.".into(),
+                    Repeat::Off => self.tr(T::RepeatOffStatus).into(),
+                    Repeat::All => self.tr(T::RepeatAllStatus).into(),
+                    Repeat::One => self.tr(T::RepeatOneStatus).into(),
                 };
                 self.save_settings();
             }
@@ -2183,16 +2223,14 @@ impl App {
             Action::AuthCookieSave => self.save_cookie_login(),
             Action::AuthBrowser => {
                 open_browser("https://music.youtube.com/");
-                self.status =
-                    "Login di browser itu, lalu tempel cookie sesinya di panel ini.".into();
+                self.status = self.tr(T::LoginInBrowser).into();
             }
             Action::AuthLogout => {
                 oasis::auth::delete_session();
                 self.auth = None;
                 self.auth_panel = false;
                 self.auth_focus = false;
-                self.status =
-                    "Logout. Mode tamu tetap full: Home umum, cari, playlist lokal.".into();
+                self.status = self.tr(T::LoggedOut).into();
                 self.home_requested = false;
                 self.home_sections.clear();
                 self.load_home();
@@ -2333,7 +2371,7 @@ impl App {
                 self.more_menu = false;
                 if self.queue_expanded {
                     self.queue_expanded = false;
-                    self.status = "Kembali ke Now Playing.".into();
+                    self.status = self.tr(T::BackToNowPlaying).into();
                 } else {
                     self.queue_open = true;
                     self.queue_collapsed = false;
@@ -2342,7 +2380,7 @@ impl App {
                         self.np_overlay_open = true;
                     }
                     self.queue_expanded = true;
-                    self.status = "Antrean penuh — Esc / Kembali buat balik ke Now Playing.".into();
+                    self.status = self.tr(T::QueueFullHint).into();
                 }
                 self.save_settings();
             }
@@ -2382,9 +2420,9 @@ impl App {
                 // (lagu sekarang tetap jalan).
                 let n = self.queue.clear_except_current();
                 self.status = if n == 0 {
-                    "Antrean sudah tinggal lagu yang diputar.".into()
+                    self.tr(T::QueueOnlyCurrent).into()
                 } else {
-                    format!("Antrean dibersihkan ({n} lagu dihapus, yang diputar tetap).")
+                    oasis::locale::tr1(self.ui_lang, T::QueueCleared, &(n))
                 };
                 self.save_settings();
             }
@@ -2410,11 +2448,12 @@ impl App {
                             self.engine.send(Cmd::Stop);
                             self.playing = false;
                             self.started = false;
-                            self.status = "Antrean habis.".into();
+                            self.status = self.tr(T::QueueEmptyStatus).into();
                             self.smtc_state();
                         }
                     } else {
-                        self.status = format!("Dihapus dari antrean: {title}.");
+                        self.status =
+                            oasis::locale::tr1(self.ui_lang, T::RemovedFromQueue, &(title));
                     }
                     self.save_settings();
                 }
@@ -2484,13 +2523,12 @@ impl App {
                 self.sleep_menu = false;
                 if min == 0 {
                     self.sleep_until = None;
-                    self.status = "Sleep timer mati.".into();
+                    self.status = self.tr(T::SleepTimerOff).into();
                 } else {
                     self.sleep_until = Some(
                         std::time::Instant::now() + std::time::Duration::from_secs(min as u64 * 60),
                     );
-                    self.status =
-                        format!("Sleep timer {min} menit: musik pause sendiri sesudah itu.");
+                    self.status = oasis::locale::tr1(self.ui_lang, T::SleepTimerSet, &(min));
                 }
             }
             Action::FullscreenToggle => {
@@ -2512,14 +2550,14 @@ impl App {
                 self.np_mode = m.min(4);
                 self.np_menu = false;
                 if self.np_mode == 3 {
-                    self.mv_status = "Nyari MV resmi…".into();
+                    self.mv_status = self.tr(T::LookingForMv).into();
                     if let Some(t) = self.current_track() {
                         let tx = self.tx.clone();
                         self.spawn(move || {
                             let _ = tx.send(Msg::MvDone(oasis::innertube::find_music_video(&t)));
                         });
                     } else {
-                        self.mv_status = "Belum ada lagu buat dicari MV-nya.".into();
+                        self.mv_status = self.tr(T::NoSongForMv).into();
                     }
                 }
                 self.save_settings();
@@ -2567,7 +2605,7 @@ impl App {
                 self.translation = None;
                 self.translation_key.clear();
                 self.translation_status.clear();
-                self.status = "Cache terjemahan dihapus.".into();
+                self.status = self.tr(T::TranslateCacheCleared).into();
                 self.maybe_load_translation();
             }
             Action::MiniToggle => self.toggle_mini(),
@@ -2611,7 +2649,9 @@ impl App {
                         Source::YouTube { video_id } => {
                             format!("Link lagu: https://music.youtube.com/watch?v={video_id}")
                         }
-                        Source::Local { path } => format!("File lokal: {path}"),
+                        Source::Local { path } => {
+                            oasis::locale::tr1(self.ui_lang, T::LocalFilePath, &(path))
+                        }
                     };
                 }
             }
@@ -2672,7 +2712,7 @@ impl App {
                 self.save_settings();
                 // Kabar sukses/fallback datang dari engine
                 // (output_seq di tick), bukan diklaim di sini.
-                self.status = "Pindah output audio…".into();
+                self.status = self.tr(T::SwitchingOutput).into();
             }
             Action::SetRadius(i) => {
                 self.radius_factor = [0.7, 1.0, 1.3][(i as usize).min(2)];
@@ -2738,6 +2778,32 @@ impl App {
                 self.empty_bmp = None;
                 self.save_settings();
             }
+            // fix21: Bahasa UI — ganti langsung berlaku tanpa
+            // restart (semua draw membaca App::tr tiap frame).
+            Action::LanguageMenu => {
+                self.language_menu = !self.language_menu;
+                self.language_menu_xy = (r.left, r.bottom - TITLEBAR_H);
+                if self.language_menu {
+                    self.queue_open = false;
+                    self.sleep_menu = false;
+                    self.more_menu = false;
+                    self.output_menu = false;
+                    self.np_menu = false;
+                    self.detail_menu = false;
+                    self.translate_menu = false;
+                    self.timeline_menu = false;
+                    self.theme_menu = false;
+                    self.quality_menu = false;
+                }
+            }
+            Action::SetLanguage(i) => {
+                self.ui_lang = match i {
+                    1 => oasis::locale::Lang::En,
+                    _ => oasis::locale::Lang::Id,
+                };
+                self.language_menu = false;
+                self.save_settings();
+            }
             Action::TimelineMenu => {
                 self.timeline_menu = !self.timeline_menu;
                 self.timeline_menu_xy = (r.left, r.bottom - TITLEBAR_H);
@@ -2749,6 +2815,7 @@ impl App {
                     self.np_menu = false;
                     self.detail_menu = false;
                     self.translate_menu = false;
+                    self.language_menu = false;
                 }
             }
             Action::TimelinePick(i) => {
@@ -2768,6 +2835,7 @@ impl App {
                     self.detail_menu = false;
                     self.translate_menu = false;
                     self.timeline_menu = false;
+                    self.language_menu = false;
                     self.quality_menu = false;
                 }
             }
@@ -2784,6 +2852,7 @@ impl App {
                     self.translate_menu = false;
                     self.timeline_menu = false;
                     self.theme_menu = false;
+                    self.language_menu = false;
                 }
             }
             Action::Crossfade => {
@@ -2865,12 +2934,12 @@ impl App {
                 self.quality_stream = i.min(2);
                 oasis::innertube::set_quality(self.quality_stream);
                 self.save_settings();
-                self.status = "Kualitas streaming berlaku lagu berikutnya.".into();
+                self.status = self.tr(T::QualityAppliesNext).into();
             }
             Action::SetVideoQuality(i) => {
                 self.video_quality = i.min(1);
                 self.save_settings();
-                self.status = "Kualitas video MV tersimpan; decode MV desktop belum ada.".into();
+                self.status = self.tr(T::MvQualitySaved).into();
             }
             Action::ClearCache => {
                 let n = self.thumbs.len()
@@ -2884,7 +2953,7 @@ impl App {
                 self.thumb_retry_at.clear();
                 self.thumb_dead.clear();
                 self.icon_cache.clear();
-                self.cache_status = format!("Cache dibersihkan ({n} entri cover/warna).");
+                self.cache_status = oasis::locale::tr1(self.ui_lang, T::CacheClearedCount, &(n));
                 self.status = self.cache_status.clone();
             }
             Action::CheckUpdate => {
@@ -2899,7 +2968,7 @@ impl App {
                     self.start_update_download(manifest);
                 } else {
                     self.update_popup = false;
-                    self.status = "Tidak ada update yang bisa diunduh.".into();
+                    self.status = self.tr(T::NoUpdateDownloadable).into();
                 }
             }
             // ---- Batch 0.1.46: history, radio, artis, unduh,
@@ -2931,9 +3000,7 @@ impl App {
                         Source::YouTube { video_id } => {
                             self.start_radio(video_id, format!("{} Radio", t.title), false)
                         }
-                        Source::Local { .. } => {
-                            self.status = "Radio butuh lagu streaming, bukan file lokal.".into()
-                        }
+                        Source::Local { .. } => self.status = self.tr(T::RadioNeedsStream).into(),
                     }
                 }
             }
@@ -2971,7 +3038,7 @@ impl App {
                 if let Some(t) = self.add_menu.take() {
                     let title = t.title.clone();
                     self.queue.insert_next(t);
-                    self.status = format!("\"{title}\" diputar berikutnya.");
+                    self.status = oasis::locale::tr1(self.ui_lang, T::PlayNext, &(title));
                     self.save_settings();
                 }
             }
@@ -2979,7 +3046,7 @@ impl App {
                 if let Some(t) = self.add_menu.take() {
                     let title = t.title.clone();
                     self.queue.append(vec![t]);
-                    self.status = format!("\"{title}\" masuk antrean.");
+                    self.status = oasis::locale::tr1(self.ui_lang, T::AddedToQueue, &(title));
                     self.save_settings();
                 }
             }
@@ -2992,10 +3059,11 @@ impl App {
                 if let Some(t) = self.add_menu.take() {
                     if let Some(i) = self.pinned_home.iter().position(|p| p.key() == t.key()) {
                         self.pinned_home.remove(i);
-                        self.status = format!("\"{}\" dilepas dari Home.", t.title);
+                        self.status =
+                            oasis::locale::tr1(self.ui_lang, T::UnpinnedFromHome, &(t.title));
                     } else {
                         self.pinned_home.push(t.clone());
-                        self.status = format!("\"{}\" disematkan di Home.", t.title);
+                        self.status = oasis::locale::tr1(self.ui_lang, T::PinnedToHome, &(t.title));
                     }
                     self.save_settings();
                 }
@@ -3017,7 +3085,7 @@ impl App {
                             self.do_search();
                         }
                         Source::Local { .. } => {
-                            self.status = "File lokal tidak punya halaman album.".into();
+                            self.status = self.tr(T::LocalNoAlbumPage).into();
                         }
                     }
                 }
@@ -3031,13 +3099,13 @@ impl App {
                     match oasis::track_share_url(vid) {
                         Some(url) => {
                             if crate::app::copy_text(&url) {
-                                self.status = "Link lagu disalin.".into();
+                                self.status = self.tr(T::SongLinkCopied).into();
                             } else {
-                                self.status = "Gagal menyalin link (clipboard sibuk).".into();
+                                self.status = self.tr(T::CopyLinkFailed).into();
                             }
                         }
                         None => {
-                            self.status = "Lagu lokal tidak punya link.".into();
+                            self.status = self.tr(T::LocalSongNoLink).into();
                         }
                     }
                 }
@@ -3085,14 +3153,14 @@ impl App {
                         .remove(&k)
                         .unwrap_or_else(|| k.clone());
                     self.save_settings();
-                    self.status = format!("\"{name}\" ditampilkan lagi di Home.");
+                    self.status = oasis::locale::tr1(self.ui_lang, T::ShownInHome, &(name));
                 }
             }
             Action::UnhideArtist(i) => {
                 if i < self.hidden_artists.len() {
                     let a = self.hidden_artists.remove(i);
                     self.save_settings();
-                    self.status = format!("Artis {a} ditampilkan lagi di Home.");
+                    self.status = oasis::locale::tr1(self.ui_lang, T::ArtistShownInHome, &(a));
                 }
             }
             Action::QueueDrag(i) => {
@@ -3118,8 +3186,7 @@ impl App {
                     let key = t.key();
                     if self.lyric_mappings.remove(&key).is_some() {
                         self.save_settings();
-                        self.status =
-                            "Pilihan lirik manual dihapus, balik ke lirik otomatis.".into();
+                        self.status = self.tr(T::ManualLyricsCleared).into();
                         self.refetch_lyrics();
                     }
                 }
@@ -3132,7 +3199,7 @@ impl App {
                 let total = self.downloads.len();
                 self.downloads.clear();
                 self.save_settings();
-                self.status = format!("{n} dari {total} file unduhan dihapus.");
+                self.status = oasis::locale::tr2(self.ui_lang, T::DownloadsRemoved, &(n), &(total));
                 if self.detail.as_ref().map(|d| d.title.as_str()) == Some("Downloaded") {
                     self.open_downloads_detail();
                 }
@@ -3143,7 +3210,8 @@ impl App {
                     self.search_text = cat.title.clone();
                     self.search_focus = false;
                     self.loading = true;
-                    self.status = format!("Membuka kategori {}…", cat.title);
+                    self.status =
+                        oasis::locale::tr1(self.ui_lang, T::OpeningCategory, &(cat.title));
                     let tx = self.tx.clone();
                     let params = cat.params.clone();
                     self.spawn(move || {
@@ -3370,7 +3438,7 @@ impl App {
             if self.queue.current().is_some() {
                 self.play_current();
             } else {
-                self.status = "Pilih lagu dulu.".into();
+                self.status = self.tr(T::PickSongFirst).into();
             }
             return;
         }
@@ -3415,14 +3483,14 @@ impl App {
                 None => {
                     self.playing = false;
                     self.started = false;
-                    self.status = "Antrean habis.".into();
+                    self.status = self.tr(T::QueueEmptyStatus).into();
                     self.smtc_state();
                 }
             }
         } else {
             self.playing = false;
             self.started = false;
-            self.status = "Antrean habis.".into();
+            self.status = self.tr(T::QueueEmptyStatus).into();
             self.smtc_state();
         }
     }
@@ -3525,7 +3593,12 @@ impl App {
         self.cover_key = track.key();
         self.cover_bmp = None;
         self.cover_bytes = None;
-        self.status = format!("Memutar {} — {}", track.title, track.artist);
+        self.status = oasis::locale::tr2(
+            self.ui_lang,
+            T::NowPlayingStatus,
+            &(track.title),
+            &(track.artist),
+        );
         if let Some(smtc) = &self.smtc {
             smtc.update_track(&track.title, &track.artist, &track.album, None);
             smtc.update_state(
@@ -3592,7 +3665,7 @@ impl App {
             }
             Source::YouTube { video_id } => {
                 self.loading = true;
-                self.status = format!("Mengambil stream {}…", track.title);
+                self.status = oasis::locale::tr1(self.ui_lang, T::FetchingStream, &(track.title));
                 let tx = self.tx.clone();
                 let key = track.key();
                 let vid = video_id.clone();
@@ -3821,7 +3894,7 @@ impl App {
             if let Some(p) = self.playlists.iter_mut().find(|p| p.name == "Lagu Disukai") {
                 p.tracks.retain(|x| x.key() != t.key());
             }
-            self.status = format!("\"{}\" dikeluarkan dari Lagu Disukai.", t.title);
+            self.status = oasis::locale::tr1(self.ui_lang, T::RemovedFromLiked, &(t.title));
         } else {
             if !self.playlists.iter().any(|p| p.name == "Lagu Disukai") {
                 self.playlists
@@ -3830,7 +3903,7 @@ impl App {
             if let Some(p) = self.playlists.iter_mut().find(|p| p.name == "Lagu Disukai") {
                 p.tracks.push(t.clone());
             }
-            self.status = format!("\"{}\" masuk Lagu Disukai.", t.title);
+            self.status = oasis::locale::tr1(self.ui_lang, T::AddedToLiked, &(t.title));
         }
         self.save_settings();
         // v0.1.56 fix batch 11 W2: heart pop — cuma kalau
@@ -3944,7 +4017,7 @@ impl App {
             .as_ref()
             .map(|d| (d.title.clone(), d.tracks.clone()))
         else {
-            self.status = "Buka dulu playlistnya.".into();
+            self.status = self.tr(T::OpenPlaylistFirst).into();
             return;
         };
         let (browse_id, local_idx) = if let Some(i) = self.pl_open {
@@ -3989,10 +4062,11 @@ impl App {
             }
         }
         if n == 0 {
-            self.status = "Semua lagu playlist ini sudah diunduh.".into();
+            self.status = self.tr(T::PlaylistAllDownloaded).into();
             return;
         }
-        self.status = format!("Mengunduh {n} lagu dari {}…", ctx.title);
+        self.status =
+            oasis::locale::tr2(self.ui_lang, T::DownloadingFromPlaylist, &(n), &(ctx.title));
         self.start_next_download();
     }
 
@@ -4021,10 +4095,7 @@ impl App {
         self.artist_page = None;
         self.list_scroll = 0.0;
         self.search_focus = true;
-        self.status = format!(
-            "Cari lagu, lalu ⋮ lagu -> Tambah ke playlist buat masukin ke {}.",
-            ctx.title
-        );
+        self.status = oasis::locale::tr1(self.ui_lang, T::AddToPlaylistHint, &(ctx.title));
     }
 
     /// Kirim impor playlist dari link (v0.1.52): YouTube =
@@ -4037,13 +4108,11 @@ impl App {
         let link = self.import_link_text.trim().to_string();
         let name = self.import_name_text.trim().to_string();
         let Some((kind, id)) = oasis::parse_playlist_link(&link) else {
-            self.status = "Link bukan playlist — tempel link playlist YouTube (music.youtube.com/playlist?list=...).".into();
+            self.status = self.tr(T::LinkNotPlaylist).into();
             return;
         };
         if kind == "spotify" {
-            self.status =
-                "Impor Spotify belum didukung — baru link playlist YouTube yang bisa diimpor."
-                    .into();
+            self.status = self.tr(T::ImportSpotifyNo).into();
             return;
         }
         let browse_id = if id.starts_with("VL") {
@@ -4052,7 +4121,7 @@ impl App {
             format!("VL{id}")
         };
         self.import_busy = true;
-        self.status = "Mengimpor playlist…".into();
+        self.status = self.tr(T::ImportingPlaylist).into();
         let tx = self.tx.clone();
         let session = self.auth.clone();
         self.spawn(move || {
@@ -4508,7 +4577,7 @@ impl App {
                 self.playing = false;
                 self.smtc_push(oasis::playback::PlaybackState::Paused);
             }
-            self.status = "Sleep timer habis, musik di-pause.".into();
+            self.status = self.tr(T::SleepTimerDone).into();
         }
         // Posisi window berubah (move/resize/maximize): simpan
         // sesudah diam 600ms, bukan tiap event WM_MOVE (tulis
@@ -4602,9 +4671,10 @@ impl App {
                             .map(|t| t.title.clone())
                             .unwrap_or_default()
                     ));
-                    self.status = format!(
-                        "Stream putus di {} — mencoba lagi dari posisi itu…",
-                        oasis::fmt_dur(pos)
+                    self.status = oasis::locale::tr1(
+                        self.ui_lang,
+                        T::StreamDroppedRetry,
+                        &(oasis::fmt_dur(pos)),
                     );
                     self.play_current_at(pos);
                 }
@@ -4902,9 +4972,14 @@ impl App {
                     let pls: usize = sections.iter().map(|s| s.playlists.len()).sum();
                     self.status = note.unwrap_or_else(|| {
                         if self.auth.is_some() {
-                            format!("Home personal: {songs} lagu + {pls} playlist dari akunmu.")
+                            oasis::locale::tr2(
+                                self.ui_lang,
+                                T::HomePersonalStatus,
+                                &(songs),
+                                &(pls),
+                            )
                         } else {
-                            format!("Home: {songs} lagu + {pls} playlist rekomendasi umum. Personal butuh login Google.")
+                            oasis::locale::tr2(self.ui_lang, T::HomeGuestStatus, &(songs), &(pls))
                         }
                     });
                     self.home_sections = sections;
@@ -4917,13 +4992,18 @@ impl App {
                 }
                 Msg::HomeDone(Err(e), _) => {
                     self.loading = false;
-                    self.status = format!("Home gagal dimuat: {e}");
+                    self.status = oasis::locale::tr1(self.ui_lang, T::HomeLoadFailed, &(e));
                 }
                 Msg::PlaylistTracksDone { title, result } => {
                     self.loading = false;
                     match result {
                         Ok(tracks) => {
-                            self.status = format!("Playlist {title}: {} lagu.", tracks.len());
+                            self.status = oasis::locale::tr2(
+                                self.ui_lang,
+                                T::PlaylistTrackCount,
+                                &(title),
+                                &(tracks.len()),
+                            );
                             self.fetch_thumbs_for(&tracks);
                             self.detail = Some(Detail {
                                 title,
@@ -4948,7 +5028,8 @@ impl App {
                             self.featured_play = 0;
                         }
                         Err(e) => {
-                            self.status = format!("Playlist gagal dibuka: {e}");
+                            self.status =
+                                oasis::locale::tr1(self.ui_lang, T::PlaylistOpenFailed, &(e));
                             self.featured_play = 0;
                         }
                     }
@@ -4962,7 +5043,7 @@ impl App {
                     match result {
                         Ok(tracks) => {
                             if tracks.is_empty() {
-                                self.status = "Playlist itu kosong / tidak bisa dibaca.".into();
+                                self.status = self.tr(T::PlaylistUnreadable).into();
                             } else {
                                 let title = if name.is_empty() {
                                     format!("Playlist impor {}", self.playlists.len() + 1)
@@ -4976,11 +5057,16 @@ impl App {
                                 let n = pl.tracks.len();
                                 self.playlists.push(pl);
                                 self.save_settings();
-                                self.status = format!("Playlist {title} diimpor ({n} lagu).");
+                                self.status = oasis::locale::tr2(
+                                    self.ui_lang,
+                                    T::PlaylistImported,
+                                    &(title),
+                                    &(n),
+                                );
                             }
                         }
                         Err(e) => {
-                            self.status = format!("Impor gagal: {e}");
+                            self.status = oasis::locale::tr1(self.ui_lang, T::ImportFailed, &(e));
                         }
                     }
                 }
@@ -5003,24 +5089,25 @@ impl App {
                     if visitor.is_some() {
                         self.visitor = visitor;
                     }
-                    self.status = format!("{} lagu ketemu.", tracks.len());
+                    self.status = oasis::locale::tr1(self.ui_lang, T::SongsFound, &(tracks.len()));
                     self.yt_results = tracks;
                     self.list_scroll = 0.0;
                     self.fetch_thumbs_for(&self.yt_results.clone());
                 }
                 Msg::SearchDone(Err(e)) => {
                     self.loading = false;
-                    self.status = format!("Pencarian gagal: {e}");
+                    self.status = oasis::locale::tr1(self.ui_lang, T::SearchFailed, &(e));
                 }
                 Msg::CategoriesDone(Ok(cats)) => {
                     self.explore_categories = cats;
-                    self.status = format!(
-                        "Jelajah: {} kategori dari YouTube Music.",
-                        self.explore_categories.len()
+                    self.status = oasis::locale::tr1(
+                        self.ui_lang,
+                        T::BrowseCategories,
+                        &(self.explore_categories.len()),
                     );
                 }
                 Msg::CategoriesDone(Err(e)) => {
-                    self.status = format!("Kategori Jelajah gagal dimuat: {e}");
+                    self.status = oasis::locale::tr1(self.ui_lang, T::BrowseCategoriesFailed, &(e));
                 }
                 Msg::CatCoverDone { params, cover } => {
                     self.explore_covers.insert(params, cover);
@@ -5035,20 +5122,23 @@ impl App {
                                 // antrean yang sedang jalan).
                                 let n = tracks.len();
                                 self.queue.append(tracks);
-                                self.status = format!(
-                                    "Autoplay: radio menambah {n} lagu sejenis ke antrean."
-                                );
+                                self.status =
+                                    oasis::locale::tr1(self.ui_lang, T::AutoplayAdded, &(n));
                                 self.save_settings();
                                 self.next_track(true);
                             } else {
                                 self.queue.set(tracks.clone(), 0);
-                                self.status = format!("Radio: {} lagu sejenis.", tracks.len());
+                                self.status = oasis::locale::tr1(
+                                    self.ui_lang,
+                                    T::RadioSimilar,
+                                    &(tracks.len()),
+                                );
                                 self.fetch_thumbs_for(&tracks);
                                 self.play_current();
                             }
                         }
                         Err(e) => {
-                            self.status = format!("Radio gagal: {e}");
+                            self.status = oasis::locale::tr1(self.ui_lang, T::RadioFailed, &(e));
                         }
                     }
                 }
@@ -5060,10 +5150,11 @@ impl App {
                                 browse_id: page.browse_id.clone(),
                                 name: page.name.clone(),
                             });
-                            self.status = format!(
-                                "Artis {}: {} lagu teratas.",
-                                page.name,
-                                page.top_songs.len()
+                            self.status = oasis::locale::tr2(
+                                self.ui_lang,
+                                T::ArtistTopSongs,
+                                &(page.name),
+                                &(page.top_songs.len()),
                             );
                             self.fetch_thumbs_for(&page.top_songs.clone());
                             self.artist_page = Some(page);
@@ -5072,7 +5163,8 @@ impl App {
                             self.list_scroll = 0.0;
                         }
                         Err(e) => {
-                            self.status = format!("Halaman artis gagal: {e}");
+                            self.status =
+                                oasis::locale::tr1(self.ui_lang, T::ArtistPageFailed, &(e));
                         }
                     }
                 }
@@ -5083,7 +5175,7 @@ impl App {
                     }
                     self.lyric_candidates = cands;
                     if self.lyric_candidates.is_empty() {
-                        self.status = "LRCLIB tidak menemukan kandidat lirik buat lagu ini.".into();
+                        self.status = self.tr(T::LrclibNoCandidates).into();
                     }
                 }
                 Msg::DownloadDone(result) => {
@@ -5093,10 +5185,11 @@ impl App {
                             self.downloads.retain(|d| d.video_id != rec.video_id);
                             self.downloads.push(rec.clone());
                             self.save_settings();
-                            self.status = format!(
-                                "Download selesai: {} ({}), bisa diputar offline.",
-                                rec.title,
-                                oasis::downloads::fmt_bytes(rec.bytes)
+                            self.status = oasis::locale::tr2(
+                                self.ui_lang,
+                                T::DownloadDone,
+                                &(rec.title),
+                                &(oasis::downloads::fmt_bytes(rec.bytes)),
                             );
                             if self.detail.as_ref().map(|d| d.title.as_str()) == Some("Downloaded")
                             {
@@ -5104,7 +5197,7 @@ impl App {
                             }
                         }
                         Err(e) => {
-                            self.status = format!("Download gagal: {e}");
+                            self.status = oasis::locale::tr1(self.ui_lang, T::DownloadFailed, &(e));
                         }
                     }
                     // v0.1.52: antrean unduh playlist lanjut
@@ -5124,13 +5217,16 @@ impl App {
                     self.builder_requested = requested;
                     let got = tracks.len();
                     let mut note = if got >= requested {
-                        format!("Dapat {got} lagu sesuai permintaan.")
+                        oasis::locale::tr1(self.ui_lang, T::BuilderGotAll, &(got))
                     } else if got == 0 {
-                        "Tidak ada lagu yang ketemu. Coba ubah mood/genre, atau Cari lagi."
-                            .to_string()
+                        self.tr(T::BuilderGotNone).to_string()
                     } else {
-                        format!(
-                            "Dapat {got} dari {requested} yang diminta, {skipped} dilewati (duplikat/filter)."
+                        oasis::locale::tr3(
+                            self.ui_lang,
+                            T::BuilderGotSome,
+                            &(got),
+                            &(requested),
+                            &(skipped),
                         )
                     };
                     if !notes.is_empty() {
@@ -5151,29 +5247,39 @@ impl App {
                             ) {
                                 self.update_manifest = Some(manifest.clone());
                                 self.update_popup = true;
-                                self.update_last_result =
-                                    format!("Update {} tersedia", manifest.version_name);
-                                self.status =
-                                    format!("Update Oasis {} tersedia.", manifest.version_name);
+                                self.update_last_result = oasis::locale::tr1(
+                                    self.ui_lang,
+                                    T::UpdateAvailable,
+                                    &(manifest.version_name),
+                                );
+                                self.status = oasis::locale::tr1(
+                                    self.ui_lang,
+                                    T::UpdateOasisAvailable,
+                                    &(manifest.version_name),
+                                );
                             } else {
                                 self.update_manifest = Some(manifest.clone());
-                                self.update_last_result = format!(
-                                    "Sudah terbaru ({} / {}, live {} / {})",
-                                    oasis::updater::current_version_name(),
-                                    oasis::updater::current_version_code(),
-                                    manifest.version_name,
-                                    manifest.version_code
+                                self.update_last_result = oasis::locale::tr4(
+                                    self.ui_lang,
+                                    T::AlreadyLatestDetail,
+                                    &(oasis::updater::current_version_name()),
+                                    &(oasis::updater::current_version_code()),
+                                    &(manifest.version_name),
+                                    &(manifest.version_code),
                                 );
-                                self.status = format!(
-                                    "Oasis sudah versi terbaru ({}).",
-                                    oasis::updater::current_version_name()
+                                self.status = oasis::locale::tr1(
+                                    self.ui_lang,
+                                    T::AlreadyLatest,
+                                    &(oasis::updater::current_version_name()),
                                 );
                             }
                         }
                         Err(e) => {
-                            self.update_last_result = format!("Cek gagal: {e}");
+                            self.update_last_result =
+                                oasis::locale::tr1(self.ui_lang, T::UpdateCheckFailedShort, &(e));
                             if manual {
-                                self.status = format!("Cek update gagal: {e}");
+                                self.status =
+                                    oasis::locale::tr1(self.ui_lang, T::UpdateCheckFailed, &(e));
                             }
                         }
                     }
@@ -5185,7 +5291,7 @@ impl App {
                         Ok(pending) => {
                             self.update_pending = Some(pending);
                             self.update_popup = false;
-                            self.status = "Update sudah diunduh, Oasis restart buat pasang.".into();
+                            self.status = self.tr(T::UpdateDownloadedRestart).into();
                             // User sudah setuju di popup "Update
                             // sekarang": pasang langsung (app keluar,
                             // musik berhenti, helper ganti exe).
@@ -5193,8 +5299,9 @@ impl App {
                         }
                         Err(e) => {
                             self.update_popup = false;
-                            self.update_last_result = format!("Unduh gagal: {e}");
-                            self.status = format!("Update gagal: {e}");
+                            self.update_last_result =
+                                oasis::locale::tr1(self.ui_lang, T::UpdateDownloadFailed, &(e));
+                            self.status = oasis::locale::tr1(self.ui_lang, T::UpdateFailed, &(e));
                             self.save_settings();
                         }
                     }
@@ -5259,7 +5366,12 @@ impl App {
                             });
                             self.playing = true;
                             if let Some(t) = self.current_track() {
-                                self.status = format!("Memutar {} — {}", t.title, t.artist);
+                                self.status = oasis::locale::tr2(
+                                    self.ui_lang,
+                                    T::NowPlayingStatus,
+                                    &(t.title),
+                                    &(t.artist),
+                                );
                             }
                             // Seek yang diminta pas loading baru
                             // diterapkan ke lagu ini sekarang.
@@ -5280,9 +5392,8 @@ impl App {
                             self.started = false;
                             self.smtc_push(oasis::playback::PlaybackState::Stopped);
                             oasis::settings::log_error(&format!("stream gagal diambil: {e}"));
-                            self.status = format!(
-                                "Stream YouTube Music gagal diambil ({e}). Coba lagu lain atau cari ulang."
-                            );
+                            self.status =
+                                oasis::locale::tr1(self.ui_lang, T::StreamFetchFailed, &(e));
                         }
                     }
                 }
@@ -5290,9 +5401,14 @@ impl App {
                     self.loading = false;
                     self.local_folder = Some(folder.clone());
                     self.status = if tracks.is_empty() {
-                        format!("Tidak ada file audio di {folder}.")
+                        oasis::locale::tr1(self.ui_lang, T::NoAudioFiles, &(folder))
                     } else {
-                        format!("{} lagu lokal dari {folder}.", tracks.len())
+                        oasis::locale::tr2(
+                            self.ui_lang,
+                            T::LocalSongsFrom,
+                            &(tracks.len()),
+                            &(folder),
+                        )
                     };
                     self.local_tracks = tracks;
                     self.list_scroll = 0.0;
@@ -5329,13 +5445,17 @@ impl App {
                                 if r.lines.len() == n {
                                     self.translation = Some(r.lines);
                                     self.translation_status = if r.same_language {
-                                        format!("Lirik sudah berbahasa {lang_label}")
+                                        oasis::locale::tr1(
+                                            self.ui_lang,
+                                            T::LyricsAlreadyLang,
+                                            &(lang_label),
+                                        )
                                     } else {
-                                        "Terjemahan aktif".into()
+                                        self.tr(T::TranslationActive).into()
                                     };
                                 } else {
                                     self.translation_status =
-                                        "Terjemahan gagal: jumlah baris tidak sama".into();
+                                        self.tr(T::TranslationFailedLines).into();
                                 }
                             }
                             Err(e) => {
@@ -5469,13 +5589,13 @@ impl App {
                         self.auth_panel = false;
                         self.auth_focus = false;
                         let name = if session.account_name.is_empty() {
-                            "akun YouTube".to_string()
+                            self.tr(T::YtAccountFallback).to_string()
                         } else {
                             session.account_name.clone()
                         };
                         self.auth = Some(session);
                         self.fetch_account_photo();
-                        self.status = format!("Login sebagai {name}. Memuat Home personal…");
+                        self.status = oasis::locale::tr1(self.ui_lang, T::LoggedInAs, &(name));
                         self.home_requested = false;
                         self.home_sections.clear();
                         self.load_home();
@@ -5484,15 +5604,13 @@ impl App {
                 Msg::AuthDone(Err(e)) => {
                     self.auth_busy = false;
                     self.auth_panel = true;
-                    self.status = format!("Login simpel gagal: {e} Cara cadangan di panel ini, mode tamu tetap jalan.");
+                    self.status = oasis::locale::tr1(self.ui_lang, T::SimpleLoginFailed, &(e));
                 }
                 Msg::AuthWindowClosed => {
                     if self.auth.is_none() && self.auth_busy {
                         self.auth_busy = false;
                         self.auth_panel = true;
-                        self.status =
-                            "Jendela login ditutup sebelum login. Coba lagi, atau pakai cara cadangan di panel ini."
-                                .into();
+                        self.status = self.tr(T::LoginWindowClosed).into();
                     }
                 }
                 Msg::PickedFolder(Some(folder)) => {
@@ -5502,9 +5620,9 @@ impl App {
                 Msg::PickedFolder(None) => {}
                 Msg::MvDone(res) => {
                     self.mv_status = match res {
-                        Ok(Some(mv)) => format!("MV resmi ketemu: {} — decode samar desktop belum, latar cover samar dulu.", mv.title),
-                        Ok(None) => "MV resmi nggak ketemu buat lagu ini.".into(),
-                        Err(e) => format!("Cari MV gagal: {e}"),
+                        Ok(Some(mv)) => oasis::locale::tr1(self.ui_lang, T::MvFound, &(mv.title)),
+                        Ok(None) => self.tr(T::MvNotFound).into(),
+                        Err(e) => oasis::locale::tr1(self.ui_lang, T::MvSearchFailed, &(e)),
                     };
                     self.status = self.mv_status.clone();
                 }

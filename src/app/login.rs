@@ -8,6 +8,7 @@
 //! webview-login, dihapus saat logout (auth::delete_session).
 
 use super::Msg;
+use oasis::locale::{tr, Lang, T};
 use std::sync::mpsc::{channel, Sender};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
@@ -47,14 +48,14 @@ unsafe fn pwstr_to_string(p: PWSTR) -> String {
 
 /// Buka jendela login di thread sendiri. Hasil dikirim lewat
 /// Msg::AuthDone / Msg::AuthWindowClosed ke UI utama.
-pub fn open_login_window(tx: Sender<Msg>, main_hwnd: isize) {
+pub fn open_login_window(tx: Sender<Msg>, main_hwnd: isize, lang: Lang) {
     let _ = std::thread::Builder::new()
         .name("oasis-login".into())
         .stack_size(1024 * 1024)
-        .spawn(move || unsafe { run_login_window(tx, main_hwnd) });
+        .spawn(move || unsafe { run_login_window(tx, main_hwnd, lang) });
 }
 
-unsafe fn run_login_window(tx: Sender<Msg>, main_hwnd: isize) {
+unsafe fn run_login_window(tx: Sender<Msg>, main_hwnd: isize, lang: Lang) {
     let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     let fail = |tx: &Sender<Msg>, e: String| {
         let _ = tx.send(Msg::AuthDone(Err(e)));
@@ -62,7 +63,12 @@ unsafe fn run_login_window(tx: Sender<Msg>, main_hwnd: isize) {
     };
     let hinst = match GetModuleHandleW(None) {
         Ok(h) => h,
-        Err(e) => return fail(&tx, format!("Jendela login gagal dibuka: {e}")),
+        Err(e) => {
+            return fail(
+                &tx,
+                oasis::locale::tr1(lang, T::LoginWindowFailedWith, &(e)),
+            )
+        }
     };
     let class_name = w!("OasisLoginWindow");
     let wc = WNDCLASSW {
@@ -88,7 +94,7 @@ unsafe fn run_login_window(tx: Sender<Msg>, main_hwnd: isize) {
         None,
     ) {
         Ok(h) => h,
-        Err(_) => return fail(&tx, "Jendela login gagal dibuka.".into()),
+        Err(_) => return fail(&tx, tr(lang, T::LoginWindowFailed).into()),
     };
     super::set_dark_frame(windows::Win32::Foundation::HWND(hwnd.0 as isize));
     if let Ok(icon) = LoadIconW(Some(hinst.into()), PCWSTR(1 as *const u16)) {
@@ -143,11 +149,7 @@ unsafe fn run_login_window(tx: Sender<Msg>, main_hwnd: isize) {
             Ok(Some(env)) => env,
             _ => {
                 let _ = DestroyWindow(hwnd);
-                return fail(
-                    &tx,
-                    "WebView2 tidak tersedia di laptop ini, pakai cara cadangan tempel cookie."
-                        .into(),
-                );
+                return fail(&tx, tr(lang, T::LoginWebView2Missing).into());
             }
         }
     };
@@ -169,10 +171,7 @@ unsafe fn run_login_window(tx: Sender<Msg>, main_hwnd: isize) {
             Ok(Some(c)) => c,
             _ => {
                 let _ = DestroyWindow(hwnd);
-                return fail(
-                    &tx,
-                    "Jendela login gagal dibuat, pakai cara cadangan.".into(),
-                );
+                return fail(&tx, tr(lang, T::LoginWindowCreateFailed).into());
             }
         }
     };
@@ -180,7 +179,7 @@ unsafe fn run_login_window(tx: Sender<Msg>, main_hwnd: isize) {
         Ok(wv) => wv,
         Err(e) => {
             let _ = DestroyWindow(hwnd);
-            return fail(&tx, format!("Jendela login gagal: {e}"));
+            return fail(&tx, oasis::locale::tr1(lang, T::LoginWindowFailed2, &(e)));
         }
     };
     let mut client = RECT::default();

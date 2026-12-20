@@ -88,6 +88,10 @@ pub struct Settings {
     /// Oasis, 1 gelap netral, 2 pasir terang.
     #[serde(default)]
     pub theme: u8,
+    /// Bahasa UI (fix21): label "Indonesia"/"English",
+    /// default Indonesia (sama seperti teks UI sekarang).
+    #[serde(default = "def_ui_lang")]
+    pub ui_language: String,
     /// "Kurangi animasi" (batch 14, port Space): gerak ikon
     /// (hover + klik) dimatikan. Default mati — settings
     /// lama = animasi tetap jalan seperti dulu.
@@ -267,6 +271,9 @@ fn def_true() -> bool {
 fn def_translate_lang() -> String {
     "Indonesia".into()
 }
+fn def_ui_lang() -> String {
+    "Indonesia".into()
+}
 fn def_timeline() -> u8 {
     3
 }
@@ -308,6 +315,7 @@ impl Default for Settings {
             lyric_translate: false,
             lyric_translate_lang: def_translate_lang(),
             theme: 0,
+            ui_language: def_ui_lang(),
             reduce_motion: false,
             keep_screen: false,
             timeline_style: def_timeline(),

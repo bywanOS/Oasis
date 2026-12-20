@@ -93,6 +93,12 @@ pub const MOODS: [&str; 8] = [
     "Olahraga",
     "Bepergian",
 ];
+/// Versi Inggris MOODS (fix21): label chip wizard Builder
+/// mengikuti bahasa UI; logika kategori tetap memakai
+/// MOODS Indonesia (category_params_for_mood).
+pub const MOODS_EN: [&str; 8] = [
+    "Chill", "Focus", "Upbeat", "Sad", "Romantic", "Sleep", "Workout", "Travel",
+];
 pub const GENRES: [&str; 4] = ["Pop", "Indie", "R&B", "Lofi"];
 /// (label, deskripsi) energi.
 pub const ENERGIES: [(&str, &str); 3] = [
@@ -100,13 +106,53 @@ pub const ENERGIES: [(&str, &str); 3] = [
     ("Sedang", "nyaman didengar"),
     ("Ngebut", "semangat, upbeat"),
 ];
+pub const ENERGIES_EN: [(&str, &str); 3] = [
+    ("Slow", "slow, mellow"),
+    ("Medium", "easy listening"),
+    ("Fast", "energetic, upbeat"),
+];
 pub const LANGS: [&str; 3] = ["Indo", "Barat", "Campur"];
+pub const LANGS_EN: [&str; 3] = ["Indonesian", "Western", "Mixed"];
 pub const ERAS: [&str; 3] = ["2010-an", "2020-an", "Bebas"];
+pub const ERAS_EN: [&str; 3] = ["2010s", "2020s", "Any"];
 pub const COUNTS: [usize; 3] = [10, 20, 30];
 /// Estimasi kasar per jumlah (prep doc, dari durasi rata-rata
 /// lagu ~4 menit); angka PASTI dihitung dari total durasi hasil
 /// nyata lewat `format_total`, bukan angka ini.
 pub const COUNT_ESTIMATES: [&str; 3] = ["± 40 mnt", "± 1 j 20 mnt", "± 2 jam"];
+pub const COUNT_ESTIMATES_EN: [&str; 3] = ["± 40 min", "± 1 h 20 min", "± 2 hours"];
+
+/// Pilihan Builder sesuai bahasa UI (fix21).
+pub fn moods(lang: crate::locale::Lang) -> [&'static str; 8] {
+    match lang {
+        crate::locale::Lang::Id => MOODS,
+        crate::locale::Lang::En => MOODS_EN,
+    }
+}
+pub fn energies(lang: crate::locale::Lang) -> [(&'static str, &'static str); 3] {
+    match lang {
+        crate::locale::Lang::Id => ENERGIES,
+        crate::locale::Lang::En => ENERGIES_EN,
+    }
+}
+pub fn langs(lang: crate::locale::Lang) -> [&'static str; 3] {
+    match lang {
+        crate::locale::Lang::Id => LANGS,
+        crate::locale::Lang::En => LANGS_EN,
+    }
+}
+pub fn eras(lang: crate::locale::Lang) -> [&'static str; 3] {
+    match lang {
+        crate::locale::Lang::Id => ERAS,
+        crate::locale::Lang::En => ERAS_EN,
+    }
+}
+pub fn count_estimates(lang: crate::locale::Lang) -> [&'static str; 3] {
+    match lang {
+        crate::locale::Lang::Id => COUNT_ESTIMATES,
+        crate::locale::Lang::En => COUNT_ESTIMATES_EN,
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Choices {
@@ -158,16 +204,28 @@ impl Choices {
     /// Ringkasan satu baris buat panel hasil, sesuai mock:
     /// "Santai • Indie • Sedang • Campur • 20 lagu".
     pub fn summary(&self) -> String {
-        let mut parts: Vec<String> = vec![self.mood().to_string()];
+        self.summary_lang(crate::locale::Lang::Id)
+    }
+    /// Ringkasan yang sama dalam bahasa UI (fix21): mood/
+    /// energi/bahasa/era/estimasi ikut bahasa; genre tetap
+    /// (Pop/Indie/R&B/Lofi nama gaya). `era` "Bebas"/"Any"
+    /// tidak ditulis, sama seperti summary() lama.
+    pub fn summary_lang(&self, lang: crate::locale::Lang) -> String {
+        let mut parts: Vec<String> = vec![moods(lang)[self.mood.min(7) as usize].to_string()];
         if let Some(g) = self.genre() {
             parts.push(g.to_string());
         }
-        parts.push(self.energy().to_string());
-        parts.push(self.lang().to_string());
-        if self.era() != "Bebas" {
-            parts.push(self.era().to_string());
+        parts.push(energies(lang)[self.energy.min(2) as usize].0.to_string());
+        parts.push(langs(lang)[self.lang.min(2) as usize].to_string());
+        let era = eras(lang)[self.era.min(2) as usize];
+        if era != eras(lang)[2] {
+            parts.push(era.to_string());
         }
-        parts.push(format!("{} lagu", self.count()));
+        parts.push(crate::locale::tr1(
+            lang,
+            crate::locale::T::SongsN,
+            &(self.count()),
+        ));
         parts.join(" • ")
     }
     /// Nama default playlist lokal (prep doc): "Builder — <Mood>
@@ -570,6 +628,24 @@ mod tests {
         let mut c2 = Choices::default();
         c2.era = 0;
         assert_eq!(c2.summary(), "Santai • Sedang • Campur • 2010-an • 20 lagu");
+    }
+
+    #[test]
+    fn ringkasan_bahasa_inggris() {
+        // fix21: summary_lang(En) — mood/energi/bahasa/era ikut
+        // bahasa; genre tetap (nama gaya); era "Any" tidak ditulis.
+        let mut c = Choices::default();
+        c.genre = Some(1);
+        assert_eq!(
+            c.summary_lang(crate::locale::Lang::En),
+            "Chill • Indie • Medium • Mixed • 20 songs"
+        );
+        let mut c2 = Choices::default();
+        c2.era = 0;
+        assert_eq!(
+            c2.summary_lang(crate::locale::Lang::En),
+            "Chill • Medium • Mixed • 2010s • 20 songs"
+        );
     }
 
     #[test]
