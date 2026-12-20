@@ -1,4 +1,5 @@
 use super::*;
+use oasis::locale::T;
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_GRADIENT_STOP, D2D_POINT_2F};
 use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_ELLIPSE, D2D1_EXTEND_MODE_CLAMP, D2D1_GAMMA_2_2,
@@ -1056,7 +1057,7 @@ impl App {
         } else {
             self.icon(self.queue.play_mode().icon(), cx, cy, icon_size, c);
         }
-        self.hit(r, Action::PlayMode, Some("Mode putar"));
+        self.hit(r, Action::PlayMode, Some(self.tr(T::PlayMode)));
     }
 
     /// Tombol prev/next BERANIMASI klik (fix16, keyframe
@@ -1428,7 +1429,7 @@ impl App {
                 1.0,
                 self.hov(tab),
             );
-            self.hit(tab, Action::NpToggle, Some("Tampilkan Now Playing"));
+            self.hit(tab, Action::NpToggle, Some(self.tr(T::ShowNowPlaying)));
         }
         self.draw_nowbar(w, ch);
         // v0.1.50: popout antrean DIBUANG (Mr Wan 21:53 WIB) —
@@ -1457,6 +1458,9 @@ impl App {
         }
         if self.theme_menu {
             self.draw_theme_menu(w, ch);
+        }
+        if self.language_menu {
+            self.draw_language_menu(w, ch);
         }
         if self.quality_menu {
             self.draw_quality_menu(w, ch);
@@ -1539,9 +1543,9 @@ impl App {
             };
             self.icon_flip_x("panel-right-close", tcx, tcy, 18.0, gc);
             let tip = if self.layout_hidden || self.layout_collapsed {
-                "Buka sidebar"
+                self.tr(T::OpenSidebar)
             } else {
-                "Tutup sidebar"
+                self.tr(T::CloseSidebar)
             };
             self.hit_raw(trect, Action::LayoutToggleRail, Some(tip));
         }
@@ -1574,7 +1578,7 @@ impl App {
                 self.can_go_back(),
                 "arrow-left",
                 Action::NavBack,
-                "Kembali",
+                self.tr(T::Back),
             ),
             (
                 nf,
@@ -1673,7 +1677,7 @@ impl App {
                     self.hov_raw(r),
                 );
             }
-            self.hit_raw(r, Action::TabSettings, Some("Pengaturan"));
+            self.hit_raw(r, Action::TabSettings, Some(self.tr(T::SettingsTip)));
         }
         let btns = [
             (Action::WinMin, "Minimize"),
@@ -1975,6 +1979,7 @@ impl App {
             home_playlists,
             self.explore_categories.len(),
             self.auth.is_some(),
+            self.ui_lang,
         );
         // Brand (fix15, Space .side-brand: padding 4px 12px
         // 14px, gap 10px): logo 26px TANPA chip background
@@ -2465,7 +2470,7 @@ impl App {
                                 rect(th.right + 8.0, r.top, r.right - 8.0, r.bottom),
                                 &self.ink(0.95),
                             );
-                            self.hit(r, Action::HomeSong(si, i), Some("Putar lagu ini"));
+                            self.hit(r, Action::HomeSong(si, i), Some(self.tr(T::PlayThis)));
                             y += 40.0;
                         }
                         y += 8.0;
@@ -2542,11 +2547,7 @@ impl App {
             // buat — buka menu "New playlist" + "Import a
             // playlist from a link". Buat langsung tetap ada
             // di dalam menu (LibPlusNew = TabPlaylistCreate).
-            self.hit(
-                pr,
-                Action::LibPlusMenu,
-                Some("Playlist baru / impor playlist"),
-            );
+            self.hit(pr, Action::LibPlusMenu, Some(self.tr(T::NewPlaylistTip)));
         }
         if clipped {
             unsafe { self.target.PopAxisAlignedClip() };
@@ -2734,7 +2735,7 @@ impl App {
                     18.0,
                     color(INK().0, INK().1, INK().2, 0.85),
                     act,
-                    "Tambah ke playlist",
+                    self.tr(T::AddToPlaylist),
                 );
             }
         }
@@ -2756,7 +2757,7 @@ impl App {
                     18.0,
                     color(INK().0, INK().1, INK().2, 0.85),
                     act,
-                    "Keluarkan dari playlist",
+                    self.tr(T::RemoveFromPlaylist),
                 );
             }
         }
@@ -2783,7 +2784,7 @@ impl App {
                 self.hit(
                     rect(r.right - 48.0, r.top, r.right - 12.0, r.bottom),
                     act,
-                    Some("Seret buat urut ulang playlist"),
+                    Some(self.tr(T::DragReorderPlaylist)),
                 );
             }
         }
@@ -3548,8 +3549,8 @@ impl App {
                         w,
                         72.0,
                         h - NOWBAR_H - 16.0,
-                        "Membuka halaman artis…",
-                        "Lagi ngambil data artis dari YouTube Music.",
+                        self.tr(T::OpeningArtistPage),
+                        self.tr(T::LoadingArtistData),
                         None,
                     );
                 } else if self.all_artists_open {
@@ -3779,12 +3780,17 @@ impl App {
     /// Picker Timeline seek APK: preview mini tiap gaya +
     /// tanda aktif, floating auto-hide klik luar/Esc.
     fn draw_timeline_menu(&mut self, w: f32, ch: f32) {
-        let opts = ["Garis", "Gelombang", "Garis-garis", "Gelombang mengalir"];
+        let opts = [
+            self.tr(T::TimelineLine),
+            self.tr(T::TimelineWave),
+            self.tr(T::TimelineBars),
+            self.tr(T::TimelineFlow),
+        ];
         let descs = [
-            "Garis lurus + titik pasir",
-            "Waveform simetris dari audio lagu",
-            "Bar waveform naik dari bawah",
-            "Pita berlapis mengalir ikut irama lagu",
+            self.tr(T::TimelineLineDesc),
+            self.tr(T::TimelineWaveDesc),
+            self.tr(T::TimelineBarsDesc),
+            self.tr(T::TimelineFlowDesc),
         ];
         let panel_w = 380.0;
         let panel_h = 40.0 + 4.0 * 84.0 + 8.0;
@@ -3811,7 +3817,7 @@ impl App {
             );
         }
         self.text(
-            "Timeline seek",
+            self.tr(T::TimelineSeek),
             &self.f13b.clone(),
             rect(
                 panel.left + 16.0,
@@ -3900,8 +3906,8 @@ impl App {
     /// pilihan ke-4 (nama "Glass" saja — sebutan lama
     /// yang dilarang Mr Wan tidak boleh muncul di mana pun).
     fn draw_theme_menu(&mut self, w: f32, ch: f32) {
-        let opts = theme_names();
-        let descs = theme_descs();
+        let opts = theme_names(self.ui_lang);
+        let descs = theme_descs(self.ui_lang);
         let panel_w = 300.0;
         let panel_h = 40.0 + 4.0 * 48.0 + 8.0;
         let (ax, ay) = self.theme_menu_xy;
@@ -3927,7 +3933,7 @@ impl App {
             );
         }
         self.text(
-            "Theme",
+            self.tr(T::Theme),
             &self.f13b.clone(),
             rect(
                 panel.left + 16.0,
@@ -3989,13 +3995,98 @@ impl App {
         }
     }
 
+    /// Menu dropdown Bahasa Settings (fix21): Indonesia +
+    /// English, pola draw_theme_menu (floating auto-hide
+    /// klik luar/Esc, tanda aktif, langsung berlaku tanpa
+    /// restart karena semua draw membaca App::tr).
+    /// Baris satu baris (nama bahasa saja, tanpa sub-label
+    /// — kode "id"/"en" sebagai sub-label terlalu teknis).
+    fn draw_language_menu(&mut self, w: f32, ch: f32) {
+        let opts = oasis::locale::UI_LANGS;
+        let panel_w = 300.0;
+        let panel_h = 40.0 + 2.0 * 40.0 + 8.0;
+        let (ax, ay) = self.language_menu_xy;
+        let px = ax.clamp(8.0, (w - panel_w - 8.0).max(8.0));
+        let py = (ay + 6.0).clamp(8.0, (ch - panel_h - 8.0).max(8.0));
+        let panel = rect(px, py, px + panel_w, py + panel_h);
+        self.floating(w, ch, panel, Action::LanguageMenu);
+        self.rr(
+            panel,
+            RADIUS_LG,
+            &self.brush(color(PANEL().0, PANEL().1, PANEL().2, 0.98)),
+        );
+        unsafe {
+            let _ = self.target.DrawRoundedRectangle(
+                &D2D1_ROUNDED_RECT {
+                    rect: panel,
+                    radiusX: RADIUS_LG * self.radius_factor,
+                    radiusY: RADIUS_LG * self.radius_factor,
+                },
+                &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.25)),
+                1.0,
+                None,
+            );
+        }
+        self.text(
+            self.tr(T::Language),
+            &self.f13b.clone(),
+            rect(
+                panel.left + 16.0,
+                panel.top + 6.0,
+                panel.right - 16.0,
+                panel.top + 38.0,
+            ),
+            &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
+        );
+        for i in 0..2u8 {
+            let r = rect(
+                panel.left + 6.0,
+                panel.top + 40.0 + i as f32 * 40.0,
+                panel.right - 6.0,
+                panel.top + 40.0 + (i as f32 + 1.0) * 40.0,
+            );
+            let active = self.ui_lang as u8 == i;
+            if active {
+                self.icon_hover_at(
+                    "check",
+                    "check",
+                    r.right - 20.0,
+                    (r.top + r.bottom) / 2.0,
+                    16.0,
+                    color(SAND().0, SAND().1, SAND().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    self.hov(r),
+                );
+            } else if self.hov(r) {
+                self.rr(
+                    r,
+                    RADIUS,
+                    &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.08)),
+                );
+            }
+            self.text(
+                opts[i as usize].0,
+                &self.f13b.clone(),
+                rect(r.left + 14.0, r.top + 8.0, r.right - 36.0, r.bottom - 8.0),
+                &self.brush(if active {
+                    color(TURQ().0, TURQ().1, TURQ().2, 1.0)
+                } else {
+                    color(INK().0, INK().1, INK().2, 1.0)
+                }),
+            );
+            self.hit(r, Action::SetLanguage(i), None);
+        }
+    }
+
     /// Menu dropdown Streaming Settings (revisi Resona 0.1.47):
     /// Hemat/Standar/Tinggi + tanda aktif, pola yang sama.
     fn draw_quality_menu(&mut self, w: f32, ch: f32) {
         let opts = [
-            ("Hemat", "Kualitas rendah, hemat kuota"),
-            ("Standar", "Kualitas standar"),
-            ("Tinggi", "Kualitas tertinggi"),
+            (self.tr(T::QualityLow), self.tr(T::QualityLowDesc)),
+            (self.tr(T::QualityStd), self.tr(T::QualityStdDesc)),
+            (self.tr(T::QualityHigh), self.tr(T::QualityHighDesc)),
         ];
         let panel_w = 300.0;
         let panel_h = 40.0 + 3.0 * 48.0 + 8.0;
@@ -4022,7 +4113,7 @@ impl App {
             );
         }
         self.text(
-            "Kualitas streaming",
+            self.tr(T::Streaming),
             &self.f13b.clone(),
             rect(
                 panel.left + 16.0,
@@ -4090,41 +4181,80 @@ impl App {
     /// kontrol beneran jalan + persisten, bukan pajangan.
     fn draw_settings(&mut self, x: f32, w: f32, h: f32) {
         self.text(
-            "Pengaturan",
+            self.tr(T::SettingsTitle),
             &self.f20b.clone(),
             rect(x + PAD, 16.0, x + w - PAD, 46.0),
             &self.ink(1.0),
         );
         let top = 58.0;
         let bottom = h - NOWBAR_H - 16.0;
-        // Total 3328 = 3268 lama + 60 (1 baris baru "Kurangi
-        // animasi", batch 14) + seksi Rekomendasi (68 +
+        // Total 3388 = 3328 lama + 60 (1 baris baru "Bahasa",
+        // fix21) + seksi Rekomendasi (68 +
         // 60/baris item) — lebih besar sedikit tidak apa,
         // kurang besar bikin About tidak bisa di-scroll.
         let rec_rows = (self.hidden_tracks.len() + self.hidden_artists.len()).max(1) as f32;
-        let total_h = 3328.0 + rec_rows * 60.0;
+        let total_h = 3388.0 + rec_rows * 60.0;
         self.scroll_list(x, w, top, bottom, total_h, &mut |app, mut y| {
             // NOTIFICATIONS (1 baris): desktop tidak punya
             // notifikasi Android — overlay media Windows
             // (SMTC). Jujur, bukan toggle palsu.
             let ry = app.set_section(x, w, y, "NOTIFICATIONS", 1.0);
-            app.text("Media overlay (SMTC)", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.ink(1.0));
-            app.text("Desktop pakai overlay media Windows (SMTC), bukan notifikasi Android.", &app.f12.clone(),
-                     rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 20.0, ry + 50.0), &app.dim(1.0));
+            app.text(
+                "Media overlay (SMTC)",
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                app.tr(T::NotifSmtcDesc),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 20.0, ry + 50.0),
+                &app.dim(1.0),
+            );
             y += 44.0 + 1.0 * 60.0 + 24.0;
-            // APPEARANCE (7 baris): Theme DROPDOWN (bukan
-            // swatch lagi) + rounded + hero + keep screen +
+            // APPEARANCE (8 baris): Theme DROPDOWN (bukan
+            // swatch lagi) + Bahasa DROPDOWN (fix21) +
+            // rounded + hero + keep screen +
             // kurangi animasi (batch 14) + timeline.
-            let mut ry = app.set_section(x, w, y, "APPEARANCE", 7.0);
-            app.text("Theme", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 260.0, ry + 30.0), &app.ink(1.0));
-            app.text("Warna aplikasi.", &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 260.0, ry + 50.0), &app.dim(1.0));
+            let mut ry = app.set_section(x, w, y, "APPEARANCE", 8.0);
+            app.text(
+                app.tr(T::Theme),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 260.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                app.tr(T::ThemeDesc),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 260.0, ry + 50.0),
+                &app.dim(1.0),
+            );
             {
-                let cur = theme_names()[app.theme as usize];
-                let br = rect(x + w - PAD - 240.0, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-                app.rr(br, RADIUS, &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)));
-                if app.hov(br) { app.rr(br, RADIUS, &app.brush(color(INK().0, INK().1, INK().2, 0.12))); }
-                app.text(cur, &app.f12.clone(), rect(br.left + 16.0, br.top, br.right - 28.0, br.bottom),
-                         &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)));
+                let cur = theme_names(app.ui_lang)[app.theme as usize];
+                let br = rect(
+                    x + w - PAD - 240.0,
+                    ry + 10.0,
+                    x + w - PAD - 20.0,
+                    ry + 50.0,
+                );
+                app.rr(
+                    br,
+                    RADIUS,
+                    &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
+                );
+                if app.hov(br) {
+                    app.rr(
+                        br,
+                        RADIUS,
+                        &app.brush(color(INK().0, INK().1, INK().2, 0.12)),
+                    );
+                }
+                app.text(
+                    cur,
+                    &app.f12.clone(),
+                    rect(br.left + 16.0, br.top, br.right - 28.0, br.bottom),
+                    &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
+                );
                 // 0.1.56 fix batch 4 (ITEM C): ▾ teks ganti
                 // ikon Lucide chevron-down (tofu di Wine).
                 // Batch 13 W2: chevron dropdown turun 2px situs.
@@ -4140,13 +4270,82 @@ impl App {
                     1.0,
                     app.hov(br),
                 );
-                app.hit(br, Action::ThemeMenu, Some("Pilih theme"));
+                app.hit(br, Action::ThemeMenu, Some(app.tr(T::ChooseTheme)));
             }
             ry += 60.0;
-            app.text("Sudut rounded", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.ink(1.0));
-            app.text("Skala radius panel, kartu, player bar.", &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 20.0, ry + 50.0), &app.dim(1.0));
+            // fix21: Bahasa UI — dropdown pola Theme di atas;
+            // ganti langsung berlaku tanpa restart.
+            app.text(
+                app.tr(T::Language),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 260.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                app.tr(T::LanguageDesc),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 260.0, ry + 50.0),
+                &app.dim(1.0),
+            );
+            {
+                let cur = app.ui_lang.label();
+                let br = rect(
+                    x + w - PAD - 240.0,
+                    ry + 10.0,
+                    x + w - PAD - 20.0,
+                    ry + 50.0,
+                );
+                app.rr(
+                    br,
+                    RADIUS,
+                    &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
+                );
+                if app.hov(br) {
+                    app.rr(
+                        br,
+                        RADIUS,
+                        &app.brush(color(INK().0, INK().1, INK().2, 0.12)),
+                    );
+                }
+                app.text(
+                    cur,
+                    &app.f12.clone(),
+                    rect(br.left + 16.0, br.top, br.right - 28.0, br.bottom),
+                    &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
+                );
+                app.icon_hover_at(
+                    "chevron-down",
+                    "chevron-down",
+                    br.right - 17.0,
+                    (br.top + br.bottom) / 2.0,
+                    16.0,
+                    color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+                    1.0,
+                    1.0,
+                    1.0,
+                    app.hov(br),
+                );
+                app.hit(br, Action::LanguageMenu, Some(app.tr(T::ChooseLanguage)));
+            }
             ry += 60.0;
-            let labels = ["Ringkas", "Standar", "Lebih rounded"];
+            app.text(
+                app.tr(T::Rounded),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                app.tr(T::RoundedDesc),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 20.0, ry + 50.0),
+                &app.dim(1.0),
+            );
+            ry += 60.0;
+            let labels = [
+                app.tr(T::RoundedCompact),
+                app.tr(T::RoundedStandard),
+                app.tr(T::RoundedMore),
+            ];
             let factors = [0.7f32, 1.0, 1.3];
             let seg_w = (w - PAD * 2.0 - 40.0 - 16.0) / 3.0;
             for i in 0..3 {
@@ -4166,27 +4365,81 @@ impl App {
                 app.hit(r, Action::SetRadius(i as u8), None);
             }
             ry += 60.0;
-            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Carousel hero otomatis",
-                           "Cover hero bergeser sendiri tiap 5 detik.", app.hero_auto, Action::SetToggle(1));
+            app.set_toggle(
+                x + PAD,
+                w - PAD * 2.0,
+                ry,
+                app.tr(T::HeroAuto),
+                app.tr(T::HeroAutoDesc),
+                app.hero_auto,
+                Action::SetToggle(1),
+            );
             ry += 60.0;
-            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Keep screen on",
-                           "Layar tetap nyala selama Oasis kebuka.", app.keep_screen, Action::SetToggle(5));
+            app.set_toggle(
+                x + PAD,
+                w - PAD * 2.0,
+                ry,
+                app.tr(T::KeepScreen),
+                app.tr(T::KeepScreenDesc),
+                app.keep_screen,
+                Action::SetToggle(5),
+            );
             ry += 60.0;
             // Batch 14 (port Space): toggle "Kurangi animasi"
             // — mematikan semua motion ikon (hover + klik).
-            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Kurangi animasi",
-                           "Gerak ikon dimatikan (hover + klik).", app.reduce_motion, Action::SetToggle(11));
+            app.set_toggle(
+                x + PAD,
+                w - PAD * 2.0,
+                ry,
+                app.tr(T::ReduceMotion),
+                app.tr(T::ReduceMotionDesc),
+                app.reduce_motion,
+                Action::SetToggle(11),
+            );
             ry += 60.0;
-            app.text("Timeline seek", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 260.0, ry + 30.0), &app.ink(1.0));
-            app.text("Gaya seek player bar + fullscreen, ada preview.", &app.f12.clone(),
-                     rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 260.0, ry + 50.0), &app.dim(1.0));
+            app.text(
+                app.tr(T::TimelineSeek),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 260.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                app.tr(T::TimelineSeekDesc),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 260.0, ry + 50.0),
+                &app.dim(1.0),
+            );
             {
-                let cur = ["Garis", "Gelombang", "Garis-garis", "Gelombang mengalir"][app.timeline_style as usize];
-                let br = rect(x + w - PAD - 240.0, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-                app.rr(br, RADIUS, &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)));
-                if app.hov(br) { app.rr(br, RADIUS, &app.brush(color(INK().0, INK().1, INK().2, 0.12))); }
-                app.text(cur, &app.f12.clone(), rect(br.left + 16.0, br.top, br.right - 28.0, br.bottom),
-                         &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)));
+                let cur = [
+                    app.tr(T::TimelineLine),
+                    app.tr(T::TimelineWave),
+                    app.tr(T::TimelineBars),
+                    app.tr(T::TimelineFlow),
+                ][app.timeline_style as usize];
+                let br = rect(
+                    x + w - PAD - 240.0,
+                    ry + 10.0,
+                    x + w - PAD - 20.0,
+                    ry + 50.0,
+                );
+                app.rr(
+                    br,
+                    RADIUS,
+                    &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
+                );
+                if app.hov(br) {
+                    app.rr(
+                        br,
+                        RADIUS,
+                        &app.brush(color(INK().0, INK().1, INK().2, 0.12)),
+                    );
+                }
+                app.text(
+                    cur,
+                    &app.f12.clone(),
+                    rect(br.left + 16.0, br.top, br.right - 28.0, br.bottom),
+                    &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
+                );
                 // 0.1.56 fix batch 4 (ITEM C): ▾ teks ganti
                 // ikon Lucide chevron-down (tofu di Wine).
                 // Batch 13 W2: chevron dropdown turun 2px situs.
@@ -4202,63 +4455,186 @@ impl App {
                     1.0,
                     app.hov(br),
                 );
-                app.hit(br, Action::TimelineMenu, Some("Pilih gaya timeline seek"));
+                app.hit(br, Action::TimelineMenu, Some(app.tr(T::ChooseTimeline)));
             }
             y += 44.0 + 7.0 * 60.0 + 24.0;
             // PLAYBACK (7 baris): Crossfade toggle + slider,
             // Shuffle, Repeat, Autoplay, Hide explicit/video.
             let mut ry = app.set_section(x, w, y, "PLAYBACK", 7.0);
-            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Crossfade",
-                           "Lagu baru fade-in halus (belum overlap dua lagu).", app.crossfade, Action::SetToggle(7));
+            app.set_toggle(
+                x + PAD,
+                w - PAD * 2.0,
+                ry,
+                app.tr(T::Crossfade),
+                app.tr(T::CrossfadeDesc),
+                app.crossfade,
+                Action::SetToggle(7),
+            );
             ry += 60.0;
             // Slider Crossfade (revisi Resona 0.1.47): 0-12 dtk,
             // drag kayak slider Volume; 0 = tanpa fade.
-            app.text("Durasi crossfade", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.ink(1.0));
+            app.text(
+                app.tr(T::CrossfadeSecs),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0),
+                &app.ink(1.0),
+            );
             let cf = rect(x + PAD + 20.0, ry + 36.0, x + w - PAD - 80.0, ry + 48.0);
-            app.rr(cf, 6.0, &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)));
-            app.rr(rect(cf.left, cf.top, cf.left + (cf.right - cf.left) * (app.crossfade_secs / 12.0), cf.bottom), 6.0,
-                   &app.brush(color(TURQ().0, TURQ().1, TURQ().2, if app.crossfade { 1.0 } else { 0.35 })));
-            app.circle(cf.left + (cf.right - cf.left) * (app.crossfade_secs / 12.0), (cf.top + cf.bottom) / 2.0, 9.0,
-                       &app.brush(color(SAND().0, SAND().1, SAND().2, 1.0)));
-            app.text(&format!("{:.1} dtk", app.crossfade_secs), &app.f12.clone(),
-                     rect(cf.right + 12.0, ry + 30.0, x + w - PAD - 20.0, ry + 54.0), &app.dim(1.0));
-            app.hit(rect(cf.left, cf.top - 10.0, cf.right, cf.bottom + 10.0), Action::Crossfade, None);
+            app.rr(
+                cf,
+                6.0,
+                &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
+            );
+            app.rr(
+                rect(
+                    cf.left,
+                    cf.top,
+                    cf.left + (cf.right - cf.left) * (app.crossfade_secs / 12.0),
+                    cf.bottom,
+                ),
+                6.0,
+                &app.brush(color(
+                    TURQ().0,
+                    TURQ().1,
+                    TURQ().2,
+                    if app.crossfade { 1.0 } else { 0.35 },
+                )),
+            );
+            app.circle(
+                cf.left + (cf.right - cf.left) * (app.crossfade_secs / 12.0),
+                (cf.top + cf.bottom) / 2.0,
+                9.0,
+                &app.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
+            );
+            app.text(
+                &format!("{:.1} {}", app.crossfade_secs, app.tr(T::SecsAbbr)),
+                &app.f12.clone(),
+                rect(cf.right + 12.0, ry + 30.0, x + w - PAD - 20.0, ry + 54.0),
+                &app.dim(1.0),
+            );
+            app.hit(
+                rect(cf.left, cf.top - 10.0, cf.right, cf.bottom + 10.0),
+                Action::Crossfade,
+                None,
+            );
             ry += 60.0;
-            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Shuffle",
-                           "Antrean diputar acak.", app.queue.shuffle, Action::Shuffle);
+            app.set_toggle(
+                x + PAD,
+                w - PAD * 2.0,
+                ry,
+                app.tr(T::Shuffle),
+                app.tr(T::ShuffleDesc),
+                app.queue.shuffle,
+                Action::Shuffle,
+            );
             ry += 60.0;
-            app.text("Repeat", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
-            app.text(match app.queue.repeat {
-                oasis::queue::Repeat::Off => "Mati",
-                oasis::queue::Repeat::All => "Semua lagu",
-                oasis::queue::Repeat::One => "Satu lagu",
-            }, &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
-            let bw = app.pill_w(false, "Ganti");
-            let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-            app.pill_btn(br, None, "Ganti", color(CARD().0, CARD().1, CARD().2, 1.0),
-                         color(INK().0, INK().1, INK().2, 1.0), Action::Repeat);
+            app.text(
+                app.tr(T::Repeat),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                match app.queue.repeat {
+                    oasis::queue::Repeat::Off => app.tr(T::Off),
+                    oasis::queue::Repeat::All => app.tr(T::RepeatAll),
+                    oasis::queue::Repeat::One => app.tr(T::RepeatOne),
+                },
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0),
+                &app.dim(1.0),
+            );
+            let bw = app.pill_w(false, app.tr(T::Change));
+            let br = rect(
+                x + w - PAD - 20.0 - bw,
+                ry + 10.0,
+                x + w - PAD - 20.0,
+                ry + 50.0,
+            );
+            app.pill_btn(
+                br,
+                None,
+                app.tr(T::Change),
+                color(CARD().0, CARD().1, CARD().2, 1.0),
+                color(INK().0, INK().1, INK().2, 1.0),
+                Action::Repeat,
+            );
             ry += 60.0;
-            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Autoplay",
-                           "Antrean habis = lanjut radio dari lagu terakhir.", app.autoplay, Action::SetToggle(10));
+            app.set_toggle(
+                x + PAD,
+                w - PAD * 2.0,
+                ry,
+                app.tr(T::Autoplay),
+                app.tr(T::AutoplayDesc),
+                app.autoplay,
+                Action::SetToggle(10),
+            );
             ry += 60.0;
-            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Hide explicit",
-                           "Lagu bertanda explicit dilewati di antrean.", app.hide_explicit, Action::SetToggle(8));
+            app.set_toggle(
+                x + PAD,
+                w - PAD * 2.0,
+                ry,
+                app.tr(T::HideExplicit),
+                app.tr(T::HideExplicitDesc),
+                app.hide_explicit,
+                Action::SetToggle(8),
+            );
             ry += 60.0;
-            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Hide video songs",
-                           "Lagu video dilewati di antrean.", app.hide_video, Action::SetToggle(9));
+            app.set_toggle(
+                x + PAD,
+                w - PAD * 2.0,
+                ry,
+                app.tr(T::HideVideo),
+                app.tr(T::HideVideoDesc),
+                app.hide_video,
+                Action::SetToggle(9),
+            );
             y += 44.0 + 7.0 * 60.0 + 24.0;
             // AUDIO QUALITY (5 baris): Streaming DROPDOWN +
             // Download + Video MV + Output + Volume.
             let mut ry = app.set_section(x, w, y, "AUDIO QUALITY", 5.0);
-            app.text("Streaming", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 260.0, ry + 30.0), &app.ink(1.0));
-            app.text("Kualitas audio streaming.", &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 260.0, ry + 50.0), &app.dim(1.0));
+            app.text(
+                app.tr(T::Streaming),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 260.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                app.tr(T::StreamingDesc),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 260.0, ry + 50.0),
+                &app.dim(1.0),
+            );
             {
-                let cur = ["Hemat", "Standar", "Tinggi"][app.quality_stream as usize];
-                let br = rect(x + w - PAD - 240.0, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-                app.rr(br, RADIUS, &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)));
-                if app.hov(br) { app.rr(br, RADIUS, &app.brush(color(INK().0, INK().1, INK().2, 0.12))); }
-                app.text(cur, &app.f12.clone(), rect(br.left + 16.0, br.top, br.right - 28.0, br.bottom),
-                         &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)));
+                let cur = [
+                    app.tr(T::QualityLow),
+                    app.tr(T::QualityStd),
+                    app.tr(T::QualityHigh),
+                ][app.quality_stream as usize];
+                let br = rect(
+                    x + w - PAD - 240.0,
+                    ry + 10.0,
+                    x + w - PAD - 20.0,
+                    ry + 50.0,
+                );
+                app.rr(
+                    br,
+                    RADIUS,
+                    &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
+                );
+                if app.hov(br) {
+                    app.rr(
+                        br,
+                        RADIUS,
+                        &app.brush(color(INK().0, INK().1, INK().2, 0.12)),
+                    );
+                }
+                app.text(
+                    cur,
+                    &app.f12.clone(),
+                    rect(br.left + 16.0, br.top, br.right - 28.0, br.bottom),
+                    &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
+                );
                 // 0.1.56 fix batch 4 (ITEM C): ▾ teks ganti
                 // ikon Lucide chevron-down (tofu di Wine).
                 // Batch 13 W2: chevron dropdown turun 2px situs.
@@ -4274,22 +4650,41 @@ impl App {
                     1.0,
                     app.hov(br),
                 );
-                app.hit(br, Action::QualityMenu, Some("Pilih kualitas streaming"));
+                app.hit(br, Action::QualityMenu, Some(app.tr(T::ChooseQuality)));
             }
             ry += 60.0;
-            app.text("Download", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.ink(1.0));
+            app.text(
+                app.tr(T::Download),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0),
+                &app.ink(1.0),
+            );
             // v0.1.47: download offline ADA — kualitas download =
             // kualitas stream, file audio asli YouTube (m4a/opus).
             let dl_total = oasis::downloads::total_bytes(&app.downloads);
             let dl_desc = if app.downloads.is_empty() {
-                "Belum ada lagu offline. Download dari menu lagu (titik-tiga di baris lagu).".to_string()
+                app.tr(T::DownloadEmpty).to_string()
             } else {
-                format!("{} lagu offline · {} total.", app.downloads.len(), oasis::downloads::fmt_bytes(dl_total))
+                oasis::locale::tr2(
+                    app.ui_lang,
+                    T::DownloadCount,
+                    &(app.downloads.len()),
+                    &(oasis::downloads::fmt_bytes(dl_total)),
+                )
             };
-            app.text(&dl_desc, &app.f12.clone(),
-                     rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 20.0, ry + 50.0), &app.dim(0.8));
+            app.text(
+                &dl_desc,
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 20.0, ry + 50.0),
+                &app.dim(0.8),
+            );
             ry += 60.0;
-            app.text("Kualitas video MV", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.ink(1.0));
+            app.text(
+                app.tr(T::MvQuality),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0),
+                &app.ink(1.0),
+            );
             {
                 let labels = ["480p", "720p"];
                 let seg_w = (w - PAD * 2.0 - 40.0 - 8.0) / 2.0;
@@ -4310,94 +4705,243 @@ impl App {
             // headset): nama pilihan sekarang + tombol buka
             // picker device nyata. Pilihan hilang dari daftar
             // ditampilkan apa adanya, bukan pura-pura default.
-            app.text("Output suara", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 300.0, ry + 30.0), &app.ink(1.0));
+            app.text(
+                app.tr(T::AudioOutput),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 300.0, ry + 30.0),
+                &app.ink(1.0),
+            );
             let out_name = match &app.audio_output {
-                None => "Default sistem".to_string(),
-                Some(id) => app.output_devices.iter().find(|d| &d.id == id)
+                None => app.tr(T::OutputDefault).to_string(),
+                Some(id) => app
+                    .output_devices
+                    .iter()
+                    .find(|d| &d.id == id)
                     .map(|d| d.name.clone())
-                    .unwrap_or_else(|| "Perangkat pilihan (tidak terhubung)".into()),
+                    .unwrap_or_else(|| app.tr(T::OutputMissing).into()),
             };
-            app.text(&out_name, &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 300.0, ry + 50.0), &app.dim(1.0));
-            let br = rect(x + w - PAD - 280.0, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-            app.rr(br, RADIUS, &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)));
+            app.text(
+                &out_name,
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 300.0, ry + 50.0),
+                &app.dim(1.0),
+            );
+            let br = rect(
+                x + w - PAD - 280.0,
+                ry + 10.0,
+                x + w - PAD - 20.0,
+                ry + 50.0,
+            );
+            app.rr(
+                br,
+                RADIUS,
+                &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
+            );
             if app.hov(br) {
-                app.rr(br, RADIUS, &app.brush(color(INK().0, INK().1, INK().2, 0.12)));
+                app.rr(
+                    br,
+                    RADIUS,
+                    &app.brush(color(INK().0, INK().1, INK().2, 0.12)),
+                );
             }
-            app.icon("volume-2", br.left + 24.0, (br.top + br.bottom) / 2.0, 18.0,
-                     color(TURQ().0, TURQ().1, TURQ().2, 1.0));
-            app.text(&out_name, &app.f12.clone(),
-                     rect(br.left + 44.0, br.top, br.right - 12.0, br.bottom), &app.ink(0.95));
-            app.hit(br, Action::OutputMenu, Some("Pilih output suara"));
+            app.icon(
+                "volume-2",
+                br.left + 24.0,
+                (br.top + br.bottom) / 2.0,
+                18.0,
+                color(TURQ().0, TURQ().1, TURQ().2, 1.0),
+            );
+            app.text(
+                &out_name,
+                &app.f12.clone(),
+                rect(br.left + 44.0, br.top, br.right - 12.0, br.bottom),
+                &app.ink(0.95),
+            );
+            app.hit(br, Action::OutputMenu, Some(app.tr(T::ChooseOutput)));
             ry += 60.0;
-            app.text("Volume", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.ink(1.0));
+            app.text(
+                app.tr(T::Volume),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0),
+                &app.ink(1.0),
+            );
             let vol = rect(x + PAD + 20.0, ry + 36.0, x + w - PAD - 80.0, ry + 48.0);
-            app.rr(vol, 6.0, &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)));
-            app.rr(rect(vol.left, vol.top, vol.left + (vol.right - vol.left) * app.volume, vol.bottom), 6.0,
-                   &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)));
-            app.circle(vol.left + (vol.right - vol.left) * app.volume, (vol.top + vol.bottom) / 2.0, 9.0,
-                       &app.brush(color(SAND().0, SAND().1, SAND().2, 1.0)));
-            app.text(&format!("{}%", (app.volume * 100.0).round() as i32), &app.f12.clone(),
-                     rect(vol.right + 12.0, ry + 30.0, x + w - PAD - 20.0, ry + 54.0), &app.dim(1.0));
-            app.hit(rect(vol.left, vol.top - 10.0, vol.right, vol.bottom + 10.0), Action::Volume, None);
+            app.rr(
+                vol,
+                6.0,
+                &app.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
+            );
+            app.rr(
+                rect(
+                    vol.left,
+                    vol.top,
+                    vol.left + (vol.right - vol.left) * app.volume,
+                    vol.bottom,
+                ),
+                6.0,
+                &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
+            );
+            app.circle(
+                vol.left + (vol.right - vol.left) * app.volume,
+                (vol.top + vol.bottom) / 2.0,
+                9.0,
+                &app.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
+            );
+            app.text(
+                &format!("{}%", (app.volume * 100.0).round() as i32),
+                &app.f12.clone(),
+                rect(vol.right + 12.0, ry + 30.0, x + w - PAD - 20.0, ry + 54.0),
+                &app.dim(1.0),
+            );
+            app.hit(
+                rect(vol.left, vol.top - 10.0, vol.right, vol.bottom + 10.0),
+                Action::Volume,
+                None,
+            );
             y += 44.0 + 5.0 * 60.0 + 24.0;
             // EQUALIZER (1 baris): jujur belum bisa, bukan
             // slider palsu.
             let ry = app.set_section(x, w, y, "EQUALIZER", 1.0);
-            app.text("Equalizer", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.dim(1.0));
-            app.text("Belum bisa di desktop: efek equalizer Android tidak ada di Windows.", &app.f12.clone(),
-                     rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 20.0, ry + 50.0), &app.dim(0.8));
+            app.text(
+                app.tr(T::Equalizer),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0),
+                &app.dim(1.0),
+            );
+            app.text(
+                app.tr(T::EqualizerDesc),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 20.0, ry + 50.0),
+                &app.dim(0.8),
+            );
             y += 44.0 + 1.0 * 60.0 + 24.0;
             // CONTENT (1 baris): Library tabs.
             let ry = app.set_section(x, w, y, "CONTENT", 1.0);
-            app.text("Library tabs", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
-            app.text("Filter Library: Semua/Playlist/Album/Artis.", &app.f12.clone(),
-                     rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
-            let bw = app.pill_w(false, "Buka Library");
-            let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-            app.pill_btn(br, None, "Buka Library", color(CARD().0, CARD().1, CARD().2, 1.0),
-                         color(INK().0, INK().1, INK().2, 1.0), Action::LibTabs);
+            app.text(
+                app.tr(T::LibraryTabs),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                app.tr(T::LibraryTabsDesc),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0),
+                &app.dim(1.0),
+            );
+            let bw = app.pill_w(false, app.tr(T::OpenLibrary));
+            let br = rect(
+                x + w - PAD - 20.0 - bw,
+                ry + 10.0,
+                x + w - PAD - 20.0,
+                ry + 50.0,
+            );
+            app.pill_btn(
+                br,
+                None,
+                app.tr(T::OpenLibrary),
+                color(CARD().0, CARD().1, CARD().2, 1.0),
+                color(INK().0, INK().1, INK().2, 1.0),
+                Action::LibTabs,
+            );
             y += 44.0 + 1.0 * 60.0 + 24.0;
             // REKOMENDASI (v0.1.47, port APK v21): daftar
             // "Tidak tertarik" + undo per item. 1 baris 60px
             // per item; kosong = 1 baris info.
             let mut ry = app.set_section(x, w, y, "REKOMENDASI", rec_rows);
             if app.hidden_tracks.is_empty() && app.hidden_artists.is_empty() {
-                app.text("Belum ada lagu/artis yang disembunyikan dari Home.", &app.f12.clone(),
-                         rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.dim(1.0));
+                app.text(
+                    app.tr(T::RecEmpty),
+                    &app.f12.clone(),
+                    rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0),
+                    &app.dim(1.0),
+                );
             } else {
                 let track_names = app.hidden_track_names.clone();
                 let tracks = app.hidden_tracks.clone();
                 for (i, k) in tracks.iter().enumerate() {
                     let name = track_names.get(k).cloned().unwrap_or_else(|| k.clone());
-                    app.text(&name, &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
-                    app.text("Lagu disembunyikan dari Home", &app.f12.clone(),
-                             rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
-                    let bw = app.pill_w(false, "Tampilkan lagi");
-                    let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-                    app.pill_btn(br, None, "Tampilkan lagi", color(CARD().0, CARD().1, CARD().2, 1.0),
-                                 color(INK().0, INK().1, INK().2, 1.0), Action::UnhideTrack(i));
+                    app.text(
+                        &name,
+                        &app.f13b.clone(),
+                        rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0),
+                        &app.ink(1.0),
+                    );
+                    app.text(
+                        app.tr(T::RecHiddenTrack),
+                        &app.f12.clone(),
+                        rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0),
+                        &app.dim(1.0),
+                    );
+                    let bw = app.pill_w(false, app.tr(T::ShowAgain));
+                    let br = rect(
+                        x + w - PAD - 20.0 - bw,
+                        ry + 10.0,
+                        x + w - PAD - 20.0,
+                        ry + 50.0,
+                    );
+                    app.pill_btn(
+                        br,
+                        None,
+                        app.tr(T::ShowAgain),
+                        color(CARD().0, CARD().1, CARD().2, 1.0),
+                        color(INK().0, INK().1, INK().2, 1.0),
+                        Action::UnhideTrack(i),
+                    );
                     ry += 60.0;
                 }
                 let artists = app.hidden_artists.clone();
                 for (i, a) in artists.iter().enumerate() {
-                    app.text(a, &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
-                    app.text("Artis disembunyikan dari Home", &app.f12.clone(),
-                             rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
-                    let bw = app.pill_w(false, "Tampilkan lagi");
-                    let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-                    app.pill_btn(br, None, "Tampilkan lagi", color(CARD().0, CARD().1, CARD().2, 1.0),
-                                 color(INK().0, INK().1, INK().2, 1.0), Action::UnhideArtist(i));
+                    app.text(
+                        a,
+                        &app.f13b.clone(),
+                        rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0),
+                        &app.ink(1.0),
+                    );
+                    app.text(
+                        app.tr(T::RecHiddenArtist),
+                        &app.f12.clone(),
+                        rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0),
+                        &app.dim(1.0),
+                    );
+                    let bw = app.pill_w(false, app.tr(T::ShowAgain));
+                    let br = rect(
+                        x + w - PAD - 20.0 - bw,
+                        ry + 10.0,
+                        x + w - PAD - 20.0,
+                        ry + 50.0,
+                    );
+                    app.pill_btn(
+                        br,
+                        None,
+                        app.tr(T::ShowAgain),
+                        color(CARD().0, CARD().1, CARD().2, 1.0),
+                        color(INK().0, INK().1, INK().2, 1.0),
+                        Action::UnhideArtist(i),
+                    );
                     ry += 60.0;
                 }
             }
             y += 44.0 + rec_rows * 60.0 + 24.0;
             // LYRICS (8 baris): sama seperti sebelumnya.
             let mut ry = app.set_section(x, w, y, "LYRICS", 8.0);
-            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Lirik ikut lagu (auto-scroll)",
-                           "Baris aktif dijaga di tengah panel lirik.", app.lyrics_auto, Action::SetToggle(2));
+            app.set_toggle(
+                x + PAD,
+                w - PAD * 2.0,
+                ry,
+                app.tr(T::LyricsAuto),
+                app.tr(T::LyricsAutoDesc),
+                app.lyrics_auto,
+                Action::SetToggle(2),
+            );
             ry += 60.0;
-            app.text("Highlight baris aktif", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.ink(1.0));
-            let hl_labels = ["Stabilo", "Huruf kontras", "Mati"];
+            app.text(
+                app.tr(T::LyricsHighlight),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            let hl_labels = [app.tr(T::HlMarker), app.tr(T::HlContrast), app.tr(T::Off)];
             let mut hx = x + PAD + 20.0;
             for (i, label) in hl_labels.iter().enumerate() {
                 let bw = app.text_w(label, &app.f12.clone()) + 32.0;
@@ -4417,27 +4961,74 @@ impl App {
                 hx += bw + 8.0;
             }
             ry += 60.0;
-            app.text("Panel lirik", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
-            app.text("Lirik sinkron dari beberapa provider, kosong kalau tidak ketemu.", &app.f12.clone(),
-                     rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
-            let bw = app.pill_w(false, if app.lyrics_open { "Tutup lirik" } else { "Buka lirik" });
-            let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-            app.pill_btn(br, None, if app.lyrics_open { "Tutup lirik" } else { "Buka lirik" },
-                         color(CARD().0, CARD().1, CARD().2, 1.0), color(INK().0, INK().1, INK().2, 1.0),
-                         Action::LyricsToggle);
+            app.text(
+                app.tr(T::LyricsPanel),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                app.tr(T::LyricsPanelDesc),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0),
+                &app.dim(1.0),
+            );
+            let bw = app.pill_w(
+                false,
+                if app.lyrics_open {
+                    app.tr(T::CloseLyrics)
+                } else {
+                    app.tr(T::OpenLyrics)
+                },
+            );
+            let br = rect(
+                x + w - PAD - 20.0 - bw,
+                ry + 10.0,
+                x + w - PAD - 20.0,
+                ry + 50.0,
+            );
+            app.pill_btn(
+                br,
+                None,
+                if app.lyrics_open {
+                    app.tr(T::CloseLyrics)
+                } else {
+                    app.tr(T::OpenLyrics)
+                },
+                color(CARD().0, CARD().1, CARD().2, 1.0),
+                color(INK().0, INK().1, INK().2, 1.0),
+                Action::LyricsToggle,
+            );
             ry += 60.0;
             // Terjemahan lirik APK v28: toggle + bahasa
             // segmented inline (Settings tanpa dropdown) +
             // hapus cache. Mati default.
-            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Romanization",
-                           "Aksara Latin/Kiril/Yunani/Kana/Hangul jadi Latin; Hanzi tetap.",
-                           app.romanization, Action::SetToggle(6));
+            app.set_toggle(
+                x + PAD,
+                w - PAD * 2.0,
+                ry,
+                app.tr(T::Romanization),
+                app.tr(T::RomanizationDesc),
+                app.romanization,
+                Action::SetToggle(6),
+            );
             ry += 60.0;
-            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Terjemahan lirik",
-                           "Baris terjemahan di bawah lirik asli, gratis tanpa key.",
-                           app.lyric_translate, Action::SetToggle(4));
+            app.set_toggle(
+                x + PAD,
+                w - PAD * 2.0,
+                ry,
+                app.tr(T::LyricTranslate),
+                app.tr(T::LyricTranslateDesc),
+                app.lyric_translate,
+                Action::SetToggle(4),
+            );
             ry += 60.0;
-            app.text("Bahasa terjemahan", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0), &app.ink(1.0));
+            app.text(
+                app.tr(T::TranslateLang),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 20.0, ry + 30.0),
+                &app.ink(1.0),
+            );
             let mut hx = x + PAD + 20.0;
             let mut hy = ry + 32.0;
             for (i, (label, _)) in oasis::translate::LANGS.iter().enumerate() {
@@ -4462,69 +5053,185 @@ impl App {
                 hx += bw + 8.0;
             }
             ry += 120.0;
-            app.text("Cache terjemahan", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
-            app.text("Terjemahan tersimpan per lagu, maks 24.", &app.f12.clone(),
-                     rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
-            let bw = app.pill_w(false, "Hapus cache");
-            let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-            app.pill_btn(br, None, "Hapus cache", color(CARD().0, CARD().1, CARD().2, 1.0),
-                         color(INK().0, INK().1, INK().2, 1.0), Action::TranslateClearCache);
+            app.text(
+                app.tr(T::TranslateCache),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                app.tr(T::TranslateCacheDesc),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0),
+                &app.dim(1.0),
+            );
+            let bw = app.pill_w(false, app.tr(T::ClearCache));
+            let br = rect(
+                x + w - PAD - 20.0 - bw,
+                ry + 10.0,
+                x + w - PAD - 20.0,
+                ry + 50.0,
+            );
+            app.pill_btn(
+                br,
+                None,
+                app.tr(T::ClearCache),
+                color(CARD().0, CARD().1, CARD().2, 1.0),
+                color(INK().0, INK().1, INK().2, 1.0),
+                Action::TranslateClearCache,
+            );
             y += 44.0 + 8.0 * 60.0 + 24.0;
             // WINDOWS (3 baris): rail + lebar panel + tray.
             let mut ry = app.set_section(x, w, y, "WINDOWS", 3.0);
-            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Rail ciut (ikon saja)",
-                           "Sidebar menyempit, label disembunyikan.", app.layout_collapsed, Action::SetToggle(3));
+            app.set_toggle(
+                x + PAD,
+                w - PAD * 2.0,
+                ry,
+                app.tr(T::RailCompact),
+                app.tr(T::RailCompactDesc),
+                app.layout_collapsed,
+                Action::SetToggle(3),
+            );
             ry += 60.0;
-            app.text("Lebar panel", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
-            app.text(&format!("Rail {}px · Now Playing {}px. Drag pembatas panel buat ubah.",
-                              app.layout_rail as i32, app.layout_now as i32),
-                     &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
-            let bw = app.pill_w(false, "Reset layout");
-            let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-            app.pill_btn(br, None, "Reset layout", color(CARD().0, CARD().1, CARD().2, 1.0),
-                         color(INK().0, INK().1, INK().2, 1.0), Action::LayoutReset);
+            app.text(
+                app.tr(T::PanelWidth),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                &oasis::locale::tr2(
+                    app.ui_lang,
+                    T::PanelWidthDesc,
+                    &(app.layout_rail as i32),
+                    &(app.layout_now as i32),
+                ),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0),
+                &app.dim(1.0),
+            );
+            let bw = app.pill_w(false, app.tr(T::ResetLayout));
+            let br = rect(
+                x + w - PAD - 20.0 - bw,
+                ry + 10.0,
+                x + w - PAD - 20.0,
+                ry + 50.0,
+            );
+            app.pill_btn(
+                br,
+                None,
+                app.tr(T::ResetLayout),
+                color(CARD().0, CARD().1, CARD().2, 1.0),
+                color(INK().0, INK().1, INK().2, 1.0),
+                Action::LayoutReset,
+            );
             ry += 60.0;
-            app.set_toggle(x + PAD, w - PAD * 2.0, ry, "Tutup masuk tray",
-                           "Musik tetap jalan, klik ikon tray buat buka lagi.", app.close_to_tray, Action::SetToggle(0));
+            app.set_toggle(
+                x + PAD,
+                w - PAD * 2.0,
+                ry,
+                app.tr(T::CloseToTray),
+                app.tr(T::CloseToTrayDesc),
+                app.close_to_tray,
+                Action::SetToggle(0),
+            );
             y += 44.0 + 3.0 * 60.0 + 24.0;
             // STORAGE (2 baris): sama seperti sebelumnya.
             let mut ry = app.set_section(x, w, y, "STORAGE", 2.0);
-            app.text("Clear cache", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
-            app.text(if app.cache_status.is_empty() { "Cache cover + warna di memori." } else { &app.cache_status },
-                     &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
-            let bw = app.pill_w(false, "Bersihkan");
-            let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-            app.pill_btn(br, None, "Bersihkan", color(CARD().0, CARD().1, CARD().2, 1.0),
-                         color(INK().0, INK().1, INK().2, 1.0), Action::ClearCache);
+            app.text(
+                app.tr(T::ClearCacheTitle),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                if app.cache_status.is_empty() {
+                    app.tr(T::CacheDesc)
+                } else {
+                    &app.cache_status
+                },
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0),
+                &app.dim(1.0),
+            );
+            let bw = app.pill_w(false, app.tr(T::Clean));
+            let br = rect(
+                x + w - PAD - 20.0 - bw,
+                ry + 10.0,
+                x + w - PAD - 20.0,
+                ry + 50.0,
+            );
+            app.pill_btn(
+                br,
+                None,
+                app.tr(T::Clean),
+                color(CARD().0, CARD().1, CARD().2, 1.0),
+                color(INK().0, INK().1, INK().2, 1.0),
+                Action::ClearCache,
+            );
             ry += 60.0;
             // v0.1.47: tombol HAPUS beneran (DownloadsClear),
             // jumlah + ukuran nyata, bukan "0 lagu" palsu.
             let dl_total = oasis::downloads::total_bytes(&app.downloads);
             let dl_desc = if app.downloads.is_empty() {
-                "Belum ada unduhan offline.".to_string()
+                app.tr(T::DownloadsEmpty).to_string()
             } else {
-                format!("{} lagu · {} total. File di %APPDATA%\\Oasis\\downloads.", app.downloads.len(), oasis::downloads::fmt_bytes(dl_total))
+                oasis::locale::tr2(
+                    app.ui_lang,
+                    T::DownloadsCount,
+                    &(app.downloads.len()),
+                    &(oasis::downloads::fmt_bytes(dl_total)),
+                )
             };
-            app.text("Remove all downloads", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
-            app.text(&dl_desc, &app.f12.clone(),
-                     rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0), &app.dim(1.0));
+            app.text(
+                app.tr(T::RemoveDownloads),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                &dl_desc,
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 50.0),
+                &app.dim(1.0),
+            );
             if !app.downloads.is_empty() {
-                let bw = app.pill_w(false, "Hapus semua");
-                let br = rect(x + w - PAD - 20.0 - bw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-                app.pill_btn(br, None, "Hapus semua", color(CARD().0, CARD().1, CARD().2, 1.0),
-                             color(INK().0, INK().1, INK().2, 1.0), Action::DownloadsClear);
+                let bw = app.pill_w(false, app.tr(T::RemoveAll));
+                let br = rect(
+                    x + w - PAD - 20.0 - bw,
+                    ry + 10.0,
+                    x + w - PAD - 20.0,
+                    ry + 50.0,
+                );
+                app.pill_btn(
+                    br,
+                    None,
+                    app.tr(T::RemoveAll),
+                    color(CARD().0, CARD().1, CARD().2, 1.0),
+                    color(INK().0, INK().1, INK().2, 1.0),
+                    Action::DownloadsClear,
+                );
             }
             y += 44.0 + 2.0 * 60.0 + 24.0;
             // ACCOUNT (3 baris): akun + foto + update.
             let mut ry = app.set_section(x, w, y, "ACCOUNT", 3.0);
             let (acc_label, acc_desc, acc_btn, acc_act) = match &app.auth {
-                Some(s) => ("Sudah login Google".to_string(),
-                            if s.account_name.is_empty() { "Home personal aktif.".to_string() }
-                            else { format!("Akun: {}", s.account_name) },
-                            "Logout", Action::AuthLogout),
-                None => ("Mode tamu".to_string(),
-                         "Login buat Home personal, playlist, riwayat.".to_string(),
-                         "Login", Action::AuthOpen),
+                Some(s) => (
+                    app.tr(T::LoggedIn).to_string(),
+                    if s.account_name.is_empty() {
+                        app.tr(T::HomePersonalActive).to_string()
+                    } else {
+                        oasis::locale::tr1(app.ui_lang, T::AccountName, &(s.account_name))
+                    },
+                    app.tr(T::Logout),
+                    Action::AuthLogout,
+                ),
+                None => (
+                    app.tr(T::GuestMode).to_string(),
+                    app.tr(T::GuestDesc).to_string(),
+                    app.tr(T::Login),
+                    Action::AuthOpen,
+                ),
             };
             // Foto akun (v0.1.47, port APK v31): 44px lingkaran
             // di kiri label; tanpa foto = inisial di lingkaran
@@ -4559,26 +5266,51 @@ impl App {
             // terakhir di baris kedua. Tombol beneran jalan
             // (Action::CheckUpdate -> worker -> Msg).
             let upd_label = if app.update_checking {
-                "Mengecek…"
+                app.tr(T::Checking)
             } else if app.update_downloading {
-                "Mengunduh…"
+                app.tr(T::Downloading)
             } else {
-                "Check for updates"
+                app.tr(T::CheckForUpdates)
             };
-            app.text("Update aplikasi", &app.f13b.clone(), rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0), &app.ink(1.0));
+            app.text(
+                app.tr(T::UpdateApp),
+                &app.f13b.clone(),
+                rect(x + PAD + 20.0, ry + 8.0, x + w - PAD - 180.0, ry + 30.0),
+                &app.ink(1.0),
+            );
             let ubw = app.pill_w(false, upd_label);
-            let ubr = rect(x + w - PAD - 20.0 - ubw, ry + 10.0, x + w - PAD - 20.0, ry + 50.0);
-            app.pill_btn(ubr, None, upd_label, color(CARD().0, CARD().1, CARD().2, 1.0),
-                         color(INK().0, INK().1, INK().2, 1.0), Action::CheckUpdate);
+            let ubr = rect(
+                x + w - PAD - 20.0 - ubw,
+                ry + 10.0,
+                x + w - PAD - 20.0,
+                ry + 50.0,
+            );
+            app.pill_btn(
+                ubr,
+                None,
+                upd_label,
+                color(CARD().0, CARD().1, CARD().2, 1.0),
+                color(INK().0, INK().1, INK().2, 1.0),
+                Action::CheckUpdate,
+            );
             let last_check = if app.update_last_check.is_empty() {
-                "belum pernah cek".to_string()
+                app.tr(T::NeverChecked).to_string()
             } else {
-                format!("cek terakhir {}", app.update_last_check)
+                oasis::locale::tr1(app.ui_lang, T::LastCheck, &(app.update_last_check))
             };
-            app.text(&format!("Versi terinstall {} · {}", env!("CARGO_PKG_VERSION"), last_check),
-                     &app.f12.clone(), rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 52.0), &app.dim(1.0));
+            app.text(
+                &oasis::locale::tr2(
+                    app.ui_lang,
+                    T::InstalledVersion,
+                    &(env!("CARGO_PKG_VERSION")),
+                    &(last_check),
+                ),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 180.0, ry + 52.0),
+                &app.dim(1.0),
+            );
             let last_result = if app.update_last_result.is_empty() {
-                "Belum ada hasil cek update.".to_string()
+                app.tr(T::NoUpdateResult).to_string()
             } else {
                 app.update_last_result.clone()
             };
@@ -4600,25 +5332,52 @@ impl App {
             if let Some(bmp) = &app.logo_bmp {
                 let lr = rect(x + PAD + 20.0, ry + 8.0, x + PAD + 92.0, ry + 80.0);
                 unsafe {
-                    app.target.DrawBitmap(bmp, Some(&lr), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
+                    app.target.DrawBitmap(
+                        bmp,
+                        Some(&lr),
+                        1.0,
+                        D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                        None,
+                    );
                 }
             }
-            app.text("Oasis", &app.f20b.clone(), rect(x + PAD + 108.0, ry + 10.0, x + w - PAD - 20.0, ry + 42.0), &app.ink(1.0));
-            app.text("Open Audio Streaming & Internal Songs", &app.f13.clone(),
-                     rect(x + PAD + 108.0, ry + 42.0, x + w - PAD - 20.0, ry + 64.0),
-                     &app.brush(color(SAND().0, SAND().1, SAND().2, 1.0)));
-            app.text(&format!("Versi {} · YouTube Music + file lokal · Windows", env!("CARGO_PKG_VERSION")),
-                     &app.f12.clone(), rect(x + PAD + 20.0, ry + 92.0, x + w - PAD - 20.0, ry + 114.0), &app.dim(1.0));
-            app.text("About & licenses: ikon Lucide (ISC) · lirik LRCLIB/Kugou/lrc.red/PaxSenix/BetterLyrics · terjemahan Google Translate/MyMemory · YouTube Music lewat innertube (tidak resmi, bisa berubah). Oasis tidak berafiliasi dengan YouTube/Google.",
-                     &app.f12.clone(), rect(x + PAD + 20.0, ry + 114.0, x + w - PAD - 20.0, ry + 136.0), &app.dim(1.0));
-            app.text("Pengaturan kesimpan di %APPDATA%\\Oasis\\settings.json, sesi login terenkripsi di laptop ini saja.",
-                     &app.f12.clone(), rect(x + PAD + 20.0, ry + 136.0, x + w - PAD - 20.0, ry + 158.0), &app.dim(1.0));
+            app.text(
+                "Oasis",
+                &app.f20b.clone(),
+                rect(x + PAD + 108.0, ry + 10.0, x + w - PAD - 20.0, ry + 42.0),
+                &app.ink(1.0),
+            );
+            app.text(
+                "Open Audio Streaming & Internal Songs",
+                &app.f13.clone(),
+                rect(x + PAD + 108.0, ry + 42.0, x + w - PAD - 20.0, ry + 64.0),
+                &app.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
+            );
+            app.text(
+                &app.tr(T::AboutVersion)
+                    .replace("{v}", env!("CARGO_PKG_VERSION")),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 92.0, x + w - PAD - 20.0, ry + 114.0),
+                &app.dim(1.0),
+            );
+            app.text(
+                app.tr(T::AboutLicenses),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 114.0, x + w - PAD - 20.0, ry + 136.0),
+                &app.dim(1.0),
+            );
+            app.text(
+                app.tr(T::SettingsSavedNote),
+                &app.f12.clone(),
+                rect(x + PAD + 20.0, ry + 136.0, x + w - PAD - 20.0, ry + 158.0),
+                &app.dim(1.0),
+            );
         });
     }
 
     fn draw_history(&mut self, x: f32, w: f32, h: f32) {
         self.text(
-            "Riwayat",
+            self.tr(T::HistoryTitle),
             &self.f20b.clone(),
             rect(x + PAD, 16.0, x + w - PAD, 46.0),
             &self.ink(1.0),
@@ -4659,12 +5418,20 @@ None,
                         w,
                         58.0,
                         h - NOWBAR_H - 16.0,
-                        "Riwayatmu masih sepi",
-                        "Putar lagu dulu, nanti riwayatnya nongol di sini.",
-                        Some(("Ke Home", Action::TabHome)),
+                        self.tr(T::HistoryEmptyTitle),
+                        self.tr(T::HistoryEmptyHint),
+                        Some((self.tr(T::GoHome), Action::TabHome)),
                     );
                 } else {
-                    self.empty_msg(x, w, 58.0, h - NOWBAR_H - 16.0, "Riwayatmu masih sepi", "Login Google lewat Pengaturan > Account biar riwayat YouTube-mu kebawa ke Oasis.", None);
+                    self.empty_msg(
+                        x,
+                        w,
+                        58.0,
+                        h - NOWBAR_H - 16.0,
+                        self.tr(T::HistoryEmptyTitle),
+                        self.tr(T::HistoryEmptyLoginHint),
+                        None,
+                    );
                 }
             }
         }
@@ -4715,13 +5482,13 @@ None,
         let home_mode = match &self.auth {
             Some(s) => {
                 let who = if s.account_name.is_empty() {
-                    "akun YouTube".to_string()
+                    self.tr(T::YtAccountFallback).to_string()
                 } else {
                     s.account_name.clone()
                 };
                 format!("Home personal · {who}")
             }
-            None => "Rekomendasi umum · mode tamu — login buat yang personal".to_string(),
+            None => self.tr(T::HomeGuestSubtitle).to_string(),
         };
         self.text(
             &home_mode,
@@ -4778,7 +5545,7 @@ None,
             self.hov(sbox),
         );
         let shown = if self.search_text.is_empty() {
-            "Cari lagu, artis, album…".to_string()
+            self.tr(T::SearchHint).to_string()
         } else {
             self.search_text.clone()
         };
@@ -4801,7 +5568,7 @@ None,
                 &self.ink(1.0),
             );
         }
-        self.hit(sbox, Action::SearchBox, Some("Cari (Ctrl+K)"));
+        self.hit(sbox, Action::SearchBox, Some(self.tr(T::SearchTip)));
         self.rr(
             go,
             RADIUS,
@@ -4820,7 +5587,7 @@ None,
             1.0,
             self.hov(go),
         );
-        self.hit(go, Action::SearchGo, Some("Cari"));
+        self.hit(go, Action::SearchGo, Some(self.tr(T::SearchGo)));
         // Tombol view (0.1.56): ikon mode aktif + ▾, hit
         // DetailViewMenu — panelnya draw_detail_menu().
         let vb = rect(view_r - 68.0, 72.0, view_r, 116.0);
@@ -4855,7 +5622,7 @@ None,
             5.0,
             color(TURQ().0, TURQ().1, TURQ().2, 1.0),
         );
-        self.hit(vb, Action::DetailViewMenu, Some("Tampilan daftar"));
+        self.hit(vb, Action::DetailViewMenu, Some(self.tr(T::DetailViewTip)));
         self.detail_menu_xy = (view_r, 72.0);
         if self.home_sections.is_empty() {
             if self.loading {
@@ -4864,8 +5631,8 @@ None,
                     w,
                     128.0,
                     h - NOWBAR_H - 16.0,
-                    "Sebentar ya",
-                    "Lagi ngambil rekomendasi buat kamu…",
+                    self.tr(T::LoadingTitle),
+                    self.tr(T::LoadingRecommendations),
                     None,
                 );
             } else {
@@ -5192,7 +5959,7 @@ None,
                             20.0,
                             color(INK().0, INK().1, INK().2, 1.0),
                             Action::HideHero,
-                            "Tidak tertarik",
+                            app.tr(T::NotInterested),
                         );
                     }
                     // Indikator dot: aktif pill pasir, lain titik redup.
@@ -5264,7 +6031,7 @@ None,
             // Quick picks.
             app.text("Quick picks", &app.f15b.clone(), rect(x + PAD, y, x + w - PAD - 90.0, y + 32.0), &app.ink(1.0));
             let pa = rect(x + w - PAD - 84.0, y, x + w - PAD, y + 32.0);
-            app.text("Putar semua", &app.f12c.clone(), pa, &app.dim(1.0));
+            app.text(app.tr(T::PlayAll), &app.f12c.clone(), pa, &app.dim(1.0));
             app.hit(pa, Action::QuickPlayAll, None);
             y += 40.0;
             // Quick picks (v0.1.51): strip horizontal, sama
@@ -5320,7 +6087,12 @@ None,
             // (id 1002), lepas dari detail_view.
             if !app.pinned_home.is_empty() {
                 if y + 36.0 > top && y < bottom {
-                    app.text("Disematkan", &app.f15b.clone(), rect(x + PAD, y, x + w - PAD, y + 32.0), &app.ink(1.0));
+                    app.text(
+                        app.tr(T::Pinned),
+                        &app.f15b.clone(),
+                        rect(x + PAD, y, x + w - PAD, y + 32.0),
+                        &app.ink(1.0),
+                    );
                 }
                 y += 36.0;
                 let pinned = app.pinned_home.clone();
@@ -5344,7 +6116,7 @@ None,
                     // None (tooltip di atas hit = menimpa
                     // baris di atasnya, itu akar batch 3).
                     let title_w = app.text_w("Recommended artists", &app.f15b.clone());
-                    let link_w = app.text_w("Lihat artis", &app.f13b.clone());
+                    let link_w = app.text_w(app.tr(T::ViewArtist), &app.f13b.clone());
                     let (tr, lr) = oasis::artists_header_rects(x, w, y, title_w, link_w);
                     app.text(
                         "Recommended artists",
@@ -5354,7 +6126,7 @@ None,
                     );
                     let link_r = rect(lr.0, lr.1, lr.2, lr.3);
                     app.text(
-                        "Lihat artis",
+                        app.tr(T::ViewArtist),
                         &app.f13b.clone(),
                         link_r,
                         &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
@@ -5382,10 +6154,17 @@ None,
                 let songs = sections[ri].songs.clone();
                 if !songs.is_empty() {
                     if y + 36.0 > top && y < bottom {
-                        app.text("Dengarkan lagi", &app.f15b.clone(), rect(x + PAD, y, x + w - PAD, y + 32.0), &app.ink(1.0));
+                        app.text(
+                            app.tr(T::ListenAgain),
+                            &app.f15b.clone(),
+                            rect(x + PAD, y, x + w - PAD, y + 32.0),
+                            &app.ink(1.0),
+                        );
                     }
                     y += 36.0;
-                    y = app.draw_song_strip(x, w, y, top, bottom, &songs, 1003, card_w, |i| Action::HomeSong(ri, i));
+                    y = app.draw_song_strip(x, w, y, top, bottom, &songs, 1003, card_w, |i| {
+                        Action::HomeSong(ri, i)
+                    });
                     y += GAP;
                 }
             }
@@ -5621,7 +6400,7 @@ None,
             5.0,
             color(TURQ().0, TURQ().1, TURQ().2, 1.0),
         );
-        self.hit(dd, Action::DetailViewMenu, Some("Tampilan daftar"));
+        self.hit(dd, Action::DetailViewMenu, Some(self.tr(T::DetailViewTip)));
         // Panelnya digambar draw_detail_menu() di akhir draw()
         // supaya backdrop auto-hide tidak ketimpa hit konten.
         self.detail_menu_xy = (right, y);
@@ -5807,23 +6586,23 @@ None,
         // Putar / Acak / Radio.
         let mut bx = tx0;
         let by = top + 128.0;
-        let pw = self.pill_w(true, "Putar");
+        let pw = self.pill_w(true, self.tr(T::Play));
         let play = rect(bx, by, bx + pw, by + 40.0);
         self.pill_btn(
             play,
             Some("play"),
-            "Putar",
+            self.tr(T::Play),
             color(SAND().0, SAND().1, SAND().2, 1.0),
             on_fill_c(SAND(), 1.0),
             Action::ArtistPlay,
         );
         bx = play.right + 12.0;
-        let sw = self.pill_w(true, "Acak");
+        let sw = self.pill_w(true, self.tr(T::ShuffleBtn));
         let shuf = rect(bx, by, bx + sw, by + 40.0);
         self.pill_btn(
             shuf,
             Some("shuffle"),
-            "Acak",
+            self.tr(T::ShuffleBtn),
             color(CARD().0, CARD().1, CARD().2, 1.0),
             color(INK().0, INK().1, INK().2, 1.0),
             Action::ArtistShuffle,
@@ -5847,7 +6626,7 @@ None,
         let albums = page.albums.clone();
         self.scroll_list(x, w, list_top, bottom, total_h, &mut |app, mut y| {
             app.text(
-                "Lagu Teratas",
+                app.tr(T::TopSongs),
                 &app.f15b.clone(),
                 rect(x + PAD, y, x + w - PAD, y + 32.0),
                 &app.ink(1.0),
@@ -5871,7 +6650,7 @@ None,
             }
             if !albums.is_empty() {
                 app.text(
-                    "Album",
+                    app.tr(T::AlbumWord),
                     &app.f15b.clone(),
                     rect(x + PAD, y + 8.0, x + w - PAD, y + 40.0),
                     &app.ink(1.0),
@@ -6044,13 +6823,13 @@ None,
         let top = 14.0;
         let bottom = h - NOWBAR_H - 16.0;
         self.text(
-            "Semua artis",
+            self.tr(T::AllArtists),
             &self.f20b.clone(),
             rect(x + PAD, top, x + w - PAD, top + 36.0),
             &self.ink(1.0),
         );
         self.text(
-            &format!("{} artis rekomendasi", names.len()),
+            &oasis::locale::tr1(self.ui_lang, T::ArtistsRecCount, &(names.len())),
             &self.f12.clone(),
             rect(x + PAD, top + 38.0, x + w - PAD, top + 58.0),
             &self.dim(1.0),
@@ -6061,8 +6840,8 @@ None,
                 w,
                 top + 72.0,
                 bottom,
-                "Belum ada artis",
-                "Artis rekomendasi muncul sesudah Home dimuat.",
+                self.tr(T::NoArtistsYet),
+                self.tr(T::ArtistsHint),
                 None,
             );
             return;
@@ -6134,7 +6913,7 @@ None,
         // tombol Putar semua (klik "Putar semua" mendarat di
         // dropdown = "ikon preview tidak berfungsi"), kalau
         // <148 ada celah. Dropdown = kiri pill - 8.
-        let pw2 = self.pill_w(true, "Putar semua");
+        let pw2 = self.pill_w(true, self.tr(T::PlayAll));
         self.text(
             &title,
             &self.f15b.clone(),
@@ -6157,13 +6936,13 @@ None,
             20.0,
             color(INK().0, INK().1, INK().2, 0.9),
             Action::PlMenu,
-            "Menu playlist",
+            self.tr(T::PlaylistMenu),
         );
         let play_all = rect(x + w - PAD - pw2, 14.0, x + w - PAD, 54.0);
         self.pill_btn(
             play_all,
             Some("play"),
-            "Putar semua",
+            self.tr(T::PlayAll),
             color(SAND().0, SAND().1, SAND().2, 1.0),
             on_fill_c(SAND(), 1.0),
             Action::DetailPlayAll,
@@ -6250,14 +7029,19 @@ None,
             &self.ink(1.0),
         );
         self.text(
-            "Koleksi lu: lokal + akun YouTube",
+            self.tr(T::LibrarySubtitle),
             &self.f12.clone(),
             rect(x + 150.0, 22.0, x + w - PAD, 44.0),
             &self.dim(1.0),
         );
         // Filter Library adaptasi Resona (20:28 WIB):
         // Semua / Playlist / Album / Artis, data asli saja.
-        let filters = ["Semua", "Playlist", "Album", "Artis"];
+        let filters = [
+            self.tr(T::FilterAll),
+            "Playlist",
+            self.tr(T::AlbumWord),
+            self.tr(T::ArtistLabel),
+        ];
         let mut fx = x + PAD;
         for (i, label) in filters.iter().enumerate() {
             let cw = self.text_w(label, &self.f12.clone()) + 32.0;
@@ -6333,7 +7117,7 @@ None,
             self.hov(liked_r),
         );
         self.text(
-            "Lagu Disukai",
+            self.tr(T::LikedSongs),
             &self.f13b.clone(),
             rect(
                 liked_r.left + 66.0,
@@ -6344,7 +7128,7 @@ None,
             &self.ink(1.0),
         );
         self.text(
-            &format!("{liked_local} lokal + {liked_yt} dari akun"),
+            &oasis::locale::tr2(self.ui_lang, T::LikedCount, &(liked_local), &(liked_yt)),
             &self.f12.clone(),
             rect(
                 liked_r.left + 66.0,
@@ -6354,7 +7138,7 @@ None,
             ),
             &self.dim(1.0),
         );
-        self.hit(liked_r, Action::LikedSongs, Some("Buka lagu disukai akun"));
+        self.hit(liked_r, Action::LikedSongs, Some(self.tr(T::LikedSongsTip)));
         let dl_r = rect(x + PAD + card_w + GAP, 92.0, x + w - PAD, 156.0);
         self.rr(
             dl_r,
@@ -6395,12 +7179,13 @@ None,
         // v0.1.47: jumlah + ukuran NYATA (bukan "0 lagu" palsu).
         let dl_total = oasis::downloads::total_bytes(&self.downloads);
         let dl_sub = if self.downloads.is_empty() {
-            "Belum ada lagu offline".to_string()
+            self.tr(T::NoOfflineSongs).to_string()
         } else {
-            format!(
-                "{} lagu · {}",
-                self.downloads.len(),
-                oasis::downloads::fmt_bytes(dl_total)
+            oasis::locale::tr2(
+                self.ui_lang,
+                T::SongsCount,
+                &(self.downloads.len()),
+                &(oasis::downloads::fmt_bytes(dl_total)),
             )
         };
         self.text(
@@ -6414,14 +7199,14 @@ None,
             ),
             &self.dim(1.0),
         );
-        self.hit(dl_r, Action::Downloads, Some("Buka lagu offline"));
+        self.hit(dl_r, Action::Downloads, Some(self.tr(T::DownloadsTip)));
         if self.lib_filter >= 2 {
             self.draw_library_albums_artists(x, w, h);
             return;
         }
         // Buat playlist: nama + tombol berlabel + Playlist Builder.
-        let buat_w = self.pill_w(true, "Buat");
-        let builder_w = self.pill_w(true, "Playlist Builder");
+        let buat_w = self.pill_w(true, self.tr(T::CreatePlaylist));
+        let builder_w = self.pill_w(true, self.tr(T::PlaylistBuilder));
         let box_r = rect(
             x + PAD,
             168.0,
@@ -6448,7 +7233,7 @@ None,
             }
         }
         let shown = if self.pl_name_text.is_empty() {
-            "Nama playlist baru…".to_string()
+            self.tr(T::NewPlaylistNamePh).to_string()
         } else {
             self.pl_name_text.clone()
         };
@@ -6481,7 +7266,7 @@ None,
         self.pill_btn(
             create,
             Some("plus"),
-            "Buat",
+            self.tr(T::CreatePlaylist),
             color(SAND().0, SAND().1, SAND().2, 1.0),
             on_fill_c(SAND(), 1.0),
             Action::PlCreate,
@@ -6495,7 +7280,7 @@ None,
         self.pill_btn(
             builder,
             Some("music"),
-            "Playlist Builder",
+            self.tr(T::PlaylistBuilder),
             color(CARD().0, CARD().1, CARD().2, 1.0),
             color(TURQ().0, TURQ().1, TURQ().2, 1.0),
             Action::BuilderOpen,
@@ -6528,8 +7313,8 @@ None,
                 w,
                 top,
                 bottom,
-                "Belum ada playlist",
-                "Ketik namanya di kotak atas, klik Buat, terus isi lagu favoritmu pakai tombol +.",
+                self.tr(T::NoPlaylistsYet),
+                self.tr(T::NoPlaylistsHint),
                 None,
             );
             return;
@@ -6543,7 +7328,7 @@ None,
             if !yt_cards.is_empty() {
                 if y + 36.0 > top && y < bottom {
                     app.text(
-                        "Playlist YouTube Music kamu",
+                        app.tr(T::PlaylistYtTitle),
                         &app.f15b.clone(),
                         rect(x + PAD, y, x + w - PAD, y + 32.0),
                         &app.ink(1.0),
@@ -6637,7 +7422,7 @@ None,
                         app.hit(
                             r,
                             Action::HomeCard(yt_sec.unwrap_or(0), i),
-                            Some("Lihat isi playlist"),
+                            Some(app.tr(T::ViewPlaylistContent)),
                         );
                     }
                 }
@@ -6673,7 +7458,7 @@ None,
                         &app.ink(1.0),
                     );
                     app.text(
-                        &format!("{} lagu", p.tracks.len()),
+                        &oasis::locale::tr1(app.ui_lang, T::SongsN, &(p.tracks.len())),
                         &app.f12.clone(),
                         rect(
                             th.right + 12.0,
@@ -6683,7 +7468,7 @@ None,
                         ),
                         &app.dim(1.0),
                     );
-                    app.hit(r, Action::PlOpen(i), Some("Lihat isi playlist"));
+                    app.hit(r, Action::PlOpen(i), Some(app.tr(T::ViewPlaylistContent)));
                     let cy = (r.top + r.bottom) / 2.0;
                     app.icon_btn(
                         r.right - 64.0,
@@ -6693,7 +7478,7 @@ None,
                         18.0,
                         color(SAND().0, SAND().1, SAND().2, 1.0),
                         Action::PlPlay(i),
-                        "Putar playlist",
+                        app.tr(T::PlayPlaylist),
                     );
                     app.icon_btn(
                         r.right - 24.0,
@@ -6703,7 +7488,7 @@ None,
                         18.0,
                         color(INK().0, INK().1, INK().2, 0.85),
                         Action::PlDelete(i),
-                        "Hapus playlist",
+                        app.tr(T::DeletePlaylist),
                     );
                 }
                 y += ROW_H;
@@ -6867,24 +7652,24 @@ None,
     /// kalau sempit. Semua lagu hasil dari innertube asli;
     /// panel hasil menampilkan angka jujur (dapat X dari Y).
     fn draw_builder(&mut self, x: f32, w: f32, h: f32) {
-        let bw = self.pill_w(true, "Kembali");
+        let bw = self.pill_w(true, self.tr(T::Back));
         let back = rect(x + PAD, 14.0, x + PAD + bw, 54.0);
         self.pill_btn(
             back,
             Some("arrow-left"),
-            "Kembali",
+            self.tr(T::Back),
             color(CARD().0, CARD().1, CARD().2, 1.0),
             color(INK().0, INK().1, INK().2, 1.0),
             Action::BuilderBack,
         );
         self.text(
-            "Playlist Builder",
+            self.tr(T::PlaylistBuilder),
             &self.f20b.clone(),
             rect(back.right + 12.0, 14.0, x + w - PAD, 50.0),
             &self.ink(1.0),
         );
         self.text(
-            "Jawab 5 pertanyaan, Oasis bikinin playlist-nya dari YouTube Music asli.",
+            self.tr(T::BuilderIntro),
             &self.f12.clone(),
             rect(x + PAD, 56.0, x + w - PAD, 78.0),
             &self.dim(1.0),
@@ -6922,7 +7707,7 @@ None,
             total_h = ry - GAP + 16.0;
         }
         let choices = self.builder_choices();
-        let summary = choices.summary();
+        let summary = choices.summary_lang(self.ui_lang);
         let results = self.builder_results.clone();
         let busy = self.builder_busy;
         let note = self.builder_note.clone();
@@ -6945,11 +7730,11 @@ None,
                 pw,
                 ph[0],
                 "1",
-                "Lagi ngapain / mood?",
-                "Pilih satu — bisa diganti nanti",
+                app.tr(T::BuilderMoodQ),
+                app.tr(T::BuilderPickOne),
             );
             let chip_w = (pw - PAD * 2.0 - 8.0) / 2.0;
-            for (i, m) in oasis::builder::MOODS.iter().enumerate() {
+            for (i, m) in oasis::builder::moods(app.ui_lang).iter().enumerate() {
                 let cx = x + px + PAD + (i % 2) as f32 * (chip_w + 8.0);
                 let cy2 = cy + (i / 2) as f32 * 44.0;
                 app.builder_chip(
@@ -6967,8 +7752,8 @@ None,
                 pw,
                 ph[1],
                 "2",
-                "Genre / artis acuan",
-                "Boleh diketik, boleh skip",
+                app.tr(T::BuilderGenreRef),
+                app.tr(T::BuilderGenreSkip),
             );
             let seed_r = rect(x + px + PAD, cy, x + px + pw - PAD, cy + 44.0);
             app.rr(
@@ -7034,7 +7819,7 @@ None,
             }
             cy += 44.0;
             app.text(
-                "Artis acuan dipakai sebagai benih,",
+                app.tr(T::BuilderSeedHint),
                 &app.f12.clone(),
                 rect(x + px + PAD, cy, x + px + pw - PAD, cy + 20.0),
                 &app.dim(1.0),
@@ -7063,10 +7848,10 @@ None,
                 pw,
                 ph[2],
                 "3",
-                "Energi lagunya?",
-                "Ngatur tempo & suasana hasil",
+                app.tr(T::BuilderEnergyQ),
+                app.tr(T::BuilderEnergyHint),
             );
-            for (i, (label, desc)) in oasis::builder::ENERGIES.iter().enumerate() {
+            for (i, (label, desc)) in oasis::builder::energies(app.ui_lang).iter().enumerate() {
                 app.builder_opt(
                     rect(x + px + PAD, cy, x + px + pw - PAD, cy + 56.0),
                     label,
@@ -7084,18 +7869,18 @@ None,
                 pw,
                 ph[3],
                 "4",
-                "Bahasa / era",
-                "Pilih yang cocok buat lu",
+                app.tr(T::BuilderLangEra),
+                app.tr(T::BuilderLangEraHint),
             );
             app.text(
-                "Bahasa",
+                app.tr(T::Language),
                 &app.f13b.clone(),
                 rect(x + px + PAD, cy, x + px + pw - PAD, cy + 22.0),
                 &app.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
             );
             cy += 24.0;
             let mut gx = x + px + PAD;
-            for (i, l) in oasis::builder::LANGS.iter().enumerate() {
+            for (i, l) in oasis::builder::langs(app.ui_lang).iter().enumerate() {
                 let cw = app.text_w(l, &app.f12.clone()) + 28.0;
                 app.builder_chip(
                     rect(gx, cy, gx + cw, cy + 36.0),
@@ -7114,7 +7899,7 @@ None,
             );
             cy += 24.0;
             let mut gx = x + px + PAD;
-            for (i, e) in oasis::builder::ERAS.iter().enumerate() {
+            for (i, e) in oasis::builder::eras(app.ui_lang).iter().enumerate() {
                 let cw = app.text_w(e, &app.f12.clone()) + 28.0;
                 app.builder_chip(
                     rect(gx, cy, gx + cw, cy + 36.0),
@@ -7126,7 +7911,7 @@ None,
             }
             cy += 48.0;
             app.text(
-                "Campur + Bebas = paling gampang ketemu lagu.",
+                app.tr(T::BuilderMixHint),
                 &app.f12.clone(),
                 rect(x + px + PAD, cy, x + px + pw - PAD, cy + 20.0),
                 &app.dim(1.0),
@@ -7139,15 +7924,16 @@ None,
                 pw,
                 ph[4],
                 "5",
-                "Berapa lagu?",
-                "Durasi kira-kira ikut dihitung",
+                app.tr(T::BuilderCountQ),
+                app.tr(T::BuilderCountHint),
             );
             for i in 0..3 {
-                let label = format!("{} lagu", oasis::builder::COUNTS[i]);
+                let label =
+                    oasis::locale::tr1(app.ui_lang, T::SongsN, &(oasis::builder::COUNTS[i]));
                 app.builder_opt(
                     rect(x + px + PAD, cy, x + px + pw - PAD, cy + 56.0),
                     &label,
-                    oasis::builder::COUNT_ESTIMATES[i],
+                    oasis::builder::count_estimates(app.ui_lang)[i],
                     count_idx as usize == i,
                     Action::BuilderCount(i as u8),
                 );
@@ -7161,12 +7947,12 @@ None,
                 pw,
                 ph[5],
                 "6",
-                "Hasil: playlist lokal",
+                app.tr(T::BuilderResult),
                 &summary,
             );
             if busy {
                 app.text(
-                    "Membuat playlist…",
+                    app.tr(T::BuilderMaking),
                     &app.f13b.clone(),
                     rect(x + px + PAD, cy, x + px + pw - PAD, cy + 26.0),
                     &app.ink(1.0),
@@ -7179,23 +7965,23 @@ None,
                 );
             } else if results.is_empty() {
                 app.text(
-                    "Belum ada hasil.",
+                    app.tr(T::BuilderNoResult),
                     &app.f13b.clone(),
                     rect(x + px + PAD, cy, x + px + pw - PAD, cy + 26.0),
                     &app.ink(1.0),
                 );
                 app.text(
-                    "Pilih jawaban di langkah 1–5, lalu klik Buat playlist.",
+                    app.tr(T::BuilderPickSteps),
                     &app.f12.clone(),
                     rect(x + px + PAD, cy + 26.0, x + px + pw - PAD, cy + 48.0),
                     &app.dim(1.0),
                 );
-                let bw2 = app.pill_w(true, "Buat playlist");
+                let bw2 = app.pill_w(true, app.tr(T::CreatePlaylistBtn));
                 let br = rect(x + px + PAD, cy + 56.0, x + px + PAD + bw2, cy + 96.0);
                 app.pill_btn(
                     br,
                     Some("play"),
-                    "Buat playlist",
+                    app.tr(T::CreatePlaylistBtn),
                     color(SAND().0, SAND().1, SAND().2, 1.0),
                     on_fill_c(SAND(), 1.0),
                     Action::BuilderGenerate,
@@ -7210,9 +7996,11 @@ None,
                 let total = oasis::builder::total_duration(&results);
                 let rest = results.len() - shown_n;
                 let more = if rest > 0 {
-                    format!(
-                        "+ {rest} lagu lagi • total {}",
-                        oasis::builder::format_total(total, results.len())
+                    oasis::locale::tr2(
+                        app.ui_lang,
+                        T::BuilderMoreSongs,
+                        &(rest),
+                        &(oasis::builder::format_total(total, results.len())),
                     )
                 } else {
                     format!(
@@ -7236,16 +8024,20 @@ None,
                     );
                     ry += 40.0;
                 }
-                let play_w = app.pill_w(true, "Putar");
-                let save_label = if saved { "Lihat playlist" } else { "Simpan" };
+                let play_w = app.pill_w(true, app.tr(T::Play));
+                let save_label = if saved {
+                    app.tr(T::ViewPlaylist)
+                } else {
+                    app.tr(T::Save)
+                };
                 let save_w = app.pill_w(false, save_label);
-                let regen_w = app.pill_w(false, "Cari lagi");
+                let regen_w = app.pill_w(false, app.tr(T::SearchAgain));
                 let mut bx = x + px + PAD;
                 let br = rect(bx, ry, bx + play_w, ry + 40.0);
                 app.pill_btn(
                     br,
                     Some("play"),
-                    "Putar",
+                    app.tr(T::Play),
                     color(SAND().0, SAND().1, SAND().2, 1.0),
                     on_fill_c(SAND(), 1.0),
                     Action::BuilderPlay,
@@ -7265,7 +8057,7 @@ None,
                 app.pill_btn(
                     br,
                     None,
-                    "Cari lagi",
+                    app.tr(T::SearchAgain),
                     color(CARD().0, CARD().1, CARD().2, 1.0),
                     color(INK().0, INK().1, INK().2, 1.0),
                     Action::BuilderRegen,
@@ -7283,8 +8075,15 @@ None,
         if self.lib_filter == 2 {
             let albums = self.library_albums();
             if albums.is_empty() {
-                self.empty_msg(x, w, top, bottom, "Belum ada album",
-                    "Album muncul dari lagu di playlist lokal, file lokal, dan lagu disukai akunmu.", None);
+                self.empty_msg(
+                    x,
+                    w,
+                    top,
+                    bottom,
+                    self.tr(T::NoAlbumsYet),
+                    self.tr(T::AlbumsHint),
+                    None,
+                );
                 return;
             }
             let total_h = albums.len() as f32 * ROW_H;
@@ -7319,7 +8118,7 @@ None,
                             &app.ink(1.0),
                         );
                         app.text(
-                            &format!("{artist} \u{b7} {n} lagu"),
+                            &oasis::locale::tr2(app.ui_lang, T::ArtistSongs, &(artist), &(n)),
                             &app.f12.clone(),
                             rect(
                                 th.right + 12.0,
@@ -7329,7 +8128,7 @@ None,
                             ),
                             &app.dim(1.0),
                         );
-                        app.hit(r, Action::LibAlbum(i), Some("Lihat lagu album ini"));
+                        app.hit(r, Action::LibAlbum(i), Some(app.tr(T::ViewAlbumSongs)));
                     }
                     y += ROW_H;
                 }
@@ -7337,8 +8136,15 @@ None,
         } else {
             let artists = self.library_artists();
             if artists.is_empty() {
-                self.empty_msg(x, w, top, bottom, "Belum ada artis",
-                    "Artis muncul dari lagu di playlist lokal, file lokal, dan lagu disukai akunmu.", None);
+                self.empty_msg(
+                    x,
+                    w,
+                    top,
+                    bottom,
+                    self.tr(T::NoArtistsYet),
+                    self.tr(T::ArtistsFromLocalHint),
+                    None,
+                );
                 return;
             }
             let total_h = artists.len() as f32 * ROW_H;
@@ -7376,12 +8182,12 @@ None,
                             &app.ink(1.0),
                         );
                         app.text(
-                            &format!("{n} lagu"),
+                            &oasis::locale::tr1(app.ui_lang, T::SongsN, &(n)),
                             &app.f12.clone(),
                             rect(r.left + 60.0, r.top + 26.0, r.right - 16.0, r.bottom - 2.0),
                             &app.dim(1.0),
                         );
-                        app.hit(r, Action::LibArtist(i), Some("Lihat lagu artis ini"));
+                        app.hit(r, Action::LibArtist(i), Some(app.tr(T::ViewArtistSongs)));
                     }
                     y += ROW_H;
                 }
@@ -7394,19 +8200,19 @@ None,
             let p = &self.playlists[open];
             (p.name.clone(), p.tracks.clone())
         };
-        let bw = self.pill_w(true, "Kembali");
+        let bw = self.pill_w(true, self.tr(T::Back));
         let back = rect(x + PAD, 14.0, x + PAD + bw, 54.0);
         self.pill_btn(
             back,
             Some("arrow-left"),
-            "Kembali",
+            self.tr(T::Back),
             color(CARD().0, CARD().1, CARD().2, 1.0),
             color(INK().0, INK().1, INK().2, 1.0),
             Action::PlBack,
         );
         // v0.1.50: sama kayak draw_detail — dropdown dari
         // lebar pill "Putar semua" ASLI (bukan asumsi 148px).
-        let pw2 = self.pill_w(true, "Putar semua");
+        let pw2 = self.pill_w(true, self.tr(T::PlayAll));
         self.text(
             &name,
             &self.f15b.clone(),
@@ -7428,13 +8234,13 @@ None,
             20.0,
             color(INK().0, INK().1, INK().2, 0.9),
             Action::PlMenu,
-            "Menu playlist",
+            self.tr(T::PlaylistMenu),
         );
         let play_all = rect(x + w - PAD - pw2, 14.0, x + w - PAD, 54.0);
         self.pill_btn(
             play_all,
             Some("play"),
-            "Putar semua",
+            self.tr(T::PlayAll),
             color(SAND().0, SAND().1, SAND().2, 1.0),
             on_fill_c(SAND(), 1.0),
             Action::PlPlayAll,
@@ -7448,9 +8254,9 @@ None,
                 w,
                 top,
                 bottom,
-                "Playlist ini masih kosong",
-                "Cari lagu, lalu tambah pakai tombol + di baris lagu.",
-                Some(("Cari lagu", Action::TabYt)),
+                self.tr(T::EmptyPlaylistTitle),
+                self.tr(T::SearchAddHint),
+                Some((self.tr(T::SearchSongs), Action::TabYt)),
             );
             return;
         }
@@ -7570,7 +8376,7 @@ None,
                 let acts = vec![
                     (Some("play"), "Play next", Action::TrackPlayNext),
                     (Some("list-plus"), "Add to queue", Action::TrackAddQueue),
-                    (Some("volume-2"), "Putar radio", Action::TrackRadio),
+                    (Some("volume-2"), self.tr(T::PlayRadio), Action::TrackRadio),
                     (
                         Some("heart"),
                         if liked {
@@ -7589,21 +8395,21 @@ None,
                         },
                         Action::TrackPin,
                     ),
-                    (Some("download"), "Download", Action::TrackDownload),
-                    (Some("music"), "Lihat artis", Action::TrackArtist),
+                    (
+                        Some("download"),
+                        self.tr(T::Download),
+                        Action::TrackDownload,
+                    ),
+                    (Some("music"), self.tr(T::ViewArtist), Action::TrackArtist),
                     (None, "Go to album", Action::TrackAlbum),
                     (Some("share"), "Copy link", Action::TrackCopyLink),
-                    (Some("x"), "Tidak tertarik (lagu ini)", Action::TrackHide),
-                    (
-                        Some("x"),
-                        "Jangan tampilkan artis ini",
-                        Action::TrackHideArtist,
-                    ),
+                    (Some("x"), self.tr(T::HideTrack), Action::TrackHide),
+                    (Some("x"), self.tr(T::HideArtist), Action::TrackHideArtist),
                 ];
-                ("Tambah ke playlist".to_string(), t.title.clone(), acts)
+                (self.tr(T::AddToPlaylist).to_string(), t.title.clone(), acts)
             }
             (None, Some((tracks, label))) => (
-                format!("Tambah {} lagu ke playlist", tracks.len()),
+                oasis::locale::tr1(self.ui_lang, T::AddTracksToPlaylist, &(tracks.len())),
                 label.clone(),
                 Vec::new(),
             ),
@@ -7690,7 +8496,7 @@ None,
                 &self.ink(1.0),
             );
             self.text(
-                &format!("{} lagu", p.tracks.len()),
+                &oasis::locale::tr1(self.ui_lang, T::SongsN, &(p.tracks.len())),
                 &self.f12r.clone(),
                 rect(r.right - 68.0, r.top, r.right - 14.0, r.bottom),
                 &self.dim(1.0),
@@ -7721,7 +8527,7 @@ None,
             self.hov(r),
         );
         self.text(
-            "Playlist baru",
+            self.tr(T::NewPlaylist),
             &self.f13b.clone(),
             rect(r.left + 40.0, r.top, r.right - 14.0, r.bottom),
             &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
@@ -7903,7 +8709,7 @@ None,
             }
         }
         let shown_link = if self.import_link_text.is_empty() {
-            "Tempel link playlist YouTube…".to_string()
+            self.tr(T::PastePlaylistLinkPh).to_string()
         } else {
             self.import_link_text.clone()
         };
@@ -7954,7 +8760,7 @@ None,
             }
         }
         let shown_name = if self.import_name_text.is_empty() {
-            "Nama playlist (kosong = otomatis)…".to_string()
+            self.tr(T::PlaylistNamePh).to_string()
         } else {
             self.import_name_text.clone()
         };
@@ -7984,7 +8790,7 @@ None,
         }
         self.hit(name_r, Action::ImportNameBox, None);
         self.text(
-            "Link playlist YouTube. Spotify belum didukung.",
+            self.tr(T::PlaylistLinkHint),
             &self.f12.clone(),
             rect(px + PAD, py + 164.0, px + pw - PAD, py + 186.0),
             &self.dim(1.0),
@@ -8010,7 +8816,7 @@ None,
             on_fill_c(SAND(), 1.0),
             Action::ImportSubmit,
         );
-        let can_w = self.pill_w(false, "Batal");
+        let can_w = self.pill_w(false, self.tr(T::Cancel));
         let can = rect(
             imp.left - 8.0 - can_w,
             py + 196.0,
@@ -8020,7 +8826,7 @@ None,
         self.pill_btn(
             can,
             None,
-            "Batal",
+            self.tr(T::Cancel),
             color(CARD().0, CARD().1, CARD().2, 1.0),
             color(INK().0, INK().1, INK().2, 1.0),
             Action::ImportClose,
@@ -8053,7 +8859,7 @@ None,
             &self.ink(1.0),
         );
         self.text(
-            &format!("{} lagu", ctx.tracks.len()),
+            &oasis::locale::tr1(self.ui_lang, T::SongsN, &(ctx.tracks.len())),
             &self.f12.clone(),
             rect(px + PAD, py + 38.0, px + pw - PAD, py + 60.0),
             &self.dim(1.0),
@@ -8062,7 +8868,11 @@ None,
         // assets/icons — label yang membawa makna (pola lama),
         // jangan gambar manual.
         let rows: [(Option<&'static str>, &'static str, Action); 6] = [
-            (Some("download"), "Download", Action::PlMenuDownload),
+            (
+                Some("download"),
+                self.tr(T::Download),
+                Action::PlMenuDownload,
+            ),
             (
                 Some("library"),
                 "Add to playlist",
@@ -8156,7 +8966,7 @@ None,
             }
         }
         let shown = if self.pl_name_text.is_empty() {
-            "Nama playlist…".to_string()
+            self.tr(T::RenamePlaylistPh).to_string()
         } else {
             self.pl_name_text.clone()
         };
@@ -8185,7 +8995,7 @@ None,
             );
         }
         self.hit(box_r, Action::PlRenameBox, None);
-        let save_w = self.pill_w(true, "Simpan");
+        let save_w = self.pill_w(true, self.tr(T::Save));
         let save = rect(
             px + pw - PAD - save_w,
             py + 112.0,
@@ -8195,12 +9005,12 @@ None,
         self.pill_btn(
             save,
             Some("check"),
-            "Simpan",
+            self.tr(T::Save),
             color(SAND().0, SAND().1, SAND().2, 1.0),
             on_fill_c(SAND(), 1.0),
             Action::PlRenameSave,
         );
-        let can_w = self.pill_w(false, "Batal");
+        let can_w = self.pill_w(false, self.tr(T::Cancel));
         let can = rect(
             save.left - 8.0 - can_w,
             py + 112.0,
@@ -8210,7 +9020,7 @@ None,
         self.pill_btn(
             can,
             None,
-            "Batal",
+            self.tr(T::Cancel),
             color(CARD().0, CARD().1, CARD().2, 1.0),
             color(INK().0, INK().1, INK().2, 1.0),
             Action::PlRenameClose,
@@ -8256,7 +9066,7 @@ None,
             &self.brush(color(PANEL().0, PANEL().1, PANEL().2, 1.0)),
         );
         self.text(
-            "Cari lirik manual",
+            self.tr(T::FindLyricsManually),
             &self.f15b.clone(),
             rect(px + PAD, py + 12.0, px + pw - PAD, py + 40.0),
             &self.ink(1.0),
@@ -8285,13 +9095,13 @@ None,
                 color(INK().0, INK().1, INK().2, 0.85),
             );
             self.text(
-                "Hapus pilihan manual",
+                self.tr(T::ClearManualLyrics),
                 &self.f13b.clone(),
                 rect(r.left + 40.0, r.top + 6.0, r.right - 14.0, r.top + 30.0),
                 &self.ink(1.0),
             );
             self.text(
-                "Kembali ke pencarian lirik otomatis.",
+                self.tr(T::BackToAutoLyrics),
                 &self.f12.clone(),
                 rect(r.left + 40.0, r.top + 30.0, r.right - 14.0, r.bottom - 6.0),
                 &self.dim(1.0),
@@ -8301,9 +9111,9 @@ None,
         }
         if cands.is_empty() {
             let msg = if self.lyric_cand_busy {
-                "Mencari di LRCLIB…"
+                self.tr(T::SearchingLrclib)
             } else {
-                "Tidak ada kandidat. Coba lagi nanti."
+                self.tr(T::NoCandidates)
             };
             self.text(
                 msg,
@@ -8387,12 +9197,12 @@ None,
             panel.bottom + TITLEBAR_H,
         ));
         self.text(
-            "Login YouTube (opsional)",
+            self.tr(T::LoginYtOptional),
             &self.f15b.clone(),
             rect(px + PAD, py + 14.0, px + pw - PAD, py + 42.0),
             &self.ink(1.0),
         );
-        let info = "Mode tamu tetap full tanpa login. Login membuka Home personal, playlist YouTube Music, lagu disukai, dan riwayat.\n\nCara simpel: klik \u{201c}Login dengan Google\u{201d}, jendela Google kebuka, login kayak biasa, beres.\n\nKalau Google nolak jendela itu: buka music.youtube.com di browser biasa, login, salin cookie sesinya (yang ada SAPISID-nya), tempel di kotak bawah.";
+        let info = self.tr(T::AuthInfo);
         self.text(
             info,
             &self.f11wrap.clone(),
@@ -8407,9 +9217,9 @@ None,
         );
         self.text(
             if self.auth_busy {
-                "Jendela login kebuka…"
+                self.tr(T::LoginWindowOpening)
             } else {
-                "Login dengan Google"
+                self.tr(T::LoginWithGoogle)
             },
             &self.f13bc.clone(),
             google_r,
@@ -8474,7 +9284,12 @@ None,
             RADIUS,
             &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
         );
-        self.text("Simpan cookie", &self.f13bc.clone(), save_r, &self.ink(1.0));
+        self.text(
+            self.tr(T::SaveCookie),
+            &self.f13bc.clone(),
+            save_r,
+            &self.ink(1.0),
+        );
         self.hit(save_r, Action::AuthCookieSave, None);
         let browser_r = rect(
             save_r.right + 12.0,
@@ -8488,7 +9303,7 @@ None,
             &self.brush(color(CARD().0, CARD().1, CARD().2, 1.0)),
         );
         self.text(
-            "Buka di browser",
+            self.tr(T::OpenInBrowser),
             &self.f13bc.clone(),
             browser_r,
             &self.ink(1.0),
@@ -8632,7 +9447,7 @@ None,
                     self.hov(box_r),
                 );
                 let shown = if self.search_text.is_empty() {
-                    "Cari lagu, artis, album…".to_string()
+                    self.tr(T::SearchHint).to_string()
                 } else {
                     self.search_text.clone()
                 };
@@ -8681,13 +9496,13 @@ None,
                     1.0,
                     self.hov(go),
                 );
-                self.hit(go, Action::SearchGo, Some("Cari"));
+                self.hit(go, Action::SearchGo, Some(self.tr(T::SearchGo)));
             }
             _ => {
                 let label = self
                     .local_folder
                     .clone()
-                    .unwrap_or_else(|| "Belum ada folder dipilih".into());
+                    .unwrap_or_else(|| self.tr(T::NoFolderChosen).into());
                 let box_r = rect(x + PAD, top, x + w - PAD - 104.0, top + 44.0);
                 self.rr(
                     box_r,
@@ -8739,7 +9554,7 @@ None,
                     1.0,
                     self.hov(b1),
                 );
-                self.hit(b1, Action::PickFolder, Some("Buka folder"));
+                self.hit(b1, Action::PickFolder, Some(self.tr(T::OpenFolder)));
                 let b2 = rect(b1.right + 8.0, top, x + w - PAD, top + 44.0);
                 self.rr(
                     b2,
@@ -8760,7 +9575,7 @@ None,
                     1.0,
                     self.hov(b2),
                 );
-                self.hit(b2, Action::PickFiles, Some("Tambah file"));
+                self.hit(b2, Action::PickFiles, Some(self.tr(T::AddFilesTip)));
             }
         }
         let list_top = top + 44.0 + GAP;
@@ -8776,8 +9591,8 @@ None,
                     w,
                     list_top,
                     list_bottom,
-                    "Sebentar ya",
-                    "Lagi nyari lagunya…",
+                    self.tr(T::LoadingTitle),
+                    self.tr(T::SearchingSongs),
                     None,
                 );
             } else if self.tab == Tab::YouTube {
@@ -8804,7 +9619,7 @@ None,
                     let msg = if self.explore_cats_requested {
                         "Kategori gagal dimuat. Cek koneksi, lalu buka tab lain dan balik lagi."
                     } else {
-                        "Memuat kategori dari YouTube Music…"
+                        self.tr(T::LoadingCategories)
                     };
                     self.text(
                         msg,
@@ -8964,7 +9779,15 @@ None,
                     }
                 }
             } else {
-                self.empty_msg(x, w, list_top, list_bottom, "Koleksi lokalmu", "Buka folder musikmu pakai tombol folder di atas, atau drag-drop file ke jendela ini.", None);
+                self.empty_msg(
+                    x,
+                    w,
+                    list_top,
+                    list_bottom,
+                    self.tr(T::LocalCollection),
+                    self.tr(T::LocalEmptyHint),
+                    None,
+                );
             }
             return;
         }
@@ -9022,7 +9845,11 @@ None,
         // "gagal" di video padahal tombolnya benar.
         let hide_r = rect(x + w - PAD - 44.0, 8.0, x + w - PAD, 52.0);
         self.text(
-            if expanded { "Antrean" } else { "Now Playing" },
+            if expanded {
+                self.tr(T::Queue)
+            } else {
+                "Now Playing"
+            },
             &self.f13b.clone(),
             rect(x + PAD, 20.0, hide_r.left - 8.0, 44.0),
             &self.ink(1.0),
@@ -9038,7 +9865,7 @@ None,
             18.0,
             color(DIM().0, DIM().1, DIM().2, 1.0),
         );
-        self.hit(hide_r, Action::NpToggle, Some("Sembunyikan Now Playing"));
+        self.hit(hide_r, Action::NpToggle, Some(self.tr(T::HideNowPlaying)));
         let track = self.current_track();
         // Cover SKALA dengan lebar panel (v0.1.50): selebar isi
         // panel penuh (panel - PAD*2), tanpa cap anggaran
@@ -9124,8 +9951,8 @@ None,
         let (title, artist, album) = match &track {
             Some(t) => (t.title.clone(), t.artist.clone(), t.album.clone()),
             None => (
-                "Belum ada lagu".into(),
-                "Pilih dari Home".into(),
+                self.tr(T::FlyoutNoSong).into(),
+                self.tr(T::PickFromHome).into(),
                 String::new(),
             ),
         };
@@ -9160,9 +9987,9 @@ None,
                     liked,
                     Action::LikeCurrent,
                     if liked {
-                        "Keluarkan dari Lagu Disukai"
+                        self.tr(T::RemoveFromLiked)
                     } else {
-                        "Suka lagu ini"
+                        self.tr(T::LikeThisSong)
                     },
                 );
                 self.icon_btn(
@@ -9173,7 +10000,7 @@ None,
                     20.0,
                     color(INK().0, INK().1, INK().2, 0.9),
                     Action::AddCurrent,
-                    "Tambah ke playlist",
+                    self.tr(T::AddToPlaylist),
                 );
                 self.icon_btn(
                     x + w - PAD - 18.0,
@@ -9212,9 +10039,9 @@ None,
                     liked,
                     Action::LikeCurrent,
                     if liked {
-                        "Keluarkan dari Lagu Disukai"
+                        self.tr(T::RemoveFromLiked)
                     } else {
-                        "Suka lagu ini"
+                        self.tr(T::LikeThisSong)
                     },
                 );
                 self.icon_btn(
@@ -9225,7 +10052,7 @@ None,
                     20.0,
                     color(INK().0, INK().1, INK().2, 0.9),
                     Action::AddCurrent,
-                    "Tambah ke playlist",
+                    self.tr(T::AddToPlaylist),
                 );
                 self.icon_btn(
                     x + w - PAD - 18.0,
@@ -9304,7 +10131,7 @@ None,
                 }
                 None => {
                     self.text(
-                        "Antrean habis sesudah lagu ini.",
+                        self.tr(T::QueueEndsAfterSong),
                         &self.f12.clone(),
                         rect(
                             card.left + 16.0,
@@ -9334,7 +10161,7 @@ None,
                 oq,
                 &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
             );
-            self.hit(oq, Action::QueueOpen, Some("Lihat antrean penuh"));
+            self.hit(oq, Action::QueueOpen, Some(self.tr(T::ViewFullQueue)));
         }
         // v0.1.54 (Mr Wan 04:29 WIB, "ANTRIAN MASIH
         // NYEMPIL"): celah kartu Next -> Credits 16 -> 24px
@@ -9380,18 +10207,18 @@ None,
                 None => ("--:--".into(), "-"),
             };
             let rows = [
-                ("Judul", title.clone()),
-                ("Artis", artist.clone()),
+                (self.tr(T::TitleLabel), title.clone()),
+                (self.tr(T::ArtistLabel), artist.clone()),
                 (
-                    "Album",
+                    self.tr(T::AlbumWord),
                     if album.is_empty() {
                         "-".into()
                     } else {
                         album.clone()
                     },
                 ),
-                ("Durasi", dur_s),
-                ("Sumber", src_s.into()),
+                (self.tr(T::DurationLabel), dur_s),
+                (self.tr(T::SourceLabel), src_s.into()),
             ];
             for (i, (k, v)) in rows.iter().enumerate() {
                 let ry = card.top + 38.0 + i as f32 * 17.0;
@@ -9547,7 +10374,7 @@ None,
             let label = if total == 0 {
                 "Queue".to_string()
             } else {
-                format!("{total} lagu")
+                oasis::locale::tr1(self.ui_lang, T::SongsN, &(total))
             };
             let label_right = head.right - 156.0;
             self.text(
@@ -9572,7 +10399,7 @@ None,
                 16.0,
                 color(INK().0, INK().1, INK().2, 0.9),
             );
-            self.hit(close_r, Action::QueueToggle, Some("Tutup antrean"));
+            self.hit(close_r, Action::QueueToggle, Some(self.tr(T::CloseQueue)));
             if !expanded {
                 let tog_r = rect(
                     head.right - 64.0,
@@ -9625,11 +10452,7 @@ None,
                     17.0,
                     color(DIM().0, DIM().1, DIM().2, 1.0),
                 );
-                self.hit(
-                    clr_r,
-                    Action::QueueClear,
-                    Some("Hapus semua antrean (kecuali yang diputar)"),
-                );
+                self.hit(clr_r, Action::QueueClear, Some(self.tr(T::ClearQueue)));
             } else {
                 // Mode expand tidak punya toggle ciut (sudah
                 // terbuka penuh) — trash geser ke slot toggle
@@ -9647,11 +10470,7 @@ None,
                     17.0,
                     color(DIM().0, DIM().1, DIM().2, 1.0),
                 );
-                self.hit(
-                    clr_r,
-                    Action::QueueClear,
-                    Some("Hapus semua antrean (kecuali yang diputar)"),
-                );
+                self.hit(clr_r, Action::QueueClear, Some(self.tr(T::ClearQueue)));
             }
             // Pill masuk/keluar mode expand — SATU tombol,
             // berlabel jelas (bukan ikon baru yang dobel makna
@@ -9684,7 +10503,7 @@ None,
             // "Penuh" (bukan aksi kembali) tetap teks saja.
             // Karakter teks "‹" DIBUANG — bukan ikon.
             if expanded {
-                let tw = self.text_w("Kembali", &self.f12c.clone());
+                let tw = self.text_w(self.tr(T::Back), &self.f12c.clone());
                 let group = 16.0 + 6.0 + tw;
                 let gx = (pill_r.left + pill_r.right - group) / 2.0;
                 let cy2 = (pill_r.top + pill_r.bottom) / 2.0;
@@ -9703,7 +10522,7 @@ None,
                     self.hov(pill_r),
                 );
                 self.text(
-                    "Kembali",
+                    self.tr(T::Back),
                     &self.f12c.clone(),
                     rect(gx + 22.0, pill_r.top, gx + 22.0 + tw, pill_r.bottom),
                     &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
@@ -9720,9 +10539,9 @@ None,
                 pill_r,
                 Action::QueueExpand,
                 Some(if expanded {
-                    "Kembali ke Now Playing (Esc)"
+                    self.tr(T::BackToNowPlaying)
                 } else {
-                    "Antrean penuh (mode expand)"
+                    self.tr(T::QueueFullExpand)
                 }),
             );
             let _ = cur;
@@ -9734,7 +10553,7 @@ None,
         if total == 0 {
             if vis(y, y + 36.0) {
                 self.text(
-                    "Antrean kosong. Putar lagu dari Home dulu.",
+                    self.tr(T::QueueEmpty),
                     &self.f12.clone(),
                     rect(x + PAD + 8.0, y, x + w - PAD - 8.0, y + 36.0),
                     &self.dim(1.0),
@@ -9928,13 +10747,13 @@ None,
             &self.dim(1.0),
         );
         if !lifted {
-            self.hit(row, Action::QueueJump(i), Some("Putar lagu ini"));
+            self.hit(row, Action::QueueJump(i), Some(self.tr(T::PlayThis)));
             // Gagang drag didaftar sesudah hit baris (menang
             // di zona grip); hapus × sesudah gagang.
             self.hit(
                 rect(row.left, row.top, row.left + 28.0, row.bottom),
                 Action::QueueDrag(i),
-                Some("Seret buat urut ulang antrean"),
+                Some(self.tr(T::DragReorderQueue)),
             );
         }
         let dpad = if expanded { 6.0 } else { 8.0 };
@@ -9952,7 +10771,11 @@ None,
             color(DIM().0, DIM().1, DIM().2, 1.0),
         );
         if !lifted {
-            self.hit(del, Action::QueueRemove(i), Some("Hapus dari antrean"));
+            self.hit(
+                del,
+                Action::QueueRemove(i),
+                Some(self.tr(T::RemoveFromQueue)),
+            );
         }
         if lifted {
             self.drag_outline(row, RADIUS);
@@ -9967,7 +10790,7 @@ None,
         let label = if self.lyric_translate {
             self.lyric_translate_lang.as_str()
         } else {
-            "Mati"
+            self.tr(T::Off)
         };
         self.text_w(label, &self.f13b.clone()) + 48.0
     }
@@ -9975,7 +10798,7 @@ None,
         let label = if self.lyric_translate {
             self.lyric_translate_lang.clone()
         } else {
-            "Mati".to_string()
+            self.tr(T::Off).to_string()
         };
         let pw = self.translate_pill_w();
         let r = rect(x, y, x + pw, y + 36.0);
@@ -10050,7 +10873,7 @@ None,
             );
         }
         self.text(
-            "Terjemahan lirik",
+            self.tr(T::LyricTranslate),
             &self.f13b.clone(),
             rect(
                 panel.left + 16.0,
@@ -10062,7 +10885,11 @@ None,
         );
         for i in 0..10u8 {
             let (label, desc, active) = if i == 0 {
-                ("Mati", "Lirik asli saja", !self.lyric_translate)
+                (
+                    self.tr(T::Off),
+                    self.tr(T::TranslateOffDesc),
+                    !self.lyric_translate,
+                )
             } else {
                 let (l, _) = oasis::translate::LANGS[(i - 1) as usize];
                 (
@@ -10154,10 +10981,10 @@ None,
             20.0,
             color(INK().0, INK().1, INK().2, 0.9),
             Action::LyricSearchManual,
-            "Cari lirik manual",
+            self.tr(T::FindLyricsManually),
         );
         self.text(
-            "Lirik",
+            self.tr(T::Lyrics),
             &self.f15b.clone(),
             rect(x + PAD, 16.0, x + lay.title_right, 44.0),
             &self.ink(1.0),
@@ -10207,7 +11034,7 @@ None,
             self.hov(box_r),
         );
         let shown = if self.lyrics_query.is_empty() {
-            "Cari di lirik…".to_string()
+            self.tr(T::SearchInLyricsPh).to_string()
         } else {
             self.lyrics_query.clone()
         };
@@ -10238,7 +11065,7 @@ None,
         self.hit(
             box_r,
             Action::LyricsSearchBox,
-            Some("Cari di lirik (Ctrl+F)"),
+            Some(self.tr(T::SearchInLyrics)),
         );
         if !self.lyrics_query.is_empty() {
             let clr = rect(
@@ -10254,7 +11081,11 @@ None,
                 14.0,
                 color(DIM().0, DIM().1, DIM().2, 1.0),
             );
-            self.hit(clr, Action::LyricsSearchClear, Some("Bersihkan pencarian"));
+            self.hit(
+                clr,
+                Action::LyricsSearchClear,
+                Some(self.tr(T::ClearSearch)),
+            );
         }
         // Hitungan + prev/next (ikon Lucide chevron, tooltip
         // jelas). 0.1.56 fix batch 4 (ITEM C): glyph teks
@@ -10329,9 +11160,9 @@ None,
                     w,
                     top,
                     bottom,
-                    "Liriknya belum ketemu",
+                    self.tr(T::LyricsNotFound),
                     &note,
-                    Some(("Cari lirik manual", Action::LyricSearchManual)),
+                    Some((self.tr(T::FindLyricsManually), Action::LyricSearchManual)),
                 );
             } else {
                 self.empty_msg(
@@ -10339,8 +11170,8 @@ None,
                     w,
                     top,
                     bottom,
-                    "Lirik",
-                    "Putar lagu dulu, liriknya muncul di sini.",
+                    self.tr(T::Lyrics),
+                    self.tr(T::LyricsEmptyHint),
                     None,
                 );
             }
@@ -10370,14 +11201,14 @@ None,
             );
         } else if synced {
             self.text(
-                &format!("Lirik sinkron · {provider}"),
+                &oasis::locale::tr1(self.ui_lang, T::LyricsSyncProvider, &(provider)),
                 &self.f12c.clone(),
                 rect(x + PAD, 88.0, x + w - PAD, 104.0),
                 &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.95)),
             );
         } else {
             self.text(
-                &format!("Lirik polos · {provider} (tidak sinkron per baris)"),
+                &oasis::locale::tr1(self.ui_lang, T::LyricsPlainProvider, &(provider)),
                 &self.f12c.clone(),
                 rect(x + PAD, 88.0, x + w - PAD, 104.0),
                 &self.dim(0.9),
@@ -10574,7 +11405,7 @@ None,
         unsafe { self.target.PopAxisAlignedClip() };
         if !self.lyrics_query.trim().is_empty() && matches.is_empty() {
             self.text(
-                "Tidak ketemu di lirik ini.",
+                self.tr(T::NotFoundInLyrics),
                 &self.f12c.clone(),
                 rect(x + PAD, bottom - 28.0, x + w - PAD, bottom),
                 &self.dim(1.0),
@@ -10631,7 +11462,10 @@ None,
         }
         let (title, artist) = match &track {
             Some(t) => (t.title.clone(), t.artist.clone()),
-            None => ("Belum ada lagu".into(), "Pilih dari daftar".into()),
+            None => (
+                self.tr(T::FlyoutNoSong).into(),
+                self.tr(T::PickFromList).into(),
+            ),
         };
         // Judul/artis: blok 44px (judul 24 + artis 20) tengah
         // vertikal bar; lebar dari nowbar_row (0 = disembunyikan
@@ -10669,9 +11503,9 @@ None,
                 liked,
                 Action::LikeCurrent,
                 if liked {
-                    "Keluarkan dari Lagu Disukai"
+                    self.tr(T::RemoveFromLiked)
                 } else {
-                    "Suka lagu ini"
+                    self.tr(T::LikeThisSong)
                 },
             );
         }
@@ -10688,7 +11522,7 @@ None,
                 20.0,
                 color(INK().0, INK().1, INK().2, 0.9),
                 Action::AddCurrent,
-                "Tambah ke playlist",
+                self.tr(T::AddToPlaylist),
             );
         }
         // Timeline: slot 40px (cy +- 20) — ruang BERSIH atas
@@ -10808,7 +11642,7 @@ None,
                 20.0,
                 queue_c,
                 Action::QueueToggle,
-                "Antrean",
+                self.tr(T::Queue),
             );
         }
         if row.show_lyrics {
@@ -10825,7 +11659,7 @@ None,
                 20.0,
                 lyrics_c,
                 Action::LyricsToggle,
-                "Lirik",
+                self.tr(T::Lyrics),
             );
         }
         let vol_icon = if self.volume <= 0.01 {
@@ -10843,7 +11677,7 @@ None,
             20.0,
             color(INK().0, INK().1, INK().2, 1.0),
             Action::Mute,
-            "Volume",
+            self.tr(T::Volume),
         );
         if row.slider_left < row.slider_right {
             let vol = rect(
@@ -10951,17 +11785,9 @@ None,
             // tersisa cuma hit tak terlihat di pembatas
             // (drag resize + klik = buka, pola lama) supaya
             // drag dari keadaan sembunyi tetap jalan.
-            self.hit(
-                r,
-                Action::DividerRail,
-                Some("Klik = buka sidebar (atau tombol di bar atas), geser = atur lebar, klik dua kali = reset"),
-            );
+            self.hit(r, Action::DividerRail, Some(self.tr(T::DividerTipRail)));
         } else {
-            self.hit(
-                r,
-                Action::DividerRail,
-                Some("Geser buat atur lebar sidebar, klik dua kali = reset"),
-            );
+            self.hit(r, Action::DividerRail, Some(self.tr(T::DividerTipRail2)));
             // Batch 14 (port Space): strip setinggi penuh +
             // chevron › di tepi rail ciut DIHAPUS TOTAL —
             // buka rail dari toggle di topbar. Hit pembatas
@@ -10974,11 +11800,7 @@ None,
         if right_w > 0.0 {
             let cx = w - right_w - 4.0;
             let r = rect(cx - 6.0, top, cx + 6.0, bottom);
-            self.hit(
-                r,
-                Action::DividerNow,
-                Some("Geser buat atur lebar Now Playing, klik dua kali reset"),
-            );
+            self.hit(r, Action::DividerNow, Some(self.tr(T::DividerTipNp)));
         }
     }
 
@@ -11038,13 +11860,14 @@ None,
             18.0,
             color(INK().0, INK().1, INK().2, 0.9),
             Action::UpdatePopupClose,
-            "Tutup",
+            self.tr(T::Close),
         );
         self.text(
-            &format!(
-                "Terinstall {} · Tersedia {} (live)",
-                env!("CARGO_PKG_VERSION"),
-                manifest.version_name
+            &oasis::locale::tr2(
+                self.ui_lang,
+                T::UpdateAvailable,
+                &(env!("CARGO_PKG_VERSION")),
+                &(manifest.version_name),
             ),
             &self.f12c.clone(),
             rect(r.left + PAD, r.top + 46.0, r.right - PAD, r.top + 68.0),
@@ -11065,12 +11888,12 @@ None,
         }
         let warn_y = r.top + 72.0 + notes_h;
         self.text(
-            "Musik berhenti sebentar: Oasis restart buat pasang update.",
+            self.tr(T::UpdateRestartNote),
             &self.f12c.clone(),
             rect(r.left + PAD, warn_y, r.right - PAD, warn_y + 22.0),
             &self.dim(0.8),
         );
-        let bw1 = self.pill_w(false, "Update sekarang");
+        let bw1 = self.pill_w(false, self.tr(T::UpdateNow));
         let bw2 = self.pill_w(false, "Nanti");
         let total = bw1 + 12.0 + bw2;
         let bx = (r.left + r.right - total) / 2.0;
@@ -11078,7 +11901,7 @@ None,
         self.pill_btn(
             rect(bx, by, bx + bw1, by + 40.0),
             None,
-            "Update sekarang",
+            self.tr(T::UpdateNow),
             color(SAND().0, SAND().1, SAND().2, 1.0),
             on_fill_c(SAND(), 1.0),
             Action::UpdateNow,
@@ -11111,27 +11934,31 @@ None,
         let like_icon: &'static str = if liked { "heart-fill" } else { "heart-outline" };
         let mut rows: Vec<(&'static str, &'static str, Action)> = Vec::new();
         if !bar.show_like {
-            rows.push((like_icon, "Suka", Action::LikeCurrent));
+            rows.push((like_icon, self.tr(T::Like), Action::LikeCurrent));
         }
         if !bar.show_add {
-            rows.push(("list-plus", "Tambah ke playlist", Action::AddCurrent));
+            rows.push(("list-plus", self.tr(T::AddToPlaylist), Action::AddCurrent));
         }
         if !bar.show_queue {
-            rows.push(("list-music", "Antrean", Action::QueueToggle));
+            rows.push(("list-music", self.tr(T::Queue), Action::QueueToggle));
         }
         if !bar.show_lyrics {
-            rows.push(("quote", "Lirik", Action::LyricsToggle));
+            rows.push(("quote", self.tr(T::Lyrics), Action::LyricsToggle));
         }
-        rows.push(("picture-in-picture-2", "Mini player", Action::MiniToggle));
+        rows.push((
+            "picture-in-picture-2",
+            self.tr(T::MiniPlayer),
+            Action::MiniToggle,
+        ));
         if !bar.show_fs {
-            rows.push(("maximize", "Fullscreen", Action::FullscreenToggle));
+            rows.push(("maximize", self.tr(T::Fullscreen), Action::FullscreenToggle));
         }
         // Slider volume masuk menu (Space: slider jadi di
         // dalam menu) — baris khusus, digambar sebagai
         // track + thumb, hit Action::Volume.
         let show_vol_slider = bar.slider_left >= bar.slider_right;
         if show_vol_slider {
-            rows.push(("volume-2", "Volume", Action::Volume));
+            rows.push(("volume-2", self.tr(T::Volume), Action::Volume));
         }
         rows.push(("moon", "Sleep timer", Action::SleepMenu));
         let mw = 240.0;
@@ -11224,7 +12051,7 @@ None,
                     6.0,
                     &self.ink(1.0),
                 );
-                self.hit(vol, Action::Volume, Some("Volume"));
+                self.hit(vol, Action::Volume, Some(self.tr(T::Volume)));
                 continue;
             }
             // Batch 13 W2: moon menu Sleep timer goyang
@@ -11376,7 +12203,7 @@ None,
         }
         if devices.is_empty() {
             self.text(
-                "Tidak ada perangkat output terdeteksi.",
+                self.tr(T::NoOutputDevices),
                 &self.f12.clone(),
                 rect(
                     r.left + 16.0,
@@ -11391,12 +12218,12 @@ None,
 
     /// Menu sleep timer di atas player bar kanan.
     fn draw_sleep_menu(&mut self, w: f32, ch: f32) {
-        let opts: [(u16, &str); 5] = [
-            (0, "Mati"),
-            (15, "15 menit"),
-            (30, "30 menit"),
-            (45, "45 menit"),
-            (60, "60 menit"),
+        let opts: [(u16, String); 5] = [
+            (0, self.tr(T::Off).to_string()),
+            (15, oasis::locale::tr1(self.ui_lang, T::SleepMinutes, &(15))),
+            (30, oasis::locale::tr1(self.ui_lang, T::SleepMinutes, &(30))),
+            (45, oasis::locale::tr1(self.ui_lang, T::SleepMinutes, &(45))),
+            (60, oasis::locale::tr1(self.ui_lang, T::SleepMinutes, &(60))),
         ];
         let mw = 200.0;
         let mh = 44.0 + opts.len() as f32 * 40.0 + 8.0;
@@ -11449,7 +12276,12 @@ None,
                 .saturating_duration_since(std::time::Instant::now())
                 .as_secs();
             self.text(
-                &format!("sisa {}:{:02}", left / 60, left % 60),
+                &oasis::locale::tr2(
+                    self.ui_lang,
+                    T::SleepRemaining,
+                    &(left / 60),
+                    &(format!("{:02}", left % 60)),
+                ),
                 &self.f12r.clone(),
                 rect(r.right - 76.0, r.top + 8.0, r.right - 14.0, r.top + 40.0),
                 &self.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
@@ -11567,7 +12399,10 @@ None,
         let track = self.current_track();
         let (title, artist) = match &track {
             Some(t) => (t.title.clone(), t.artist.clone()),
-            None => ("Belum ada lagu".into(), "Pilih dari Home".into()),
+            None => (
+                self.tr(T::FlyoutNoSong).into(),
+                self.tr(T::PickFromHome).into(),
+            ),
         };
         // Kiri: vinyl resonansi.
         let (cx, rad) = match self.np_mode {
@@ -11915,7 +12750,7 @@ None,
             }
             _ => {
                 self.text(
-                    "Liriknya belum ketemu buat lagu ini.",
+                    self.tr(T::LyricsNotFoundSong),
                     &self.f18cwrap.clone(),
                     rect(lx, mid_y - 24.0, lx + lw, mid_y + 24.0),
                     &self.brush(fs_dim),
@@ -12050,7 +12885,7 @@ None,
             20.0,
             color(fs_ink.r, fs_ink.g, fs_ink.b, 1.0),
             Action::Mute,
-            "Volume",
+            self.tr(T::Volume),
         );
         self.rr(
             rect(vol.left, vol.top + 4.0, vol.right, vol.top + 8.0),
@@ -12086,7 +12921,7 @@ None,
         );
         // Dropdown mode Both/Cover/Lirik/Video/Poster (bukan pill).
         // Batch 12, W1: + Poster.
-        let modes = ["Both", "Cover", "Lirik", "Video", "Poster"];
+        let modes = ["Both", "Cover", self.tr(T::Lyrics), "Video", "Poster"];
         let dd = rect(20.0, 8.0, 150.0, 48.0);
         self.rr(
             dd,
@@ -12115,7 +12950,7 @@ None,
             1.0,
             self.hov(dd),
         );
-        self.hit(dd, Action::NpMenu, Some("Mode tampilan"));
+        self.hit(dd, Action::NpMenu, Some(self.tr(T::ViewModeTip)));
         // Pill bahasa terjemahan di samping dropdown mode
         // (kontrol cepat APK v28, layout desktop tetap).
         self.draw_translate_pill(158.0, 10.0);
@@ -12251,7 +13086,11 @@ None,
         }
         let (title, artist, album) = match &track {
             Some(t) => (t.title.clone(), t.artist.clone(), t.album.clone()),
-            None => ("Belum ada lagu".into(), "Oasis".into(), String::new()),
+            None => (
+                self.tr(T::FlyoutNoSong).into(),
+                "Oasis".into(),
+                String::new(),
+            ),
         };
         let tx = cov.right + 12.0;
         self.text(

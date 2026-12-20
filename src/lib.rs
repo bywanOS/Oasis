@@ -6,6 +6,7 @@ pub mod downloads;
 pub mod hidden;
 pub mod innertube;
 pub mod local;
+pub mod locale;
 pub mod lrc;
 pub mod lrclib;
 pub mod lyrics;
@@ -989,54 +990,76 @@ pub fn sidebar_foot_text(
     home_playlists: usize,
     browse_cats: usize,
     logged_in: bool,
+    lang: locale::Lang,
 ) -> String {
+    // fix21: teks footer sesuai bahasa UI — kalimatnya di
+    // locale.rs (Indonesia PERSIS seperti sebelumnya, tes
+    // lama menguncinya; Inggris di sana juga).
     match ctx {
-        SidebarFootCtx::Home => {
-            let mut head = String::from("Home:");
-            if home_songs > 0 {
-                head.push_str(&format!(" {home_songs} lagu"));
-            }
-            if home_playlists > 0 {
-                head.push_str(&format!(
-                    "{} {home_playlists} playlist",
-                    if home_songs > 0 { " +" } else { "" }
-                ));
-            }
-            head.push_str(" rekomendasi umum.");
-            head.push_str(" Personal butuh login Google.");
-            head
-        }
-        SidebarFootCtx::Browse => {
-            if browse_cats > 0 {
-                format!("Jelajah: {browse_cats} kategori dari YouTube Music.")
-            } else {
-                "Jelajah: kategori dari YouTube Music.".to_string()
-            }
-        }
-        SidebarFootCtx::Library => {
-            "Library: koleksi kamu di perangkat ini. Personal butuh login Google."
-                .to_string()
-        }
-        SidebarFootCtx::History => {
-            "History: lagu yang baru kamu putar di sesi ini.".to_string()
-        }
-        SidebarFootCtx::Liked => "Lagu disukai butuh login Google dulu.".to_string(),
-        SidebarFootCtx::Downloads => {
-            "Downloads: lagu tersimpan di perangkat ini.".to_string()
-        }
-        SidebarFootCtx::Local => "Lokal: file musik dari perangkat ini.".to_string(),
-        SidebarFootCtx::Search => {
-            "Search: cari lagu, artis, atau album dari YouTube Music.".to_string()
-        }
-        SidebarFootCtx::Detail => "Detail: daftar lagu dari YouTube Music.".to_string(),
-        SidebarFootCtx::Settings => {
-            let v = env!("CARGO_PKG_VERSION");
-            if logged_in {
-                format!("Pengaturan: Oasis {v} · sudah masuk.")
-            } else {
-                format!("Pengaturan: Oasis {v} · mode tamu.")
-            }
-        }
+        SidebarFootCtx::Home => locale::foot_home(lang, home_songs, home_playlists),
+        SidebarFootCtx::Browse => locale::foot_text(
+            lang,
+            locale::FootCtx::Browse,
+            browse_cats,
+            logged_in,
+            env!("CARGO_PKG_VERSION"),
+        ),
+        SidebarFootCtx::Library => locale::foot_text(
+            lang,
+            locale::FootCtx::Library,
+            browse_cats,
+            logged_in,
+            env!("CARGO_PKG_VERSION"),
+        ),
+        SidebarFootCtx::History => locale::foot_text(
+            lang,
+            locale::FootCtx::History,
+            browse_cats,
+            logged_in,
+            env!("CARGO_PKG_VERSION"),
+        ),
+        SidebarFootCtx::Liked => locale::foot_text(
+            lang,
+            locale::FootCtx::Liked,
+            browse_cats,
+            logged_in,
+            env!("CARGO_PKG_VERSION"),
+        ),
+        SidebarFootCtx::Downloads => locale::foot_text(
+            lang,
+            locale::FootCtx::Downloads,
+            browse_cats,
+            logged_in,
+            env!("CARGO_PKG_VERSION"),
+        ),
+        SidebarFootCtx::Local => locale::foot_text(
+            lang,
+            locale::FootCtx::Local,
+            browse_cats,
+            logged_in,
+            env!("CARGO_PKG_VERSION"),
+        ),
+        SidebarFootCtx::Search => locale::foot_text(
+            lang,
+            locale::FootCtx::Search,
+            browse_cats,
+            logged_in,
+            env!("CARGO_PKG_VERSION"),
+        ),
+        SidebarFootCtx::Detail => locale::foot_text(
+            lang,
+            locale::FootCtx::Detail,
+            browse_cats,
+            logged_in,
+            env!("CARGO_PKG_VERSION"),
+        ),
+        SidebarFootCtx::Settings => locale::foot_text(
+            lang,
+            locale::FootCtx::Settings,
+            browse_cats,
+            logged_in,
+            env!("CARGO_PKG_VERSION"),
+        ),
     }
 }
 
@@ -3701,69 +3724,103 @@ mod contrast_tests {
         // fix15: teks = Space FOOT verbatim; angka cuma dari
         // data asli — TIDAK PERNAH angka Space (40/60/38).
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::Home, 40, 60, 0, false),
+            sidebar_foot_text(SidebarFootCtx::Home, 40, 60, 0, false, locale::Lang::Id),
             "Home: 40 lagu + 60 playlist rekomendasi umum. Personal butuh login Google."
         );
         // Data belum dimuat (0/0) = teks tanpa angka.
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::Home, 0, 0, 0, false),
+            sidebar_foot_text(SidebarFootCtx::Home, 0, 0, 0, false, locale::Lang::Id),
             "Home: rekomendasi umum. Personal butuh login Google."
         );
         // Cuma satu angka yang ada = cuma angka itu yang ditulis.
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::Home, 12, 0, 0, false),
+            sidebar_foot_text(SidebarFootCtx::Home, 12, 0, 0, false, locale::Lang::Id),
             "Home: 12 lagu rekomendasi umum. Personal butuh login Google."
         );
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::Browse, 0, 0, 38, false),
+            sidebar_foot_text(SidebarFootCtx::Browse, 0, 0, 38, false, locale::Lang::Id),
             "Jelajah: 38 kategori dari YouTube Music."
         );
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::Browse, 0, 0, 0, false),
+            sidebar_foot_text(SidebarFootCtx::Browse, 0, 0, 0, false, locale::Lang::Id),
             "Jelajah: kategori dari YouTube Music."
         );
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::Library, 0, 0, 0, false),
+            sidebar_foot_text(SidebarFootCtx::Library, 0, 0, 0, false, locale::Lang::Id),
             "Library: koleksi kamu di perangkat ini. Personal butuh login Google."
         );
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::History, 0, 0, 0, false),
+            sidebar_foot_text(SidebarFootCtx::History, 0, 0, 0, false, locale::Lang::Id),
             "History: lagu yang baru kamu putar di sesi ini."
         );
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::Liked, 0, 0, 0, false),
+            sidebar_foot_text(SidebarFootCtx::Liked, 0, 0, 0, false, locale::Lang::Id),
             "Lagu disukai butuh login Google dulu."
         );
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::Downloads, 0, 0, 0, false),
+            sidebar_foot_text(SidebarFootCtx::Downloads, 0, 0, 0, false, locale::Lang::Id),
             "Downloads: lagu tersimpan di perangkat ini."
         );
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::Local, 0, 0, 0, false),
+            sidebar_foot_text(SidebarFootCtx::Local, 0, 0, 0, false, locale::Lang::Id),
             "Lokal: file musik dari perangkat ini."
         );
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::Search, 0, 0, 0, false),
+            sidebar_foot_text(SidebarFootCtx::Search, 0, 0, 0, false, locale::Lang::Id),
             "Search: cari lagu, artis, atau album dari YouTube Music."
         );
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::Detail, 0, 0, 0, false),
+            sidebar_foot_text(SidebarFootCtx::Detail, 0, 0, 0, false, locale::Lang::Id),
             "Detail: daftar lagu dari YouTube Music."
         );
         // Pengaturan: versi asli + status login asli.
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::Settings, 0, 0, 0, false),
-            format!("Pengaturan: Oasis {} · mode tamu.", env!("CARGO_PKG_VERSION"))
+            sidebar_foot_text(SidebarFootCtx::Settings, 0, 0, 0, false, locale::Lang::Id),
+            format!(
+                "Pengaturan: Oasis {} · mode tamu.",
+                env!("CARGO_PKG_VERSION")
+            )
         );
         assert_eq!(
-            sidebar_foot_text(SidebarFootCtx::Settings, 0, 0, 0, true),
-            format!("Pengaturan: Oasis {} · sudah masuk.", env!("CARGO_PKG_VERSION"))
+            sidebar_foot_text(SidebarFootCtx::Settings, 0, 0, 0, true, locale::Lang::Id),
+            format!(
+                "Pengaturan: Oasis {} · sudah masuk.",
+                env!("CARGO_PKG_VERSION")
+            )
         );
         // Warna ikon chip library = gelap #1A1206 di atas
         // ketiga fill chip (turq/palm/sand terang).
         assert_eq!(on_fill((0.243, 0.839, 0.773)), (0.10, 0.07, 0.02));
         assert_eq!(on_fill((0.247, 0.659, 0.612)), (0.10, 0.07, 0.02));
         assert_eq!(on_fill((0.949, 0.753, 0.471)), (0.10, 0.07, 0.02));
+    }
+
+    #[test]
+    fn fix21_sidebar_foot_teks_inggris() {
+        // fix21: footer yang sama dalam bahasa Inggris.
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Home, 53, 49, 0, false, locale::Lang::En),
+            "Home: 53 songs + 49 playlists, general recommendations. Personal needs a Google login."
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Browse, 0, 0, 38, false, locale::Lang::En),
+            "Browse: 38 categories from YouTube Music."
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Library, 0, 0, 0, false, locale::Lang::En),
+            "Library: your collection on this device. Personal needs a Google login."
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Settings, 0, 0, 0, false, locale::Lang::En),
+            format!(
+                "Settings: Oasis {} · guest mode.",
+                env!("CARGO_PKG_VERSION")
+            )
+        );
+        assert_eq!(
+            sidebar_foot_text(SidebarFootCtx::Settings, 0, 0, 0, true, locale::Lang::En),
+            format!("Settings: Oasis {} · signed in.", env!("CARGO_PKG_VERSION"))
+        );
     }
 
     #[test]

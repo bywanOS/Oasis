@@ -28,6 +28,7 @@
 //! Lucide yang sama (pola App::icon di draw.rs).
 
 use super::*;
+use oasis::locale::T;
 use windows::Win32::Foundation::HINSTANCE;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT, D2D_POINT_2F,
@@ -520,16 +521,19 @@ fn draw_flyout(app: &mut App, fly: &mut TrayFlyout) {
     let track = app.current_track();
     let (title, artist) = match &track {
         Some(t) => (t.title.clone(), t.artist.clone()),
-        None => ("Belum ada lagu".into(), "Pilih dari daftar".into()),
+        None => (
+            app.tr(T::FlyoutNoSong).into(),
+            app.tr(T::FlyoutPickFromList).into(),
+        ),
     };
     let status = if track.is_none() {
-        "Oasis • Belum ada lagu".to_string()
+        app.tr(T::FlyoutNoSongTitle).to_string()
     } else if app.loading {
-        "Oasis • Memuat…".to_string()
+        app.tr(T::FlyoutLoading).to_string()
     } else if app.playing {
-        "Oasis • Sedang memutar".to_string()
+        app.tr(T::FlyoutPlaying).to_string()
     } else {
-        "Oasis • Dijeda".to_string()
+        app.tr(T::FlyoutPaused).to_string()
     };
     let ink = fly.brush(color(INK().0, INK().1, INK().2, 1.0));
     let dim = fly.brush(color(DIM().0, DIM().1, DIM().2, 1.0));

@@ -112,18 +112,14 @@ pub fn set_theme(t: u8) {
 /// Nama tema (4 pilihan, urutan = Space): 0 Biru teal Oasis,
 /// 1 Gelap netral (default Space), 2 Pasir terang, 3 Glass.
 /// Default aplikasi asli TETAP 0 (tidak diubah batch 14).
-pub fn theme_names() -> [&'static str; 4] {
-    ["Biru teal Oasis", "Gelap netral", "Pasir terang", "Glass"]
+/// fix21: nama mengikuti bahasa UI.
+pub fn theme_names(lang: oasis::locale::Lang) -> [&'static str; 4] {
+    oasis::locale::theme_names_lang(lang)
 }
 /// Sub-label tema di menu (netral, tanpa sebutan lama
 /// yang dilarang Mr Wan di mana pun).
-pub fn theme_descs() -> [&'static str; 4] {
-    [
-        "Teal malam khas Oasis",
-        "Abu gelap netral",
-        "Krem terang",
-        "Abu gelap kalem, blur ringan",
-    ]
+pub fn theme_descs(lang: oasis::locale::Lang) -> [&'static str; 4] {
+    oasis::locale::theme_descs_lang(lang)
 }
 fn pal(i: usize) -> (f32, f32, f32) {
     // [BG(), PANEL(), CARD(), TURQ(), SAND(), PALM(), INK(), DIM] per tema,
@@ -408,6 +404,9 @@ pub enum Action {
     TranslateClearCache,
     /// Samakan Settings APK v33 (batch 34).
     SetTheme(u8),
+    /// Bahasa UI (fix21): buka menu + pilih bahasa.
+    LanguageMenu,
+    SetLanguage(u8),
     TimelineMenu,
     TimelinePick(u8),
     SetQuality(u8),
@@ -1155,6 +1154,9 @@ pub struct App {
     pub floating_rects: Vec<D2D_RECT_F>,
     /// Settings APK v33 port desktop (batch 34).
     pub theme: u8,
+    /// Bahasa UI (fix21): dari settings.ui_language,
+    /// default Indonesia. Dipakai App::tr() di semua draw.
+    pub ui_lang: oasis::locale::Lang,
     pub keep_screen: bool,
     pub timeline_style: u8,
     pub timeline_menu: bool,
@@ -1316,6 +1318,9 @@ pub struct App {
     /// 0.1.47): pola timeline_menu (toggle + anchor xy).
     pub theme_menu: bool,
     pub theme_menu_xy: (f32, f32),
+    /// Dropdown Settings Bahasa (fix21): pola theme_menu.
+    pub language_menu: bool,
+    pub language_menu_xy: (f32, f32),
     pub quality_menu: bool,
     pub quality_menu_xy: (f32, f32),
     /// Kartu Featured Home: 0 = tidak ada, 1 = putar, 2 =
@@ -2070,10 +2075,13 @@ pub fn run() {
             detail_menu_xy: (0.0, 0.0),
             floating_rects: Vec::new(),
             theme: settings.theme.min(3),
+            ui_lang: oasis::locale::Lang::from_label(&settings.ui_language),
             keep_screen: settings.keep_screen,
             timeline_style: settings.timeline_style.min(3),
             timeline_menu: false,
             timeline_menu_xy: (0.0, 0.0),
+            language_menu: false,
+            language_menu_xy: (0.0, 0.0),
             romanization: settings.romanization,
             crossfade: settings.crossfade,
             crossfade_secs: settings.crossfade_secs,
@@ -3244,6 +3252,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
 }
 
 impl App {
+    /// Teks UI sesuai bahasa yang dipilih (fix21): semua
+    /// draw memanggil ini, jadi ganti bahasa di Pengaturan
+    /// langsung berlaku tanpa restart (draw membaca bahasa
+    /// tiap frame, sama seperti ganti Theme).
+    pub fn tr(&self, key: oasis::locale::T) -> &'static str {
+        oasis::locale::tr(self.ui_lang, key)
+    }
+
     /// Lebar sidebar efektif (v0.1.39): 0 kalau sembunyi total,
     /// 64 kalau ciut, layout_rail kalau lebar. Satu rumus dipakai
     /// draw + drag pembatas, biar tidak ada yang ketinggalan
