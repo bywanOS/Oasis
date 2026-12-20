@@ -3773,8 +3773,9 @@ impl App {
                 // 4px dari ujung ke ujung — bukan segmen, bukan
                 // titik, radius tidak ikut radius_factor.
                 // Sisa turquoise 0.20, terlewat turquoise penuh
-                // sampai tengah thumb (thumb menutup ujung
-                // kapsul progress, tidak ada celah/nub).
+                // sampai ujung garis playhead (garis pasir fix24
+                // menutup ujung kapsul progress, tidak ada
+                // celah/nub).
                 let half = 2.0;
                 self.capsule(
                     rect(seek.left, cy - half, seek.right, cy + half),
@@ -3789,16 +3790,19 @@ impl App {
                 }
             }
         }
-        self.circle(
-            seek.left + wdt * ratio,
-            cy,
-            7.0,
-            &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
-        );
-        self.circle(
-            seek.left + wdt * ratio,
-            cy,
-            3.5,
+        // fix24 (Mr Wan 11:09 WIB, "jangan ada titik nya dong
+        // coba, tapi ganti jadi garisnya aja yang berwarna beda
+        // cuy"): playhead TANPA titik — garis vertikal pasir
+        // setinggi area seek, lebar 2px, di ujung progress.
+        // Warna pasir = warna titik lama (SAND), jadi sinyal
+        // "posisi sekarang" tetap dikenali, cuma bentuknya
+        // berubah dari titik jadi garis. Berlaku keempat gaya
+        // + semua pemanggil draw_seek (player bar, fullscreen,
+        // mini player, preview menu timeline).
+        let px = oasis::seek_line_x(seek.left, wdt, ratio);
+        self.rr(
+            rect(px - 1.0, seek.top, px + 1.0, seek.bottom),
+            1.0,
             &self.brush(color(SAND().0, SAND().1, SAND().2, 1.0)),
         );
     }
@@ -3808,7 +3812,7 @@ impl App {
     fn draw_timeline_menu(&mut self, w: f32, ch: f32) {
         let opts = ["Garis", "Gelombang", "Garis-garis", "Gelombang mengalir"];
         let descs = [
-            "Garis lurus + titik pasir",
+            "Garis lurus + garis pasir",
             "Waveform simetris dari audio lagu",
             "Bar waveform naik dari bawah",
             "Pita berlapis mengalir ikut irama lagu",
@@ -10721,8 +10725,8 @@ None,
         // Timeline: slot 40px (cy +- 20) — ruang BERSIH atas
         // dan bawah garis tengah supaya keempat gaya muat
         // (Gelombang batang sampai +-18, Gelombang mengalir
-        // amplitudo maks ~17, thumb r7). Label waktu di luar
-        // slot, kiri-kanan timeline.
+        // amplitudo maks ~17, garis playhead setinggi slot).
+        // Label waktu di luar slot, kiri-kanan timeline.
         let dur = self.duration();
         let ratio = if dur > 0.0 {
             (self.pos_sec / dur).clamp(0.0, 1.0) as f32
@@ -11962,8 +11966,8 @@ None,
             rect(seek.left, seek.top - 10.0, seek.right, seek.bottom + 10.0),
             ratio,
         );
-        // v0.1.49: hit setinggi visual (by-8..by+22, thumb
-        // r7 di cy by+7 + pita sampai by-10) — hit lama cuma
+        // v0.1.49: hit setinggi visual (by-8..by+22, garis
+        // playhead fix24 di cy by+7 + pita sampai by-10) — hit lama cuma
         // 14px (by..by+14), klik tepi track meleset. Kontrol
         // mulai by+22, didaftar sesudah seek = menang di
         // garis batas itu. Gaya tetap, Garis 1 kapsul 4px.
