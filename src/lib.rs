@@ -17,6 +17,8 @@ pub mod queue;
 pub mod range_reader;
 pub mod romanize;
 pub mod settings;
+#[cfg(test)]
+pub mod test_http;
 pub mod translate;
 pub mod updater;
 

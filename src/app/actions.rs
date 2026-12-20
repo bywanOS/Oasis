@@ -3598,6 +3598,14 @@ impl App {
                 let vid = video_id.clone();
                 let visitor = self.visitor.clone();
                 self.spawn(move || {
+                    // Pemanasan visitor sekali sebelum player
+                    // (fix19 #5, pola APK v23): kalau cache
+                    // kosong, ambil sekali di sini (thread latar)
+                    // — bukan pas refresh di jalur audio. Kalau
+                    // App sudah punya visitor, warmup ini no-op.
+                    if visitor.is_none() {
+                        let _ = oasis::innertube::warmup_visitor();
+                    }
                     let result = oasis::innertube::stream_url(&vid, visitor.as_deref());
                     let _ = tx.send(Msg::StreamReady { key, gen, result });
                 });
@@ -4583,6 +4591,17 @@ impl App {
             );
             if let (true, Some(pos)) = (is_stream, snap.failed_pos) {
                 if pos > 1.0 && self.recover_attempts < 3 {
+                    // Jeda auto-recover dicatat (fix19 #4):
+                    // dulu macet tidak meninggalkan jejak di
+                    // error.log sama sekali.
+                    oasis::settings::log_error(&format!(
+                        "stream putus: auto-recover #{} dari {} (lagu {})",
+                        self.recover_attempts + 1,
+                        oasis::fmt_dur(pos),
+                        self.current_track()
+                            .map(|t| t.title.clone())
+                            .unwrap_or_default()
+                    ));
                     self.status = format!(
                         "Stream putus di {} — mencoba lagi dari posisi itu…",
                         oasis::fmt_dur(pos)
@@ -5190,6 +5209,12 @@ impl App {
                     }
                     match result {
                         Ok(info) => {
+                            // Visitor segar dari respons player
+                            // (fix19 #5): simpan ke App buat
+                            // play/download berikutnya.
+                            if let Some(v) = oasis::innertube::cached_visitor() {
+                                self.visitor = Some(v);
+                            }
                             if info.duration_sec > 0.0 {
                                 if let Some(idx) = self.queue.current_index() {
                                     self.queue.tracks[idx].duration_sec = info.duration_sec;

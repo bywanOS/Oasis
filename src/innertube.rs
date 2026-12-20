@@ -32,9 +32,58 @@ fn post_json(url: &str, body: &Value, headers: &[(&str, &str)]) -> Result<Value,
         req = req.header(*k, *v);
     }
     let mut resp = req.send_json(body).map_err(|e| format!("jaringan: {e}"))?;
-    resp.body_mut()
+    let data = resp
+        .body_mut()
         .read_json::<Value>()
-        .map_err(|e| format!("respons tidak terbaca: {e}"))
+        .map_err(|e| format!("respons tidak terbaca: {e}"))?;
+    // Visitor dari SEMUA respons (fix19 #5): search/home/
+    // browse/player — bukan cuma search. Satu choke point
+    // ini cukup, semua endpoint innertube lewat sini.
+    if let Some(v) = data
+        .pointer("/responseContext/visitorData")
+        .and_then(|v| v.as_str())
+    {
+        remember_visitor(v);
+    }
+    Ok(data)
+}
+
+/// VisitorData terakhir dari respons YouTube (pola APK v23):
+/// syarat player tidak kena bot-wall. Dulu visitor cuma
+/// ditangkap dari respons search (actions.rs) dan kalau
+/// null, stream_url() memanggil fetch_visitor() TIAP kali
+/// (satu round-trip tambahan tiap play + tiap refresh).
+/// Sekarang: post_json() menangkap visitorData dari semua
+/// respons ke cache proses ini; stream_url() memakai cache,
+/// dan pemanasan sekali sebelum play kalau cache kosong.
+static VISITOR_CACHE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+pub fn remember_visitor(v: &str) {
+    if v.is_empty() {
+        return;
+    }
+    if let Ok(mut g) = VISITOR_CACHE.lock() {
+        *g = Some(v.to_string());
+    }
+}
+
+pub fn cached_visitor() -> Option<String> {
+    VISITOR_CACHE.lock().ok().and_then(|g| g.clone())
+}
+
+/// Pemanasan visitor sekali sebelum play (pola APK v23):
+/// kalau cache sudah ada, langsung dipakai (tanpa
+/// round-trip); kalau kosong, fetch_visitor() sekali dan
+/// simpan ke cache buat play + refresh berikutnya.
+pub fn warmup_visitor() -> Option<String> {
+    if let Some(v) = cached_visitor() {
+        return Some(v);
+    }
+    let v = fetch_visitor();
+    if let Some(v) = &v {
+        remember_visitor(v);
+    }
+    v
 }
 
 fn search_data(query: &str, params: &str) -> Result<Value, String> {
@@ -286,7 +335,10 @@ pub fn stream_url(video_id: &str, visitor: Option<&str>) -> Result<StreamInfo, S
     let visitor = match visitor {
         Some(v) if !v.is_empty() => Some(v),
         _ => {
-            visitor_owned = fetch_visitor();
+            // Cache dulu (sudah hangat dari respons
+            // search/home/browse/player sebelumnya); kalau
+            // kosong, pemanasan sekali (bukan tiap panggil).
+            visitor_owned = warmup_visitor();
             visitor_owned.as_deref()
         }
     };
@@ -311,13 +363,57 @@ pub fn stream_url(video_id: &str, visitor: Option<&str>) -> Result<StreamInfo, S
 /// Cek 1 byte di offset 1 MiB: batas persis tempat URL client
 /// tertentu mulai balas 403 (probe 2026-12-10). Lagu pendek di bawah
 /// 1 MiB tidak perlu dicek.
+///
+/// Bedakan URL mentok vs gangguan sesaat (fix19 #3): dulu error
+/// APA PUN saat validasi — termasuk gangguan jaringan sesaat —
+/// menolak URL itu, lalu client berikutnya dicoba dengan nasib
+/// yang sama, sampai stream_url() gagal total ("stream gagal
+/// diambil"). Sekarang: 403/410 dan 4xx lain = URL memang mentok,
+/// tolak langsung; 429/5xx/gangguan transport/timeout = coba ulang
+/// validasi (maks 3x, jeda 300/600 ms). Kalau sesudah 3x masih
+/// tidak tuntas (jaringan benar-benar tidak bisa memastikan),
+/// URL tetap DIPAKAI — menolaknya lebih buruk (lagu gagal mulai),
+/// sementara kalau ternyata mentok, refresh latar (fix19 #2)
+/// menanganinya di tengah lagu dengan buffer menahan.
 fn url_reaches_past_1mib(info: &StreamInfo) -> bool {
-    match info.content_length {
-        Some(clen) if clen > 1024 * 1024 => crate::http_agent()
+    if !matches!(info.content_length, Some(c) if c > 1024 * 1024) {
+        return true;
+    }
+    let mut attempt = 0u32;
+    loop {
+        attempt += 1;
+        match crate::http_agent()
             .get(&info.url)
             .header("Range", "bytes=1048576-1048576")
             .call()
-            .is_ok(),
+        {
+            Ok(_) => return true,
+            Err(e) => {
+                if !validation_transient(&e) {
+                    // 403/410/4xx lain: URL memang mentok.
+                    return false;
+                }
+                if attempt >= 3 {
+                    // Tidak tuntas, bukan bukti mentok: pakai
+                    // saja + catat, biar jejaknya ada di log.
+                    crate::settings::log_error(&format!(
+                        "validasi 1 MiB tidak tuntas sesudah {attempt}x (jaringan: {e}), URL tetap dipakai"
+                    ));
+                    return true;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(300 * attempt as u64));
+            }
+        }
+    }
+}
+
+/// Gangguan sesaat (boleh coba ulang validasi): 429/5xx dan
+/// semua error non-status (Io/timeout/DNS/TLS/dll). BUKAN
+/// sesaat: 4xx lain — 403/410 = URL mentok di 1 MiB,
+/// 404 = sumber sudah tidak ada.
+fn validation_transient(e: &ureq::Error) -> bool {
+    match e {
+        ureq::Error::StatusCode(code) => *code == 429 || *code >= 500,
         _ => true,
     }
 }
@@ -2467,5 +2563,72 @@ mod tests {
                 .contains("cover.jpg"),
             "cover header kepakai buat fallback B2"
         );
+    }
+
+    // --- fix19: visitor cache + validasi 1 MiB ---
+
+    fn stream_info(url: &str, content_length: Option<u64>) -> StreamInfo {
+        StreamInfo {
+            url: url.to_string(),
+            mime: "audio/mp4".into(),
+            itag: 140,
+            content_length,
+            duration_sec: 200.0,
+            client: "VISIONOS".into(),
+            bitrate: Some(128_000),
+        }
+    }
+
+    #[test]
+    fn visitor_cache_simpan_dan_baca() {
+        // Nilai unik per tes supaya tidak bentrok dengan
+        // cache dari tes lain (static proses).
+        let v = format!("Cgt-test-visitor-{}", std::process::id());
+        remember_visitor(&v);
+        assert_eq!(cached_visitor().as_deref(), Some(v.as_str()));
+        // String kosong tidak menimpa yang sudah ada.
+        remember_visitor("");
+        assert_eq!(cached_visitor().as_deref(), Some(v.as_str()));
+    }
+
+    #[test]
+    fn validasi_1mib_403_ditolak_langsung() {
+        use crate::test_http::{Mode, TestServer};
+        // Body > 1 MiB supaya validasi jalan.
+        let server = TestServer::start(1024 * 1024 + 4096, Mode::Forbidden);
+        let info = stream_info(&server.url(), Some(server.body_len()));
+        assert!(
+            !url_reaches_past_1mib(&info),
+            "403 = URL mentok, harus ditolak tanpa coba ulang"
+        );
+    }
+
+    #[test]
+    fn validasi_1mib_gangguan_sesaat_dicoba_ulang() {
+        use crate::test_http::{Mode, TestServer};
+        let server = TestServer::start(1024 * 1024 + 4096, Mode::FailFirst(2));
+        let info = stream_info(&server.url(), Some(server.body_len()));
+        assert!(
+            url_reaches_past_1mib(&info),
+            "500 dua kali lalu 206 = gangguan sesaat, harus lolos sesudah coba ulang"
+        );
+    }
+
+    #[test]
+    fn validasi_1mib_tidak_tuntas_tetap_dipakai() {
+        // Port 1 tertutup: koneksi ditolak (gangguan, bukan
+        // bukti URL mentok) — URL tetap dipakai, bukan ditolak.
+        let info = stream_info("http://127.0.0.1:1/audio", Some(1024 * 1024 + 4096));
+        assert!(
+            url_reaches_past_1mib(&info),
+            "validasi yang tidak tuntas bukan bukti URL mentok"
+        );
+    }
+
+    #[test]
+    fn validasi_1mib_lagu_pendek_tidak_dicek() {
+        // Di bawah 1 MiB: tidak ada request jaringan sama sekali.
+        let info = stream_info("http://127.0.0.1:1/audio", Some(512 * 1024));
+        assert!(url_reaches_past_1mib(&info));
     }
 }
