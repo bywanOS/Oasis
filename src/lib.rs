@@ -1108,29 +1108,39 @@ pub fn card_grid_h(n: usize, cols: usize, cw: f32) -> f32 {
 /// seksi playlist). Glyph chevron tetap di tengah
 /// vertikal pill.
 /// Pill vertikal gelap rounded, glyph chevron Lucide
-/// putih di tengah. Default tetap redup dibanding hover
-/// (bg 0,25/glyph 0,60 -> hover 0,75/1,0 — v0.1.56 fix
-/// batch 9b, revisi Mr Wan 2026-12-17 09:37 WIB: "pill
-/// chevron lebih disamarkan lagi", dari 0,45/0,75 batch 8),
-/// jangan stay nyala — yang dibesarin ukurannya, bukan
-/// cahayanya. Selama animasi strip, bg memudar lagi ke 0,25
-/// (slide_pill_anim_alpha, R5) — sama dengan bg diam baru,
-/// jadi dari diam animasi tidak memudar lagi.
+/// putih di tengah. fix18 (Mr Wan 2026-12-20 07:50 WIB):
+/// pill SEMBUNYI kalau mouse tidak di atas strip; muncul
+/// PUDAR (bg 0,25/glyph 0,60) pas mouse di atas strip;
+/// naik sedikit (0,45/0,75) pas mouse tepat di atas pill —
+/// tidak pernah seterang hover lama (0,75/1,0). Selama
+/// animasi strip, bg memudar lagi ke 0,25
+/// (slide_pill_anim_alpha, R5).
 pub const SLIDE_PILL_W: f32 = 40.0;
 
-/// Alpha pill slide (v0.1.50): (bg, glyph ◧◨). v0.1.56 fix
-/// batch 9b (revisi Mr Wan 2026-12-17 09:37 WIB, "pill
-/// chevron lebih disamarkan lagi"): default 0,45/0,75 ->
-/// 0,25/0,60, hover TETAP 0,75/1,0 — pill makin samar saat
-/// diam, tapi hover tetap terang (glyph 1,0) supaya kontrol
-/// tetap ketahuan bisa diklik. Jangan stay nyala. Berlaku
-/// SEMUA pill slide (lagu, playlist, artis, kategori, album
-/// artis) — satu fungsi, satu aturan. Selama animasi strip,
+/// Pill vertikal gelap rounded, glyph chevron Lucide
+/// putih di tengah. fix18 (permintaan Mr Wan 2026-12-20
+/// 07:50 WIB, "chevronnya dibikin pudar ... munculnya pas
+/// hover doang terus faded gitu jadi nggk ganggu", video
+/// referensi strip poster film — chevron "<" tepi strip
+/// muncul pas hover, pudar, tanpa lingkaran tegas): pill
+/// SEMBUNYI kalau mouse tidak di atas strip (0,0); pas
+/// mouse di atas strip, pill muncul PUDAR (bg 0,25/glyph
+/// 0,60 — nilai default batch 9b yang sudah dia ACC
+/// sebagai "lebih disamarkan"); pas mouse tepat di atas
+/// pill, naik sedikit saja (0,45/0,75 — nilai default
+/// batch 8) biar ketahuan bisa diklik, TANPA pernah sampai
+/// ke terang lama (0,75/1,0). Berlaku SEMUA pill slide
+/// (lagu, playlist, artis, kategori, album artis) — satu
+/// fungsi, satu aturan. Selama animasi strip,
 /// draw_slide_pill memudarkan lagi lewat
-/// slide_pill_anim_alpha (R5, bg -> 0,25).
-pub fn slide_pill_alpha(hover: bool) -> (f32, f32) {
-    if hover {
-        (0.75, 1.0)
+/// slide_pill_anim_alpha (R5, bg -> 0,25). Klik tetap
+/// terdaftar walau pill tidak kelihatan (hit di
+/// draw_slide_pill tidak berubah) — perilaku klik sama.
+pub fn slide_pill_alpha(strip_hover: bool, pill_hover: bool) -> (f32, f32) {
+    if !strip_hover {
+        (0.0, 0.0)
+    } else if pill_hover {
+        (0.45, 0.75)
     } else {
         (0.25, 0.60)
     }
@@ -2756,11 +2766,16 @@ mod contrast_tests {
         // 28 (mis. cover 180 -> 208), pill ikut 208.
         let c = slide_pill_rect(100.0, 900.0, 300.0, category_card_h(180.0), true);
         assert_eq!(c, (100.0, 300.0, 140.0, 508.0));
-        // Alpha: default kelihatan jelas tapi tetap redup
-        // dibanding hover (0,25/0,60 -> 0,75/1,0 — v0.1.56
-        // fix batch 9b, dulu 0,45/0,75 batch 8).
-        assert_eq!(slide_pill_alpha(false), (0.25, 0.60));
-        assert_eq!(slide_pill_alpha(true), (0.75, 1.0));
+        // Alpha fix18 (Mr Wan 2026-12-20 07:50 WIB,
+        // "chevron pudar, muncul pas hover doang"): di luar
+        // strip pill SEMBUNYI (0,0); hover strip = pudar
+        // (0,25/0,60, nilai default batch 9b); hover pill =
+        // naik sedikit (0,45/0,75, nilai default batch 8) —
+        // tidak pernah seterang hover lama (0,75/1,0).
+        assert_eq!(slide_pill_alpha(false, false), (0.0, 0.0));
+        assert_eq!(slide_pill_alpha(false, true), (0.0, 0.0));
+        assert_eq!(slide_pill_alpha(true, false), (0.25, 0.60));
+        assert_eq!(slide_pill_alpha(true, true), (0.45, 0.75));
     }
 
     #[test]
@@ -4196,14 +4211,23 @@ mod contrast_tests {
         // default 0,45/0,75 -> 0,25/0,60, hover TETAP
         // 0,75/1,0. Dari diam, fade animasi (bg -> 0,25)
         // sudah sama dengan bg diam — glyph tetap 0,60.
-        assert_eq!(slide_pill_alpha(false), (0.25, 0.60));
-        assert_eq!(slide_pill_alpha(true), (0.75, 1.0));
+        // fix18 (Mr Wan 2026-12-20 07:50 WIB, "chevron
+        // pudar, muncul pas hover doang"): di luar strip
+        // pill SEMBUNYI (0,0); hover strip = pudar
+        // (0,25/0,60); hover pill = naik sedikit (0,45/
+        // 0,75) — terang lama (0,75/1,0) tidak ada lagi.
+        assert_eq!(slide_pill_alpha(false, false), (0.0, 0.0));
+        assert_eq!(slide_pill_alpha(false, true), (0.0, 0.0));
+        assert_eq!(slide_pill_alpha(true, false), (0.25, 0.60));
+        assert_eq!(slide_pill_alpha(true, true), (0.45, 0.75));
         let (bg0, ch0) = slide_pill_anim_alpha(0.25, 0.60);
         assert_eq!(bg0, 0.25);
         assert!((ch0 - (0.60 * 0.25 / 0.25)).abs() < 0.001, "ch0={ch0}");
-        let (bg, ch) = slide_pill_anim_alpha(0.75, 1.0);
+        // fix18: dari hover pill (0,45/0,75), fade animasi
+        // (bg -> 0,25) ikut meredupkan glyph ke ~0,42.
+        let (bg, ch) = slide_pill_anim_alpha(0.45, 0.75);
         assert_eq!(bg, 0.25);
-        assert!((ch - (1.0 * 0.25 / 0.75)).abs() < 0.001, "ch={ch}");
+        assert!((ch - (0.75 * 0.25 / 0.45)).abs() < 0.001, "ch={ch}");
         assert_eq!(slide_pill_anim_alpha(0.0, 0.0), (0.0, 0.0));
     }
 
