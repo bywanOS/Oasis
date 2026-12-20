@@ -1,6 +1,6 @@
 # REPORT-0156-fix24-seek-line — Playhead timeline seek TANPA TITIK, ganti garis pasir
 
-- **Tanggal:** 2026-12-20 11:10–11:40 WIB
+- **Tanggal:** 2026-12-20 11:10–11:38 WIB
 - **Perintah:** Mr Wan 11:09 WIB, verbatim: "jangan ada titik nya dong coba, tapi ganti jadi garisnya aja yang berwarna beda cuy, untuk yang lain juga timeline seek nya..."
 - **Gambar acuan:** `~/workspace/user/media_library/image/image-f425f098.png` — waveform batang vertikal teal + TITIK emas/kuning di tengah (playhead) + garis putus-putus ke kanan.
 - **Branch:** `fix24-seek-line`, dari fix20 HEAD `e5800b6` ("fix20-combined: laporan gabung fix18-chevron-fade + fix19-audio")
@@ -108,8 +108,9 @@ diubah/ditiru karena tidak ada di desktop.
 
 ## Commit
 
-- `TODO` fix24-seek-line: playhead titik → garis pasir + tes seek_line_x
-  (exe 251c6e08, lib 201/updater 3/core 40)
+- `cb1a249` fix24-seek-line: playhead titik → garis pasir + tes seek_line_x
+  (exe 251c6e08, lib 201/updater 3/core 40) — kode + laporan ini.
+- (komit ini: perbaikan baris hash laporan di atas, sesudah commit kode)
 
 ## Yang masih butuh Mr Wan / ronde berikut
 
