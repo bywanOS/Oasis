@@ -3939,8 +3939,11 @@ impl App {
     fn draw_theme_menu(&mut self, w: f32, ch: f32) {
         let opts = theme_names(self.ui_lang);
         let descs = theme_descs(self.ui_lang);
-        let panel_w = 300.0;
-        let panel_h = 40.0 + 4.0 * 48.0 + 8.0;
+        let panel_w = 280.0;
+        // fix22: dropdown dipadatkan — header 28 (dulu 40),
+        // baris 36 (dulu 48), bawah 8; panel 240 -> 180.
+        // Isi, pilihan, centang + fungsi tetap.
+        let panel_h = oasis::dropdown_panel_h(28.0, 36.0, 4.0, 8.0);
         let (ax, ay) = self.theme_menu_xy;
         let px = ax.clamp(8.0, (w - panel_w - 8.0).max(8.0));
         let py = (ay + 6.0).clamp(8.0, (ch - panel_h - 8.0).max(8.0));
@@ -3968,18 +3971,18 @@ impl App {
             &self.f13b.clone(),
             rect(
                 panel.left + 16.0,
-                panel.top + 6.0,
+                panel.top + 4.0,
                 panel.right - 16.0,
-                panel.top + 38.0,
+                panel.top + 24.0,
             ),
             &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
         );
         for i in 0..4u8 {
             let r = rect(
                 panel.left + 6.0,
-                panel.top + 40.0 + i as f32 * 48.0,
+                panel.top + 28.0 + i as f32 * 36.0,
                 panel.right - 6.0,
-                panel.top + 40.0 + (i as f32 + 1.0) * 48.0,
+                panel.top + 28.0 + (i as f32 + 1.0) * 36.0,
             );
             let active = self.theme == i;
             if active {
@@ -4005,11 +4008,12 @@ impl App {
                 );
             }
             // Nama tema + sub-label netral dua baris dalam
-            // baris 48px (pola menu kualitas di bawah).
+            // baris 36px (dulu 48px) — judul tengah ~12px,
+            // deskripsi tengah ~26px dari atas baris.
             self.text(
                 opts[i as usize],
                 &self.f13b.clone(),
-                rect(r.left + 14.0, r.top + 3.0, r.right - 36.0, r.top + 26.0),
+                rect(r.left + 14.0, r.top + 4.0, r.right - 36.0, r.top + 20.0),
                 &self.brush(if active {
                     color(TURQ().0, TURQ().1, TURQ().2, 1.0)
                 } else {
@@ -4019,7 +4023,7 @@ impl App {
             self.text(
                 descs[i as usize],
                 &self.f11.clone(),
-                rect(r.left + 14.0, r.top + 25.0, r.right - 36.0, r.bottom - 2.0),
+                rect(r.left + 14.0, r.top + 20.0, r.right - 36.0, r.bottom - 4.0),
                 &self.dim(1.0),
             );
             self.hit(r, Action::SetTheme(i), None);
@@ -4119,8 +4123,11 @@ impl App {
             (self.tr(T::QualityStd), self.tr(T::QualityStdDesc)),
             (self.tr(T::QualityHigh), self.tr(T::QualityHighDesc)),
         ];
-        let panel_w = 300.0;
-        let panel_h = 40.0 + 3.0 * 48.0 + 8.0;
+        let panel_w = 280.0;
+        // fix22: dropdown dipadatkan — header 28 (dulu 40),
+        // baris 36 (dulu 48), bawah 8; panel 192 -> 144.
+        // Isi, pilihan, centang + fungsi tetap.
+        let panel_h = oasis::dropdown_panel_h(28.0, 36.0, 3.0, 8.0);
         let (ax, ay) = self.quality_menu_xy;
         let px = ax.clamp(8.0, (w - panel_w - 8.0).max(8.0));
         let py = (ay + 6.0).clamp(8.0, (ch - panel_h - 8.0).max(8.0));
@@ -4148,18 +4155,18 @@ impl App {
             &self.f13b.clone(),
             rect(
                 panel.left + 16.0,
-                panel.top + 6.0,
+                panel.top + 4.0,
                 panel.right - 16.0,
-                panel.top + 38.0,
+                panel.top + 24.0,
             ),
             &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
         );
         for i in 0..3u8 {
             let r = rect(
                 panel.left + 6.0,
-                panel.top + 40.0 + i as f32 * 48.0,
+                panel.top + 28.0 + i as f32 * 36.0,
                 panel.right - 6.0,
-                panel.top + 40.0 + (i as f32 + 1.0) * 48.0,
+                panel.top + 28.0 + (i as f32 + 1.0) * 36.0,
             );
             let active = self.quality_stream == i;
             if active {
@@ -4184,10 +4191,13 @@ impl App {
                     &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 0.08)),
                 );
             }
+            // Judul + deskripsi dua baris dalam baris 36px
+            // (dulu 48px) — judul tengah ~12px, deskripsi
+            // tengah ~26px dari atas baris.
             self.text(
                 opts[i as usize].0,
                 &self.f13b.clone(),
-                rect(r.left + 14.0, r.top, r.right - 36.0, r.top + 28.0),
+                rect(r.left + 14.0, r.top + 4.0, r.right - 36.0, r.top + 20.0),
                 &self.brush(if active {
                     color(TURQ().0, TURQ().1, TURQ().2, 1.0)
                 } else {
@@ -4197,7 +4207,7 @@ impl App {
             self.text(
                 opts[i as usize].1,
                 &self.f12.clone(),
-                rect(r.left + 14.0, r.top + 26.0, r.right - 36.0, r.bottom),
+                rect(r.left + 14.0, r.top + 20.0, r.right - 36.0, r.bottom - 4.0),
                 &self.dim(1.0),
             );
             self.hit(r, Action::SetQuality(i), None);
@@ -6707,13 +6717,17 @@ None,
                 let scroll = app.strip_scroll(kind);
                 let strip_r = rect(x + PAD, y + 44.0, x + w - PAD, y + 204.0);
                 let clipped = if strip_r.bottom > list_top && strip_r.top < bottom {
-                    unsafe {
-                        app.target.PushAxisAlignedClip(
-                            &strip_r,
-                            windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                        );
-                    }
-                    true
+                    // fix22: clip viewport strip ROUNDED (RADIUS) —
+                    // pola fix16 di 4 strip Home; strip ini + strip
+                    // kategori Browse masih pakai PushAxisAlignedClip
+                    // (kotak), jadi kartu yang tersingkap di tepi
+                    // viewport ketemu sudut 90° (screenshot Mr Wan
+                    // 11:00 WIB: kartu Asake + Arab). peel_rects
+                    // mengembalikan rect kartu PENUH, jadi clip
+                    // kartu sendiri membulatkan sudut yang di luar
+                    // layar — sudut yang kelihatan di tepi viewport
+                    // ditentukan clip strip ini.
+                    app.push_rounded_clip(strip_r, RADIUS)
                 } else {
                     false
                 };
@@ -6784,7 +6798,7 @@ None,
                     );
                 }
                 if clipped {
-                    unsafe { app.target.PopAxisAlignedClip() };
+                    unsafe { app.target.PopLayer() };
                 }
                 // Rect strip (koordinat window) buat scroll
                 // trackpad WM_MOUSEHWHEEL / Shift+wheel (v0.1.52).
@@ -9709,12 +9723,12 @@ None,
                         x + w - PAD,
                         strip_y + oasis::category_card_h(card),
                     );
-                    unsafe {
-                        self.target.PushAxisAlignedClip(
-                            &strip_r,
-                            windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                        );
-                    }
+                    // fix22: clip viewport strip ROUNDED (RADIUS) —
+                    // pola fix16; lihat strip album di atas buat
+                    // alasan (kartu tersingkap di tepi viewport
+                    // masih kotak karena clip kotak — screenshot
+                    // Mr Wan 11:00 WIB: kartu Asake + Arab).
+                    let clipped = self.push_rounded_clip(strip_r, RADIUS);
                     for (i, cat) in cats.iter().enumerate() {
                         let cx0 = x + PAD + i as f32 * (card + GAP) - cat_scroll;
                         if cx0 + card < x + PAD || cx0 > x + w - PAD {
@@ -9748,7 +9762,9 @@ None,
                             None,
                         );
                     }
-                    unsafe { self.target.PopAxisAlignedClip() };
+                    if clipped {
+                        unsafe { self.target.PopLayer() };
+                    }
                     // Rect strip (koordinat window) buat scroll
                     // trackpad WM_MOUSEHWHEEL / Shift+wheel (v0.1.52).
                     self.strip_rects.push((

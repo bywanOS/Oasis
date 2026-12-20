@@ -1312,6 +1312,15 @@ pub fn category_card_h(card_w: f32) -> f32 {
     card_w + CATEGORY_LABEL_H
 }
 
+/// Tinggi panel menu dropdown (fix22): header + n baris dua-teks
+/// + padding bawah. Dipakai draw_theme_menu + draw_quality_menu
+/// — angka ringkas (header 30, baris 36, bawah 6) menggantikan
+/// yang lama (40/48/8) supaya dropdown tidak over; isi, pilihan,
+/// centang + fungsi tetap. Pure.
+pub fn dropdown_panel_h(header: f32, row_h: f32, n: f32, bottom_pad: f32) -> f32 {
+    header + n * row_h + bottom_pad
+}
+
 /// Rect dua tombol kanan titlebar (v0.1.50, Mr Wan
 /// Rect settings Pengaturan di kanan atas titlebar (v0.1.50:
 /// Pengaturan + Login PINDAH ke kanan atas titlebar, di
@@ -4530,6 +4539,42 @@ mod contrast_tests {
         // batch 9; label digambar alpha 1,0 (brush dikali
         // alpha peel_rects, yang di sini selalu 1,0) dan
         // di-clip ke rect kelihatan oleh clip strip.
+    }
+
+    #[test]
+    fn fix22_peel_rect_kartu_tepi_sudutnya_di_luar_layar() {
+        // fix22 (akar kartu "masih belum rounded" di strip
+        // kategori Browse, screenshot Mr Wan 11:00 WIB):
+        // peel_rects mengembalikan rect kartu PENUH — kartu
+        // yang tersingkap di tepi viewport punya sudut ASLI
+        // di luar layar; clip kartu sendiri membulatkan sudut
+        // itu, jadi sudut yang KELIHATAN di tepi viewport
+        // ditentukan clip STRIP. Strip yang clip-nya masih
+        // kotak (PushAxisAlignedClip) = sudut tepi kotak.
+        // Tes ini mengunci kontraknya: rect layout kartu
+        // tepi melewati tepi viewport.
+        let (r, _, vis, _) = peel_rects(10.0, 100.0, 180.0, 100.0, 900.0);
+        assert_eq!(r, (10.0, 100.0, 190.0, 280.0));
+        assert!(r.0 < 100.0, "sudut kiri kartu di luar viewport");
+        assert_eq!(vis, 90.0);
+        let (r, _, vis, _) = peel_rects(880.0, 100.0, 180.0, 100.0, 900.0);
+        assert_eq!(r, (880.0, 100.0, 1060.0, 280.0));
+        assert!(r.2 > 900.0, "sudut kanan kartu di luar viewport");
+        assert_eq!(vis, 20.0);
+    }
+
+    #[test]
+    fn fix22_dropdown_panel_ringkas() {
+        // fix22: dropdown Theme + Kualitas streaming
+        // dipadatkan — header 28 (dulu 40), baris 36 (dulu
+        // 48), padding bawah 8 (tetap). Theme 4 baris:
+        // 240 -> 180; Kualitas 3 baris: 192 -> 144.
+        // Panel juga menyempit 300 -> 280 (draw.rs).
+        assert_eq!(dropdown_panel_h(28.0, 36.0, 4.0, 8.0), 180.0);
+        assert_eq!(dropdown_panel_h(28.0, 36.0, 3.0, 8.0), 144.0);
+        // Angka lama (jangan balik tanpa sengaja):
+        assert_eq!(dropdown_panel_h(40.0, 48.0, 4.0, 8.0), 240.0);
+        assert_eq!(dropdown_panel_h(40.0, 48.0, 3.0, 8.0), 192.0);
     }
 
     #[test]
