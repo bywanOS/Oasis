@@ -1807,7 +1807,14 @@ impl App {
     /// kartu masuk kelihatan tumbuh dari celah, bukan
     /// tertutup pill. Klik TETAP terdaftar walau pill tidak
     /// kelihatan (hit di bawah tidak berubah) — perilaku
-    /// klik sama. Pemanggil yang memutuskan tampil/tidak:
+    /// klik sama. fix23 (Mr Wan 2026-12-20 11:02 WIB,
+    /// "untuk chevronnya yang ke arah card itu
+    /// transparansinya 100% cuy, jadi nyatu gitu.. terus
+    /// ke paling tepi baru agak gelap.."): latar pill
+    /// digradasi horizontal — sisi menghadap kartu
+    /// transparan 100% (nyatu sama kartu), tepi luar
+    /// gelap tipis alpha bg_a fix18; lihat
+    /// slide_pill_gradient_ends. Pemanggil yang memutuskan tampil/tidak:
     /// hanya pas seksi BISA di-scroll ke arah itu.
     fn draw_slide_pill(&mut self, r: D2D_RECT_F, strip_r: D2D_RECT_F, left: bool, action: Action) {
         // v0.1.50 (Mr Wan 21:51 WIB): pill 48x96 — panah di
@@ -1855,8 +1862,28 @@ impl App {
         // fix18: sembunyi = jangan gambar apa-apa (alpha
         // 0,0); hit tetap didaftar di bawah.
         if bg_a > 0.0 || ch_a > 0.0 {
-            self.rr(r, 24.0, &self.brush(color(0.02, 0.05, 0.07, bg_a)));
+            // fix23 (Mr Wan 2026-12-20 11:02 WIB, "untuk
+            // chevronnya yang ke arah card itu
+            // transparansinya 100% cuy, jadi nyatu gitu..
+            // terus ke paling tepi baru agak gelap.."):
+            // latar pill BUKAN lagi solid — gradasi
+            // horizontal (grad_diag, stop dari
+            // slide_pill_gradient_ends): sisi menghadap
+            // kartu alpha 0 (nyatu sama kartu), tepi luar
+            // gelap tipis alpha bg_a (0,25/0,45 fix18).
+            // Glyph + alpha hover tidak berubah.
+            let (a_left, a_right) = oasis::slide_pill_gradient_ends(left, bg_a);
             let (cx, cy) = ((r.left + r.right) / 2.0, (r.top + r.bottom) / 2.0);
+            self.grad_diag(
+                r,
+                24.0,
+                (r.left, cy),
+                (r.right, cy),
+                &[
+                    (0.0, oasis::SLIDE_PILL_RGB, a_left),
+                    (1.0, oasis::SLIDE_PILL_RGB, a_right),
+                ],
+            );
             // Batch 13 W2: chevron strip geser +/-2px situs.
             // Opacity ikut ch_a (pill meredup pas strip jalan).
             let chev = if left {

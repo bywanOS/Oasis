@@ -1163,6 +1163,37 @@ pub fn slide_pill_anim_alpha(bg_a: f32, ch_a: f32) -> (f32, f32) {
     (0.25, (ch_a * k).clamp(0.0, 1.0))
 }
 
+/// Warna gelap latar pill slide (sama sejak v0.1.50).
+pub const SLIDE_PILL_RGB: (f32, f32, f32) = (0.02, 0.05, 0.07);
+
+/// Ujung-ujung gradasi horizontal latar pill slide
+/// (fix23, keputusan desain Mr Wan 2026-12-20 11:02 WIB,
+/// "untuk chevronnya yang ke arah card itu
+/// transparansinya 100% cuy, jadi nyatu gitu.. terus ke
+/// paling tepi baru agak gelap.."): sisi pill yang
+/// menghadap kartu TRANSPARAN 100% (alpha 0 — nyatu sama
+/// kartu, tidak ada latar kelihatan), ke arah tepi paling
+/// luar strip baru AGAK GELAP. "Agak gelap" = warna gelap
+/// pill yang sama (SLIDE_PILL_RGB) dengan alpha = alpha
+/// hover fix18 (`bg_a`: 0,25 di atas strip, 0,45 di atas
+/// pill) — jadi gelap maksimalnya TIDAK berubah dari
+/// fix18, cuma memudar ke 0 ke arah kartu. Alpha hover
+/// tetap mengalikan keseluruhan pill + glyph seperti
+/// fix18; gradasi ini HANYA di dalam latar pill.
+/// Mengembalikan (alpha tepi kiri, alpha tepi kanan):
+/// pill kiri (`left` = true) gelap di kiri, transparan
+/// di kanan (menghadap kartu); pill kanan sebaliknya.
+/// Pure — dipakai draw_slide_pill buat stop gradasi D2D
+/// dan dikunci tes (termasuk simulasi piksel 40px).
+pub fn slide_pill_gradient_ends(left: bool, bg_a: f32) -> (f32, f32) {
+    let bg_a = bg_a.clamp(0.0, 1.0);
+    if left {
+        (bg_a, 0.0)
+    } else {
+        (0.0, bg_a)
+    }
+}
+
 /// Rect pill slide (x0, y0, x1, y1): NEMPEL di tepi
 /// kiri/kanan strip (tanpa inset 4px — inset lama bikin
 /// pill melayang di dalam kartu pertama/terakhir),
@@ -4231,6 +4262,85 @@ mod contrast_tests {
         assert_eq!(bg, 0.25);
         assert!((ch - (0.75 * 0.25 / 0.45)).abs() < 0.001, "ch={ch}");
         assert_eq!(slide_pill_anim_alpha(0.0, 0.0), (0.0, 0.0));
+    }
+
+    #[test]
+    fn slide_pill_gradient_transparan_ke_kartu_gelap_ke_tepi() {
+        // fix23 (keputusan desain Mr Wan 2026-12-20 11:02
+        // WIB, "untuk chevronnya yang ke arah card itu
+        // transparansinya 100% cuy, jadi nyatu gitu..
+        // terus ke paling tepi baru agak gelap.."):
+        // latar pill digradasi horizontal — sisi
+        // menghadap kartu alpha 0, tepi luar gelap tipis
+        // alpha = bg_a hover fix18 (0,25 di atas strip,
+        // 0,45 di atas pill). Alpha hover fix18 TETAP
+        // (bukan keputusan lama terima 0,45/0,75 apa
+        // adanya vs redupin ke ~0,35/0,65 — instruksi
+        // baru ini yang dipakai).
+        // Ujung-ujung: pill kiri gelap di kiri,
+        // transparan di kanan (menghadap kartu); pill
+        // kanan sebaliknya.
+        assert_eq!(slide_pill_gradient_ends(true, 0.25), (0.25, 0.0));
+        assert_eq!(slide_pill_gradient_ends(false, 0.25), (0.0, 0.25));
+        assert_eq!(slide_pill_gradient_ends(true, 0.45), (0.45, 0.0));
+        assert_eq!(slide_pill_gradient_ends(false, 0.45), (0.0, 0.45));
+        // Sembunyi (di luar strip, bg 0) = gradasi 0
+        // di kedua ujung — tidak ada latar sama sekali.
+        assert_eq!(slide_pill_gradient_ends(true, 0.0), (0.0, 0.0));
+        assert_eq!(slide_pill_gradient_ends(false, 0.0), (0.0, 0.0));
+        // Ujung luar gradasi = alpha hover fix18 yang
+        // sama (bukan nilai baru): hover strip 0,25,
+        // hover pill 0,45.
+        for pill_hover in [false, true] {
+            let (bg_a, _) = slide_pill_alpha(true, pill_hover);
+            let (a_l, a_r) = slide_pill_gradient_ends(true, bg_a);
+            assert_eq!(a_l, bg_a);
+            assert_eq!(a_r, 0.0);
+            let (b_l, b_r) = slide_pill_gradient_ends(false, bg_a);
+            assert_eq!(b_l, 0.0);
+            assert_eq!(b_r, bg_a);
+        }
+        // Bukti piksel: simulasi interpolasi linear D2D
+        // (dua stop + CLAMP) sepanjang lebar pill 40px —
+        // ukur alpha tiap piksel. Pill kiri, bg 0,25:
+        // piksel tepi luar gelap (~0,25), piksel tepi
+        // kartu nyaris 0 (< 0,02), tengah ~0,125,
+        // menurun monoton ke arah kartu.
+        let w = SLIDE_PILL_W as usize; // 40
+        let bg_a = 0.25f32;
+        let (a0, a1) = slide_pill_gradient_ends(true, bg_a);
+        let mut prev = f32::MAX;
+        for i in 0..w {
+            let t = (i as f32 + 0.5) / w as f32;
+            let a = a0 + (a1 - a0) * t;
+            assert!(a <= prev + 0.001, "piksel {i} naik: {a} > {prev}");
+            prev = a;
+            if i == 0 {
+                assert!((a - 0.25).abs() < 0.01, "piksel tepi luar={a}");
+            }
+            if i == w / 2 {
+                assert!((a - 0.125).abs() < 0.01, "piksel tengah={a}");
+            }
+            if i == w - 1 {
+                assert!(a < 0.02, "piksel tepi kartu={a}");
+            }
+        }
+        // Pill kanan, bg 0,45: cermin — naik monoton,
+        // piksel tepi kartu < 0,02, tepi luar ~0,45.
+        let (b0, b1) = slide_pill_gradient_ends(false, 0.45);
+        let mut prev = f32::MIN;
+        for i in 0..w {
+            let t = (i as f32 + 0.5) / w as f32;
+            let a = b0 + (b1 - b0) * t;
+            assert!(a >= prev - 0.001, "piksel {i} turun: {a} < {prev}");
+            prev = a;
+            if i == 0 {
+                assert!(a < 0.02, "piksel tepi kartu={a}");
+            }
+            if i == w - 1 {
+                assert!((a - 0.45).abs() < 0.01, "piksel tepi luar={a}");
+            }
+        }
     }
 
     #[test]
