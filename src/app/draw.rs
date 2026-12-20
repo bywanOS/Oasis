@@ -3637,8 +3637,9 @@ impl App {
         self.hit(tr, act, None);
     }
 
-    fn set_section(&mut self, x: f32, w: f32, y: f32, title: &str, rows: f32) -> f32 {
-        let r = rect(x + PAD, y, x + w - PAD, y + 44.0 + rows * 60.0 + 12.0);
+    fn set_section(&mut self, x: f32, w: f32, y: f32, title: &str, rows: f32) -> (f32, f32) {
+        let (row_y, next_y) = oasis::settings::section_geom(y, rows);
+        let r = rect(x + PAD, y, x + w - PAD, next_y - 12.0);
         self.rr(
             r,
             RADIUS_LG,
@@ -3655,7 +3656,7 @@ impl App {
             rect(r.left + 20.0, r.top + 12.0, r.right - 20.0, r.top + 40.0),
             &self.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)),
         );
-        r.top + 44.0
+        (row_y, next_y)
     }
 
     /// Timeline seek 4 gaya APK v15-16. Waveform dari peaks
@@ -4239,7 +4240,7 @@ impl App {
             // NOTIFICATIONS (1 baris): desktop tidak punya
             // notifikasi Android — overlay media Windows
             // (SMTC). Jujur, bukan toggle palsu.
-            let ry = app.set_section(x, w, y, "NOTIFICATIONS", 1.0);
+            let (ry, next_y) = app.set_section(x, w, y, "NOTIFICATIONS", 1.0);
             app.text(
                 "Media overlay (SMTC)",
                 &app.f13b.clone(),
@@ -4252,12 +4253,12 @@ impl App {
                 rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 20.0, ry + 50.0),
                 &app.dim(1.0),
             );
-            y += 44.0 + 1.0 * 60.0 + 24.0;
+            y = next_y;
             // APPEARANCE (8 baris): Theme DROPDOWN (bukan
             // swatch lagi) + Bahasa DROPDOWN (fix21) +
             // rounded + hero + keep screen +
             // kurangi animasi (batch 14) + timeline.
-            let mut ry = app.set_section(x, w, y, "APPEARANCE", 8.0);
+            let (mut ry, next_y) = app.set_section(x, w, y, "APPEARANCE", 8.0);
             app.text(
                 app.tr(T::Theme),
                 &app.f13b.clone(),
@@ -4498,10 +4499,14 @@ impl App {
                 );
                 app.hit(br, Action::TimelineMenu, Some(app.tr(T::ChooseTimeline)));
             }
-            y += 44.0 + 7.0 * 60.0 + 24.0;
+            // fix27: lanjut seksi berikut dari set_section
+            // (dulu `y += 44.0 + 7.0 * 60.0 + 24.0` — 7.0 sisa
+            // fix21, APPEARANCE sudah 8 baris, PLAYBACK naik
+            // 60px lalu menumpuk deskripsi Timeline seek).
+            y = next_y;
             // PLAYBACK (7 baris): Crossfade toggle + slider,
             // Shuffle, Repeat, Autoplay, Hide explicit/video.
-            let mut ry = app.set_section(x, w, y, "PLAYBACK", 7.0);
+            let (mut ry, next_y) = app.set_section(x, w, y, "PLAYBACK", 7.0);
             app.set_toggle(
                 x + PAD,
                 w - PAD * 2.0,
@@ -4630,10 +4635,10 @@ impl App {
                 app.hide_video,
                 Action::SetToggle(9),
             );
-            y += 44.0 + 7.0 * 60.0 + 24.0;
+            y = next_y;
             // AUDIO QUALITY (5 baris): Streaming DROPDOWN +
             // Download + Video MV + Output + Volume.
-            let mut ry = app.set_section(x, w, y, "AUDIO QUALITY", 5.0);
+            let (mut ry, next_y) = app.set_section(x, w, y, "AUDIO QUALITY", 5.0);
             app.text(
                 app.tr(T::Streaming),
                 &app.f13b.clone(),
@@ -4839,10 +4844,10 @@ impl App {
                 Action::Volume,
                 None,
             );
-            y += 44.0 + 5.0 * 60.0 + 24.0;
+            y = next_y;
             // EQUALIZER (1 baris): jujur belum bisa, bukan
             // slider palsu.
-            let ry = app.set_section(x, w, y, "EQUALIZER", 1.0);
+            let (ry, next_y) = app.set_section(x, w, y, "EQUALIZER", 1.0);
             app.text(
                 app.tr(T::Equalizer),
                 &app.f13b.clone(),
@@ -4855,9 +4860,9 @@ impl App {
                 rect(x + PAD + 20.0, ry + 30.0, x + w - PAD - 20.0, ry + 50.0),
                 &app.dim(0.8),
             );
-            y += 44.0 + 1.0 * 60.0 + 24.0;
+            y = next_y;
             // CONTENT (1 baris): Library tabs.
-            let ry = app.set_section(x, w, y, "CONTENT", 1.0);
+            let (ry, next_y) = app.set_section(x, w, y, "CONTENT", 1.0);
             app.text(
                 app.tr(T::LibraryTabs),
                 &app.f13b.clone(),
@@ -4885,11 +4890,11 @@ impl App {
                 color(INK().0, INK().1, INK().2, 1.0),
                 Action::LibTabs,
             );
-            y += 44.0 + 1.0 * 60.0 + 24.0;
+            y = next_y;
             // REKOMENDASI (v0.1.47, port APK v21): daftar
             // "Tidak tertarik" + undo per item. 1 baris 60px
             // per item; kosong = 1 baris info.
-            let mut ry = app.set_section(x, w, y, "REKOMENDASI", rec_rows);
+            let (mut ry, next_y) = app.set_section(x, w, y, "REKOMENDASI", rec_rows);
             if app.hidden_tracks.is_empty() && app.hidden_artists.is_empty() {
                 app.text(
                     app.tr(T::RecEmpty),
@@ -4963,9 +4968,9 @@ impl App {
                     ry += 60.0;
                 }
             }
-            y += 44.0 + rec_rows * 60.0 + 24.0;
+            y = next_y;
             // LYRICS (8 baris): sama seperti sebelumnya.
-            let mut ry = app.set_section(x, w, y, "LYRICS", 8.0);
+            let (mut ry, next_y) = app.set_section(x, w, y, "LYRICS", 8.0);
             app.set_toggle(
                 x + PAD,
                 w - PAD * 2.0,
@@ -5121,9 +5126,9 @@ impl App {
                 color(INK().0, INK().1, INK().2, 1.0),
                 Action::TranslateClearCache,
             );
-            y += 44.0 + 8.0 * 60.0 + 24.0;
+            y = next_y;
             // WINDOWS (3 baris): rail + lebar panel + tray.
-            let mut ry = app.set_section(x, w, y, "WINDOWS", 3.0);
+            let (mut ry, next_y) = app.set_section(x, w, y, "WINDOWS", 3.0);
             app.set_toggle(
                 x + PAD,
                 w - PAD * 2.0,
@@ -5176,9 +5181,9 @@ impl App {
                 app.close_to_tray,
                 Action::SetToggle(0),
             );
-            y += 44.0 + 3.0 * 60.0 + 24.0;
+            y = next_y;
             // STORAGE (2 baris): sama seperti sebelumnya.
-            let mut ry = app.set_section(x, w, y, "STORAGE", 2.0);
+            let (mut ry, next_y) = app.set_section(x, w, y, "STORAGE", 2.0);
             app.text(
                 app.tr(T::ClearCacheTitle),
                 &app.f13b.clone(),
@@ -5253,9 +5258,9 @@ impl App {
                     Action::DownloadsClear,
                 );
             }
-            y += 44.0 + 2.0 * 60.0 + 24.0;
+            y = next_y;
             // ACCOUNT (3 baris): akun + foto + update.
-            let mut ry = app.set_section(x, w, y, "ACCOUNT", 3.0);
+            let (mut ry, next_y) = app.set_section(x, w, y, "ACCOUNT", 3.0);
             let (acc_label, acc_desc, acc_btn, acc_act) = match &app.auth {
                 Some(s) => (
                     app.tr(T::LoggedIn).to_string(),
@@ -5362,10 +5367,13 @@ impl App {
                          rect(x + PAD + 20.0, ry + 78.0, x + w - PAD - 20.0, ry + 100.0),
                          &app.brush(color(TURQ().0, TURQ().1, TURQ().2, 1.0)));
             }
-            ry += 120.0;
-            y += 44.0 + 3.0 * 60.0 + 24.0;
+            // fix27: `ry += 120.0` lama di sini dihapus — baris
+            // update memang 2x60, tapi ry sesudahnya tidak pernah
+            // dibaca lagi (seksi berikut pakai `next_y`); dulunya
+            // mati diam-diam, refactor ini yang memunculkan warning.
+            y = next_y;
             // ABOUT (3 baris): sama seperti sebelumnya.
-            let ry = app.set_section(x, w, y, "ABOUT", 3.0);
+            let (ry, _) = app.set_section(x, w, y, "ABOUT", 3.0);
             if app.logo_bmp.is_none() {
                 app.logo_bmp = cover::decode_to(logo_bytes(), 96)
                     .and_then(|c| app.bitmap_from_cover(&c));

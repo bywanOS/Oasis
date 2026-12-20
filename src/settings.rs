@@ -424,6 +424,20 @@ pub fn log_error(msg: &str) {
     }
 }
 
+/// Geometri kartu seksi halaman Pengaturan (fix27): header 44px,
+/// tiap baris 60px, kartu 12px lebih tinggi dari isi, celah 12px ke
+/// seksi berikut. Mengembalikan (y baris pertama, y seksi berikut).
+/// SATU-SATUNYA sumber angka ini: `set_section` di draw.rs
+/// memakainya, dan pemanggil lanjut ke seksi berikut lewat
+/// `next_y` — jangan pernah menghitung sendiri
+/// `y += 44.0 + N * 60.0 + 24.0` (fix21 menambah baris Bahasa,
+/// set_section 7.0 -> 8.0, tapi satu situs hitungan ketinggalan
+/// 7.0: PLAYBACK naik 60px lalu judulnya menumpuk deskripsi
+/// baris Timeline seek).
+pub fn section_geom(y: f32, rows: f32) -> (f32, f32) {
+    (y + 44.0, y + 44.0 + rows * 60.0 + 24.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -589,5 +603,50 @@ mod tests {
         assert_eq!(back.hidden_artists, vec!["Tulus".to_string()]);
         assert_eq!(back.lyric_mappings.get("yt:v1"), Some(&12345));
         assert!(!back.autoplay);
+    }
+
+    /// Regresi fix27: deskripsi baris terakhir sebuah seksi
+    /// (teks y+30..y+50) tidak boleh bersentuhan dengan judul
+    /// seksi berikut (teks y+12..y+40), dan harus tetap di dalam
+    /// kartu seksi itu sendiri. Tabel baris = jumlah baris yang
+    /// digambar tiap seksi di `draw_settings` (draw.rs).
+    #[test]
+    fn settings_sections_do_not_overlap() {
+        let sections = [
+            ("NOTIFICATIONS", 1.0f32),
+            ("APPEARANCE", 8.0),
+            ("PLAYBACK", 7.0),
+            ("AUDIO QUALITY", 5.0),
+            ("EQUALIZER", 1.0),
+            ("CONTENT", 1.0),
+            ("REKOMENDASI", 1.0),
+            ("LYRICS", 8.0),
+            ("WINDOWS", 3.0),
+            ("STORAGE", 2.0),
+            ("ACCOUNT", 3.0),
+            ("ABOUT", 3.0),
+        ];
+        let mut y = 0.0;
+        for (title, rows) in sections {
+            let (row_y, next_y) = section_geom(y, rows);
+            // Baris terakhir: label y+8..y+30, deskripsi y+30..y+50.
+            let last_desc_bottom = row_y + (rows - 1.0) * 60.0 + 50.0;
+            assert!(
+                last_desc_bottom < next_y + 12.0,
+                "{title}: deskripsi baris terakhir ({last_desc_bottom}) menumpuk judul seksi berikut (mulai {})",
+                next_y + 12.0
+            );
+            assert!(
+                last_desc_bottom < next_y - 12.0,
+                "{title}: deskripsi baris terakhir ({last_desc_bottom}) keluar dari kartu (bawah {})",
+                next_y - 12.0
+            );
+            y = next_y;
+        }
+        // APPEARANCE 8 baris (fix21): seksi berikut mulai di 548,
+        // bukan 488 (angka 7.0 lama yang bikin PLAYBACK menumpuk
+        // deskripsi Timeline seek: judul mulai 500 < 514).
+        assert_eq!(section_geom(0.0, 8.0), (44.0, 548.0));
+        assert_eq!(section_geom(0.0, 7.0), (44.0, 488.0));
     }
 }
