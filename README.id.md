@@ -6,48 +6,49 @@
 
 **Open Audio Streaming & Internal Songs**
 
-Music player yang gw bikin biar ringan — Rust + Win32/Direct2D di Windows,
-tanpa framework berat, tanpa WebView yang nyala terus.
+Pemutar musik ringan yang gw mengembangkan dengan Rust + Win32/Direct2D di
+Windows — tanpa framework berat, tanpa WebView yang berjalan terus-menerus.
 
 [![Windows](https://img.shields.io/badge/Windows-v0.1.57-0e7c86?style=flat-square)](https://github.com/bywanOS/Oasis/releases/latest)
-![Android](https://img.shields.io/badge/Android-lagi%20gw%20kerjain-0e7c86?style=flat-square)
+![Android](https://img.shields.io/badge/Android-dalam%20pengembangan-0e7c86?style=flat-square)
 ![Rust](https://img.shields.io/badge/Rust-Win32%20%2F%20Direct2D-123c40?style=flat-square)
 [![Halaman intro](https://img.shields.io/badge/bywan.my.id-oasis-123c40?style=flat-square)](https://bywan.my.id/oasis/)
 
-[Download](#download) · [Tampilan](#tampilan) · [Fitur](#yang-bisa-oasis-lakuin) ·
-[Build](#cara-jalanin) · [Batasan jujur](#batasan-jujur) · [English](README.md)
+[Unduh](#unduh) · [Tangkapan layar](#tangkapan-layar) · [Fitur](#fitur) ·
+[Menjalankan](#menjalankan) · [Batasan](#batasan-yang-masih-gw-kerjakan) · [English](README.md)
 
 </div>
 
 ---
 
-## Kenapa Oasis dibuat
+## Latar belakang
 
-Gw bikin Oasis karena gw butuh music player yang ringan. Player yang gw
-pakai sebelumnya keukur **358 MB WorkingSet / 676 MB private** di laptop gw
-cuma buat muter lagu — kegedean buat app yang kerjaannya cuma itu.
+Gw mengembangkan Oasis karena gw membutuhkan pemutar musik yang ringan.
+Pemutar yang gw gunakan sebelumnya terukur **358 MB WorkingSet / 676 MB
+private** di laptop gw hanya untuk memutar lagu — terlalu besar untuk
+aplikasi dengan satu tugas itu.
 
-Jadi gw bangun sendiri. Target gw **RAM di bawah 80 MB pas muter lagu**.
-Itu target, bukan klaim — angka terakhir yang gw ukur di laptop gw sendiri:
-**Private 148,9 → 173,3 MB** pas jalan (0.1.50). Masih di atas target, dan
-gw masih ngejar itu.
+Karena itu gw membangunnya sendiri. Target gw adalah **RAM di bawah 80 MB saat memutar lagu**. Itu target,
+bukan klaim — angka terakhir yang gw ukur di laptop gw sendiri:
+**Private 148,9 → 173,3 MB** saat berjalan (0.1.50). Angka itu masih di
+atas target, dan gw masih mengejarnya.
 
-Nama **Oasis** gw pilih 10 Desember 2026, bareng trio Nomad–Caravan–Oasis.
-Kepanjangannya dari kata-kata gw sendiri: **Open Audio Streaming &
+Nama **Oasis** gw pilih pada 10 Desember 2026, bersama trio
+Nomad–Caravan–Oasis. Kepanjangannya berasal dari kata-kata gw sendiri: **Open Audio Streaming &
 Internal Songs**. Identitas visualnya Oasis sendiri — teal malam, turquoise,
 pasir — bukan merah-hitam branding gw yang lain.
 
-## Download
+## Unduh
 
 | Platform | Ambil di sini | Catatan |
 |---|---|---|
-| **Windows** | [Halaman release GitHub](https://github.com/bywanOS/Oasis/releases/latest) | Ambil dari release paling baru di situ, jangan dari link exe lama yang beredar. Portable, nggak perlu install. |
-| **Android** | Lagi gw kerjain | Versi Android barunya belum gw publish, jadi gw nggak akan ngasih link yang belum gw putusin sendiri. |
+| **Windows** | [Halaman release GitHub](https://github.com/bywanOS/Oasis/releases/latest) | Unduh dari release terbaru di halaman tersebut, bukan dari tautan exe lama yang beredar. Portable, tidak perlu instalasi. |
+| **Android** | Sedang gw mengembangkan | Versi Android terbaru belum gw publikasikan, jadi gw belum menyediakan tautan unduhannya. |
 | **Halaman intro** | [bywan.my.id/oasis](https://bywan.my.id/oasis/) | Versi singkatnya, pakai gambar. |
 
-## Tampilan
+## Tangkapan layar
 
-### Windows — screenshot asli di laptop gw
+### Windows — tangkapan layar asli dari laptop gw
 
 | Home | Browse |
 |---|---|
@@ -70,27 +71,27 @@ seek timeline → List/Card → geser kartu → sembunyiin/munculin Now Playing.
 
 [Tonton rekaman 0.1.50](docs/rec50.mp4)
 
-## Yang bisa Oasis lakuin
+## Fitur
 
 | | |
 |---|---|
-| **YouTube Music** | Search + streaming langsung, tanpa login pun jalan. Login YouTube itu opsional dan simpel kayak Resona: klik Login, jendela Google kebuka, login kayak biasa, beres. Tanpa Client ID, tanpa Google Cloud. Mode tamu tetap full fitur. Sesi login gw simpan terenkripsi (DPAPI) di laptop, logout langsung hapus. |
+| **YouTube Music** | Pencarian dan streaming langsung, tetap berfungsi tanpa login. Login YouTube bersifat opsional: klik Login, jendela Google terbuka, masuk seperti biasa, selesai. Tanpa Client ID, tanpa Google Cloud. Mode tamu tetap berfitur penuh. Sesi login gw simpan terenkripsi (DPAPI) di laptop; logout menghapusnya. |
 | **Lagu lokal** | Buka folder/file, drag-drop, mp3/flac/ogg/wav/m4a/aac plus metadata + cover. |
-| **Lirik sinkron** | Per baris, auto-scroll, plus terjemahan (9 bahasa) dan cari lirik manual kalau liriknya nggak ketemu. |
+| **Lirik sinkron** | Per baris dengan auto-scroll, terjemahan (9 bahasa), dan pencarian lirik manual bila lirik tidak ditemukan. |
 | **Home personal** | Kalau login (50 lagu + 11 playlist di akun gw), atau rekomendasi umum kalau mode tamu. |
-| **List/Card** | Home dan halaman detail bisa ganti tampilan list (baris bernomor) atau grid kartu kotak 1:1. Klik kartu langsung play, nggak ada ikon play nempel di kartu. |
+| **List/Card** | Home dan halaman detail dapat berganti antara tampilan list (baris bernomor) dan grid kartu 1:1. Klik kartu untuk langsung memutar, tanpa ikon play yang menempel di kartu. |
 | **Timeline seek 4 gaya** | Garis solid, Gelombang, Garis-garis, Gelombang mengalir. Waveform-nya dari puncak PCM asli, bukan karangan. |
 | **Flyout tray** | Klik kiri ikon tray, muncul mini player di atas taskbar: cover, judul, timeline, repeat/prev/play/next/heart. |
-| **Antrean** | Drag buat urut ulang, repeat off/all/one, shuffle, Radio + autoplay kalau antrean habis, sleep timer. |
+| **Antrean** | Seret untuk mengurutkan ulang, repeat off/all/one, shuffle, Radio + autoplay kalau antrean habis, sleep timer. |
 | **Download offline** | Lagu bisa diunduh dan diputar tanpa internet. |
 | **SMTC asli** | Judul/artis/cover/posisi kebaca overlay Windows dan media keys. |
-| **Link submit, Library + deep link** | Tempel link lagu langsung kebuka, Library gw rapiin, deep link jalan. |
+| **Link submit, Library + deep link** | Tempel tautan lagu dan lagu langsung terbuka; Library terstruktur, deep link berfungsi. |
 | **Panel lirik per kata** | Lirik jalan per kata, plus Kinetic Wave Wall. |
-| **In-app update** | Ada jalurnya di dalam app, tapi jujur: belum pernah gw tes ujung ke ujung. |
+| **In-app update** | Jalurnya tersedia di dalam aplikasi, tetapi belum pernah gw uji ujung ke ujung. |
 
-## Cara jalanin
+## Menjalankan
 
-Jalanin `Oasis.exe` (Windows) — nggak perlu install.
+Jalankan `Oasis.exe` (Windows) — tidak perlu instalasi.
 
 Build dari source (cross-compile dari Linux):
 
@@ -101,38 +102,38 @@ cargo build --release --target x86_64-pc-windows-gnu --bin Oasis
 
 Hasilnya: `target/x86_64-pc-windows-gnu/release/Oasis.exe`.
 
-## Batasan jujur
+## Batasan yang masih gw kerjakan
 
 > [!NOTE]
-> Yang belum jalan, disebut apa adanya — nomor versi itu terakhir kali
-> batasannya kelihatan.
+> Yang belum berfungsi, gw sebutkan apa adanya — nomor versi menunjukkan
+> terakhir kali batasan itu terlihat.
 
 - **Innertube itu antarmuka privat YouTube Music**, bukan API resmi. Bisa
   berubah sewaktu-waktu dan playback bisa putus sampai app diperbarui.
-- **RAM pas muter lagu masih di atas target 80 MB** (terakhir Private
+- **RAM saat memutar lagu masih di atas target 80 MB** (terakhir Private
   148,9 → 173,3 MB di 0.1.50). Lagi gw kejar.
 - **Mode Video/MV di desktop belum memutar video** — masih cover samar +
   status jujur. Di Android MV-nya jalan.
-- Seek timeline di Windows sempat nggak aktif/muncul di beberapa layout —
+- Seek timeline di Windows sempat tidak aktif/muncul di beberapa layout —
   **sudah diperbaiki di 0.1.49**.
 - Scroll panel Now Playing pakai wheel belum jalan (0.1.50).
 - Pilih List di saklar List/Card belum ganti tampilan (0.1.50).
 - Drag kartu diduga malah nge-play lagu, bukan cuma geser (0.1.50, masih
   dicek).
 - Tanpa login, lagu yang butuh akun/umur/premium bisa ditolak YouTube.
-- Stream kadang berhenti di sekitar 1:05. Masih gw cari biangnya.
+- Stream kadang berhenti di sekitar 1:05. Penyebabnya masih gw telusuri.
 - Dropdown sumber lirik di panel belum terbukti bener di semua kondisi.
 - Update dari dalam app belum pernah gw tes ujung ke ujung.
 - RAM belum gw ukur tuntas di versi live sekarang (0.1.57-fix58 di laptop
   gw). Angka 0.1.50 di atas itu pengukuran terakhir yang gw punya.
 
-Soal Linux, kata gw sendiri pas ditanya orang:
+Soal Linux, jawaban gw sendiri saat ditanya:
 
 > untuk saat ini belum ada bang, nextnya lah InsyaAllah accross platform, jujur ini juga masih banyak yang perlu dioptimalin...
 
 ## Kredit
 
-Lihat [`CREDITS.md`](CREDITS.md).
+Detailnya ada di [`CREDITS.md`](CREDITS.md).
 
 <div align="center">
 
