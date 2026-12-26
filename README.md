@@ -1,37 +1,66 @@
-# Oasis — Open Audio Streaming & Internal Songs
+<div align="center">
 
-> Read in Indonesian: [README.id.md](README.id.md)
+<img src="https://bywan.my.id/oasis/img/logo-oasis.png" alt="Oasis logo — a turquoise resonance wave, the wave ring is the O of Oasis" width="128">
 
-![Oasis](https://bywan.my.id/oasis/img/logo-oasis.png)
+# Oasis
+
+**Open Audio Streaming & Internal Songs**
+
+A music player that stays light — Rust + Win32/Direct2D on Windows, no heavy
+framework, no WebView running all the time.
+
+[![Windows](https://img.shields.io/badge/Windows-v0.1.50-0e7c86?style=flat-square)](https://bywan.my.id/oasis/Oasis.exe)
+[![Android](https://img.shields.io/badge/Android-v0.1.44-0e7c86?style=flat-square)](https://bywan.my.id/oasis/Oasis.apk)
+![Rust](https://img.shields.io/badge/Rust-Win32%20%2F%20Direct2D-123c40?style=flat-square)
+[![Intro page](https://img.shields.io/badge/bywan.my.id-oasis-123c40?style=flat-square)](https://bywan.my.id/oasis/)
+
+[Download](#download) · [Screenshots](#screenshots) · [Features](#what-oasis-can-do) ·
+[Build](#running-it) · [Honest limits](#honest-limits) · [Bahasa Indonesia](README.id.md)
+
+</div>
+
+---
+
+## Why Oasis exists
 
 I built Oasis because I needed a music player that stays light. The player
-I used before measured 358 MB WorkingSet / 676 MB private on my laptop just
-to play songs — way too heavy for an app whose only job is that. So I built
-my own: Rust + Win32/Direct2D, no heavy framework, no WebView running all
-the time. My target is under 80 MB of RAM while playing. That's a target,
-not a claim — the last number I measured on my own laptop: 148.9 → 173.3 MB Private
-while running (0.1.50). Still above target, and I'm still chasing it.
+I used before measured **358 MB WorkingSet / 676 MB private** on my laptop
+just to play songs — way too heavy for an app whose only job is that.
+
+So I built my own. My target is **under 80 MB of RAM while playing**. That's
+a target, not a claim — the last number I measured on my own laptop was
+**148.9 → 173.3 MB Private** while running (0.1.50). Still above target,
+and I'm still chasing it.
 
 I picked the name **Oasis** on December 10, 2026, together with the
 Nomad–Caravan–Oasis trio. The full form is my own words: **Open Audio
 Streaming & Internal Songs**. Its visual identity belongs to Oasis alone —
 dark teal night, turquoise, sand — not the red-black branding of my other
-work. The logo is a turquoise resonance wave; the wave ring is the O of
-Oasis.
+work.
+
+## Download
+
+| Platform | Get it | Notes |
+|---|---|---|
+| **Windows** | [Oasis.exe v0.1.50](https://bywan.my.id/oasis/Oasis.exe) | Portable, no install needed. `WebView2Loader.dll` must sit next to the exe — it's only used for the login window, then it shuts down. Later updates come from inside the app (Settings → Check for updates). |
+| **Android** | [Oasis.apk v0.1.44](https://bywan.my.id/oasis/Oasis.apk) | In-app update since the first version. |
+| **Intro page** | [bywan.my.id/oasis](https://bywan.my.id/oasis/) | The short version, with pictures. |
 
 ## Screenshots
 
-### Windows
+### Windows — real screenshots from my laptop
 
-![Home on Windows — real screenshot from my laptop](https://bywan.my.id/oasis/img/desktop-home.png)
-
-![Browse on Windows — real screenshot from my laptop](https://bywan.my.id/oasis/img/desktop-browse.png)
+| Home | Browse |
+|---|---|
+| ![Home on Windows — real screenshot from my laptop](https://bywan.my.id/oasis/img/desktop-home.png) | ![Browse on Windows — real screenshot from my laptop](https://bywan.my.id/oasis/img/desktop-browse.png) |
 
 ![Tray flyout on Windows — real screenshot from my laptop](https://bywan.my.id/oasis/img/desktop-flyout.png)
 
 ### Android
 
-![Home on Android — mock preview, not a device screenshot]
+<img src="https://bywan.my.id/oasis/img/apk-home-mock.png" alt="Home on Android — mock preview, not a device screenshot" width="320">
+
+*Mock preview, not a device screenshot.*
 
 ### Video
 
@@ -43,46 +72,21 @@ Playing.
 
 [Watch the 0.1.50 recording](docs/rec50.mp4)
 
-## Download
-
-- **Windows:** [Oasis.exe v0.1.50](https://bywan.my.id/oasis/Oasis.exe) —
-  portable, no install needed. `WebView2Loader.dll` must sit next to the
-  exe (it's only used for the login window, then it shuts down). Later
-  updates come straight from inside the app (Settings → Check for
-  updates).
-- **Android:** [Oasis.apk v0.1.44](https://bywan.my.id/oasis/Oasis.apk) —
-  in-app update since the first version.
-- **Intro page:** [bywan.my.id/oasis](https://bywan.my.id/oasis/)
-
 ## What Oasis can do
 
-- **YouTube Music** — search + direct streaming, works without login too.
-  YouTube login is optional and simple, like Resona: click Login, the
-  Google window opens, sign in like normal, done. No Client ID, no Google
-  Cloud. Guest mode is fully featured. I store the login session encrypted
-  (DPAPI) on the laptop; logging out deletes it.
-- **Local songs** — open folders/files, drag-and-drop, mp3/flac/ogg/wav/
-  m4a/aac with metadata + embedded cover.
-- **Synced lyrics** line by line, auto-scroll, plus translation (9
-  languages) and manual lyric search when lyrics aren't found.
-- **Personal Home** when logged in (50 songs + 11 playlists on my
-  account), or general recommendations in guest mode.
-- **List/Card** — Home and detail pages switch between a numbered-row
-  list and a 1:1 square-card grid. Clicking a card plays it directly —
-  no play icon stuck on the cards.
-- **Seek timeline in 4 styles** — solid Line, Wave, Bars, Flowing Wave.
-  The waveform comes from real PCM peaks, not made up.
-- **Tray flyout** — left-click the tray icon and a mini player pops up
-  above the taskbar: cover, title, timeline, repeat/prev/play/next/heart.
-- **Queue** — drag to reorder, repeat off/all/one, shuffle, Radio +
-  autoplay when the queue runs out, sleep timer.
-- **Offline downloads** — songs can be downloaded and played without
-  internet.
-- **Real SMTC** — title/artist/cover/position show up in the Windows
-  overlay and media keys.
-- **In-app updates** — Windows and Android both update from inside the
-  app; versions are compared by versionCode and hashes are verified
-  before installing.
+| | |
+|---|---|
+| **YouTube Music** | Search + direct streaming, works without login too. YouTube login is optional and simple, like Resona: click Login, the Google window opens, sign in like normal, done. No Client ID, no Google Cloud. Guest mode is fully featured. I store the login session encrypted (DPAPI) on the laptop; logging out deletes it. |
+| **Local songs** | Open folders/files, drag-and-drop, mp3/flac/ogg/wav/m4a/aac with metadata + embedded cover. |
+| **Synced lyrics** | Line by line, auto-scroll, plus translation (9 languages) and manual lyric search when lyrics aren't found. |
+| **Personal Home** | When logged in (50 songs + 11 playlists on my account), or general recommendations in guest mode. |
+| **List/Card** | Home and detail pages switch between a numbered-row list and a 1:1 square-card grid. Clicking a card plays it directly — no play icon stuck on the cards. |
+| **Seek timeline, 4 styles** | Solid Line, Wave, Bars, Flowing Wave. The waveform comes from real PCM peaks, not made up. |
+| **Tray flyout** | Left-click the tray icon and a mini player pops up above the taskbar: cover, title, timeline, repeat/prev/play/next/heart. |
+| **Queue** | Drag to reorder, repeat off/all/one, shuffle, Radio + autoplay when the queue runs out, sleep timer. |
+| **Offline downloads** | Songs can be downloaded and played without internet. |
+| **Real SMTC** | Title/artist/cover/position show up in the Windows overlay and media keys. |
+| **In-app updates** | Windows and Android both update from inside the app; versions are compared by versionCode and hashes are verified before installing. |
 
 ## Running it
 
@@ -90,7 +94,7 @@ Run `Oasis.exe` (Windows) — no install needed.
 
 Build from source (cross-compile from Linux):
 
-```
+```bash
 cargo test
 cargo build --release --target x86_64-pc-windows-gnu --bin Oasis
 ```
@@ -99,18 +103,21 @@ Output: `target/x86_64-pc-windows-gnu/release/Oasis.exe`.
 
 ## Honest limits
 
-- Innertube is YouTube Music's private interface, not an official API. It
-  can change any time and playback can break until the app is updated.
-- RAM while playing is still above the 80 MB target (last measured 148.9 → 173.3 MB
-  Private on 0.1.50). I'm still working on it.
-- Video/MV mode on desktop doesn't play video yet — still a dimmed cover
-  + an honest status. On Android the MV plays.
-- The seek timeline on Windows sometimes didn't show up or respond in
-  some layouts — fixed in 0.1.49.
+> [!NOTE]
+> What doesn't work yet, said plainly — version numbers are where each
+> limit was last seen.
+
+- **Innertube is YouTube Music's private interface**, not an official API.
+  It can change any time and playback can break until the app is updated.
+- **RAM while playing is still above the 80 MB target** (last measured
+  148.9 → 173.3 MB Private on 0.1.50). I'm still working on it.
+- **Video/MV mode on desktop doesn't play video yet** — still a dimmed
+  cover + an honest status. On Android the MV plays.
+- The seek timeline on Windows sometimes didn't show up or respond in some
+  layouts — **fixed in 0.1.49**.
 - Scrolling the Now Playing panel with the mouse wheel doesn't work yet
   (0.1.50).
-- Picking List in the List/Card switch doesn't change the view yet
-  (0.1.50).
+- Picking List in the List/Card switch doesn't change the view yet (0.1.50).
 - Dragging a card may start playing the song instead of just sliding it
   (0.1.50 — still being checked).
 - Without login, songs that need an account/age/premium can be refused by
@@ -118,4 +125,10 @@ Output: `target/x86_64-pc-windows-gnu/release/Oasis.exe`.
 
 ## Credits
 
-See `CREDITS.md`.
+See [`CREDITS.md`](CREDITS.md).
+
+<div align="center">
+
+Part of the **Nomad–Caravan–Oasis** trio · [bywan.my.id](https://bywan.my.id)
+
+</div>
