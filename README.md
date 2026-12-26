@@ -6,11 +6,11 @@
 
 **Open Audio Streaming & Internal Songs**
 
-A music player that stays light — Rust + Win32/Direct2D on Windows, no heavy
-framework, no WebView running all the time.
+The music player I built to stay light — Rust + Win32/Direct2D on Windows,
+no heavy framework, no WebView running all the time.
 
-[![Windows](https://img.shields.io/badge/Windows-v0.1.50-0e7c86?style=flat-square)](https://bywan.my.id/oasis/Oasis.exe)
-[![Android](https://img.shields.io/badge/Android-v0.1.44-0e7c86?style=flat-square)](https://bywan.my.id/oasis/Oasis.apk)
+[![Windows](https://img.shields.io/badge/Windows-v0.1.57-0e7c86?style=flat-square)](https://github.com/bywanOS/Oasis/releases/latest)
+![Android](https://img.shields.io/badge/Android-in%20the%20works-0e7c86?style=flat-square)
 ![Rust](https://img.shields.io/badge/Rust-Win32%20%2F%20Direct2D-123c40?style=flat-square)
 [![Intro page](https://img.shields.io/badge/bywan.my.id-oasis-123c40?style=flat-square)](https://bywan.my.id/oasis/)
 
@@ -42,8 +42,8 @@ work.
 
 | Platform | Get it | Notes |
 |---|---|---|
-| **Windows** | [Oasis.exe v0.1.50](https://bywan.my.id/oasis/Oasis.exe) | Portable, no install needed. `WebView2Loader.dll` must sit next to the exe — it's only used for the login window, then it shuts down. Later updates come from inside the app (Settings → Check for updates). |
-| **Android** | [Oasis.apk v0.1.44](https://bywan.my.id/oasis/Oasis.apk) | In-app update since the first version. |
+| **Windows** | [GitHub releases page](https://github.com/bywanOS/Oasis/releases/latest) | Grab the newest release there, not an old exe link floating around. Portable, no install needed. |
+| **Android** | I'm still working on it | I haven't published the new Android version yet, so I'm not handing out a link I haven't decided on myself. |
 | **Intro page** | [bywan.my.id/oasis](https://bywan.my.id/oasis/) | The short version, with pictures. |
 
 ## Screenshots
@@ -86,7 +86,9 @@ Playing.
 | **Queue** | Drag to reorder, repeat off/all/one, shuffle, Radio + autoplay when the queue runs out, sleep timer. |
 | **Offline downloads** | Songs can be downloaded and played without internet. |
 | **Real SMTC** | Title/artist/cover/position show up in the Windows overlay and media keys. |
-| **In-app updates** | Windows and Android both update from inside the app; versions are compared by versionCode and hashes are verified before installing. |
+| **Link submit, Library + deep link** | Paste a song link and it opens, my Library stays tidy, deep links work. |
+| **Per-word lyric panel** | Lyrics move word by word, plus the Kinetic Wave Wall. |
+| **In-app updates** | The path exists inside the app, but honestly: I've never tested it end to end. |
 
 ## Running it
 
@@ -122,6 +124,18 @@ Output: `target/x86_64-pc-windows-gnu/release/Oasis.exe`.
   (0.1.50 — still being checked).
 - Without login, songs that need an account/age/premium can be refused by
   YouTube.
+- Streams sometimes stop around 1:05. I'm still hunting that one down.
+- The lyric-source dropdown in the panel isn't proven in every condition.
+- In-app updates have never been tested end to end by me.
+- I haven't finished measuring RAM on the current live build (0.1.57-fix58
+  on my laptop). The 0.1.50 number above is the last measurement I have.
+
+On Linux, my own words when someone asked:
+
+> untuk saat ini belum ada bang, nextnya lah InsyaAllah accross platform, jujur ini juga masih banyak yang perlu dioptimalin...
+
+*(Not yet for now — next, God willing, across platforms. Honestly there's
+still a lot I need to optimize.)*
 
 ## Credits
 

@@ -6,11 +6,11 @@
 
 **Open Audio Streaming & Internal Songs**
 
-Music player yang ringan — Rust + Win32/Direct2D di Windows, tanpa framework
-berat, tanpa WebView yang nyala terus.
+Music player yang gw bikin biar ringan — Rust + Win32/Direct2D di Windows,
+tanpa framework berat, tanpa WebView yang nyala terus.
 
-[![Windows](https://img.shields.io/badge/Windows-v0.1.50-0e7c86?style=flat-square)](https://bywan.my.id/oasis/Oasis.exe)
-[![Android](https://img.shields.io/badge/Android-v0.1.44-0e7c86?style=flat-square)](https://bywan.my.id/oasis/Oasis.apk)
+[![Windows](https://img.shields.io/badge/Windows-v0.1.57-0e7c86?style=flat-square)](https://github.com/bywanOS/Oasis/releases/latest)
+![Android](https://img.shields.io/badge/Android-lagi%20gw%20kerjain-0e7c86?style=flat-square)
 ![Rust](https://img.shields.io/badge/Rust-Win32%20%2F%20Direct2D-123c40?style=flat-square)
 [![Halaman intro](https://img.shields.io/badge/bywan.my.id-oasis-123c40?style=flat-square)](https://bywan.my.id/oasis/)
 
@@ -41,8 +41,8 @@ pasir — bukan merah-hitam branding gw yang lain.
 
 | Platform | Ambil di sini | Catatan |
 |---|---|---|
-| **Windows** | [Oasis.exe v0.1.50](https://bywan.my.id/oasis/Oasis.exe) | Portable, nggak perlu install. `WebView2Loader.dll` harus ada di samping exe — cuma dipakai pas jendela login, abis itu mati. Update berikutnya bisa langsung dari dalam app (Settings → Check for updates). |
-| **Android** | [Oasis.apk v0.1.44](https://bywan.my.id/oasis/Oasis.apk) | In-app update dari versi pertama. |
+| **Windows** | [Halaman release GitHub](https://github.com/bywanOS/Oasis/releases/latest) | Ambil dari release paling baru di situ, jangan dari link exe lama yang beredar. Portable, nggak perlu install. |
+| **Android** | Lagi gw kerjain | Versi Android barunya belum gw publish, jadi gw nggak akan ngasih link yang belum gw putusin sendiri. |
 | **Halaman intro** | [bywan.my.id/oasis](https://bywan.my.id/oasis/) | Versi singkatnya, pakai gambar. |
 
 ## Tampilan
@@ -84,7 +84,9 @@ seek timeline → List/Card → geser kartu → sembunyiin/munculin Now Playing.
 | **Antrean** | Drag buat urut ulang, repeat off/all/one, shuffle, Radio + autoplay kalau antrean habis, sleep timer. |
 | **Download offline** | Lagu bisa diunduh dan diputar tanpa internet. |
 | **SMTC asli** | Judul/artis/cover/posisi kebaca overlay Windows dan media keys. |
-| **In-app update** | Windows dan Android sama-sama bisa update dari dalam app, versi dibandingin pakai versionCode, hash diverifikasi sebelum dipasang. |
+| **Link submit, Library + deep link** | Tempel link lagu langsung kebuka, Library gw rapiin, deep link jalan. |
+| **Panel lirik per kata** | Lirik jalan per kata, plus Kinetic Wave Wall. |
+| **In-app update** | Ada jalurnya di dalam app, tapi jujur: belum pernah gw tes ujung ke ujung. |
 
 ## Cara jalanin
 
@@ -118,6 +120,15 @@ Hasilnya: `target/x86_64-pc-windows-gnu/release/Oasis.exe`.
 - Drag kartu diduga malah nge-play lagu, bukan cuma geser (0.1.50, masih
   dicek).
 - Tanpa login, lagu yang butuh akun/umur/premium bisa ditolak YouTube.
+- Stream kadang berhenti di sekitar 1:05. Masih gw cari biangnya.
+- Dropdown sumber lirik di panel belum terbukti bener di semua kondisi.
+- Update dari dalam app belum pernah gw tes ujung ke ujung.
+- RAM belum gw ukur tuntas di versi live sekarang (0.1.57-fix58 di laptop
+  gw). Angka 0.1.50 di atas itu pengukuran terakhir yang gw punya.
+
+Soal Linux, kata gw sendiri pas ditanya orang:
+
+> untuk saat ini belum ada bang, nextnya lah InsyaAllah accross platform, jujur ini juga masih banyak yang perlu dioptimalin...
 
 ## Kredit
 
